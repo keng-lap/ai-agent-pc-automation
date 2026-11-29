@@ -38,8 +38,6 @@ def _binding(**overrides):
         "manifest_sha256": "c" * 64,
         "architecture": "x64",
         "scope": "user",
-        "signature_subject": "CN=Contoso Ltd.",
-        "signature_sha256": "d" * 64,
         "verified_at": now - timedelta(seconds=1),
         "expires_at": now + timedelta(minutes=10),
     }
@@ -82,7 +80,7 @@ def test_manifest_does_not_copy_untrusted_installer_switches_or_commands():
     assert "cmd.exe" not in combined
 
 
-def test_install_arguments_use_only_local_manifest_and_user_scope(tmp_path):
+def test_install_arguments_use_only_local_manifest_and_selected_scope(tmp_path):
     binding, _ = _binding()
     prepared = prepare_approved_install(binding, work_root=tmp_path)
     manifest_dir = Path(prepared.manifest_directory)
@@ -109,11 +107,23 @@ def test_install_arguments_use_only_local_manifest_and_user_scope(tmp_path):
     assert "--accept-package-agreements" not in args
 
 
+def test_machine_scope_is_bound_into_manifest_and_winget_arguments(tmp_path):
+    binding, _ = _binding(scope="machine")
+    prepared = prepare_approved_install(binding, work_root=tmp_path)
+    documents = build_local_manifest_documents(binding)
+    installer_manifest = next(
+        value for value in documents.values() if "ManifestType: installer" in value
+    )
+    args = build_install_arguments(binding, prepared, work_root=tmp_path)
+
+    assert "Scope: machine" in installer_manifest
+    assert args[args.index("--scope") + 1] == "machine"
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
         {"installer_type": "portable"},
-        {"scope": "machine"},
         {"source": "chocolatey"},
         {"installer_url": "http://downloads.contoso.example/sample-2.4.1.msi"},
         {"installer_url": "https://downloads.contoso.example/sample-2.4.1.exe"},
@@ -220,6 +230,31 @@ def test_exe_manifest_includes_backend_verified_silent_switch():
     documents = build_local_manifest_documents(binding)
     installer = yaml.safe_load(documents["Contoso.Sample.installer.yaml"])
     assert installer["Installers"][0]["InstallerSwitches"] == {"Silent": "/S"}
+
+
+def test_nullsoft_manifest_preserves_custom_scope_switch_and_uses_technology_default():
+    binding, _ = _binding(
+        installer_type="exe",
+        installer_technology="nullsoft",
+        installer_custom_switch="/currentuser",
+        installer_url="https://downloads.contoso.example/sample-2.4.1.exe",
+    )
+    documents = build_local_manifest_documents(binding)
+    installer = yaml.safe_load(documents["Contoso.Sample.installer.yaml"])
+    assert installer["Installers"][0]["Scope"] == "user"
+    assert installer["InstallerType"] == "nullsoft"
+    assert installer["Installers"][0]["InstallerSwitches"] == {
+        "Custom": "/currentuser",
+    }
+
+
+def test_local_manifest_preserves_manifest_declared_installer_success_codes():
+    binding, _ = _binding(
+        installer_success_codes=(3010, 1641),
+    )
+    documents = build_local_manifest_documents(binding)
+    installer = yaml.safe_load(documents["Contoso.Sample.installer.yaml"])
+    assert installer["Installers"][0]["InstallerSuccessCodes"] == [3010, 1641]
 
 
 def test_exe_evidence_without_manifest_silent_switch_is_rejected():
