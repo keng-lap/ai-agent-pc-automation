@@ -23,7 +23,7 @@ DBeaver is the first acceptance package, not a hard-coded product boundary.
 - A new package does not require the user to copy a certificate hash into PowerShell. If signer identity cannot be unambiguously matched, block the proposal and explain why.
 - The WinGet community manifest is package metadata, not proof that Microsoft itself authored or guarantees the software. The UI must not describe it as Microsoft-vetted software. The backend must disclose this trust boundary.
 - Do not execute Gemini-generated scripts or commands. WinGet remains the only enabled installer adapter in this slice.
-- Keep exact-action TOTP, durable queue, process containment, no elevation, user scope, and post-install verification.
+- Keep exact-action TOTP, durable queue, process containment, and post-install verification for the explicitly approved user or machine scope. The Backend/Agent remains unelevated; WinGet/Windows handles standard UAC consent for machine-scope installers.
 
 ## Implementation work
 

@@ -13,14 +13,14 @@ The live-source install command is not an acceptable execution path for evidence
 The adapter therefore creates a local, three-file manifest using only fields from the immutable approval evidence:
 
 - Exact package identifier and version.
-- Exact installer type, architecture, and user scope.
+- Exact installer type, architecture, and the explicitly selected user or machine scope.
 - Exact HTTPS installer URL.
 - Exact approved installer SHA-256.
 - Display name and publisher from the same evidence record.
 
-Before command arguments can be built, the adapter re-checks evidence freshness and compares every manifest file against a freshly generated expected document. Extra files, symlinks, changed contents, mismatched file extensions, unsupported installer types, and non-user scope are rejected.
+Before command arguments can be built, the adapter re-checks evidence freshness and compares every manifest file against a freshly generated expected document. Extra files, symlinks, changed contents, mismatched file extensions, unsupported installer types, and a scope that differs from the immutable approval are rejected.
 
-The generated manifest intentionally omits arbitrary installer switches, custom commands, dependencies, and scripts. The fixed argument vector uses `winget install --manifest <directory>`, user scope, the approved architecture, silent/non-interactive mode, dependency skipping, and no-upgrade. It does not pass a live source, package ID lookup, `--override`, `--custom`, `--force`, or `--ignore-security-hash`. Package/source agreements are not auto-accepted; if WinGet requires an agreement, installation must stop for explicit user review.
+The generated manifest intentionally omits arbitrary installer switches, custom commands, dependencies, and scripts. The fixed argument vector uses `winget install --manifest <directory> --scope <approved-scope>`, the approved architecture, silent/non-interactive mode, dependency skipping, and no-upgrade. For machine scope, WinGet/Windows handles the standard UAC consent flow; the Backend/Agent remains unelevated. It does not pass a live source, package ID lookup, `--override`, `--custom`, `--force`, or `--ignore-security-hash`. Package/source agreements are not auto-accepted; if WinGet requires an agreement, installation must stop for explicit user review.
 
 ## Important Windows prerequisite
 
@@ -61,9 +61,9 @@ Reference: https://learn.microsoft.com/en-us/windows/package-manager/winget/down
 ## Test coverage added in this foundation
 
 - Exact URL/hash/version/package identity appear in generated manifest.
-- Unsupported installer types and non-user scope are rejected.
+- Unsupported installer types and any scope substitution are rejected; user and machine scope are supported when the selected Manifest installer declares that exact scope.
 - Arbitrary installer switches and command text are not copied into the manifest.
-- Arguments use only a local manifest and fixed user-scope flags.
+- Arguments use only a local manifest and fixed scope flags bound to the exact approval.
 - Expired approval evidence is rejected.
 - Symlink work roots are rejected.
 - Tampered manifest contents and extra manifest files are rejected.
@@ -81,7 +81,7 @@ This document records a security foundation, not authorization to install softwa
 3. **LocalManifestFiles prerequisite:** Microsoft documents this as an administrator-controlled setting. Runtime must not self-enable or elevate. If state cannot be read reliably without PowerShell or another prohibited execution path, fail closed and present the one-time setup requirement to the user.
 4. **Process lifecycle:** no process-tree containment, cancellation, bounded output-draining, or orphan-installer reconciliation exists. A timeout must produce an explicit unknown outcome until the job can prove no installer remains active.
 5. **Installer silent semantics:** this manifest intentionally omits package-provided switches. A package that cannot use WinGet's default silent behavior must be marked unsupported until its exact package-specific switch contract is independently reviewed and included in the approval digest.
-6. **Post-install verification:** no package identity/version/scope verification exists. Exit code zero alone must not be treated as proof that the intended user-scope package is installed.
+6. **Post-install verification:** verify exact package identity, version, and the approved user or machine scope. Exit code zero alone must not be treated as proof that the intended package is installed.
 
 ### CI evidence for this head
 
