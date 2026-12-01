@@ -195,8 +195,8 @@ def discover_software(payload: SoftwareDiscoveryRequest, request: Request) -> di
                 else "INFO"
             ),
             fields={
-                "official_version": result.candidate.official_version,
-                "status_code": 200,
+                "check_scope": "official_release_metadata",
+                "reason_code": result.candidate.publisher_check_reason_code,
             },
         )
     return result.model_dump(mode="json")

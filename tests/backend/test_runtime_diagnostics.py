@@ -64,6 +64,57 @@ def test_enabled_events_are_structured_and_exclude_sensitive_fields(caplog):
         diagnostics.set_enabled(False)
 
 
+def test_publisher_and_installer_verification_events_use_strict_allowlisted_fields(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="PUBLISHER_NOT_CHECKED",
+                component="publisher",
+                stage="publisher_verification",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "check_scope": "official_release_metadata",
+                    "reason_code": "publisher_url_unsupported",
+                    "publisher_url": "https://private.example/",
+                    "signer_subject": "CN=Private Publisher",
+                    "certificate_sha256": "a" * 64,
+                },
+            )
+            publisher_event = json.loads(caplog.records[-1].message)
+            diagnostics.emit_event(
+                event_code="INSTALLER_VERIFICATION_COMPLETED",
+                component="install",
+                stage="pre_approval_verification",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "manifest_sha256_verified": True,
+                    "authenticode_chain_verified": True,
+                    "publisher_identity_matched": True,
+                    "signer_fingerprint_bound": True,
+                    "installer_sha256": "b" * 64,
+                    "signer_subject": "CN=Private Publisher",
+                },
+            )
+            installer_event = json.loads(caplog.records[-1].message)
+
+        assert publisher_event["fields"] == {
+            "check_scope": "official_release_metadata",
+            "reason_code": "publisher_url_unsupported",
+        }
+        assert installer_event["fields"] == {
+            "manifest_sha256_verified": True,
+            "authenticode_chain_verified": True,
+            "publisher_identity_matched": True,
+            "signer_fingerprint_bound": True,
+        }
+        assert "private.example" not in caplog.text
+        assert "Private Publisher" not in caplog.text
+        assert "b" * 64 not in caplog.text
+    finally:
+        diagnostics.set_enabled(False)
+
+
 def test_diagnostics_control_api_changes_mode_immediately(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

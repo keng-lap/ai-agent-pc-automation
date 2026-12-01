@@ -2,8 +2,9 @@
 
 This module reads the Microsoft-owned winget-pkgs repository over its fixed
 GitHub API origin. It never invokes WinGet, downloads installers, or executes
-package code. A manifest match is only a CONDITIONAL candidate until the downloaded installer's
-Authenticode signature integrity and downloaded installer SHA-256 are verified; signer identity is not matched to Publisher.
+package code. A manifest match is only a CONDITIONAL candidate until the
+downloaded installer's SHA-256, Authenticode chain, and signer identity against
+the exact manifest Publisher are verified before proposal creation.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from urllib.parse import urlsplit
 
 import requests
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from yaml.tokens import AliasToken, AnchorToken
 
 WINGET_REPOSITORY = "microsoft/winget-pkgs"
@@ -164,6 +165,11 @@ class InstallerCandidate(BaseModel):
     checked_at: str
     publisher_url: str | None = None
     publisher_verification: Literal["NOT_CHECKED", "VERIFIED", "MISMATCH", "UNAVAILABLE"] = "NOT_CHECKED"
+    publisher_check_reason_code: Literal[
+        "publisher_url_missing",
+        "publisher_url_unsupported",
+        "official_release_unavailable",
+    ] | None = Field(default=None, exclude=True)
     official_version: str | None = None
     official_release_url: str | None = None
     official_asset_sha256: str | None = None
@@ -185,6 +191,11 @@ class PublisherVerification(BaseModel):
     official_release_url: str | None = None
     official_asset_sha256: str | None = None
     official_asset_id: int | None = None
+    reason_code: Literal[
+        "publisher_url_missing",
+        "publisher_url_unsupported",
+        "official_release_unavailable",
+    ] | None = None
 
 
 class GitHubPublisherReleaseVerifier:
@@ -295,7 +306,12 @@ class GitHubPublisherReleaseVerifier:
     ) -> PublisherVerification:
         repository = self._repository_from_publisher_url(publisher_url)
         if repository is None:
-            return PublisherVerification(status="NOT_CHECKED")
+            reason_code = (
+                "publisher_url_missing"
+                if not isinstance(publisher_url, str) or not publisher_url.strip()
+                else "publisher_url_unsupported"
+            )
+            return PublisherVerification(status="NOT_CHECKED", reason_code=reason_code)
         owner, name = repository
         url = f"{self.API_ORIGIN}/repos/{owner}/{name}/releases/tags/{version}"
         response = None
@@ -318,7 +334,10 @@ class GitHubPublisherReleaseVerifier:
             if response.status_code == 404:
                 return PublisherVerification(status="MISMATCH")
             if response.status_code != 200:
-                return PublisherVerification(status="UNAVAILABLE")
+                return PublisherVerification(
+                    status="UNAVAILABLE",
+                    reason_code="official_release_unavailable",
+                )
             chunks: list[bytes] = []
             total = 0
             for chunk in response.iter_content(chunk_size=65536):
@@ -326,7 +345,10 @@ class GitHubPublisherReleaseVerifier:
                     continue
                 total += len(chunk)
                 if total > MAX_RESPONSE_BYTES:
-                    return PublisherVerification(status="UNAVAILABLE")
+                    return PublisherVerification(
+                        status="UNAVAILABLE",
+                        reason_code="official_release_unavailable",
+                    )
                 chunks.append(chunk)
             release = json.loads(b"".join(chunks))
             expected_release_url = f"https://github.com/{owner}/{name}/releases/tag/{version}"
@@ -338,7 +360,10 @@ class GitHubPublisherReleaseVerifier:
                 return PublisherVerification(status="MISMATCH")
             assets = release.get("assets")
             if not isinstance(assets, list) or len(assets) > 100:
-                return PublisherVerification(status="UNAVAILABLE")
+                return PublisherVerification(
+                    status="UNAVAILABLE",
+                    reason_code="official_release_unavailable",
+                )
             matches = [
                 asset for asset in assets
                 if isinstance(asset, dict)
@@ -349,11 +374,17 @@ class GitHubPublisherReleaseVerifier:
             asset = matches[0]
             digest = asset.get("digest")
             if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
-                return PublisherVerification(status="UNAVAILABLE")
+                return PublisherVerification(
+                    status="UNAVAILABLE",
+                    reason_code="official_release_unavailable",
+                )
             official_sha256 = digest.split(":", 1)[1].lower()
             asset_id = asset.get("id")
             if type(asset_id) is not int or asset_id < 1:
-                return PublisherVerification(status="UNAVAILABLE")
+                return PublisherVerification(
+                    status="UNAVAILABLE",
+                    reason_code="official_release_unavailable",
+                )
             if official_sha256 != installer_sha256.lower():
                 return PublisherVerification(
                     status="MISMATCH",
@@ -370,7 +401,10 @@ class GitHubPublisherReleaseVerifier:
                 official_asset_id=asset_id,
             )
         except (requests.RequestException, ValueError, TypeError, KeyError):
-            return PublisherVerification(status="UNAVAILABLE")
+            return PublisherVerification(
+                status="UNAVAILABLE",
+                reason_code="official_release_unavailable",
+            )
         finally:
             if response is not None:
                 close = getattr(response, "close", None)
@@ -776,10 +810,10 @@ class WinGetManifestRepository:
         source_url = (
             f"https://github.com/{WINGET_REPOSITORY}/tree/{commit_sha}/{version_path}"
         )
-        # Discover the publisher's GitHub repository from PublisherUrl in the
-        # default-locale manifest. The adapter is package-agnostic; unsupported
-        # publisher website formats remain NOT_CHECKED and retain the common
-        # WinGet SHA-256 + Authenticode-integrity policy.
+        # This is optional release-metadata corroboration only. Unsupported
+        # PublisherUrl formats remain NOT_CHECKED with a reason code; the
+        # pre-approval staging path separately requires hash, Authenticode,
+        # and signer-identity matching to the exact manifest Publisher.
         publisher_url_value = default_locale_doc.get("PublisherUrl")
         publisher_url = (
             publisher_url_value.strip()
@@ -792,10 +826,10 @@ class WinGetManifestRepository:
             installer_url=installer_url,
             installer_sha256=installer_hash.lower(),
         )
-        # An unavailable optional vendor release endpoint is NOT_CHECKED,
-        # not a reason to suppress WinGet manifest versions or block approval.
+        # An unavailable optional vendor release endpoint is NOT_CHECKED with
+        # its reason preserved; signer identity is still required at staging.
         if publisher_check.status == "UNAVAILABLE":
-            publisher_check = PublisherVerification(status="NOT_CHECKED")
+            publisher_check = publisher_check.model_copy(update={"status": "NOT_CHECKED"})
 
         limitations = ["installer_authenticode_signature_not_yet_verified"]
         if publisher_check.status == "NOT_CHECKED":
@@ -827,6 +861,7 @@ class WinGetManifestRepository:
             checked_at=self._clock(),
             publisher_url=publisher_url,
             publisher_verification=publisher_check.status,
+            publisher_check_reason_code=publisher_check.reason_code,
             official_version=publisher_check.official_version,
             official_release_url=publisher_check.official_release_url,
             official_asset_sha256=publisher_check.official_asset_sha256,

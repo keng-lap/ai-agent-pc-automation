@@ -15,6 +15,11 @@ $checks = @(
         PackageId = 'GitHub.GitHubDesktop'
         Version = '3.7.0'
         Architecture = 'x64'
+    },
+    @{
+        PackageId = 'Figma.Figma'
+        Version = '126.12.8'
+        Architecture = 'x64'
     }
 )
 
@@ -28,6 +33,7 @@ sys.path.insert(0, str(Path.cwd() / "src" / "backend"))
 
 from agent_backend.software_discovery import WinGetManifestRepository
 from agent_backend.software_evidence import SoftwareEvidenceRegistry
+from agent_backend.publisher_identity import publisher_matches_signer
 from agent_backend.software_staging import InstallerStager
 
 package_id, version, architecture = sys.argv[1:4]
@@ -41,28 +47,38 @@ if discovery.status != "CONDITIONAL" or candidate is None:
     raise SystemExit(f"Discovery did not produce a conditional candidate: {discovery.status}")
 if candidate.publisher_verification not in {"NOT_CHECKED", "VERIFIED"}:
     raise SystemExit("Publisher source check was not eligible for Authenticode verification")
+if package_id == "Figma.Figma" and (
+    candidate.publisher_verification != "NOT_CHECKED"
+    or candidate.publisher_check_reason_code != "publisher_url_unsupported"
+):
+    raise SystemExit("Figma optional release check did not report the expected safe reason")
 
 with tempfile.TemporaryDirectory(prefix="aiagent-publisher-acceptance-") as temp_dir:
     staging_root = Path(temp_dir) / "staging"
     staged = InstallerStager().stage(candidate, staging_root=staging_root)
     try:
-        # The signer name is deliberately changed to prove it is not a
-        # trust decision. Installer SHA-256 remains checked against WinGet.
-        staged = staged.model_copy(update={"signature_subject": "CN=Deliberately Different Signer"})
         evidence = SoftwareEvidenceRegistry().register_staged_candidate(
             candidate=candidate,
             staged=staged,
         )
         print(json.dumps({
-            "diagnostic": "INSTALLER_SHA256_ONLY",
+            "diagnostic": "INSTALLER_PUBLISHER_VERIFICATION",
             "package_id": candidate.package_id,
             "version": candidate.version,
-            "manifest_sha256": candidate.installer_sha256,
-            "downloaded_sha256": staged.sha256,
-            "signer_name_used_for_decision": False,
-            "result": "PASS_SHA256_POLICY",
-            "evidence_id_created": bool(evidence.evidence_id),
-            "note": "Signer metadata mismatch did not block valid WinGet SHA-256 evidence. No installer was executed and no software was installed.",
+            "official_release_check_status": candidate.publisher_verification,
+            "official_release_check_reason_code": candidate.publisher_check_reason_code,
+            "manifest_sha256_verified": staged.sha256 == candidate.installer_sha256,
+            "authenticode_chain_verified": staged.authenticode_valid,
+            "publisher_identity_matched": publisher_matches_signer(
+                candidate.publisher,
+                staged.signature_subject,
+            ),
+            "signer_fingerprint_bound": (
+                evidence.signer_certificate_sha256 == staged.signature_sha256
+            ),
+            "result": "PASS_PUBLISHER_VERIFICATION",
+            "evidence_created": bool(evidence.evidence_id),
+            "note": "SHA-256, Authenticode, and signer-to-manifest Publisher checks passed before proposal evidence creation. No installer was executed and no software was installed.",
         }, ensure_ascii=False))
     finally:
         Path(staged.file_path).unlink(missing_ok=True)
@@ -77,11 +93,11 @@ try {
         Write-Host "Verifying $($check.PackageId) $($check.Version) ($($check.Architecture))..."
         & $python $pythonScript $check.PackageId $check.Version $check.Architecture
         if ($LASTEXITCODE -ne 0) {
-            throw "SHA-256 trust acceptance failed for $($check.PackageId)."
+            throw "Publisher verification acceptance failed for $($check.PackageId)."
         }
     }
     Write-Host ''
-    Write-Host 'PASS: package passed the shared WinGet SHA-256 policy without signer-name matching.'
+    Write-Host 'PASS: real installer SHA-256, Authenticode, and signer identity checks passed.'
     Write-Host 'No installer was executed. No software was installed.'
 }
 finally {

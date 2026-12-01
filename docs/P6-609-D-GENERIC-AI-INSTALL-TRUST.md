@@ -25,6 +25,8 @@ DBeaver is the first acceptance package, not a hard-coded product boundary.
 - Do not execute Gemini-generated scripts or commands. WinGet remains the only enabled installer adapter in this slice.
 - Keep exact-action TOTP, durable queue, process containment, and post-install verification for the explicitly approved user or machine scope. The Backend/Agent remains unelevated; WinGet/Windows handles standard UAC consent for machine-scope installers.
 
+The publisher_verification status NOT_CHECKED describes only the optional vendor release-metadata cross-check. For example, Figma's PublisherUrl is https://www.figma.com/, not a GitHub owner/repository URL accepted by the optional GitHub Releases adapter. The discovery diagnostic records a safe reason code such as publisher_url_unsupported; it does not mean signer identity is skipped. Before a proposal is created, staging must still verify the downloaded WinGet SHA-256, the Authenticode chain, and the signer Organization (or CN only when Organization is absent) against the exact manifest Publisher. The signer subject and certificate DER SHA-256 fingerprint are included in immutable approval evidence. A valid chain or matching CN cannot override a conflicting Organization.
+
 ## Implementation work
 
 1. Implement generic manifest + Authenticode identity verification for packages without vendor release APIs; retain DBeaver's stronger official release SHA-256 cross-check as an additional control.
@@ -51,9 +53,9 @@ Run from the repository root in PowerShell after `scripts/setup.ps1` has created
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\acceptance\P6-609-C\verify_generic_publishers.ps1
 ```
 
-The script checks two unrelated publishers using exact WinGet versions: GitHub Desktop (`GitHub.GitHubDesktop` 3.7.0) and Discord (`Discord.Discord` 1.0.9269). It independently reads the manifest, downloads the installer into a temporary directory, verifies manifest SHA-256, invokes Windows Authenticode verification, and requires the signer Organization to match the manifest Publisher. It prints the signer subject and certificate fingerprint for each package.
+The script checks two unrelated publishers using exact WinGet versions: GitHub Desktop (`GitHub.GitHubDesktop` 3.7.0) and Figma (`Figma.Figma` 126.12.8). It independently reads the manifest, downloads the installer into a temporary directory, verifies manifest SHA-256, invokes Windows Authenticode verification, requires the signer identity to match the manifest Publisher, and confirms the certificate fingerprint is bound into immutable evidence. For Figma, it also confirms the optional GitHub release check reports NOT_CHECKED with publisher_url_unsupported while the generic Authenticode identity path remains mandatory.
 
-**The script does not execute either installer, does not invoke WinGet install, and does not install software.** Temporary installer files are deleted after each verification. A mismatch or unsupported redirect fails closed.
+**The script does not execute either installer, does not invoke WinGet install, and does not install software.** Temporary installer files are deleted after each verification. A mismatch, missing certificate identity, or unsupported redirect fails closed.
 
 ## Acceptance boundary
 

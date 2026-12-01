@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import tempfile
 import uuid
 from datetime import UTC, datetime
@@ -12,7 +13,7 @@ from typing import ClassVar, Literal
 from urllib.parse import urljoin, urlsplit
 
 import requests
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from agent_backend.software_catalog import WindowsMsixSignatureVerifier
 from agent_backend.software_discovery import InstallerCandidate
@@ -57,6 +58,7 @@ class InstallerStageError(RuntimeError):
         "installer SHA-256 did not match the approved release digest": ("installer_manifest_hash_mismatch", "Downloaded SHA-256 did not match the WinGet manifest digest."),
         "installer SHA-256 did not match the official release asset": ("installer_official_hash_mismatch", "Downloaded SHA-256 did not match the official release asset digest."),
         "Windows Authenticode signature verification failed": ("authenticode_verification_failed", "Windows Authenticode signature integrity verification failed."),
+        "Windows Authenticode signer identity is unavailable": ("authenticode_signer_identity_unavailable", "Windows Authenticode did not provide a usable signer identity and certificate fingerprint."),
         "official installer source returned an unsuccessful response": ("installer_source_http_error", "Official installer source returned an unsuccessful HTTP status."),
         "official installer redirect chain was invalid": ("installer_redirect_invalid", "Official installer redirect chain was missing or exceeded its limit."),
         "official installer redirect target was not trusted": ("installer_redirect_untrusted", "Installer redirect target was outside the approved HTTPS host set."),
@@ -98,11 +100,10 @@ class StagedInstaller(BaseModel):
     architecture: Literal["x86", "x64", "arm64"]
     file_path: str
     file_size: int
-    sha256: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     authenticode_valid: Literal[True] = True
-    # Optional signer metadata is informational only and never matched to Publisher.
-    signature_subject: str | None = None
-    signature_sha256: str | None = None
+    signature_subject: str = Field(min_length=1, max_length=1000)
+    signature_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     official_release_url: str | None = None
     staged_at: str
 
@@ -297,6 +298,16 @@ class InstallerStager:
                     "Windows Authenticode signature verification failed",
                     diagnostic_fields={"winverifytrust_hresult": safe_hresult} if safe_hresult else None,
                 )
+            if (
+                not isinstance(signature_subject, str)
+                or not signature_subject.strip()
+                or len(signature_subject) > 1000
+                or not isinstance(signature_sha256, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{64}", signature_sha256)
+            ):
+                raise InstallerStageError(
+                    "Windows Authenticode signer identity is unavailable"
+                )
 
             final_path = root / f"installer-{uuid.uuid4().hex}{suffix}"
             os.replace(temp_path, final_path)
@@ -309,8 +320,8 @@ class InstallerStager:
                 file_size=total,
                 sha256=actual_sha256,
                 authenticode_valid=True,
-                signature_subject=signature_subject,
-                signature_sha256=signature_sha256,
+                signature_subject=signature_subject.strip(),
+                signature_sha256=signature_sha256.lower(),
                 official_release_url=candidate.official_release_url,
                 staged_at=self._clock(),
             )

@@ -25,6 +25,26 @@ _store: RuntimeDiagnosticsStore | None = None
 _workflow_context: ContextVar[str] = ContextVar(
     "runtime_diagnostics_workflow_id", default="unknown"
 )
+_PUBLISHER_REASON_CODES = {
+    "publisher_url_missing",
+    "publisher_url_unsupported",
+    "official_release_unavailable",
+}
+_EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
+    **{
+        f"PUBLISHER_{status}": {
+            "check_scope": {"official_release_metadata"},
+            "reason_code": _PUBLISHER_REASON_CODES | {None},
+        }
+        for status in ("NOT_CHECKED", "VERIFIED", "MISMATCH", "UNAVAILABLE")
+    },
+    "INSTALLER_VERIFICATION_COMPLETED": {
+        "manifest_sha256_verified": {True},
+        "authenticode_chain_verified": {True},
+        "publisher_identity_matched": {True},
+        "signer_fingerprint_bound": {True},
+    },
+}
 
 
 class RuntimeDiagnosticsStore:
@@ -193,7 +213,16 @@ def emit_event(
     if not is_enabled():
         return
     safe_fields: dict[str, Any] = {}
+    allowlist = _EVENT_FIELD_ALLOWLIST.get(event_code)
     for key, value in (fields or {}).items():
+        if allowlist is not None:
+            allowed = allowlist.get(key)
+            if allowed is None:
+                continue
+            if isinstance(allowed, set) and (type(value) not in {str, int, float, bool, type(None)} or value not in allowed):
+                continue
+            if isinstance(allowed, type) and type(value) is not allowed:
+                continue
         normalized_key = key.casefold().replace("-", "_")
         sensitive_markers = (
             "authorization", "cookie", "password", "token", "api_key",

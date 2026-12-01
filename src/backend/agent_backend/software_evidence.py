@@ -1,8 +1,4 @@
-"""Backend-only registry for immutable, short-lived installer evidence.
-
-All packages use the same installer SHA-256 verification policy. Authenticode
-checks signature integrity only; signer identity is never compared with Publisher.
-"""
+"""Backend-only registry for immutable, short-lived installer evidence."""
 
 from __future__ import annotations
 
@@ -14,6 +10,7 @@ from typing import ClassVar
 
 from pydantic import ValidationError
 
+from agent_backend.publisher_identity import publisher_matches_signer
 from agent_backend.software_approval import (
     InstallApprovalBinding,
     VerifiedPackageEvidence,
@@ -38,6 +35,7 @@ class EvidenceRejected(ValueError):
         "unchecked publisher candidate contained unexpected vendor release claims": ("unexpected_publisher_claims", "Unverified candidate contained unexpected official publisher claims."),
         "verified vendor release did not match the exact manifest candidate": ("official_release_manifest_mismatch", "Official release evidence did not match the exact WinGet manifest candidate."),
         "package publisher source check did not pass": ("publisher_source_check_failed", "Official publisher source verification did not pass."),
+        "Authenticode signer identity does not match manifest Publisher": ("publisher_identity_mismatch", "Authenticode signer identity did not match the exact WinGet manifest Publisher."),
         "staged installer does not prove the exact candidate and signer": ("staged_installer_evidence_mismatch", "Staged file hash, version, architecture, or Authenticode proof did not match the selected candidate."),
         "staged installer release origin does not match the candidate": ("official_release_origin_mismatch", "Staged installer release origin did not match the verified candidate."),
         "discovery or staging timestamp is invalid": ("invalid_evidence_timestamp", "Discovery or staging timestamp could not be parsed."),
@@ -107,6 +105,8 @@ class SoftwareEvidenceRegistry:
             or staged.authenticode_valid is not True
         ):
             raise EvidenceRejected("staged installer does not prove the exact candidate and signer")
+        if not publisher_matches_signer(candidate.publisher, staged.signature_subject):
+            raise EvidenceRejected("Authenticode signer identity does not match manifest Publisher")
         if staged.official_release_url != candidate.official_release_url:
             raise EvidenceRejected("staged installer release origin does not match the candidate")
 
@@ -150,6 +150,8 @@ class SoftwareEvidenceRegistry:
                 repository_commit=candidate.repository_commit,
                 installer_sha256=candidate.installer_sha256,
                 manifest_sha256=candidate.manifest_sha256,
+                signer_subject=staged.signature_subject,
+                signer_certificate_sha256=staged.signature_sha256,
                 architecture=candidate.architecture,
                 scope=candidate.scope,
                 verified_at=verified_at,

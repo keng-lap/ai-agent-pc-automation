@@ -36,6 +36,8 @@ def _binding(**overrides):
         "repository_commit": "a" * 40,
         "installer_sha256": "b" * 64,
         "manifest_sha256": "c" * 64,
+        "signer_subject": "CN=Contoso, O=Contoso Ltd.",
+        "signer_certificate_sha256": "d" * 64,
         "architecture": "x64",
         "scope": "user",
         "verified_at": now - timedelta(seconds=1),

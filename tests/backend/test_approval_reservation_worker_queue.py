@@ -57,6 +57,8 @@ def make_binding():
         repository_commit="b" * 40,
         installer_sha256="c" * 64,
         manifest_sha256="d" * 64,
+        signer_subject="CN=DBeaver, O=DBeaver Corp",
+        signer_certificate_sha256="e" * 64,
         architecture="x64",
         scope="user",
         verified_at=NOW,

@@ -38,9 +38,15 @@ class FakeSource:
         bad_url=False,
         wrap_base64=False,
         publisher_url=None,
+        package_id=PACKAGE_ID,
+        package_name="Acme Editor",
+        publisher="Acme Inc",
     ):
         self.calls = []
         self.wrap_base64 = wrap_base64
+        self.package_id = package_id
+        package_parts = package_id.split(".")
+        self.manifest_folder = f"{package_id[0].lower()}/" + "/".join(package_parts)
         installer = {
             "Architecture": "x64",
             "Scope": "user" if not bad_scope else "machine",
@@ -54,25 +60,25 @@ class FakeSource:
         if bad_url:
             installer["InstallerUrl"] = "http://127.0.0.1/installer.exe"
         self.documents = {
-            "Acme.Editor.yaml": {
-                "PackageIdentifier": PACKAGE_ID,
+            f"{package_id}.yaml": {
+                "PackageIdentifier": package_id,
                 "PackageVersion": VERSION,
                 "DefaultLocale": "en-US",
                 "ManifestType": "version",
                 "ManifestVersion": "1.10.0",
             },
-            "Acme.Editor.locale.en-US.yaml": {
-                "PackageIdentifier": PACKAGE_ID,
+            f"{package_id}.locale.en-US.yaml": {
+                "PackageIdentifier": package_id,
                 "PackageVersion": VERSION,
                 "PackageLocale": "en-US",
-                "PackageName": "Acme Editor",
-                "Publisher": "Acme Inc",
+                "PackageName": package_name,
+                "Publisher": publisher,
                 **({"PublisherUrl": publisher_url} if publisher_url else {}),
                 "ManifestType": "defaultLocale",
                 "ManifestVersion": "1.10.0",
             },
-            "Acme.Editor.installer.yaml": {
-                "PackageIdentifier": PACKAGE_ID,
+            f"{package_id}.installer.yaml": {
+                "PackageIdentifier": package_id,
                 "PackageVersion": VERSION,
                 "ManifestType": "installer",
                 "ManifestVersion": "1.10.0",
@@ -88,9 +94,9 @@ class FakeSource:
             payload = {"sha": COMMIT}
         elif path.startswith("repos/acme/editor/releases/tags/"):
             payload = {"message": "Not Found"}
-        elif path.endswith("/Acme/Editor"):
+        elif path.endswith("/" + self.manifest_folder):
             payload = [{"name": VERSION, "type": "dir"}]
-        elif path.endswith(f"/{VERSION}"):
+        elif path.endswith(f"/{self.manifest_folder}/{VERSION}"):
             payload = [
                 {"name": name, "type": "file"}
                 for name in self.documents
@@ -239,9 +245,37 @@ def test_generic_github_release_without_api_digest_remains_optional_not_mismatch
     assert result.candidate.publisher_verification == "NOT_CHECKED"
 
 
-def test_non_github_publisher_url_uses_generic_manifest_hash_policy_without_hardcoded_lookup():
-    source = FakeSource(publisher_url="https://www.acme.example")
+def test_figma_publisher_url_reports_unsupported_optional_release_check():
+    source = FakeSource(
+        publisher_url="https://www.figma.com/",
+        package_id="Figma.Figma",
+        package_name="Figma",
+        publisher="Figma, Inc.",
+    )
     result = WinGetManifestRepository(http_get=source.get).discover(
+        package_id="Figma.Figma",
+        version=VERSION,
+        architecture="x64",
+    )
+
+    assert result.status == "CONDITIONAL"
+    assert result.candidate is not None
+    assert result.candidate.publisher_verification == "NOT_CHECKED"
+    assert result.candidate.publisher_check_reason_code == "publisher_url_unsupported"
+    assert "publisher_check_reason_code" not in result.candidate.model_dump(mode="json")
+    assert not any("api.github.com/repos/acme/editor/" in call[0] for call in source.calls)
+
+
+def test_unavailable_optional_release_check_has_safe_reason_code():
+    source = FakeSource(publisher_url="https://github.com/acme/editor")
+    original_get = source.get
+
+    def unavailable_release(url, **kwargs):
+        if request_path(url) == "repos/acme/editor/releases/tags/" + VERSION:
+            return FakeResponse({}, status_code=503)
+        return original_get(url, **kwargs)
+
+    result = WinGetManifestRepository(http_get=unavailable_release).discover(
         package_id=PACKAGE_ID,
         version=VERSION,
         architecture="x64",
@@ -250,7 +284,7 @@ def test_non_github_publisher_url_uses_generic_manifest_hash_policy_without_hard
     assert result.status == "CONDITIONAL"
     assert result.candidate is not None
     assert result.candidate.publisher_verification == "NOT_CHECKED"
-    assert not any("api.github.com/repos/acme/editor/" in call[0] for call in source.calls)
+    assert result.candidate.publisher_check_reason_code == "official_release_unavailable"
 
 
 @pytest.mark.parametrize("manifest_type", ["nullsoft", "inno", "burn"])

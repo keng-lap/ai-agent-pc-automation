@@ -34,6 +34,8 @@ class VerifiedPackageEvidence(BaseModel):
     repository_commit: str = Field(pattern=r"^[0-9a-f]{40}$")
     installer_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    signer_subject: str = Field(min_length=1, max_length=1000)
+    signer_certificate_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     architecture: Literal["x86", "x64", "arm64"]
     scope: Literal["user", "machine"]
     verified_at: datetime

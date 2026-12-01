@@ -4,12 +4,18 @@ on:
   pull_request:
     paths:
       - "src/backend/agent_backend/software_discovery.py"
+      - "src/backend/agent_backend/publisher_identity.py"
       - "src/backend/agent_backend/software_staging.py"
       - "src/backend/agent_backend/software_evidence.py"
       - "src/backend/agent_backend/software_approval.py"
+      - "src/backend/agent_backend/software_install_api.py"
+      - "src/backend/agent_backend/runtime_diagnostics.py"
       - "tests/backend/test_software_discovery.py"
+      - "tests/backend/test_publisher_identity.py"
       - "tests/backend/test_software_staging.py"
       - "tests/backend/test_software_evidence.py"
+      - "tests/backend/test_software_install_api.py"
+      - "tests/backend/test_runtime_diagnostics.py"
       - "scripts/acceptance/P6-609-C/**"
       - "src/backend/pyproject.toml"
       - ".github/workflows/windows-publisher-trust.yml"
@@ -18,12 +24,18 @@ on:
       - main
     paths:
       - "src/backend/agent_backend/software_discovery.py"
+      - "src/backend/agent_backend/publisher_identity.py"
       - "src/backend/agent_backend/software_staging.py"
       - "src/backend/agent_backend/software_evidence.py"
       - "src/backend/agent_backend/software_approval.py"
+      - "src/backend/agent_backend/software_install_api.py"
+      - "src/backend/agent_backend/runtime_diagnostics.py"
       - "tests/backend/test_software_discovery.py"
+      - "tests/backend/test_publisher_identity.py"
       - "tests/backend/test_software_staging.py"
       - "tests/backend/test_software_evidence.py"
+      - "tests/backend/test_software_install_api.py"
+      - "tests/backend/test_runtime_diagnostics.py"
       - "scripts/acceptance/P6-609-C/**"
       - "src/backend/pyproject.toml"
       - ".github/workflows/windows-publisher-trust.yml"
@@ -48,6 +60,6 @@ jobs:
         run: python -m venv .venv
       - name: Install backend and test dependencies
         run: .\.venv\Scripts\python.exe -m pip install -e "src/backend[dev]"
-      - name: Verify two unrelated signed publishers without installing
+      - name: Verify real signed installers without installing
         shell: powershell
         run: .\scripts\acceptance\P6-609-C\verify_generic_publishers.ps1

@@ -38,6 +38,12 @@ class AcceptSignature:
         self.paths.append(path)
         return self.accepted
 
+    def verify_with_identity(self, path):
+        self.paths.append(path)
+        if not self.accepted:
+            return False, None, None
+        return True, "CN=Acme Editor, O=Acme Inc", "d" * 64
+
 
 class RejectSignatureWithDiagnostics:
     def verify_with_diagnostics(self, path):
@@ -305,22 +311,24 @@ class AcceptSignatureWithSubject:
         return True, "CN=Trusted Test Publisher, O=Trusted Test Publisher"
 
 
-def test_stager_carries_subject_only_from_signature_verifier(tmp_path):
+def test_stager_rejects_authenticode_verifier_without_certificate_fingerprint(tmp_path):
     body = b"verified-installer-bytes"
-    staged = InstallerStager(
-        http_get=lambda *args, **kwargs: FakeResponse(body),
+    response = FakeResponse(body)
+    with pytest.raises(InstallerStageError, match="signer identity is unavailable"):
+        InstallerStager(
+        http_get=lambda *args, **kwargs: response,
         signature_verifier=AcceptSignatureWithSubject(),
         clock=lambda: "2026-11-12T00:00:00Z",
     ).stage(make_candidate(body), staging_root=tmp_path)
 
-    assert staged.authenticode_valid is True
-    assert staged.signature_subject == "CN=Trusted Test Publisher, O=Trusted Test Publisher"
+    assert response.closed is True
+    assert list(tmp_path.iterdir()) == []
 
 
 class AcceptSignatureWithIdentity:
     def verify_with_identity(self, path):
         assert Path(path).is_file()
-        return True, "CN=Trusted Test Publisher, O=Trusted Test Publisher", "d" * 64
+        return True, "CN=Acme Editor, O=Acme Inc", "d" * 64
 
 
 def test_stager_carries_verified_certificate_fingerprint(tmp_path):
@@ -332,7 +340,7 @@ def test_stager_carries_verified_certificate_fingerprint(tmp_path):
     ).stage(make_candidate(body), staging_root=tmp_path)
 
     assert staged.authenticode_valid is True
-    assert staged.signature_subject == "CN=Trusted Test Publisher, O=Trusted Test Publisher"
+    assert staged.signature_subject == "CN=Acme Editor, O=Acme Inc"
     assert staged.signature_sha256 == "d" * 64
 
 
