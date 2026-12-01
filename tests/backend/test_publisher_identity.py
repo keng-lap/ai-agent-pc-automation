@@ -1,6 +1,7 @@
 """Tests for conservative manifest Publisher and Authenticode subject matching."""
 
 import pytest
+
 from agent_backend.publisher_identity import publisher_matches_signer
 
 
