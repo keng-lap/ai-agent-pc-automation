@@ -36,11 +36,11 @@ from .runtime_diagnostics import (
     set_workflow_context,
 )
 from .runtime_privilege import enforce_backend_not_elevated
+from .secondary_discovery_api import router as secondary_discovery_router
 from .security import LocalWebSecurityMiddleware
 from .software_approval_api import router as software_approval_router
 from .software_discovery_api import router as software_discovery_router
 from .software_install_api import router as software_install_router
-from .secondary_discovery_api import router as secondary_discovery_router
 from .software_install_worker import SoftwareInstallWorker
 
 

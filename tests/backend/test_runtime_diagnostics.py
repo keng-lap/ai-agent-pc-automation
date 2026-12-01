@@ -162,10 +162,12 @@ def test_exception_events_include_safe_stack_without_exception_message(caplog):
 
 
 def test_diagnostics_store_persists_and_exports_bounded_structured_events(tmp_path):
+    from datetime import UTC, datetime
+
     store = diagnostics.RuntimeDiagnosticsStore(tmp_path / "diagnostics" / "runtime.sqlite3")
     try:
         event = {
-            "timestamp": "2026-11-24T00:00:00+00:00",
+            "timestamp": datetime.now(UTC).isoformat(),
             "severity": "ERROR",
             "event_code": "MANIFEST_SOURCE_UNAVAILABLE_OR_INVALID",
             "component": "manifest",

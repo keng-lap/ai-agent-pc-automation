@@ -5,13 +5,13 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .runtime_diagnostics import emit_event
-from .software_catalog import CatalogUnavailable, MicrosoftWinGetCatalogIndex
-from .software_discovery_orchestrator import search_catalog_first
 from .secondary_software_discovery import (
     NpmDiscovery,
     ScoopDiscovery,
     SecondaryDiscoveryError,
 )
+from .software_catalog import CatalogUnavailable, MicrosoftWinGetCatalogIndex
+from .software_discovery_orchestrator import search_catalog_first
 
 router = APIRouter()
 _scoop = ScoopDiscovery()

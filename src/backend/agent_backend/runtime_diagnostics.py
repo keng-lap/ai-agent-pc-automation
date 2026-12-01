@@ -32,7 +32,6 @@ class RuntimeDiagnosticsStore:
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         self._adapter = create_platform_secure_storage()
 
     def _initialize(self, connection: sqlite3.Connection) -> None:
