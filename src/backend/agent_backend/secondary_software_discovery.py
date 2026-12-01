@@ -168,7 +168,8 @@ def _validate_query(query: str) -> str:
     if not isinstance(query, str):
         raise SecondaryDiscoveryError("query_invalid")
     value = " ".join(query.split())
-    if not 2 <= len(value) <= MAX_QUERY or any(ord(char) < 32 for char in value):
+    if (not 2 <= len(value) <= MAX_QUERY or any(ord(char) < 32 for char in value)
+            or value.casefold().startswith(("http://", "https://", "ftp://"))):
         raise SecondaryDiscoveryError("query_invalid")
     return value
 
