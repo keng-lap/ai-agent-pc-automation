@@ -74,18 +74,22 @@ def _split_escaped(value: str, delimiters: set[str]) -> list[str]:
     pieces: list[str] = []
     current: list[str] = []
     escaped = False
+    quoted = False
     for character in value:
         if escaped:
             current.extend(("\\", character))
             escaped = False
         elif character == "\\":
             escaped = True
-        elif character in delimiters:
+        elif character == '"':
+            current.append(character)
+            quoted = not quoted
+        elif character in delimiters and not quoted:
             pieces.append("".join(current))
             current.clear()
         else:
             current.append(character)
-    if escaped:
+    if escaped or quoted:
         return []
     pieces.append("".join(current))
     return pieces
@@ -93,21 +97,30 @@ def _split_escaped(value: str, delimiters: set[str]) -> list[str]:
 
 def _split_first_unescaped(value: str, delimiter: str) -> tuple[str, str] | None:
     escaped = False
+    quoted = False
     for index, character in enumerate(value):
         if escaped:
             escaped = False
         elif character == "\\":
             escaped = True
-        elif character == delimiter:
+        elif character == '"':
+            quoted = not quoted
+        elif character == delimiter and not quoted:
             return value[:index], value[index + 1:]
     return None
 
 
 def _unescape_value(value: str) -> str | None:
+    if value.startswith('"') or value.endswith('"'):
+        if len(value) < 2 or not (value.startswith('"') and value.endswith('"')):
+            return None
+        value = value[1:-1]
     output: list[str] = []
     index = 0
     while index < len(value):
         if value[index] != "\\":
+            if value[index] == '"':
+                return None
             output.append(value[index])
             index += 1
             continue
