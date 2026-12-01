@@ -48,6 +48,9 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 | T-08 | Duplicate names collapse different editions/products | Similar names | Wrong candidate selection | Preserve exact IDs; dedupe only with strong identity match | B-02 | Similar display names can confuse users |
 | T-09 | Discovery result reaches install approval/worker | Accidental wiring | Unauthorized install | Separate candidate type; zero-call spy tests; existing WinGet install contract untouched | I-01 | None if isolation tests hold |
 | T-10 | Source outage incorrectly appears as NOT FOUND | Partial failures | Misleading absence claim | Per-source status and aggregate partial/unavailable state | F-05 | External availability varies |
+| T-11 | Forged or malformed search-all response is rendered as trusted evidence | Backend/proxy defect or compromised response | Misleading source/trust display or incorrect selection | Validate the complete response and fixed HTTPS source hosts; fail closed with no candidate actions | FE-N-02 | Browser validation is presentation defense only |
+| T-12 | Scoop/npm candidate is passed to WinGet discovery or install endpoints | UI wiring or forged event | Cross-source identity confusion and unauthorized install proposal | Separate candidate type; allow manifest discovery only for a returned WinGet package ID; secondary selection is metadata-only | FE-N-03 | Backend remains authoritative |
+| T-13 | Model-suggested npm source enables npm search for a desktop request | Confused deputy between model and user intent | Unwanted registry query and misleading package matches | Derive `explicit_node_intent` only from explicit Node/npm wording in the original user message | FE-N-01 | Client signal is a search hint, never install authority |
 
 ## 6. Security invariants
 - No discovery request accepts an arbitrary URL, host, repository, bucket, or registry.
@@ -57,6 +60,10 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 - npm is unreachable for generic Windows desktop-app intent.
 - Chocolatey scripts, Scoop manifests, npm lifecycle scripts, and package binaries are never downloaded or executed.
 - Candidate results cannot be passed to existing approval, staging, queue, or worker APIs.
+- Frontend schema validation requires `install_authorized: false`, coherent orchestration status, exact source identity, and source-specific fixed HTTPS hosts before rendering candidates.
+- Only a candidate whose source is `microsoft-winget-source2` and whose exact package ID appears in the validated result may enter WinGet manifest discovery.
+- Selecting a Scoop/npm candidate performs no API call; it only reveals bounded metadata and limitations.
+- `explicit_node_intent` is derived from the original user text, never from model output or candidate metadata.
 - Partial source failure is reported as partial/unavailable, never silently as NOT FOUND.
 - Existing WinGet install approval digest and worker behavior remain unchanged.
 
@@ -68,6 +75,8 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 | npm | Explicit developer-tool intent only | Generic fallback | npm is not a desktop-app catalog |
 | URLs | Fixed backend-owned origins | User/model-provided endpoints | Prevent SSRF |
 | Side effects | Discovery-only | Auto-download/install | No capability expansion |
+| Frontend intent | Pass npm intent only for explicit Node/npm wording in the user's original message | Trust Gemini's suggested source | Provider output is untrusted and cannot authorize broader search |
+| Secondary selection | Display selected metadata and limitations without calling install APIs | Coerce secondary source IDs into WinGet IDs | Prevent cross-source identity confusion |
 
 ## 8. Verification plan
 | Test ID | Positive / negative / boundary / failure | Expected result | Evidence / runner |
@@ -80,6 +89,11 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 | N-04 | Chocolatey script payload | No package content fetch or execution | HTTP/process spies |
 | N-05 | Unknown Scoop bucket | Rejected; no network call | HTTP spy |
 | I-01 | Candidate result returned | Zero approval, staging, queue, worker calls | Integration spies |
+| FE-P-01 | User submits an explicit npm/Node.js request | Search-all receives explicit intent; metadata candidates render with source, version and limitations | Frontend unit + HTTP client tests |
+| FE-P-02 | User selects a WinGet candidate | Existing exact-package manifest/discovery path runs | Existing frontend regression tests |
+| FE-N-01 | Desktop request without explicit Node/npm intent | `explicit_node_intent=false`; npm is shown as skipped | Frontend unit test |
+| FE-N-02 | Response claims install authorization or has malformed/untrusted source URL | Fail closed; no candidate action or side-effect API call | Frontend unit test |
+| FE-N-03 | User selects Scoop/npm candidate | Metadata is selected; zero manifest, proposal, approval, download or install calls | Frontend unit test |
 | B-01 | Oversized/slow payload | Bounded failure | Failure injection |
 | B-02 | Same name, different IDs | Preserve separate candidates | Normalization tests |
 | F-03 | Redirect response | Reject without following | HTTP fake |

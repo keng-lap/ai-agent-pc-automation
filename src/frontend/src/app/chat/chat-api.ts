@@ -68,6 +68,46 @@ export interface SoftwareCatalogSearchResponse {
   candidates: SoftwareCatalogCandidate[];
 }
 
+export type SoftwareDiscoverySource = 'microsoft-winget-source2' | 'scoop' | 'npm';
+
+export interface WinGetDiscoveryCandidate extends SoftwareCatalogCandidate {
+  source: 'microsoft-winget-source2';
+}
+
+export interface SecondaryDiscoveryCandidate {
+  source: 'scoop' | 'npm';
+  source_id: string;
+  name: string;
+  version: string;
+  description: string | null;
+  source_url: string;
+  homepage: string | null;
+  repository: string | null;
+  integrity: string | null;
+  publisher: string | null;
+  checked_at: string;
+  status: 'CONDITIONAL';
+  limitations: string[];
+}
+
+export type SoftwareDiscoveryCandidate = WinGetDiscoveryCandidate | SecondaryDiscoveryCandidate;
+
+export interface SoftwareDiscoverySourceResult {
+  source: SoftwareDiscoverySource;
+  status: 'MATCHES' | 'NO_MATCHES' | 'SKIPPED' | 'UNAVAILABLE';
+  reason?: 'explicit_node_intent_required';
+  failure_code?: string;
+}
+
+export interface SoftwareMultiSourceSearchResponse {
+  status: 'WINGET_CANDIDATES' | 'SECONDARY_CANDIDATES' | 'NO_CANDIDATES';
+  primary_source: 'microsoft-winget-source2';
+  fallback_attempted: boolean;
+  install_authorized: false;
+  candidates: SoftwareDiscoveryCandidate[];
+  source_results: SoftwareDiscoverySourceResult[];
+}
+
 export interface SoftwareInstallerCandidate {
   package_id: string;
   package_name: string;
@@ -295,6 +335,18 @@ export class ChatApi {
     return this.http.post<SoftwareCatalogSearchResponse>('/api/software/discovery/search', {
       query,
       limit,
+    });
+  }
+
+  searchSoftwareAcrossSources(
+    query: string,
+    explicitNodeIntent: boolean,
+    limit = 10,
+  ): Observable<SoftwareMultiSourceSearchResponse> {
+    return this.http.post<SoftwareMultiSourceSearchResponse>('/api/software/discovery/search-all', {
+      query,
+      limit,
+      explicit_node_intent: explicitNodeIntent,
     });
   }
 

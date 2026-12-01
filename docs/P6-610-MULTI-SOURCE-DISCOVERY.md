@@ -1,11 +1,11 @@
 # P6-610 — Multi-source Software Discovery
 
 ## Status
-**Implementation in progress (2026-12-01).** Read-only Scoop and explicit-intent npm adapters, authenticated secondary discovery, and a WinGet-first orchestration endpoint have been added. The orchestration falls back only after a successful empty WinGet catalog result; primary catalog trust/availability failures stop the request. This does not authorize downloading, staging, approving, or executing installers or package scripts. Tests are authored; CI/local execution remains pending.
+**Implementation in progress (2026-12-01).** Read-only Scoop and explicit-intent npm adapters, authenticated secondary discovery, a WinGet-first orchestration endpoint, and frontend `search-all` integration are implemented. Secondary candidates remain metadata-only and cannot enter the WinGet install flow. Local verification passed; final GitHub CI and independent review remain release gates.
 
 - Base: main at b86e5cd1b10f04af29be2aee666a378f0825fc36
 - Branch: feat/P6-610-multi-source-discovery
-- Scope: backend discovery adapters, strict candidate contracts, and Thai-first candidate presentation only if required.
+- Scope: backend discovery adapters, strict candidate contracts, and Thai/English Chat presentation for source-attributed candidates.
 - Existing WinGet install, approval, TOTP, release authorization, queue, worker, and verification paths remain unchanged.
 
 ## User outcome
@@ -20,7 +20,8 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 6. CDN URLs are never treated as registries or trust anchors. A CDN asset may be reported only when referenced by an official publisher page or a source candidate whose provenance is recorded.
 
 ## Required behavior
-- Existing WinGet search/discovery routes remain unchanged. The authenticated `/api/software/discovery/search-all` endpoint performs WinGet-first lookup and invokes secondary discovery only after a successful empty result. Frontend integration/presentation of secondary candidates is still pending; the existing UI continues to use the original WinGet-only route. Chocolatey is deferred.
+- Existing WinGet search/discovery routes remain unchanged. The authenticated `/api/software/discovery/search-all` endpoint performs WinGet-first lookup and invokes secondary discovery only after a successful empty result. The Chat UI uses this endpoint, preserves source identity, and requires a user click to select any candidate. Selecting WinGet continues through the original manifest-verification and install-approval flow; selecting Scoop/npm only displays metadata and limitations. Chocolatey is deferred.
+- The frontend sets `explicit_node_intent` only when the original user message explicitly mentions npm, Node.js, or a Node package/tool/library/module/dependency. Gemini's suggested source does not grant npm intent.
 - Search requests are strict, bounded, read-only, rate-limited, and use fixed HTTPS origins. No arbitrary user-supplied URL, hostname, registry, bucket, feed, or API endpoint is accepted.
 - Normalize results into a backend-owned immutable candidate schema while retaining exact source identity and source-specific IDs.
 - Candidate metadata includes product/edition, publisher (or explicit unknown), source and source package identity, exact version, official/source URL, installer origin/domain if published as metadata, architecture/scope only when explicitly evidenced, digest/integrity evidence when present, signature evidence only when independently checked, checked-at time, and explicit limitations/trust outcome.
@@ -75,8 +76,8 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - AC6: invalid input, arbitrary URLs, unsupported sources, redirects, oversized responses, timeouts, rate limits, malformed JSON, and upstream failures fail closed per source without crashing the entire response.
 - AC7: no HTTP path invokes WinGet, Chocolatey, Scoop, npm CLI, download/staging, installer, or script execution.
 - AC8: tests prove discovery-only routes cannot create approval evidence, queue records, or worker calls.
-- AC9: frontend integration is pending; when implemented it must show source and trust state and must not present CONDITIONAL/BLOCKED as install-ready.
-- AC10: CI, Ruff, backend tests, frontend tests/build, and applicable security checks must pass before PR is ready. No CI run is currently visible; not yet verified.
+- AC9: the Chat UI consumes `search-all`, shows source, version, and trust limitations, requires manual selection, and never routes Scoop/npm candidates to WinGet discovery or installation.
+- AC10: CI, Ruff, backend tests, frontend tests/build, and applicable security checks must pass before PR is ready. Results are recorded after the final run.
 
 ## Test plan
 - Positive: exact WinGet result; fallback Scoop; explicit npm CLI query; publisher corroboration.
@@ -84,7 +85,17 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - Boundary: query/name/version lengths, result counts, response sizes, timeout and concurrency caps, duplicate package IDs, prerelease versions.
 - Failure injection: timeout, DNS/TLS error, 3xx redirect, 4xx/5xx, malformed/truncated JSON, invalid content type, oversized body, partial source outage.
 - Isolation: spies assert zero calls to installer/download/staging/approval/queue/worker/package-manager handlers.
+- Frontend positive: authenticated Chat search calls `search-all`; a WinGet click continues to the existing manifest flow; secondary candidates retain source/version/limitations and can be selected for review.
+- Frontend negative: npm intent is false for ordinary desktop requests; malformed or install-authorized responses fail closed; selecting Scoop/npm makes zero manifest, proposal, approval, download, or install calls.
 - Regression: all existing WinGet discovery, manifest, trust, approval and install tests remain unchanged and pass.
+
+## Local verification (2026-12-01)
+- PASS `npm test -- --watch=false` — 55 frontend tests passed, including the existing WinGet manifest/version/install approval path.
+- PASS `npm run test:e2e` — 19 desktop/mobile E2E tests passed.
+- PASS `npm run build` — production build completed; Angular reported existing bundle and `app.css` budget warnings.
+- PASS `python -m pytest ../../tests/backend -q` from `src/backend` — 735 passed, 15 skipped.
+- PASS `ruff check agent_backend ../../tests/backend` from `src/backend`.
+- PENDING GitHub Actions for the final pushed commit; independent review remains pending.
 
 ## Explicit non-goals
 - No Chocolatey/Scoop/npm install adapter. Chocolatey discovery is deferred pending a supported non-executing client.
@@ -94,3 +105,4 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - No arbitrary web crawling, arbitrary registry/bucket support, or new AI provider.
 - No changes to chat history persistence or diagnostics retention.
 - No claim that a package is safe solely because it appears in a registry.
+- No secondary-source installer adapter or automatic source switching is added by the frontend integration.

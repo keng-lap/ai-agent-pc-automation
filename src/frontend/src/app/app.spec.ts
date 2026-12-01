@@ -6,11 +6,13 @@ import { map } from 'rxjs/operators';
 import { TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
-import { ChatApi, GeminiChatResponse, PlanReviewResponse, SoftwareCatalogSearchResponse, SoftwareDiscoveryResponse, UiLanguage } from './chat/chat-api';
+import { ChatApi, GeminiChatResponse, PlanReviewResponse, SoftwareCatalogSearchResponse, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse, UiLanguage } from './chat/chat-api';
 
 class FakeChatApi {
   calls: Array<{ message: string; language: UiLanguage; conversationId: string }> = [];
   catalogCalls: string[] = [];
+  multiSourceCalls: Array<{ query: string; explicitNodeIntent: boolean }> = [];
+  multiSourceResponder: ((query: string, explicitNodeIntent: boolean) => Observable<SoftwareMultiSourceSearchResponse>) | undefined;
   discoveryCalls: Array<{ packageId: string; version: string | null; architecture: string }> = [];
   catalogResponder: (query: string) => Observable<SoftwareCatalogSearchResponse> = () => of({
     status: 'CATALOG_MATCHES',
@@ -174,6 +176,35 @@ class FakeChatApi {
   searchSoftwareCatalog(query: string): Observable<SoftwareCatalogSearchResponse> {
     this.catalogCalls.push(query);
     return this.catalogResponder(query);
+  }
+
+  searchSoftwareAcrossSources(query: string, explicitNodeIntent: boolean): Observable<SoftwareMultiSourceSearchResponse> {
+    this.catalogCalls.push(query);
+    this.multiSourceCalls.push({ query, explicitNodeIntent });
+    if (this.multiSourceResponder) return this.multiSourceResponder(query, explicitNodeIntent);
+    return this.catalogResponder(query).pipe(map((result) => result.candidates.length
+      ? {
+          status: 'WINGET_CANDIDATES' as const,
+          primary_source: 'microsoft-winget-source2' as const,
+          fallback_attempted: false,
+          install_authorized: false as const,
+          candidates: result.candidates.map((candidate) => ({ source: 'microsoft-winget-source2' as const, ...candidate })),
+          source_results: [{ source: 'microsoft-winget-source2' as const, status: 'MATCHES' as const }],
+        }
+      : {
+          status: 'NO_CANDIDATES' as const,
+          primary_source: 'microsoft-winget-source2' as const,
+          fallback_attempted: true,
+          install_authorized: false as const,
+          candidates: [],
+          source_results: [
+            { source: 'microsoft-winget-source2' as const, status: 'NO_MATCHES' as const },
+            { source: 'scoop' as const, status: 'NO_MATCHES' as const },
+            explicitNodeIntent
+              ? { source: 'npm' as const, status: 'NO_MATCHES' as const }
+              : { source: 'npm' as const, status: 'SKIPPED' as const, reason: 'explicit_node_intent_required' as const },
+          ],
+        }));
   }
 
   discoverSoftware(packageId: string, version: string | null, architecture: 'x86' | 'x64' | 'arm64' = 'x64', scope: 'user' | 'machine' = 'user'): Observable<SoftwareDiscoveryResponse> {
@@ -510,11 +541,153 @@ describe('App chat UI (T-202)', () => {
 
     expect(api.calls.map((item) => item.message)).toEqual(['Prepare installation of Google Chrome']);
     expect(api.catalogCalls).toEqual(['Google Chrome']);
-    expect(fixture.nativeElement.textContent).toContain('ค้นหาจาก Microsoft WinGet Catalog');
+    expect(api.multiSourceCalls).toEqual([{ query: 'Google Chrome', explicitNodeIntent: false }]);
+    expect(fixture.nativeElement.textContent).toContain('ค้นหาซอฟต์แวร์จากหลายแหล่ง');
     expect(fixture.nativeElement.textContent).not.toContain('ผลการจำลอง');
     expect(fixture.nativeElement.textContent).not.toContain('ยืนยันตัวตนเพื่ออนุมัติ');
     expect(api.stepUpCalls).toEqual([]);
     expect(api.approvalCalls).toEqual([]);
+  });
+
+  it('requires explicit Node.js wording and keeps selected secondary candidates metadata-only', async () => {
+    api.multiSourceResponder = (_query, explicitNodeIntent) => of({
+      status: 'SECONDARY_CANDIDATES',
+      primary_source: 'microsoft-winget-source2',
+      fallback_attempted: true,
+      install_authorized: false,
+      candidates: explicitNodeIntent ? [
+        {
+          source: 'scoop', source_id: 'express', name: 'express', version: 'UNKNOWN',
+          description: null, source_url: 'https://github.com/ScoopInstaller/Main/blob/master/express.json',
+          homepage: null, repository: null, integrity: null, publisher: null,
+          checked_at: '2026-12-01T00:00:00Z', status: 'CONDITIONAL',
+          limitations: ['manifest_not_fetched', 'not_install_authorized'],
+        },
+        {
+          source: 'npm', source_id: 'express', name: 'express', version: '5.1.0',
+          description: 'Fast, unopinionated web framework',
+          source_url: 'https://registry.npmjs.org/express', homepage: 'https://expressjs.com',
+          repository: 'https://github.com/expressjs/express', integrity: 'sha512-example', publisher: null,
+          checked_at: '2026-12-01T00:00:00Z', status: 'CONDITIONAL',
+          limitations: ['registry_metadata_only', 'not_install_authorized'],
+        },
+      ] : [],
+      source_results: [
+        { source: 'microsoft-winget-source2', status: 'NO_MATCHES' },
+        { source: 'scoop', status: 'MATCHES' },
+        explicitNodeIntent
+          ? { source: 'npm', status: 'MATCHES' }
+          : { source: 'npm', status: 'SKIPPED', reason: 'explicit_node_intent_required' },
+      ],
+    });
+    await render();
+
+    send('Install npm package express');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.multiSourceCalls).toEqual([{ query: 'npm package express', explicitNodeIntent: true }]);
+    expect(fixture.nativeElement.textContent).toContain('Scoop Main');
+    expect(fixture.nativeElement.textContent).toContain('npm Registry');
+    expect(fixture.nativeElement.textContent).toContain('CONDITIONAL');
+    expect(fixture.nativeElement.textContent).toContain('5.1.0');
+
+    const npmCandidate = Array.from(
+      fixture.nativeElement.querySelectorAll('.software-candidate') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.includes('npm Registry'));
+    if (!npmCandidate) throw new Error('npm candidate was not rendered');
+    npmCandidate.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Candidate ที่เลือก — ตรวจสอบข้อมูลเท่านั้น');
+    expect(fixture.nativeElement.textContent).toContain('ไม่สามารถติดตั้ง Candidate จากแหล่งเสริมได้');
+    expect(api.discoveryCalls).toEqual([]);
+    expect(api.proposalCalls).toEqual([]);
+    expect(api.approvalChallengeCalls).toEqual([]);
+    expect(api.softwareApprovalCalls).toEqual([]);
+  });
+
+  it('fails closed on an install-authorized or malformed multi-source response', async () => {
+    api.multiSourceResponder = () => of({
+      status: 'SECONDARY_CANDIDATES',
+      primary_source: 'microsoft-winget-source2',
+      fallback_attempted: true,
+      install_authorized: true,
+      candidates: [],
+      source_results: [],
+    } as unknown as SoftwareMultiSourceSearchResponse);
+    await render();
+
+    send('Install Google Chrome');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('รูปแบบที่ไม่ถูกต้อง');
+    expect(fixture.nativeElement.querySelector('.software-candidate')).toBeNull();
+    expect(api.discoveryCalls).toEqual([]);
+    expect(api.proposalCalls).toEqual([]);
+    expect(api.approvalChallengeCalls).toEqual([]);
+  });
+
+  it('rejects a secondary candidate with an untrusted source URL', async () => {
+    api.multiSourceResponder = () => of({
+      status: 'SECONDARY_CANDIDATES',
+      primary_source: 'microsoft-winget-source2',
+      fallback_attempted: true,
+      install_authorized: false,
+      candidates: [{
+        source: 'scoop', source_id: 'example', name: 'Example', version: 'UNKNOWN',
+        description: null, source_url: 'https://attacker.example/package.json',
+        homepage: null, repository: null, integrity: null, publisher: null,
+        checked_at: '2026-12-01T00:00:00Z', status: 'CONDITIONAL',
+        limitations: ['not_install_authorized'],
+      }],
+      source_results: [
+        { source: 'microsoft-winget-source2', status: 'NO_MATCHES' },
+        { source: 'scoop', status: 'MATCHES' },
+        { source: 'npm', status: 'SKIPPED', reason: 'explicit_node_intent_required' },
+      ],
+    } as unknown as SoftwareMultiSourceSearchResponse);
+    await render();
+
+    send('Install Sample Desktop App');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('รูปแบบที่ไม่ถูกต้อง');
+    expect(fixture.nativeElement.textContent).not.toContain('attacker.example');
+    expect(fixture.nativeElement.querySelector('.software-candidate')).toBeNull();
+    expect(api.discoveryCalls).toEqual([]);
+    expect(api.proposalCalls).toEqual([]);
+  });
+
+  it('does not request npm results for a desktop request without explicit Node.js intent', async () => {
+    api.multiSourceResponder = (_query, explicitNodeIntent) => of({
+      status: 'NO_CANDIDATES',
+      primary_source: 'microsoft-winget-source2',
+      fallback_attempted: true,
+      install_authorized: false,
+      candidates: [],
+      source_results: [
+        { source: 'microsoft-winget-source2', status: 'NO_MATCHES' },
+        { source: 'scoop', status: 'NO_MATCHES' },
+        explicitNodeIntent
+          ? { source: 'npm', status: 'NO_MATCHES' }
+          : { source: 'npm', status: 'SKIPPED', reason: 'explicit_node_intent_required' },
+      ],
+    });
+    await render();
+
+    send('Install Sample Desktop App');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.multiSourceCalls).toEqual([{ query: 'Sample Desktop App', explicitNodeIntent: false }]);
+    expect(fixture.nativeElement.textContent).toContain('ต้องระบุว่าเป็นแพ็กเกจ Node.js');
+    expect(fixture.nativeElement.querySelector('.software-candidate')).toBeNull();
+    expect(api.discoveryCalls).toEqual([]);
+    expect(api.proposalCalls).toEqual([]);
   });
 
   it('lets the user select an older WinGet version when it matches an official release', async () => {
