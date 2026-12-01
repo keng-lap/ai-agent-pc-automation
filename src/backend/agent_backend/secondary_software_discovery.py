@@ -76,7 +76,7 @@ class ScoopDiscovery:
     def search(self, query: str, *, limit: int = 5) -> tuple[DiscoveryCandidate, ...]:
         query = _validate_query(query)
         limit = _validate_limit(limit)
-        url = f"{GITHUB_API}/repos/{SCOOP_REPOSITORY}/git/trees/master?recursive=1"
+        url = f"{GITHUB_API}/repos/{SCOOP_REPOSITORY}/contents/bucket"
         response = None
         try:
             response = self._get(url, headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT},
@@ -87,15 +87,14 @@ class ScoopDiscovery:
         finally:
             if response is not None:
                 response.close()
-        tree = payload.get("tree") if isinstance(payload, dict) else None
-        if not isinstance(tree, list) or payload.get("truncated") is True:
-            raise SecondaryDiscoveryError("scoop_index_invalid_or_truncated")
+        if not isinstance(payload, list):
+            raise SecondaryDiscoveryError("scoop_index_invalid")
         needle = query.casefold()
         matches = []
-        for item in tree:
-            path = item.get("path") if isinstance(item, dict) else None
+        for item in payload:
+            path = item.get("name") if isinstance(item, dict) else None
             if (isinstance(path, str) and path.endswith(".json")
-                    and "/" not in path and needle in path[:-5].casefold()):
+                    and needle in path[:-5].casefold()):
                 matches.append(path)
                 if len(matches) >= limit:
                     break
