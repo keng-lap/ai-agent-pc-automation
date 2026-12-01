@@ -1,21 +1,22 @@
 """Read-only WinGet manifest discovery with fail-closed trust classification.
 
-This module reads the Microsoft-owned winget-pkgs repository over its fixed
-GitHub API origin. It never invokes WinGet, downloads installers, or executes
-package code. A manifest match is only a CONDITIONAL candidate until the
-downloaded installer's SHA-256, Authenticode chain, and signer identity against
-the exact manifest Publisher are verified before proposal creation.
+This module reads the Microsoft-owned winget-pkgs repository from a pinned
+commit using fixed GitHub web/raw origins. It never invokes WinGet, downloads
+installers, or executes package code. A manifest match is only a CONDITIONAL
+candidate until the downloaded installer's SHA-256, Authenticode chain, and
+signer identity against the exact manifest Publisher are verified before
+proposal creation.
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import ipaddress
 import json
 import os
 import re
-import time
+import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -25,10 +26,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from yaml.tokens import AliasToken, AnchorToken
 
 WINGET_REPOSITORY = "microsoft/winget-pkgs"
-GITHUB_API_ORIGIN = "https://api.github.com"
+WINGET_COMMITS_ATOM_URL = "https://github.com/microsoft/winget-pkgs/commits/master.atom"
+WINGET_RAW_ORIGIN = "https://raw.githubusercontent.com"
+WINGET_COMMIT_WEB_ORIGIN = "https://github.com"
 USER_AGENT = "ai-agent-pc-automation-trusted-discovery/1.0"
 MAX_RESPONSE_BYTES = 1_000_000
-MAX_MANIFEST_FILES = 12
+MAX_ATOM_BYTES = 1_000_000
 MAX_AVAILABLE_VERSIONS = 20
 PACKAGE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,159}$")
 # WinGet version directory names may contain vendor suffixes (for example,
@@ -189,6 +192,7 @@ class PublisherVerification(BaseModel):
     status: Literal["NOT_CHECKED", "VERIFIED", "MISMATCH", "UNAVAILABLE"]
     official_version: str | None = None
     official_release_url: str | None = None
+    official_installer_url: str | None = None
     official_asset_sha256: str | None = None
     official_asset_id: int | None = None
     reason_code: Literal[
@@ -397,6 +401,7 @@ class GitHubPublisherReleaseVerifier:
                 status="VERIFIED",
                 official_version=version,
                 official_release_url=expected_release_url,
+                official_installer_url=installer_url,
                 official_asset_sha256=official_sha256,
                 official_asset_id=asset_id,
             )
@@ -428,14 +433,22 @@ class DiscoveryResponse(BaseModel):
 
 
 class WinGetManifestRepository:
-    """Read exact package manifests from Microsoft's official GitHub repository."""
+    """Read exact pinned WinGet manifests without the GitHub REST Contents API."""
 
-    def __init__(self, *, http_get=None, clock=None, publisher_verifier=None) -> None:
+    def __init__(
+        self,
+        *,
+        http_get=None,
+        clock=None,
+        publisher_verifier=None,
+        fallback_latest_version: Callable[[str], str | None] | None = None,
+    ) -> None:
         self._http_get = http_get or requests.get
         self._clock = clock or _utc_now_iso
         self._publisher_verifier = publisher_verifier or GitHubPublisherReleaseVerifier(
             http_get=self._http_get
         )
+        self._fallback_latest_version = fallback_latest_version
 
     def discover(
         self,
@@ -449,142 +462,54 @@ class WinGetManifestRepository:
         if version is not None and not VERSION_PATTERN.fullmatch(version):
             raise ValueError("version contains unsupported characters")
 
-        commit = self._get_json(
-            f"/repos/{WINGET_REPOSITORY}/commits/master"
-        )
-        commit_sha = commit.get("sha") if isinstance(commit, dict) else None
-        if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
-            raise DiscoveryUnavailable("source revision response was invalid")
-
+        commit_sha = self._get_latest_commit_sha()
         manifest_root = _manifest_package_path(normalized_id)
-        version_entries = self._get_json(
-            f"/repos/{WINGET_REPOSITORY}/contents/{manifest_root}",
-            params={"ref": commit_sha},
-        )
-        if not isinstance(version_entries, list):
-            raise DiscoveryUnavailable("package version listing was invalid")
-
-        versions = tuple(
-            sorted(
-                {
-                    item["name"]
-                    for item in version_entries
-                    if isinstance(item, dict)
-                    and item.get("type") == "dir"
-                    and isinstance(item.get("name"), str)
-                    and VERSION_PATTERN.fullmatch(item["name"])
-                },
-                key=_version_sort_key,
-            )
-        )
-        if not versions:
-            raise DiscoveryNotFound("package has no published manifest versions")
         if version is None:
-            manifest_versions = versions[-MAX_AVAILABLE_VERSIONS:]
-            publisher_url = self._publisher_url_for_version(
+            fallback_version = self._get_fallback_latest_version(normalized_id)
+            fallback_documents = self._read_manifest_documents(
                 normalized_id,
-                versions[-1],
+                fallback_version,
                 commit_sha,
+                manifest_root,
+            )
+            default_locale = next(
+                document
+                for _name, _raw, document in fallback_documents
+                if document.get("ManifestType") == "defaultLocale"
+            )
+            publisher_url_value = default_locale.get("PublisherUrl")
+            publisher_url = (
+                publisher_url_value.strip()
+                if isinstance(publisher_url_value, str) and publisher_url_value.strip()
+                else None
             )
             official_versions = self._publisher_verifier.list_versions(publisher_url)
             if official_versions:
-                # The publisher's own release list is the primary version
-                # selector. Only expose exact versions that also have a
-                # pinned WinGet installer manifest for execution.
-                matched_versions = tuple(
-                    item for item in official_versions if item in versions
-                )[-MAX_AVAILABLE_VERSIONS:]
-                if matched_versions:
-                    return DiscoveryResponse(
-                        status="VERSION_REQUIRED",
-                        package_id=normalized_id,
-                        available_versions=matched_versions,
-                        manifest_versions=manifest_versions,
-                        official_versions=official_versions[-MAX_AVAILABLE_VERSIONS:],
-                    )
-            # Non-GitHub publisher sites and unavailable release APIs retain
-            # the generic WinGet version list; no package-specific exception.
+                # Official developer releases are the primary version source.
+                # A selected version still needs its exact WinGet manifest.
+                versions = tuple(official_versions[-MAX_AVAILABLE_VERSIONS:])
+                return DiscoveryResponse(
+                    status="VERSION_REQUIRED",
+                    package_id=normalized_id,
+                    available_versions=versions,
+                    manifest_versions=(fallback_version,),
+                    official_versions=versions,
+                )
+            versions = (fallback_version,)
             return DiscoveryResponse(
                 status="VERSION_REQUIRED",
                 package_id=normalized_id,
-                available_versions=manifest_versions,
-                manifest_versions=manifest_versions,
+                available_versions=versions,
+                manifest_versions=versions,
                 official_versions=None,
             )
-        if version not in versions:
-            raise DiscoveryNotFound("requested package version was not found")
-
-        version_path = f"{manifest_root}/{version}"
-        files = self._get_json(
-            f"/repos/{WINGET_REPOSITORY}/contents/{version_path}",
-            params={"ref": commit_sha},
+        versions = (version,)
+        documents = self._read_manifest_documents(
+            normalized_id,
+            version,
+            commit_sha,
+            manifest_root,
         )
-        if not isinstance(files, list):
-            raise DiscoveryUnavailable("manifest file listing was invalid")
-        valid_named_files = [
-            item
-            for item in files
-            if isinstance(item, dict)
-            and isinstance(item.get("name"), str)
-            and re.fullmatch(r"[A-Za-z0-9.+_-]{1,200}\.ya?ml", item["name"], re.IGNORECASE)
-        ]
-        # GitHub's Contents API normally returns type="file". A missing type
-        # is incomplete metadata, not proof that a safe YAML filename is not
-        # a file; the pinned Contents request below still validates base64
-        # content and the parsed manifest schema before use.
-        yaml_files = [
-            item for item in valid_named_files
-            if item.get("type") is None
-            or (isinstance(item.get("type"), str) and item["type"].casefold() == "file")
-        ]
-        listing_summary = ";".join(
-            f"{'file' if item.get('type') is not None else 'missing'}:{item['name'][:200]}"
-            for item in yaml_files[:8]
-        )[:240]
-        listing_fields = {
-            "manifest_listing_item_count": len(files),
-            "manifest_named_yaml_count": len(valid_named_files),
-            "manifest_yaml_file_count": len(yaml_files),
-            "manifest_listing_summary": listing_summary,
-        }
-        if not yaml_files:
-            raise DiscoveryUnavailable(
-                "manifest file listing contained no acceptable YAML files",
-                failure_code="manifest_file_set_empty",
-                diagnostic_fields=listing_fields,
-            )
-        if len(yaml_files) > MAX_MANIFEST_FILES:
-            raise DiscoveryUnavailable(
-                "manifest file listing exceeded its safety limit",
-                failure_code="manifest_file_set_exceeds_limit",
-                diagnostic_fields=listing_fields,
-            )
-
-        documents: list[tuple[str, bytes, dict[str, Any]]] = []
-        for item in sorted(yaml_files, key=lambda value: value["name"]):
-            content_response = self._get_json(
-                f"/repos/{WINGET_REPOSITORY}/contents/{version_path}/{item['name']}",
-                params={"ref": commit_sha},
-            )
-            if (
-                not isinstance(content_response, dict)
-                or content_response.get("encoding") != "base64"
-                or not isinstance(content_response.get("content"), str)
-            ):
-                raise DiscoveryUnavailable("manifest content response was invalid")
-            try:
-                encoded_content = "".join(content_response["content"].split())
-                raw = base64.b64decode(encoded_content, validate=True)
-                if len(raw) > MAX_RESPONSE_BYTES:
-                    raise DiscoveryUnavailable("manifest document exceeded its size limit")
-                if any(isinstance(token, (AliasToken, AnchorToken)) for token in yaml.scan(raw)):
-                    raise DiscoveryUnavailable("YAML anchors and aliases are not accepted")
-                document = yaml.safe_load(raw)
-            except (ValueError, yaml.YAMLError):
-                raise DiscoveryUnavailable("manifest content could not be decoded safely") from None
-            if not isinstance(document, dict):
-                raise DiscoveryUnavailable("manifest document must be a YAML mapping")
-            documents.append((item["name"], raw, document))
 
         # This exact-action proposal approves one Package ID/version only.
         # Do not allow WinGet to add undeclared-by-the-approval dependency installs.
@@ -808,7 +733,8 @@ class WinGetManifestRepository:
             manifest_hash.update(b"\0")
 
         source_url = (
-            f"https://github.com/{WINGET_REPOSITORY}/tree/{commit_sha}/{version_path}"
+            f"{WINGET_COMMIT_WEB_ORIGIN}/{WINGET_REPOSITORY}/tree/"
+            f"{commit_sha}/{manifest_root}/{version}"
         )
         # This is optional release-metadata corroboration only. Unsupported
         # PublisherUrl formats remain NOT_CHECKED with a reason code; the
@@ -831,6 +757,22 @@ class WinGetManifestRepository:
         if publisher_check.status == "UNAVAILABLE":
             publisher_check = publisher_check.model_copy(update={"status": "NOT_CHECKED"})
 
+        candidate_installer_url = installer_url
+        candidate_installer_sha256 = installer_hash.lower()
+        if publisher_check.status == "VERIFIED":
+            if (
+                publisher_check.official_version != version
+                or publisher_check.official_installer_url != installer_url
+                or publisher_check.official_asset_sha256 != installer_hash.lower()
+            ):
+                raise DiscoveryUnavailable(
+                    "official release evidence did not prove the exact manifest installer",
+                    failure_code="official_release_manifest_mismatch",
+                )
+            candidate_installer_url = publisher_check.official_installer_url
+            candidate_installer_sha256 = publisher_check.official_asset_sha256
+            domain = _validate_installer_url(candidate_installer_url)
+
         limitations = ["installer_authenticode_signature_not_yet_verified"]
         if publisher_check.status == "NOT_CHECKED":
             limitations.append("publisher_official_source_not_yet_cross_checked")
@@ -846,15 +788,15 @@ class WinGetManifestRepository:
             version=version,
             architecture=architecture,
             scope=scope,
-            installer_type=_normalize_installer_type(installer_type, installer_url),
+            installer_type=_normalize_installer_type(installer_type, candidate_installer_url),
             installer_technology=installer_type.strip().casefold(),
             installer_silent_switch=silent_switch,
             installer_silent_with_progress_switch=silent_with_progress_switch,
             installer_custom_switch=custom_switch,
             installer_success_codes=tuple(success_codes),
-            installer_url=installer_url,
+            installer_url=candidate_installer_url,
             installer_domain=domain,
-            installer_sha256=installer_hash.lower(),
+            installer_sha256=candidate_installer_sha256,
             manifest_sha256=manifest_hash.hexdigest(),
             repository_commit=commit_sha,
             manifest_source_url=source_url,
@@ -880,166 +822,198 @@ class WinGetManifestRepository:
             available_scopes=available_scopes,
         )
 
-    def _publisher_url_for_version(
+    def _get_fallback_latest_version(self, package_id: str) -> str:
+        if self._fallback_latest_version is None:
+            raise DiscoveryUnavailable(
+                "signed WinGet catalog fallback is unavailable",
+                failure_code="trusted_fallback_unavailable",
+            )
+        try:
+            version = self._fallback_latest_version(package_id)
+        except RuntimeError:
+            raise DiscoveryUnavailable(
+                "signed WinGet catalog fallback is unavailable",
+                failure_code="trusted_fallback_unavailable",
+            ) from None
+        if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
+            raise DiscoveryNotFound("package has no safe version in the signed WinGet catalog")
+        return version
+
+    def _get_latest_commit_sha(self) -> str:
+        raw = self._read_response_bytes(
+            WINGET_COMMITS_ATOM_URL,
+            max_bytes=MAX_ATOM_BYTES,
+            expected_content_type="application/atom+xml",
+        )
+        if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
+            raise DiscoveryUnavailable("source revision feed contained prohibited XML declarations")
+        try:
+            feed = ET.fromstring(raw)
+        except ET.ParseError:
+            raise DiscoveryUnavailable("source revision feed was invalid") from None
+        namespace = "{http://www.w3.org/2005/Atom}"
+        entry = feed.find(f"{namespace}entry")
+        commit_id = entry.findtext(f"{namespace}id") if entry is not None else None
+        match = re.fullmatch(
+            r"tag:github\.com,2008:Grit::Commit/([0-9a-f]{40})",
+            commit_id or "",
+        )
+        if match is None:
+            raise DiscoveryUnavailable("source revision response was invalid")
+        commit_sha = match.group(1)
+        link = entry.find(f"{namespace}link") if entry is not None else None
+        if link is None or link.attrib.get("href") != (
+            f"{WINGET_COMMIT_WEB_ORIGIN}/microsoft/winget-pkgs/commit/{commit_sha}"
+        ):
+            raise DiscoveryUnavailable("source revision link was invalid")
+        return commit_sha
+
+    def _read_manifest_documents(
         self,
         package_id: str,
         version: str,
         commit_sha: str,
-    ) -> str | None:
-        """Read PublisherUrl from the pinned default-locale manifest, if present."""
-        root = _manifest_package_path(package_id)
-        try:
-            entries = self._get_json(
-                f"/repos/{WINGET_REPOSITORY}/contents/{root}/{version}",
-                params={"ref": commit_sha},
+        manifest_root: str,
+    ) -> list[tuple[str, bytes, dict[str, Any]]]:
+        base = (
+            f"{WINGET_RAW_ORIGIN}/microsoft/winget-pkgs/"
+            f"{commit_sha}/{manifest_root}/{version}"
+        )
+        version_name = f"{package_id}.yaml"
+        version_raw = self._read_response_bytes(
+            f"{base}/{version_name}",
+            max_bytes=MAX_RESPONSE_BYTES,
+            expected_content_type=None,
+        )
+        version_doc = self._parse_manifest_document(version_name, version_raw)
+        if (
+            version_doc.get("ManifestType") != "version"
+            or version_doc.get("PackageIdentifier") != package_id
+            or version_doc.get("PackageVersion") != version
+        ):
+            raise DiscoveryUnavailable("version manifest identity did not match the requested package")
+        locale = version_doc.get("DefaultLocale")
+        if (
+            not isinstance(locale, str)
+            or not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", locale)
+        ):
+            raise DiscoveryUnavailable("version manifest default locale was invalid")
+        filenames = (
+            version_name,
+            f"{package_id}.installer.yaml",
+            f"{package_id}.locale.{locale}.yaml",
+        )
+        documents: list[tuple[str, bytes, dict[str, Any]]] = [
+            (version_name, version_raw, version_doc)
+        ]
+        for filename in filenames[1:]:
+            raw = self._read_response_bytes(
+                f"{base}/{filename}",
+                max_bytes=MAX_RESPONSE_BYTES,
+                expected_content_type=None,
             )
-            if not isinstance(entries, list):
-                return None
-            locale_entries = [
-                item for item in entries
-                if isinstance(item, dict)
-                and isinstance(item.get("name"), str)
-                and re.fullmatch(
-                    re.escape(package_id) + r"\.locale\.[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\.ya?ml",
-                    item["name"],
-                    re.IGNORECASE,
-                )
-            ][:MAX_MANIFEST_FILES]
-            for item in locale_entries:
-                payload = self._get_json(
-                    f"/repos/{WINGET_REPOSITORY}/contents/{root}/{version}/{item['name']}",
-                    params={"ref": commit_sha},
-                )
-                if (
-                    not isinstance(payload, dict)
-                    or payload.get("encoding") != "base64"
-                    or not isinstance(payload.get("content"), str)
-                ):
-                    continue
-                raw = base64.b64decode(
-                    "".join(payload["content"].split()),
-                    validate=True,
-                )
-                if (
-                    len(raw) > MAX_RESPONSE_BYTES
-                    or any(
-                        isinstance(token, (AliasToken, AnchorToken))
-                        for token in yaml.scan(raw)
-                    )
-                ):
-                    continue
-                document = yaml.safe_load(raw)
-                if (
-                    isinstance(document, dict)
-                    and document.get("ManifestType") == "defaultLocale"
-                    and document.get("PackageIdentifier") == package_id
-                    and document.get("PackageVersion") == version
-                ):
-                    value = document.get("PublisherUrl")
-                    if isinstance(value, str) and value.strip():
-                        return value.strip()
-        except (DiscoveryUnavailable, DiscoveryNotFound, KeyError, ValueError, yaml.YAMLError):
-            return None
-        return None
+            documents.append((filename, raw, self._parse_manifest_document(filename, raw)))
+        return documents
 
-    def _get_json(self, path: str, *, params: dict[str, str] | None = None) -> Any:
-        if not path.startswith("/repos/microsoft/winget-pkgs/"):
-            raise DiscoveryUnavailable("request path is outside the approved source")
-        url = GITHUB_API_ORIGIN + path
-        headers = {
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": USER_AGENT,
-        }
-        # Actions provides a short-lived, read-only token. Using it avoids
-        # anonymous API rate limits on shared Windows runners.
-        github_token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-        if github_token:
-            headers["Authorization"] = f"Bearer {github_token}"
+    @staticmethod
+    def _parse_manifest_document(filename: str, raw: bytes) -> dict[str, Any]:
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise DiscoveryUnavailable(
+                "manifest document exceeded its size limit",
+                failure_code="response_too_large",
+                diagnostic_fields={"manifest_filename": filename},
+            )
+        try:
+            if any(isinstance(token, (AliasToken, AnchorToken)) for token in yaml.scan(raw)):
+                raise DiscoveryUnavailable("YAML anchors and aliases are not accepted")
+            document = yaml.safe_load(raw)
+        except yaml.YAMLError:
+            raise DiscoveryUnavailable("manifest content could not be parsed safely") from None
+        if not isinstance(document, dict):
+            raise DiscoveryUnavailable("manifest document must be a YAML mapping")
+        return document
 
-        for attempt in range(3):
-            response = None
-            try:
-                response = self._http_get(
-                    url,
-                    params=params,
-                    headers=headers,
-                    timeout=(3.05, 10),
-                    allow_redirects=False,
-                    stream=True,
+    def _read_response_bytes(
+        self,
+        url: str,
+        *,
+        max_bytes: int,
+        expected_content_type: str | None,
+    ) -> bytes:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port not in (None, 443)
+            or parsed.hostname not in {
+                "github.com",
+                "raw.githubusercontent.com",
+            }
+        ):
+            raise DiscoveryUnavailable("manifest source URL was outside the approved hosts")
+        response = None
+        try:
+            response = self._http_get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                timeout=(3.05, 10),
+                allow_redirects=False,
+                stream=True,
+            )
+            if response.status_code == 404:
+                raise DiscoveryNotFound(
+                    "package or version was not found in the pinned WinGet source",
+                    upstream_status=404,
                 )
-                if response.status_code == 404:
-                    raise DiscoveryNotFound(
-                        "package or manifest was not found in the approved source",
-                        upstream_status=404,
-                    )
-                if response.status_code in {429, 500, 502, 503, 504} and attempt < 2:
-                    time.sleep(0.25 * (attempt + 1))
+            if response.status_code != 200:
+                failure_code = (
+                    "winget_source_rate_limited"
+                    if response.status_code == 429
+                    else "winget_source_forbidden"
+                    if response.status_code == 403
+                    else "upstream_http_error"
+                )
+                raise DiscoveryUnavailable(
+                    "pinned WinGet source returned an unsuccessful response",
+                    upstream_status=response.status_code,
+                    failure_code=failure_code,
+                )
+            if expected_content_type is not None:
+                content_type = getattr(response, "headers", {}).get("Content-Type", "")
+                if not isinstance(content_type, str) or not content_type.casefold().startswith(
+                    expected_content_type.casefold()
+                ):
+                    raise DiscoveryUnavailable("pinned WinGet source content type was invalid")
+            content_length = getattr(response, "headers", {}).get("Content-Length")
+            if content_length is not None:
+                try:
+                    if int(content_length) > max_bytes:
+                        raise DiscoveryUnavailable("pinned WinGet source exceeded its size limit")
+                except ValueError:
+                    raise DiscoveryUnavailable("pinned WinGet source length was invalid") from None
+            chunks: list[bytes] = []
+            total = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
                     continue
-                if response.status_code != 200:
-                    response_headers = getattr(response, "headers", {}) or {}
-                    request_id = response_headers.get("X-GitHub-Request-Id")
-                    rate_limit_remaining = response_headers.get("X-RateLimit-Remaining")
-                    rate_limit_reset = response_headers.get("X-RateLimit-Reset")
-                    retry_after = response_headers.get("Retry-After")
-                    diagnostic_fields = {
-                        "upstream_request_id": (
-                            request_id[:128] if isinstance(request_id, str) else None
-                        ),
-                        "rate_limit_limit": response_headers.get("X-RateLimit-Limit"),
-                        "rate_limit_remaining": rate_limit_remaining,
-                        "rate_limit_reset": rate_limit_reset,
-                        "retry_after": retry_after,
-                    }
-                    diagnostic_fields = {
-                        key: value
-                        for key, value in diagnostic_fields.items()
-                        if value is not None
-                    }
-                    failure_code = "upstream_http_error"
-                    if response.status_code == 403:
-                        # GitHub also uses 403 for policy/permission denials.
-                        # Classify as rate-limited only when its headers prove it.
-                        failure_code = (
-                            "github_api_rate_limited"
-                            if rate_limit_remaining == "0" or retry_after is not None
-                            else "github_api_forbidden"
-                        )
-                    elif response.status_code == 429:
-                        failure_code = "github_api_rate_limited"
+                total += len(chunk)
+                if total > max_bytes:
                     raise DiscoveryUnavailable(
-                        "approved package source returned an unsuccessful response",
-                        upstream_status=response.status_code,
-                        failure_code=failure_code,
-                        diagnostic_fields=diagnostic_fields,
+                        "pinned WinGet source exceeded its size limit",
+                        failure_code="response_too_large",
                     )
-                chunks: list[bytes] = []
-                total = 0
-                for chunk in response.iter_content(chunk_size=65536):
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > MAX_RESPONSE_BYTES:
-                        raise DiscoveryUnavailable(
-                            "approved source response exceeded its size limit",
-                            upstream_status=response.status_code,
-                            failure_code="response_too_large",
-                        )
-                    chunks.append(chunk)
-                return json.loads(b"".join(chunks))
-            except (DiscoveryNotFound, DiscoveryUnavailable):
-                raise
-            except (requests.RequestException, ValueError, TypeError):
-                if attempt < 2:
-                    time.sleep(0.25 * (attempt + 1))
-                    continue
-                raise DiscoveryUnavailable("approved package source could not be read safely") from None
-            finally:
-                if response is not None:
-                    close = getattr(response, "close", None)
-                    if callable(close):
-                        close()
-        raise DiscoveryUnavailable("approved package source could not be read safely")
+                chunks.append(chunk)
+            return b"".join(chunks)
+        except (DiscoveryNotFound, DiscoveryUnavailable):
+            raise
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            raise DiscoveryUnavailable("pinned WinGet source could not be read safely") from None
+        finally:
+            if response is not None:
+                close = getattr(response, "close", None)
+                if callable(close):
+                    close()
 
 
 def _version_sort_key(value: str) -> tuple[tuple[int, int | str], ...]:

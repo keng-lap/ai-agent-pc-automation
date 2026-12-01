@@ -421,6 +421,43 @@ class MicrosoftWinGetCatalogIndex:
                 candidates=candidates,
             )
 
+    def find_by_id(self, package_id: str) -> CatalogCandidate | None:
+        """Return one exact package ID and its signed-catalog version hint."""
+        normalized = _validate_query(package_id)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{1,159}", normalized):
+            raise ValueError("package identifier is invalid")
+        with self._lock:
+            if self._connection is None or self._monotonic() >= self._expires_at:
+                self._refresh()
+            assert self._connection is not None
+            rows = self._connection.execute(
+                """
+                SELECT id, name, moniker, latest_version
+                FROM packages
+                WHERE lower(id) = lower(?)
+                LIMIT 2
+                """,
+                (normalized,),
+            ).fetchall()
+            if not rows:
+                return None
+            if len(rows) != 1:
+                raise CatalogUnavailable("Microsoft catalog contained ambiguous package IDs")
+            row = rows[0]
+            if (
+                not isinstance(row[0], str)
+                or not isinstance(row[1], str)
+                or (row[2] is not None and not isinstance(row[2], str))
+                or not isinstance(row[3], str)
+            ):
+                raise CatalogUnavailable("Microsoft catalog package record was invalid")
+            return CatalogCandidate(
+                package_id=row[0],
+                name=row[1],
+                moniker=row[2],
+                latest_version=row[3],
+            )
+
     def _refresh(self) -> None:
         temp_path: Path | None = None
         connection: sqlite3.Connection | None = None

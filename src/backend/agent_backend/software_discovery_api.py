@@ -14,8 +14,24 @@ from agent_backend.software_discovery import (
 )
 
 router = APIRouter()
-_repository = WinGetManifestRepository()
 _catalog = MicrosoftWinGetCatalogIndex()
+
+
+def _signed_catalog_fallback_version(package_id: str) -> str | None:
+    try:
+        candidate = _catalog.find_by_id(package_id)
+    except CatalogUnavailable as exc:
+        raise DiscoveryUnavailable(
+            "signed Microsoft WinGet catalog is unavailable",
+            upstream_status=exc.upstream_status,
+            failure_code="trusted_fallback_unavailable",
+        ) from None
+    return candidate.latest_version if candidate is not None else None
+
+
+_repository = WinGetManifestRepository(
+    fallback_latest_version=_signed_catalog_fallback_version,
+)
 
 
 class SoftwareDiscoverySearchRequest(BaseModel):

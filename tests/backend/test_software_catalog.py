@@ -128,6 +128,22 @@ def test_catalog_search_resolves_product_name_without_ai_or_winget_cli():
     assert verifier.paths and not verifier.paths[0].exists()
 
 
+def test_catalog_exact_package_lookup_returns_signed_version_hint():
+    index = make_index(FakeSource())
+
+    candidate = index.find_by_id("mozilla.firefox")
+
+    assert candidate is not None
+    assert candidate.package_id == "Mozilla.Firefox"
+    assert candidate.latest_version == "145.0"
+
+
+def test_catalog_exact_package_lookup_does_not_return_prefix_or_fuzzy_matches():
+    index = make_index(FakeSource())
+
+    assert index.find_by_id("Mozilla.Firefox.Beta") is None
+
+
 def test_catalog_search_matches_all_words_in_natural_product_name():
     result = make_index(FakeSource()).search("DBeaver Community")
 
