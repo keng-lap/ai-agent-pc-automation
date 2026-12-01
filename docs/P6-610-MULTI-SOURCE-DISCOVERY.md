@@ -14,13 +14,13 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 ## Source policy and ordering
 1. Publisher's official website/documentation is the vendor-of-record for product identity, edition, supported OS, official channels, and current release evidence.
 2. WinGet remains the primary Windows application catalog.
-3. Chocolatey is a secondary Windows application catalog; community package scripts are untrusted executable content and are never fetched or run in this task.
+3. Chocolatey is a desired secondary Windows application source, but its own documentation says custom direct API queries are unsupported and only Chocolatey CLI/chocolatey.lib are supported. Because this task forbids invoking package managers and adding an unreviewed dependency, Chocolatey integration is DEFERRED until a supported read-only client path is approved.
 4. Scoop is an optional secondary Windows application catalog; bucket/manifests are untrusted metadata and are never executed in this task.
 5. npm is queried only when the requested item is explicitly a Node.js package or developer CLI. It is not a source for generic Windows desktop applications.
 6. CDN URLs are never treated as registries or trust anchors. A CDN asset may be reported only when referenced by an official publisher page or a source candidate whose provenance is recorded.
 
 ## Required behavior
-- Query WinGet first. Query secondary sources only when the primary result is empty or lacks a suitable exact product/edition match; do not let a secondary result silently replace a valid primary candidate.
+- Query WinGet first. Query Scoop and npm only when the primary result is empty or lacks a suitable exact product/edition match and the intent permits that source; do not let a secondary result silently replace a valid primary candidate. Chocolatey is deferred.
 - Search requests are strict, bounded, read-only, rate-limited, and use fixed HTTPS origins. No arbitrary user-supplied URL, hostname, registry, bucket, feed, or API endpoint is accepted.
 - Normalize results into a backend-owned immutable candidate schema while retaining exact source identity and source-specific IDs.
 - Candidate metadata includes product/edition, publisher (or explicit unknown), source and source package identity, exact version, official/source URL, installer origin/domain if published as metadata, architecture/scope only when explicitly evidenced, digest/integrity evidence when present, signature evidence only when independently checked, checked-at time, and explicit limitations/trust outcome.
@@ -31,11 +31,10 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - No automatic source switch after a user selects a candidate. Any future install adapter must bind exact source, source package identity, version, architecture, scope, artifact URL, digest, and method into a separate immutable approval contract.
 
 ## Source-specific constraints
-### Chocolatey
-- Use the public package metadata/API surface at a fixed documented HTTPS origin.
-- Do not download package contents or inspect/execute chocolateyInstall.ps1 in this task.
-- A package being listed, moderated, verified, or popular is not proof of publisher endorsement or binary safety.
-- Mark community-maintained packages CONDITIONAL unless publisher ownership and artifact provenance are independently established.
+### Chocolatey — deferred
+- Official documentation states that custom direct OData queries are unsupported; only Chocolatey CLI and chocolatey.lib are supported query clients.
+- This task does not invoke the Chocolatey CLI or add chocolatey.lib. Do not implement a raw undocumented OData client.
+- Reopen only with a supported, read-only, bounded client design and separate review.
 
 ### Scoop
 - Use only a fixed allowlisted official repository/bucket metadata source; do not accept arbitrary bucket URLs.
@@ -69,7 +68,7 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 
 ## Acceptance criteria
 - AC1: WinGet-first behavior is deterministic and existing WinGet-only tests remain unchanged/passing.
-- AC2: Empty/no-suitable WinGet result may return Chocolatey and Scoop candidates, clearly attributed and CONDITIONAL unless stronger evidence exists.
+- AC2: Empty/no-suitable WinGet result may return Scoop candidates, clearly attributed and CONDITIONAL unless stronger evidence exists. Chocolatey remains deferred.
 - AC3: npm results appear only for explicit Node.js/developer-tool intent; desktop-app requests never fall through to npm.
 - AC4: source IDs, versions, origins, integrity fields, and evidence limitations are preserved exactly.
 - AC5: duplicate/ambiguous identities remain separate rather than being incorrectly merged.
@@ -80,7 +79,7 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - AC10: CI, Ruff, backend tests, frontend tests/build, and applicable security checks pass before PR is ready.
 
 ## Test plan
-- Positive: exact WinGet result; fallback Chocolatey/Scoop; explicit npm CLI query; publisher corroboration.
+- Positive: exact WinGet result; fallback Scoop; explicit npm CLI query; publisher corroboration.
 - Negative: desktop request cannot query npm; arbitrary URL/host/bucket rejected; no fallback when WinGet has a valid exact candidate; unknown source rejected; missing publisher/hash remains conditional; source mismatch blocked.
 - Boundary: query/name/version lengths, result counts, response sizes, timeout and concurrency caps, duplicate package IDs, prerelease versions.
 - Failure injection: timeout, DNS/TLS error, 3xx redirect, 4xx/5xx, malformed/truncated JSON, invalid content type, oversized body, partial source outage.
@@ -88,7 +87,7 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - Regression: all existing WinGet discovery, manifest, trust, approval and install tests remain unchanged and pass.
 
 ## Explicit non-goals
-- No Chocolatey/Scoop/npm install adapter.
+- No Chocolatey/Scoop/npm install adapter. Chocolatey discovery is deferred pending a supported non-executing client.
 - No installer download, staging, signature verification of downloaded binaries, or script inspection/execution.
 - No machine-scope/admin/UAC/helper work.
 - No changes to WinGet install authorization, TOTP, Release Authorization, queue, worker, or post-install verification.
