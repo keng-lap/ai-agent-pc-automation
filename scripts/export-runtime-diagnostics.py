@@ -82,7 +82,6 @@ ALLOWED_FIELDS = {
     "official_version",
     "response_bytes",
     "provider_error_code",
-    "publisher_verification",
     "exception_type",
     "error_type",
     "stack",
@@ -140,9 +139,10 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
                 elif key in {"source_url", "manifest_url", "release_url"}:
                     if not isinstance(value, str) or not _safe_source_url(value):
                         continue
-                elif key in {"candidate_count", "duration_ms", "installer_matching_count"}:
-                    if type(value) is not int or value < 0 or value > 600_000:
-                        continue
+                elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
+                    type(value) is not int or value < 0 or value > 600_000
+                ):
+                    continue
                 safe_fields[key] = value
     return {
         "timestamp": str(event.get("timestamp", ""))[:40],
