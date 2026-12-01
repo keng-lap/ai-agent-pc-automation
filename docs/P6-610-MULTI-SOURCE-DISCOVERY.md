@@ -20,7 +20,7 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 6. CDN URLs are never treated as registries or trust anchors. A CDN asset may be reported only when referenced by an official publisher page or a source candidate whose provenance is recorded.
 
 ## Required behavior
-- Existing WinGet search/discovery routes remain unchanged. The authenticated `/api/software/discovery/search-all` endpoint performs WinGet-first lookup and invokes secondary discovery only after a successful empty result. Chocolatey is deferred.
+- Existing WinGet search/discovery routes remain unchanged. The authenticated `/api/software/discovery/search-all` endpoint performs WinGet-first lookup and invokes secondary discovery only after a successful empty result. Frontend integration/presentation of secondary candidates is still pending; the existing UI continues to use the original WinGet-only route. Chocolatey is deferred.
 - Search requests are strict, bounded, read-only, rate-limited, and use fixed HTTPS origins. No arbitrary user-supplied URL, hostname, registry, bucket, feed, or API endpoint is accepted.
 - Normalize results into a backend-owned immutable candidate schema while retaining exact source identity and source-specific IDs.
 - Candidate metadata includes product/edition, publisher (or explicit unknown), source and source package identity, exact version, official/source URL, installer origin/domain if published as metadata, architecture/scope only when explicitly evidenced, digest/integrity evidence when present, signature evidence only when independently checked, checked-at time, and explicit limitations/trust outcome.
@@ -75,8 +75,8 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - AC6: invalid input, arbitrary URLs, unsupported sources, redirects, oversized responses, timeouts, rate limits, malformed JSON, and upstream failures fail closed per source without crashing the entire response.
 - AC7: no HTTP path invokes WinGet, Chocolatey, Scoop, npm CLI, download/staging, installer, or script execution.
 - AC8: tests prove discovery-only routes cannot create approval evidence, queue records, or worker calls.
-- AC9: frontend shows source and trust state and does not present CONDITIONAL/BLOCKED as install-ready.
-- AC10: CI, Ruff, backend tests, frontend tests/build, and applicable security checks must pass before PR is ready. Not yet verified.
+- AC9: frontend integration is pending; when implemented it must show source and trust state and must not present CONDITIONAL/BLOCKED as install-ready.
+- AC10: CI, Ruff, backend tests, frontend tests/build, and applicable security checks must pass before PR is ready. No CI run is currently visible; not yet verified.
 
 ## Test plan
 - Positive: exact WinGet result; fallback Scoop; explicit npm CLI query; publisher corroboration.
