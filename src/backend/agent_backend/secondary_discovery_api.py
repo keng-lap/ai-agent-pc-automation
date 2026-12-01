@@ -1,4 +1,5 @@
 """Authenticated read-only secondary software discovery endpoint."""
+import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -95,6 +96,7 @@ def discover_software_across_sources(
     request: Request,
 ) -> dict:
     """Search trusted WinGet catalog first; fall back only after a valid empty result."""
+    started_at = time.perf_counter()
     try:
         result = search_catalog_first(
             payload.query,
@@ -111,21 +113,65 @@ def discover_software_across_sources(
             stage="primary_catalog_lookup",
             correlation=getattr(request.state, "correlation_id", "unknown"),
             severity="ERROR",
-            fields={"source": "microsoft-winget-source2", "failure_code": exc.failure_code},
+            fields={
+                "query": payload.query,
+                "source": "microsoft-winget-source2",
+                "failure_code": exc.failure_code,
+                "duration_ms": _elapsed_ms(started_at),
+            },
         )
         raise HTTPException(
             status_code=503,
             detail={"code": "primary_catalog_unavailable", "source": "microsoft-winget-source2"},
         ) from None
+    correlation = getattr(request.state, "correlation_id", "unknown")
+    for source_result in result["diagnostic_source_results"]:
+        emit_event(
+            event_code="MULTI_SOURCE_SOURCE_COMPLETED",
+            component="software_discovery",
+            stage="source_lookup",
+            correlation=correlation,
+            severity="WARNING" if source_result["status"] == "UNAVAILABLE" else "INFO",
+            fields={"query": payload.query, **source_result},
+        )
+    for candidate in result["candidates"]:
+        emit_event(
+            event_code="MULTI_SOURCE_CANDIDATE",
+            component="software_discovery",
+            stage="candidate_metadata",
+            correlation=correlation,
+            fields={
+                "query": payload.query,
+                "source": candidate.get("source"),
+                "source_id": candidate.get("source_id") or candidate.get("package_id"),
+                "candidate_name": candidate.get("name") or candidate.get("package_name"),
+                "candidate_version": candidate.get("version") or candidate.get("latest_version"),
+                "package_id": candidate.get("package_id"),
+                "source_url": candidate.get("source_url"),
+            },
+        )
     emit_event(
         event_code="MULTI_SOURCE_DISCOVERY_COMPLETED",
         component="software_discovery",
         stage="multi_source_lookup",
         correlation=getattr(request.state, "correlation_id", "unknown"),
         fields={
+            "query": payload.query,
             "status": result["status"],
             "candidate_count": len(result["candidates"]),
+            "primary_source": result["primary_source"],
+            "fallback_source": result["fallback_source"],
             "fallback_attempted": result["fallback_attempted"],
+            "no_candidates_reason": result["no_candidates_reason"],
+            "duration_ms": _elapsed_ms(started_at),
         },
     )
-    return result
+    return {
+        key: value
+        for key, value in result.items()
+        if key not in {"diagnostic_source_results", "fallback_source", "no_candidates_reason"}
+    }
+
+
+def _elapsed_ms(started_at: float) -> int:
+    return max(0, round((time.perf_counter() - started_at) * 1000))

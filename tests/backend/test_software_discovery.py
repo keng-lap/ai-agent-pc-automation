@@ -143,6 +143,7 @@ def test_discovery_reads_source_and_returns_conditional_candidate_only():
 def test_generic_github_publisher_release_is_discovered_from_manifest_publisher_url():
     source = FakeSource(publisher_url="https://github.com/acme/editor")
     original_get = source.get
+    diagnostic_events = []
 
     def with_release(url, **kwargs):
         if request_path(url) == "repos/acme/editor/releases/tags/" + VERSION:
@@ -165,6 +166,7 @@ def test_generic_github_publisher_release_is_discovered_from_manifest_publisher_
         package_id=PACKAGE_ID,
         version=VERSION,
         architecture="x64",
+        diagnostic_callback=diagnostic_events.append,
     )
 
     assert result.status == "CONDITIONAL"
@@ -182,6 +184,18 @@ def test_generic_github_publisher_release_is_discovered_from_manifest_publisher_
     ]
     assert len(release_calls) == 1
     assert release_calls[0][1]["allow_redirects"] is False
+    verification_event = next(
+        event for event in diagnostic_events
+        if event["step"] == "publisher_release_verification"
+    )
+    assert verification_event["source"] == "official_developer_release"
+    assert verification_event["status"] == "SUCCESS"
+    assert verification_event["installer_evidence_source"] == "official_developer_release"
+    assert verification_event["release_url"] == (
+        "https://github.com/acme/editor/releases/tag/" + VERSION
+    )
+    assert verification_event["manifest_url"] == result.candidate.manifest_source_url
+    assert verification_event["duration_ms"] >= 0
 
 
 def test_generic_github_publisher_release_hash_mismatch_fails_closed_for_candidate():
@@ -597,6 +611,7 @@ def test_official_release_rate_limit_falls_back_to_signed_catalog_and_pinned_man
             return response
         return source.get(url, **kwargs)
 
+    diagnostic_events = []
     result = WinGetManifestRepository(
         http_get=rate_limited_release,
         fallback_latest_version=lambda package_id: VERSION if package_id == PACKAGE_ID else None,
@@ -604,12 +619,22 @@ def test_official_release_rate_limit_falls_back_to_signed_catalog_and_pinned_man
         package_id=PACKAGE_ID,
         version=None,
         architecture="x64",
+        diagnostic_callback=diagnostic_events.append,
     )
 
     assert result.status == "VERSION_REQUIRED"
     assert result.available_versions == (VERSION,)
     assert result.manifest_versions == (VERSION,)
     assert result.official_versions is None
+    release_event = next(
+        event for event in diagnostic_events
+        if event["step"] == "official_release_version_lookup"
+    )
+    assert release_event["status"] == "FALLBACK"
+    assert release_event["reason_code"] == "official_release_rate_limited"
+    assert release_event["version_source"] == "signed_winget_catalog_fallback"
+    assert release_event["source_url"] == "https://api.github.com/repos/acme/editor/releases"
+    assert release_event["duration_ms"] >= 0
     assert len(release_calls) == 1
     assert not any(call[0].startswith("https://api.github.com/repos/microsoft/winget-pkgs/") for call in source.calls)
 
@@ -775,6 +800,29 @@ def test_discovery_returns_available_scope_choices_when_user_scope_is_missing():
     assert result.status == "SCOPE_REQUIRED"
     assert result.candidate is None
     assert result.available_scopes == ("machine",)
+
+
+def test_scope_mismatch_diagnostics_explain_why_no_candidate_was_created():
+    events = []
+    source = FakeSource(bad_scope=True)
+
+    result = WinGetManifestRepository(http_get=source.get).discover(
+        package_id=PACKAGE_ID,
+        version=VERSION,
+        architecture="x64",
+        scope="user",
+        diagnostic_callback=events.append,
+    )
+
+    assert result.status == "SCOPE_REQUIRED"
+    assert result.candidate is None
+    selection = next(event for event in events if event["step"] == "installer_selection")
+    assert selection["status"] == "SCOPE_REQUIRED"
+    assert selection["architecture"] == "x64"
+    assert selection["scope"] == "user"
+    assert selection["installer_matching_count"] == 0
+    assert selection["installer_architectures"] == "x64"
+    assert selection["installer_scopes"] == "machine"
 
 
 def test_discovery_uses_winget_default_installer_type_priority_for_multiple_matches():

@@ -54,6 +54,9 @@ def test_valid_winget_match_prevents_all_secondary_requests():
 
     assert result["status"] == "WINGET_CANDIDATES"
     assert result["fallback_attempted"] is False
+    assert result["fallback_source"] is None
+    assert result["diagnostic_source_results"][0]["duration_ms"] >= 0
+    assert result["diagnostic_source_results"][0]["candidate_count"] == 1
     assert result["install_authorized"] is False
     assert result["candidates"][0]["source"] == "microsoft-winget-source2"
     assert scoop.calls == []
@@ -75,6 +78,8 @@ def test_empty_winget_result_falls_back_to_scoop_but_never_npm_for_desktop_inten
 
     assert result["status"] == "SECONDARY_CANDIDATES"
     assert result["fallback_attempted"] is True
+    assert result["fallback_source"] == "scoop+npm"
+    assert result["no_candidates_reason"] is None
     assert result["install_authorized"] is False
     assert len(scoop.calls) == 1
     assert npm.calls == []
@@ -112,7 +117,13 @@ def test_secondary_source_failure_is_reported_without_suppressing_other_source()
     )
 
     assert result["status"] == "NO_CANDIDATES"
-    assert result["source_results"][0] == {"source": "scoop", "status": "UNAVAILABLE"}
+    assert result["source_results"][0]["status"] == "UNAVAILABLE"
+    assert result["diagnostic_source_results"][0]["source"] == "microsoft-winget-source2"
+    assert result["diagnostic_source_results"][0]["reason_code"] == "catalog_no_matches"
+    assert result["diagnostic_source_results"][1]["status"] == "UNAVAILABLE"
+    assert result["diagnostic_source_results"][1]["reason_code"] == "secondary_source_error"
+    assert result["diagnostic_source_results"][1]["duration_ms"] >= 0
+    assert result["no_candidates_reason"] == "secondary_sources_unavailable"
     assert sensitive_exception_text not in repr(result)
 
 

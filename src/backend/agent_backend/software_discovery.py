@@ -15,10 +15,11 @@ import ipaddress
 import json
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import requests
 import yaml
@@ -245,10 +246,44 @@ class GitHubPublisherReleaseVerifier:
 
     def list_versions(self, publisher_url: str | None) -> tuple[str, ...] | None:
         """Return published stable tags from the repository named by PublisherUrl."""
+        versions, _reason_code, _source_url = self.list_versions_with_diagnostics(publisher_url)
+        return versions
+
+    def release_source_url(self, publisher_url: str | None, version: str | None = None) -> str | None:
+        """Return the public release page corresponding to a supported publisher URL."""
         repository = self._repository_from_publisher_url(publisher_url)
         if repository is None:
             return None
         owner, name = repository
+        if version is None:
+            return f"https://github.com/{owner}/{name}/releases"
+        if not VERSION_PATTERN.fullmatch(version):
+            return None
+        return f"https://github.com/{owner}/{name}/releases/tag/{quote(version, safe='._+!-')}"
+
+    def release_api_source_url(self, publisher_url: str | None, version: str | None = None) -> str | None:
+        repository = self._repository_from_publisher_url(publisher_url)
+        if repository is None:
+            return None
+        owner, name = repository
+        suffix = "/releases" if version is None else f"/releases/tags/{quote(version, safe='._+!-')}"
+        return f"{self.API_ORIGIN}/repos/{owner}/{name}{suffix}"
+
+    def list_versions_with_diagnostics(
+        self,
+        publisher_url: str | None,
+    ) -> tuple[tuple[str, ...] | None, str | None, str | None]:
+        """List stable tags and return a bounded reason/source for runtime diagnostics."""
+        repository = self._repository_from_publisher_url(publisher_url)
+        if repository is None:
+            reason_code = (
+                "publisher_url_missing"
+                if not isinstance(publisher_url, str) or not publisher_url.strip()
+                else "publisher_url_unsupported"
+            )
+            return None, reason_code, None
+        owner, name = repository
+        source_url = self.release_source_url(publisher_url)
         response = None
         try:
             token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -267,7 +302,21 @@ class GitHubPublisherReleaseVerifier:
                 stream=True,
             )
             if response.status_code != 200:
-                return None
+                reason_code = (
+                    "official_release_rate_limited"
+                    if response.status_code == 429
+                    or (
+                        response.status_code == 403
+                        and (
+                            getattr(response, "headers", {}).get("X-RateLimit-Remaining") == "0"
+                            or getattr(response, "headers", {}).get("Retry-After") is not None
+                        )
+                    )
+                    else "official_release_forbidden"
+                    if response.status_code == 403
+                    else "official_release_unavailable"
+                )
+                return None, reason_code, source_url
             chunks: list[bytes] = []
             total = 0
             for chunk in response.iter_content(chunk_size=65536):
@@ -275,11 +324,11 @@ class GitHubPublisherReleaseVerifier:
                     continue
                 total += len(chunk)
                 if total > MAX_RESPONSE_BYTES:
-                    return None
+                    return None, "official_release_unavailable", source_url
                 chunks.append(chunk)
             releases = json.loads(b"".join(chunks))
             if not isinstance(releases, list) or len(releases) > 100:
-                return None
+                return None, "official_release_unavailable", source_url
             versions = {
                 release["tag_name"]
                 for release in releases
@@ -290,10 +339,10 @@ class GitHubPublisherReleaseVerifier:
                 and VERSION_PATTERN.fullmatch(release["tag_name"])
             }
             if not versions:
-                return None
-            return tuple(sorted(versions, key=_version_sort_key))
+                return None, "official_release_no_stable_versions", source_url
+            return tuple(sorted(versions, key=_version_sort_key)), None, source_url
         except (requests.RequestException, ValueError, TypeError, KeyError):
-            return None
+            return None, "official_release_unavailable", source_url
         finally:
             if response is not None:
                 close = getattr(response, "close", None)
@@ -457,20 +506,48 @@ class WinGetManifestRepository:
         version: str | None,
         architecture: Literal["x86", "x64", "arm64"],
         scope: Literal["user", "machine"] = "user",
+        diagnostic_callback: Callable[[dict[str, Any]], None] | None = None,
     ) -> DiscoveryResponse:
         normalized_id = _validate_package_id(package_id)
         if version is not None and not VERSION_PATTERN.fullmatch(version):
             raise ValueError("version contains unsupported characters")
 
-        commit_sha = self._get_latest_commit_sha()
+        step_context = {
+            "package_id": normalized_id,
+            "selected_version": version,
+            "architecture": architecture,
+            "scope": scope,
+        }
+        commit_sha = self._run_diagnostic_step(
+            diagnostic_callback,
+            step="commit_resolution",
+            source="microsoft-winget-pkgs",
+            operation=self._get_latest_commit_sha,
+            fields=step_context,
+        )
         manifest_root = _manifest_package_path(normalized_id)
         if version is None:
-            fallback_version = self._get_fallback_latest_version(normalized_id)
-            fallback_documents = self._read_manifest_documents(
-                normalized_id,
-                fallback_version,
-                commit_sha,
-                manifest_root,
+            fallback_version = self._run_diagnostic_step(
+                diagnostic_callback,
+                step="signed_catalog_version_lookup",
+                source="microsoft-winget-source2",
+                operation=lambda: self._get_fallback_latest_version(normalized_id),
+                fields=step_context,
+            )
+            fallback_manifest_url = self._manifest_source_url(
+                commit_sha, manifest_root, fallback_version
+            )
+            fallback_documents = self._run_diagnostic_step(
+                diagnostic_callback,
+                step="pinned_manifest_fetch",
+                source="microsoft-winget-pkgs",
+                operation=lambda: self._read_manifest_documents(
+                    normalized_id,
+                    fallback_version,
+                    commit_sha,
+                    manifest_root,
+                ),
+                fields={**step_context, "selected_version": fallback_version, "manifest_url": fallback_manifest_url},
             )
             default_locale = next(
                 document
@@ -483,7 +560,43 @@ class WinGetManifestRepository:
                 if isinstance(publisher_url_value, str) and publisher_url_value.strip()
                 else None
             )
-            official_versions = self._publisher_verifier.list_versions(publisher_url)
+            release_source_url = self._publisher_release_source_url(publisher_url)
+            release_api_url = self._publisher_release_api_source_url(publisher_url)
+            release_started = time.perf_counter()
+            release_reason_code = None
+            detailed_listing = getattr(self._publisher_verifier, "list_versions_with_diagnostics", None)
+            if callable(detailed_listing):
+                official_versions, release_reason_code, detailed_source_url = detailed_listing(publisher_url)
+                release_source_url = detailed_source_url or release_source_url
+            else:
+                official_versions = self._publisher_verifier.list_versions(publisher_url)
+                if official_versions is None:
+                    release_reason_code = (
+                        "publisher_url_missing" if not publisher_url
+                        else "publisher_url_unsupported" if not release_source_url
+                        else "official_release_unavailable"
+                    )
+            self._report_diagnostic_step(
+                diagnostic_callback,
+                step="official_release_version_lookup",
+                source="official_developer_release",
+                status="SUCCESS" if official_versions else "FALLBACK",
+                started_at=release_started,
+                fields={
+                    **step_context,
+                    "candidate_name": _localized_value(default_locale, "PackageName"),
+                    "selected_version": fallback_version,
+                    "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
+                    "release_url": release_source_url,
+                    "source_url": release_api_url,
+                    "reason_code": release_reason_code,
+                    "version_source": (
+                        "official_developer_release"
+                        if official_versions
+                        else "signed_winget_catalog_fallback"
+                    ),
+                },
+            )
             if official_versions:
                 # Official developer releases are the primary version source.
                 # A selected version still needs its exact WinGet manifest.
@@ -504,11 +617,18 @@ class WinGetManifestRepository:
                 official_versions=None,
             )
         versions = (version,)
-        documents = self._read_manifest_documents(
-            normalized_id,
-            version,
-            commit_sha,
-            manifest_root,
+        manifest_source_url = self._manifest_source_url(commit_sha, manifest_root, version)
+        documents = self._run_diagnostic_step(
+            diagnostic_callback,
+            step="selected_manifest_fetch",
+            source="microsoft-winget-pkgs",
+            operation=lambda: self._read_manifest_documents(
+                normalized_id,
+                version,
+                commit_sha,
+                manifest_root,
+            ),
+            fields={**step_context, "manifest_url": manifest_source_url},
         )
 
         # This exact-action proposal approves one Package ID/version only.
@@ -614,6 +734,7 @@ class WinGetManifestRepository:
         installer_facts = [
             item for item in installers if isinstance(item, dict)
         ]
+        installer_selection_started = time.perf_counter()
         available_scopes = tuple(sorted({
             raw_scope.lower()
             for item in installer_facts
@@ -630,6 +751,24 @@ class WinGetManifestRepository:
             and item.get("Scope", installer_doc.get("Scope")).lower() == scope
         ]
         if not matching and available_scopes:
+            self._report_diagnostic_step(
+                diagnostic_callback,
+                step="installer_selection",
+                source="microsoft-winget-pkgs",
+                status="SCOPE_REQUIRED",
+                started_at=installer_selection_started,
+                fields={
+                    **step_context,
+                    "selected_version": version,
+                    "installer_matching_count": 0,
+                    "installer_architectures": ",".join(sorted({
+                        item.get("Architecture")
+                        for item in installer_facts
+                        if isinstance(item.get("Architecture"), str)
+                    })),
+                    "installer_scopes": ",".join(available_scopes),
+                },
+            )
             return DiscoveryResponse(
                 status="SCOPE_REQUIRED",
                 package_id=normalized_id,
@@ -649,6 +788,21 @@ class WinGetManifestRepository:
                 for item in installer_facts
                 if isinstance(item.get("Scope", installer_doc.get("Scope")), str)
             })
+            self._report_diagnostic_step(
+                diagnostic_callback,
+                step="installer_selection",
+                source="microsoft-winget-pkgs",
+                status="FAILED",
+                started_at=installer_selection_started,
+                fields={
+                    **step_context,
+                    "selected_version": version,
+                    "reason_code": "installer_not_found",
+                    "installer_matching_count": 0,
+                    "installer_architectures": ",".join(available_architectures),
+                    "installer_scopes": ",".join(available_scopes),
+                },
+            )
             raise DiscoveryUnavailable(
                 "manifest does not contain an installer for the requested architecture and scope",
                 failure_code="installer_not_found",
@@ -660,6 +814,18 @@ class WinGetManifestRepository:
                     "installer_scopes": ",".join(available_scopes),
                 },
             )
+        self._report_diagnostic_step(
+            diagnostic_callback,
+            step="installer_selection",
+            source="microsoft-winget-pkgs",
+            status="SUCCESS",
+            started_at=installer_selection_started,
+            fields={
+                **step_context,
+                "selected_version": version,
+                "installer_matching_count": len(matching),
+            },
+        )
         # Match WinGet's documented default installer-type preference:
         # MSIX, MSI/WiX/Burn, Nullsoft/Inno/EXE, then portable. Keep
         # manifest order as the deterministic tie-breaker within a tier.
@@ -732,10 +898,7 @@ class WinGetManifestRepository:
             manifest_hash.update(raw)
             manifest_hash.update(b"\0")
 
-        source_url = (
-            f"{WINGET_COMMIT_WEB_ORIGIN}/{WINGET_REPOSITORY}/tree/"
-            f"{commit_sha}/{manifest_root}/{version}"
-        )
+        source_url = manifest_source_url
         # This is optional release-metadata corroboration only. Unsupported
         # PublisherUrl formats remain NOT_CHECKED with a reason code; the
         # pre-approval staging path separately requires hash, Authenticode,
@@ -746,11 +909,38 @@ class WinGetManifestRepository:
             if isinstance(publisher_url_value, str) and publisher_url_value.strip()
             else None
         )
+        release_started = time.perf_counter()
         publisher_check = self._publisher_verifier.verify(
             publisher_url=publisher_url,
             version=version,
             installer_url=installer_url,
             installer_sha256=installer_hash.lower(),
+        )
+        self._report_diagnostic_step(
+            diagnostic_callback,
+            step="publisher_release_verification",
+            source="official_developer_release",
+            status=(
+                "SUCCESS" if publisher_check.status == "VERIFIED"
+                else "MISMATCH" if publisher_check.status == "MISMATCH"
+                else "FALLBACK"
+            ),
+            started_at=release_started,
+            fields={
+                **step_context,
+                "selected_version": version,
+                "manifest_url": source_url,
+                "release_url": publisher_check.official_release_url
+                or self._publisher_release_source_url(publisher_url),
+                "source_url": self._publisher_release_api_source_url(publisher_url, version),
+                "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
+                "reason_code": publisher_check.reason_code,
+                "installer_evidence_source": (
+                    "official_developer_release"
+                    if publisher_check.status == "VERIFIED"
+                    else "winget_manifest_fallback"
+                ),
+            },
         )
         # An unavailable optional vendor release endpoint is NOT_CHECKED with
         # its reason preserved; signer identity is still required at staging.
@@ -821,6 +1011,102 @@ class WinGetManifestRepository:
             candidate=candidate,
             available_scopes=available_scopes,
         )
+
+    @staticmethod
+    def _manifest_source_url(commit_sha: str, manifest_root: str, version: str) -> str:
+        return (
+            f"{WINGET_COMMIT_WEB_ORIGIN}/{WINGET_REPOSITORY}/tree/"
+            f"{commit_sha}/{manifest_root}/{version}"
+        )
+
+    def _publisher_release_source_url(
+        self,
+        publisher_url: str | None,
+        version: str | None = None,
+    ) -> str | None:
+        source_url = getattr(self._publisher_verifier, "release_source_url", None)
+        return source_url(publisher_url, version) if callable(source_url) else None
+
+    def _publisher_release_api_source_url(
+        self,
+        publisher_url: str | None,
+        version: str | None = None,
+    ) -> str | None:
+        source_url = getattr(self._publisher_verifier, "release_api_source_url", None)
+        return source_url(publisher_url, version) if callable(source_url) else None
+
+    @staticmethod
+    def _report_diagnostic_step(
+        callback: Callable[[dict[str, Any]], None] | None,
+        *,
+        step: str,
+        source: str,
+        status: str,
+        started_at: float,
+        fields: dict[str, Any],
+    ) -> None:
+        if callback is None:
+            return
+        event = {
+            "step": step,
+            "source": source,
+            "status": status,
+            "duration_ms": max(0, round((time.perf_counter() - started_at) * 1000)),
+            **fields,
+        }
+        try:
+            callback(event)
+        except Exception:  # noqa: BLE001 - optional diagnostics must not alter discovery outcomes
+            return
+
+    def _run_diagnostic_step(
+        self,
+        callback: Callable[[dict[str, Any]], None] | None,
+        *,
+        step: str,
+        source: str,
+        operation: Callable[[], Any],
+        fields: dict[str, Any],
+    ) -> Any:
+        started_at = time.perf_counter()
+        try:
+            result = operation()
+        except DiscoveryNotFound:
+            self._report_diagnostic_step(
+                callback,
+                step=step,
+                source=source,
+                status="FAILED",
+                started_at=started_at,
+                fields={**fields, "reason_code": "package_not_found"},
+            )
+            raise
+        except DiscoveryUnavailable as exc:
+            allowed_reasons = {
+                "winget_source_rate_limited", "winget_source_forbidden", "upstream_http_error",
+                "trusted_fallback_unavailable", "installer_not_found",
+                "official_release_manifest_mismatch", "source_unavailable", "response_too_large",
+                "installer_switch_invalid", "installer_success_codes_invalid",
+            }
+            reason_code = exc.failure_code if exc.failure_code in allowed_reasons else "source_unavailable"
+            self._report_diagnostic_step(
+                callback,
+                step=step,
+                source=source,
+                status="UNAVAILABLE",
+                started_at=started_at,
+                fields={**fields, "reason_code": reason_code},
+            )
+            raise
+        self._report_diagnostic_step(
+            callback,
+            step=step,
+            source=source,
+            status="SUCCESS",
+            started_at=started_at,
+            fields=fields,
+        )
+        return result
 
     def _get_fallback_latest_version(self, package_id: str) -> str:
         if self._fallback_latest_version is None:

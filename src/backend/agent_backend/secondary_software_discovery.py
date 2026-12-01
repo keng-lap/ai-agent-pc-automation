@@ -27,6 +27,25 @@ PACKAGE_NAME = re.compile(r"^(?:@[a-z0-9][a-z0-9._-]{0,213}/)?[a-z0-9][a-z0-9._-
 class SecondaryDiscoveryError(RuntimeError):
     """A source failed validation or bounded retrieval."""
 
+    _FAILURE_CODES = frozenset({
+        "source_http_error",
+        "source_content_type_invalid",
+        "source_response_too_large",
+        "source_json_invalid",
+        "scoop_unavailable",
+        "scoop_index_invalid",
+        "npm_requires_explicit_node_intent",
+        "npm_unavailable",
+        "npm_response_invalid",
+        "query_invalid",
+        "limit_invalid",
+    })
+
+    def __init__(self, failure_code: str = "secondary_source_error") -> None:
+        safe_code = failure_code if failure_code in self._FAILURE_CODES else "secondary_source_error"
+        super().__init__(safe_code)
+        self.failure_code = safe_code
+
 
 class DiscoveryCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
