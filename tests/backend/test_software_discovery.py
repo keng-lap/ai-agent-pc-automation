@@ -1,6 +1,7 @@
 """Tests for read-only, fail-closed WinGet manifest discovery."""
 
 import json
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -569,7 +570,10 @@ def test_repository_requests_are_pinned_to_one_commit_and_fixed_origin():
         architecture="x64",
     )
 
-    manifest_calls = [call for call in source.calls if "raw.githubusercontent.com" in call[0]]
+    manifest_calls = [
+        call for call in source.calls
+        if urlsplit(call[0]).hostname == "raw.githubusercontent.com"
+    ]
     assert manifest_calls
     assert all(call[0].startswith("https://raw.githubusercontent.com/microsoft/winget-pkgs/") for call in manifest_calls)
     assert all(COMMIT in call[0] for call in manifest_calls)
