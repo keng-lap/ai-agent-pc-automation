@@ -1,7 +1,7 @@
 # P6-610 — Multi-source Software Discovery
 
 ## Status
-**Implementation in progress (2026-12-01).** Read-only Scoop and explicit-intent npm adapters plus an authenticated secondary-discovery endpoint have been added. This does not authorize downloading, staging, approving, or executing installers or package scripts. Tests are authored but CI/local execution is still pending.
+**Implementation in progress (2026-12-01).** Read-only Scoop and explicit-intent npm adapters, authenticated secondary discovery, and a WinGet-first orchestration endpoint have been added. The orchestration falls back only after a successful empty WinGet catalog result; primary catalog trust/availability failures stop the request. This does not authorize downloading, staging, approving, or executing installers or package scripts. Tests are authored; CI/local execution remains pending.
 
 - Base: main at b86e5cd1b10f04af29be2aee666a378f0825fc36
 - Branch: feat/P6-610-multi-source-discovery
@@ -20,7 +20,7 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 6. CDN URLs are never treated as registries or trust anchors. A CDN asset may be reported only when referenced by an official publisher page or a source candidate whose provenance is recorded.
 
 ## Required behavior
-- Existing WinGet search/discovery routes remain unchanged. The new secondary endpoint is explicitly invoked by the caller; automatic WinGet-first orchestration is not yet wired. Chocolatey is deferred.
+- Existing WinGet search/discovery routes remain unchanged. The authenticated `/api/software/discovery/search-all` endpoint performs WinGet-first lookup and invokes secondary discovery only after a successful empty result. Chocolatey is deferred.
 - Search requests are strict, bounded, read-only, rate-limited, and use fixed HTTPS origins. No arbitrary user-supplied URL, hostname, registry, bucket, feed, or API endpoint is accepted.
 - Normalize results into a backend-owned immutable candidate schema while retaining exact source identity and source-specific IDs.
 - Candidate metadata includes product/edition, publisher (or explicit unknown), source and source package identity, exact version, official/source URL, installer origin/domain if published as metadata, architecture/scope only when explicitly evidenced, digest/integrity evidence when present, signature evidence only when independently checked, checked-at time, and explicit limitations/trust outcome.
@@ -67,8 +67,8 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 10. Discovery results never trigger download or execution.
 
 ## Acceptance criteria
-- AC1: Existing WinGet routes and contracts remain unchanged; automatic WinGet-first orchestration remains pending.
-- AC2: Explicit secondary Scoop search returns clearly attributed CONDITIONAL candidates. Automatic fallback after an empty WinGet result remains pending. Chocolatey remains deferred.
+- AC1: Existing WinGet routes and contracts remain unchanged; the separate authenticated `search-all` route performs WinGet-first orchestration.
+- AC2: Explicit secondary Scoop search and the `search-all` fallback return clearly attributed CONDITIONAL candidates. The fallback occurs only after a successful empty WinGet result. Chocolatey remains deferred.
 - AC3: npm results appear only for explicit Node.js/developer-tool intent; desktop-app requests never fall through to npm.
 - AC4: source IDs, versions, origins, integrity fields, and evidence limitations are preserved exactly.
 - AC5: duplicate/ambiguous identities remain separate rather than being incorrectly merged.
