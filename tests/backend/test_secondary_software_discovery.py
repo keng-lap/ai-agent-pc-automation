@@ -82,7 +82,7 @@ def test_npm_search_preserves_exact_package_version_and_integrity_as_conditional
     assert results[0].integrity == "sha512-example"
     assert results[0].publisher is None
     assert results[0].status == "CONDITIONAL"
-    assert results[0].homepage is None
+    assert results[0].homepage == "https://example.invalid"
     assert source.calls[0][0].startswith("https://registry.npmjs.org/-/v1/search?")
     assert source.calls[0][1]["allow_redirects"] is False
 
