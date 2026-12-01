@@ -96,7 +96,6 @@ export interface SoftwareDiscoverySourceResult {
   source: SoftwareDiscoverySource;
   status: 'MATCHES' | 'NO_MATCHES' | 'SKIPPED' | 'UNAVAILABLE';
   reason?: 'explicit_node_intent_required';
-  failure_code?: string;
 }
 
 export interface SoftwareMultiSourceSearchResponse {

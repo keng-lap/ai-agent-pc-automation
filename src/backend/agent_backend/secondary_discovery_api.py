@@ -45,19 +45,18 @@ def discover_secondary_software(payload: SecondaryDiscoveryRequest, request: Req
                 limit=payload.limit,
                 explicit_node_intent=payload.explicit_node_intent,
             )
-    except SecondaryDiscoveryError as exc:
+    except SecondaryDiscoveryError:
         emit_event(
             event_code="SECONDARY_DISCOVERY_FAILED",
             component="software_discovery",
             stage="secondary_catalog_lookup",
             correlation=getattr(request.state, "correlation_id", "unknown"),
             severity="WARNING",
-            fields={"source": payload.source, "failure_code": str(exc)},
+            fields={"source": payload.source, "failure_code": "secondary_source_unavailable"},
         )
         raise HTTPException(status_code=503, detail={
             "code": "secondary_discovery_unavailable",
             "source": payload.source,
-            "failure_code": str(exc),
         }) from None
     emit_event(
         event_code="SECONDARY_DISCOVERY_COMPLETED",

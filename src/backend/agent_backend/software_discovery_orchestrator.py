@@ -49,8 +49,8 @@ def search_catalog_first(
                 found = adapter.search(query, limit=min(limit, 10), explicit_node_intent=True)
             else:
                 found = adapter.search(query, limit=min(limit, 10))
-        except SecondaryDiscoveryError as exc:
-            source_results.append({"source": source, "status": "UNAVAILABLE", "failure_code": str(exc)})
+        except SecondaryDiscoveryError:
+            source_results.append({"source": source, "status": "UNAVAILABLE"})
             continue
         source_results.append({"source": source, "status": "MATCHES" if found else "NO_MATCHES"})
         candidates.extend(

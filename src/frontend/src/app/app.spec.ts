@@ -662,6 +662,38 @@ describe('App chat UI (T-202)', () => {
     expect(api.proposalCalls).toEqual([]);
   });
 
+  it('rejects exception details in source status metadata', async () => {
+    api.multiSourceResponder = () => of({
+      status: 'WINGET_CANDIDATES',
+      primary_source: 'microsoft-winget-source2',
+      fallback_attempted: false,
+      install_authorized: false,
+      candidates: [{
+        source: 'microsoft-winget-source2',
+        package_id: 'Vendor.App',
+        name: 'App',
+        moniker: null,
+        latest_version: '1.2.3',
+      }],
+      source_results: [{
+        source: 'microsoft-winget-source2',
+        status: 'MATCHES',
+        failure_code: 'Traceback private details',
+      }],
+    } as unknown as SoftwareMultiSourceSearchResponse);
+    await render();
+
+    send('Install Example App');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('รูปแบบที่ไม่ถูกต้อง');
+    expect(fixture.nativeElement.textContent).not.toContain('Traceback private details');
+    expect(fixture.nativeElement.querySelector('.software-candidate')).toBeNull();
+    expect(api.discoveryCalls).toEqual([]);
+    expect(api.proposalCalls).toEqual([]);
+  });
+
   it('does not request npm results for a desktop request without explicit Node.js intent', async () => {
     api.multiSourceResponder = (_query, explicitNodeIntent) => of({
       status: 'NO_CANDIDATES',

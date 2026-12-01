@@ -87,13 +87,14 @@ When WinGet has no suitable candidate, the app can report candidates from other 
 - Isolation: spies assert zero calls to installer/download/staging/approval/queue/worker/package-manager handlers.
 - Frontend positive: authenticated Chat search calls `search-all`; a WinGet click continues to the existing manifest flow; secondary candidates retain source/version/limitations and can be selected for review.
 - Frontend negative: npm intent is false for ordinary desktop requests; malformed or install-authorized responses fail closed; selecting Scoop/npm makes zero manifest, proposal, approval, download, or install calls.
+- Error privacy: synthetic exception text/traceback is absent from direct and orchestrated discovery responses; only fixed source/status codes are returned.
 - Regression: all existing WinGet discovery, manifest, trust, approval and install tests remain unchanged and pass.
 
 ## Local verification (2026-12-01)
-- PASS `npm test -- --watch=false` — 55 frontend tests passed, including the existing WinGet manifest/version/install approval path.
+- PASS `npm test -- --watch=false` — 56 frontend tests passed, including the existing WinGet manifest/version/install approval path and rejection of exception details in source metadata.
 - PASS `npm run test:e2e` — 19 desktop/mobile E2E tests passed.
 - PASS `npm run build` — production build completed; Angular reported existing bundle and `app.css` budget warnings.
-- PASS `python -m pytest ../../tests/backend -q` from `src/backend` — 735 passed, 15 skipped.
+- PASS `python -m pytest ../../tests/backend -q` from `src/backend` — 737 passed, 15 skipped, including source-failure response privacy regressions.
 - PASS `ruff check agent_backend ../../tests/backend` from `src/backend`.
 - PENDING GitHub Actions for the final pushed commit; independent review remains pending.
 

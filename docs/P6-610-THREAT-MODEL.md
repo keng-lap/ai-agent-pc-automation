@@ -51,6 +51,7 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 | T-11 | Forged or malformed search-all response is rendered as trusted evidence | Backend/proxy defect or compromised response | Misleading source/trust display or incorrect selection | Validate the complete response and fixed HTTPS source hosts; fail closed with no candidate actions | FE-N-02 | Browser validation is presentation defense only |
 | T-12 | Scoop/npm candidate is passed to WinGet discovery or install endpoints | UI wiring or forged event | Cross-source identity confusion and unauthorized install proposal | Separate candidate type; allow manifest discovery only for a returned WinGet package ID; secondary selection is metadata-only | FE-N-03 | Backend remains authoritative |
 | T-13 | Model-suggested npm source enables npm search for a desktop request | Confused deputy between model and user intent | Unwanted registry query and misleading package matches | Derive `explicit_node_intent` only from explicit Node/npm wording in the original user message | FE-N-01 | Client signal is a search hint, never install authority |
+| T-14 | Upstream exception text or stack details are serialized in discovery response | Malformed source response or internal exception | Internal paths/details exposed to user | Do not serialize exception text; return only fixed status/source codes and assert response excludes a synthetic traceback | API-N-01 | Server logs retain only allowlisted failure categories |
 
 ## 6. Security invariants
 - No discovery request accepts an arbitrary URL, host, repository, bucket, or registry.
@@ -64,6 +65,7 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 - Only a candidate whose source is `microsoft-winget-source2` and whose exact package ID appears in the validated result may enter WinGet manifest discovery.
 - Selecting a Scoop/npm candidate performs no API call; it only reveals bounded metadata and limitations.
 - `explicit_node_intent` is derived from the original user text, never from model output or candidate metadata.
+- API responses MUST NOT include exception messages, stack traces, paths, or other exception-derived strings; source failures use a fixed status and source code.
 - Partial source failure is reported as partial/unavailable, never silently as NOT FOUND.
 - Existing WinGet install approval digest and worker behavior remain unchanged.
 
@@ -94,6 +96,7 @@ User query -> authenticated discovery API -> strict normalization -> WinGet sear
 | FE-N-01 | Desktop request without explicit Node/npm intent | `explicit_node_intent=false`; npm is shown as skipped | Frontend unit test |
 | FE-N-02 | Response claims install authorization or has malformed/untrusted source URL | Fail closed; no candidate action or side-effect API call | Frontend unit test |
 | FE-N-03 | User selects Scoop/npm candidate | Metadata is selected; zero manifest, proposal, approval, download or install calls | Frontend unit test |
+| API-N-01 | Secondary source throws an exception containing synthetic traceback/private text | Response contains only fixed source/status codes and no exception text | Backend endpoint/orchestrator tests |
 | B-01 | Oversized/slow payload | Bounded failure | Failure injection |
 | B-02 | Same name, different IDs | Preserve separate candidates | Normalization tests |
 | F-03 | Redirect response | Reject without following | HTTP fake |

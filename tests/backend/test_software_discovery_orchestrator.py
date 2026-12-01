@@ -102,7 +102,8 @@ def test_npm_is_queried_only_after_empty_winget_and_explicit_node_intent():
 
 def test_secondary_source_failure_is_reported_without_suppressing_other_source():
     catalog = Catalog()
-    scoop = Adapter(error=SecondaryDiscoveryError("scoop_unavailable"))
+    sensitive_exception_text = "Traceback (most recent call last): private upstream details"
+    scoop = Adapter(error=SecondaryDiscoveryError(sensitive_exception_text))
     npm = Adapter()
 
     result = search_catalog_first(
@@ -111,9 +112,8 @@ def test_secondary_source_failure_is_reported_without_suppressing_other_source()
     )
 
     assert result["status"] == "NO_CANDIDATES"
-    assert result["source_results"][0] == {
-        "source": "scoop", "status": "UNAVAILABLE", "failure_code": "scoop_unavailable",
-    }
+    assert result["source_results"][0] == {"source": "scoop", "status": "UNAVAILABLE"}
+    assert sensitive_exception_text not in repr(result)
 
 
 def test_primary_catalog_failure_propagates_and_does_not_trigger_fallback():

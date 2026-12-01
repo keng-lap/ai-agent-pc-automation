@@ -157,8 +157,7 @@ function isSoftwareMultiSourceSearchResponse(value: unknown): value is SoftwareM
       && ['microsoft-winget-source2', 'scoop', 'npm'].includes(String(item['source']))
       && ['MATCHES', 'NO_MATCHES', 'SKIPPED', 'UNAVAILABLE'].includes(String(item['status']))
       && (item['reason'] === undefined || item['reason'] === 'explicit_node_intent_required')
-      && (item['failure_code'] === undefined
-        || (typeof item['failure_code'] === 'string' && /^[a-z0-9_]{1,64}$/.test(item['failure_code']))))
+      && Object.keys(item).every((key) => ['source', 'status', 'reason'].includes(key)))
   ) return false;
 
   const candidates = value['candidates'];
