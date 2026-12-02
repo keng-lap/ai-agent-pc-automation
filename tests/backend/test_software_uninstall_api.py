@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -23,10 +24,36 @@ def client(monkeypatch):
 
     @app.middleware("http")
     async def principal(request: Request, call_next):
-        request.state.principal = SimpleNamespace(owner_sub="owner-1")
+        request.state.principal = SimpleNamespace(owner_sub="owner-1", session_id="session-1")
         request.state.correlation_id = "6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21"
         return await call_next(request)
 
+    class FakeStepUp:
+        def __init__(self):
+            self.created = []
+
+        def create(self, **kwargs):
+            self.created.append(kwargs)
+            return SimpleNamespace(
+                challenge_id="c" * 32,
+                expires_at=datetime.now(UTC).timestamp() + 120,
+            )
+
+        def invalidate_plan(self, **_kwargs):
+            return None
+
+    class FakeApprovalStore:
+        def __init__(self):
+            self.records = []
+
+        def create_approval(self, **kwargs):
+            self.records.append(kwargs)
+
+    app.state.auth_services = SimpleNamespace(
+        secret_store=SimpleNamespace(load=lambda **_kwargs: "test-secret"),
+        step_up=FakeStepUp(),
+    )
+    app.state.uninstall_approval_store = FakeApprovalStore()
     app.include_router(api.router)
     return TestClient(app)
 
@@ -85,3 +112,25 @@ def test_proposal_fails_closed_when_inventory_unavailable(client, monkeypatch):
 
     assert response.status_code == 503
     assert "do not expose" not in response.text
+
+
+def test_uninstall_approval_challenge_is_bound_to_exact_plan_and_persisted(client):
+    proposal = client.post(
+        "/api/software/uninstall/proposals",
+        json={"candidate_id": "a" * 32},
+    ).json()
+    response = client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval",
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["plan_id"] == proposal["plan_id"]
+    assert body["package_id"] == "Example.Editor"
+    assert body["notice"] == "EXACT_ACTION_TOTP_REQUIRED"
+    assert len(body["approval_digest"]) == 64
+    record = client.app.state.uninstall_approval_store.records[0]
+    assert record["approval_id"] == body["challenge_id"]
+    assert record["plan_id"] == proposal["plan_id"]
+    assert record["plan_digest"] == proposal["plan_digest"]
+    assert record["action_digest"] == body["approval_digest"]
