@@ -879,3 +879,109 @@ def test_official_release_rate_limit_does_not_retry_and_uses_signed_fallback():
     assert result.available_versions == (VERSION,)
     assert result.official_versions is None
     assert len(calls) == 1
+
+
+def test_discovery_falls_back_to_signed_catalog_manifest_on_429():
+    source = FakeSource()
+
+    def rate_limited_manifest(url, **kwargs):
+        if "raw.githubusercontent.com" in url:
+            return FakeResponse({}, status_code=429)
+        return source.get(url, **kwargs)
+
+    fallback_url = "https://cdn.winget.microsoft.com/cache/manifests/a/Acme/Editor/25.3.0/abcd"
+    merged_manifest = {
+        "ManifestType": "merged",
+        "ManifestVersion": "1.6.0",
+        "PackageIdentifier": PACKAGE_ID,
+        "PackageVersion": VERSION,
+        "PackageLocale": "en-US",
+        "PackageName": "Acme Editor",
+        "Publisher": "Acme Inc",
+        "Scope": "user",
+        "Installers": [{
+            "Architecture": "x64",
+            "InstallerType": "exe",
+            "InstallerSwitches": {"Silent": "/S"},
+            "InstallerUrl": f"https://github.com/acme/editor/releases/download/{VERSION}/acme-editor-{VERSION}-windows-x86_64.exe",
+            "InstallerSha256": "b" * 64,
+        }],
+    }
+    events = []
+
+    result = WinGetManifestRepository(
+        http_get=rate_limited_manifest,
+        signed_manifest_fallback=lambda _pkg, _ver: (fallback_url, merged_manifest),
+    ).discover(
+        package_id=PACKAGE_ID,
+        version=VERSION,
+        architecture="x64",
+        diagnostic_callback=events.append,
+    )
+
+    assert result.status == "CONDITIONAL"
+    assert result.candidate is not None
+    assert result.candidate.repository_commit == COMMIT
+    assert result.candidate.manifest_source_url == fallback_url
+    assert result.candidate.scope == "user"
+    assert any(
+        ev["step"] == "signed_catalog_manifest_fetch" and ev["status"] == "SUCCESS"
+        for ev in events
+    )
+
+
+def test_discovery_rejects_root_dependencies_in_signed_catalog_fallback():
+    source = FakeSource()
+
+    def rate_limited_manifest(url, **kwargs):
+        if "raw.githubusercontent.com" in url:
+            return FakeResponse({}, status_code=429)
+        return source.get(url, **kwargs)
+
+    merged_manifest = {
+        "ManifestType": "merged",
+        "ManifestVersion": "1.6.0",
+        "PackageIdentifier": PACKAGE_ID,
+        "PackageVersion": VERSION,
+        "PackageLocale": "en-US",
+        "PackageName": "Acme Editor",
+        "Publisher": "Acme Inc",
+        "Dependencies": {"PackageDependencies": [{"PackageIdentifier": "Extra.Dep"}]},
+        "Installers": [{
+            "Architecture": "x64",
+            "Scope": "user",
+            "InstallerType": "exe",
+            "InstallerUrl": f"https://github.com/acme/editor/releases/download/{VERSION}/acme-editor-{VERSION}-windows-x86_64.exe",
+            "InstallerSha256": "b" * 64,
+        }],
+    }
+
+    with pytest.raises(DiscoveryUnavailable, match="additional package dependencies"):
+        WinGetManifestRepository(
+            http_get=rate_limited_manifest,
+            signed_manifest_fallback=lambda _pkg, _ver: (
+                "https://cdn.winget.microsoft.com/cache/manifests/a/Acme/Editor/25.3.0/abcd",
+                merged_manifest,
+            ),
+        ).discover(
+            package_id=PACKAGE_ID,
+            version=VERSION,
+            architecture="x64",
+        )
+
+
+def test_discovery_fails_closed_when_commit_resolution_is_rate_limited():
+    def rate_limited_atom(url, **kwargs):
+        return FakeResponse({}, status_code=429)
+
+    with pytest.raises(DiscoveryUnavailable) as exc_info:
+        WinGetManifestRepository(
+            http_get=rate_limited_atom,
+            signed_manifest_fallback=lambda _pkg, _ver: ("https://cdn.winget.microsoft.com/cache/x", {}),
+        ).discover(
+            package_id=PACKAGE_ID,
+            version=VERSION,
+            architecture="x64",
+        )
+
+    assert exc_info.value.failure_code == "winget_source_rate_limited"

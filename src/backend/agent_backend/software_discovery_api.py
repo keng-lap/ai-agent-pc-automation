@@ -32,6 +32,7 @@ def _signed_catalog_fallback_version(package_id: str) -> str | None:
 
 _repository = WinGetManifestRepository(
     fallback_latest_version=_signed_catalog_fallback_version,
+    signed_manifest_fallback=_catalog.get_manifest_document,
 )
 
 
@@ -197,6 +198,7 @@ def discover_software(payload: SoftwareDiscoveryRequest, request: Request) -> di
                 "scope": payload.scope,
                 "source": failure_source,
                 "failure_code": exc.failure_code,
+                "upstream_status": exc.upstream_status,
                 "failure_reason": failure_reason,
                 "duration_ms": _elapsed_ms(started_at),
                 **exc.diagnostic_fields,

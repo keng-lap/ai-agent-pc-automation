@@ -18,7 +18,9 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 import requests
+import yaml
 from pydantic import BaseModel, ConfigDict
+from yaml.tokens import AliasToken, AnchorToken
 
 WINGET_SOURCE2_URL = "https://cdn.winget.microsoft.com/cache/source2.msix"
 EXPECTED_PACKAGE_NAME = "Microsoft.Winget.Source"
@@ -30,6 +32,8 @@ MAX_MSIX_BYTES = 250 * 1024 * 1024
 MAX_INDEX_DB_BYTES = 512 * 1024 * 1024
 MAX_APPX_MANIFEST_BYTES = 1_000_000
 MAX_SEARCH_RESULTS = 20
+MAX_CATALOG_MANIFEST_BYTES = 5 * 1024 * 1024
+MAX_VERSION_DATA_BYTES = 2 * 1024 * 1024
 CACHE_TTL_SECONDS = 3600
 USER_AGENT = "ai-agent-pc-automation-catalog/1.0"
 QUERY_PATTERN = re.compile(r"^[^\x00-\x1f\x7f]{2,128}$")
@@ -457,6 +461,159 @@ class MicrosoftWinGetCatalogIndex:
                 moniker=row[2],
                 latest_version=row[3],
             )
+
+    def get_manifest_document(self, package_id: str, version: str) -> tuple[str, dict]:
+        """Fetch a signed-catalog-pinned merged manifest from Microsoft's CDN."""
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{1,159}", package_id):
+            raise ValueError("package identifier is invalid")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+!-]{0,79}", version):
+            raise ValueError("package version is invalid")
+        with self._lock:
+            if self._connection is None or self._monotonic() >= self._expires_at:
+                self._refresh()
+            assert self._connection is not None
+            try:
+                row = self._connection.execute(
+                    "SELECT id, hash FROM packages WHERE lower(id) = lower(?) LIMIT 2",
+                    (package_id,),
+                ).fetchall()
+            except sqlite3.Error:
+                raise CatalogUnavailable("Microsoft catalog manifest metadata was unavailable") from None
+            if len(row) != 1 or not isinstance(row[0][0], str) or not isinstance(row[0][1], bytes):
+                raise CatalogUnavailable("Microsoft catalog manifest metadata was invalid")
+            canonical_id, version_data_hash = row[0]
+        if (
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{1,159}", canonical_id)
+            or ".." in canonical_id
+        ):
+            raise CatalogUnavailable("Microsoft catalog package identifier was invalid")
+        if len(version_data_hash) != 32:
+            raise CatalogUnavailable("Microsoft catalog version-data hash was invalid")
+
+        version_data_path = (
+            f"packages/{canonical_id}/{version_data_hash.hex()[:8]}/versionData.mszyml"
+        )
+        version_data_url = f"{WINGET_SOURCE2_URL.rsplit('/', 1)[0]}/{version_data_path}"
+        compressed = self._read_cdn_file(version_data_url, MAX_VERSION_DATA_BYTES)
+        if not hashlib.sha256(compressed).digest() == version_data_hash:
+            raise CatalogUnavailable("Microsoft catalog version data failed its signed-index hash check")
+        version_data = self._load_safe_yaml_mapping(
+            self._decompress_mszip(compressed),
+            "Microsoft catalog version data could not be parsed safely",
+        )
+        entries = version_data.get("vD")
+        selected = next(
+            (entry for entry in entries or [] if isinstance(entry, dict) and entry.get("v") == version),
+            None,
+        )
+        relative_path = selected.get("rP") if selected else None
+        manifest_hash = selected.get("s256H") if selected else None
+        if (
+            not isinstance(relative_path, str)
+            or not re.fullmatch(r"manifests/[A-Za-z]/(?:[A-Za-z0-9._+!'-]+/){1,8}[A-Za-z0-9._+!'-]+/[A-Za-z0-9._+!'-]+/[0-9a-fA-F]{4}", relative_path)
+            or any(segment in {"", ".", ".."} for segment in relative_path.split("/"))
+            or not isinstance(manifest_hash, str)
+            or not re.fullmatch(r"[0-9a-fA-F]{64}", manifest_hash)
+        ):
+            raise CatalogUnavailable("Microsoft catalog did not provide a safe manifest reference")
+        manifest_url = f"{WINGET_SOURCE2_URL.rsplit('/', 1)[0]}/{relative_path}"
+        manifest_bytes = self._read_cdn_file(manifest_url, MAX_CATALOG_MANIFEST_BYTES)
+        if hashlib.sha256(manifest_bytes).hexdigest().casefold() != manifest_hash.casefold():
+            raise CatalogUnavailable("Microsoft catalog manifest failed its signed-index hash check")
+        document = self._load_safe_yaml_mapping(
+            manifest_bytes,
+            "Microsoft catalog manifest could not be parsed safely",
+        )
+        if (
+            document.get("ManifestType") != "merged"
+            or str(document.get("PackageIdentifier", "")).casefold() != canonical_id.casefold()
+            or document.get("PackageVersion") != version
+        ):
+            raise CatalogUnavailable("Microsoft catalog manifest identity did not match the request")
+        return manifest_url, document
+
+    @staticmethod
+    def _load_safe_yaml_mapping(raw: bytes, error_message: str) -> dict:
+        try:
+            if any(isinstance(token, (AliasToken, AnchorToken)) for token in yaml.scan(raw)):
+                raise CatalogUnavailable(error_message)
+            document = yaml.safe_load(raw)
+        except yaml.YAMLError:
+            raise CatalogUnavailable(error_message) from None
+        if not isinstance(document, dict):
+            raise CatalogUnavailable(error_message)
+        return document
+
+    def _read_cdn_file(self, url: str, maximum_bytes: int) -> bytes:
+        response = None
+        try:
+            response = self._http_get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                timeout=(3.05, 15),
+                allow_redirects=False,
+                stream=True,
+            )
+            if response.status_code != 200:
+                raise CatalogUnavailable(
+                    "Microsoft catalog manifest source was unavailable",
+                    upstream_status=response.status_code,
+                    failure_code="catalog_manifest_unavailable",
+                )
+            length = getattr(response, "headers", {}).get("Content-Length")
+            if length is not None:
+                parsed_length = int(length)
+                if parsed_length < 0 or parsed_length > maximum_bytes:
+                    raise CatalogUnavailable("Microsoft catalog manifest exceeded its size limit")
+            body = bytearray()
+            for chunk in response.iter_content(chunk_size=65536):
+                if chunk:
+                    body.extend(chunk)
+                    if len(body) > maximum_bytes:
+                        raise CatalogUnavailable("Microsoft catalog manifest exceeded its size limit")
+            return bytes(body)
+        except CatalogUnavailable:
+            raise
+        except (requests.RequestException, OSError, ValueError, TypeError, AttributeError):
+            raise CatalogUnavailable("Microsoft catalog manifest source could not be read safely") from None
+        finally:
+            if response is not None:
+                close = getattr(response, "close", None)
+                if callable(close):
+                    close()
+
+    @staticmethod
+    def _decompress_mszip(payload: bytes) -> bytes:
+        if os.name != "nt":
+            raise CatalogUnavailable("Microsoft catalog version data requires Windows MSZIP support")
+        cabinet = ctypes.WinDLL("cabinet", use_last_error=True)
+        handle = ctypes.c_void_p()
+        create = cabinet.CreateDecompressor
+        create.argtypes = [ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        create.restype = ctypes.c_int
+        if not create(2, None, ctypes.byref(handle)):
+            raise CatalogUnavailable("Microsoft catalog version data could not be opened")
+        try:
+            input_buffer = ctypes.create_string_buffer(payload)
+            output_buffer = ctypes.create_string_buffer(MAX_VERSION_DATA_BYTES)
+            output_size = ctypes.c_size_t()
+            decompress = cabinet.Decompress
+            decompress.argtypes = [
+                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t),
+            ]
+            decompress.restype = ctypes.c_int
+            if not decompress(
+                handle, input_buffer, len(payload), output_buffer,
+                len(output_buffer), ctypes.byref(output_size),
+            ) or output_size.value > MAX_VERSION_DATA_BYTES:
+                raise CatalogUnavailable("Microsoft catalog version data could not be decompressed safely")
+            return output_buffer.raw[:output_size.value]
+        finally:
+            close = cabinet.CloseDecompressor
+            close.argtypes = [ctypes.c_void_p]
+            close.restype = ctypes.c_int
+            close(handle)
 
     def _refresh(self) -> None:
         temp_path: Path | None = None

@@ -125,6 +125,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "step": {
             "commit_resolution",
             "signed_catalog_version_lookup",
+            "signed_catalog_manifest_fetch",
             "pinned_manifest_fetch",
             "official_release_version_lookup",
             "selected_manifest_fetch",
@@ -142,6 +143,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
             "microsoft-winget-source2+microsoft-winget-pkgs",
         },
         "duration_ms": int,
+        "upstream_status": int,
         "package_id": str,
         "candidate_name": str,
         "selected_version": str,
@@ -168,6 +170,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
             "package_or_version_not_found",
             "trusted_source_unavailable",
         },
+        "upstream_status": int,
         "duration_ms": int,
         "installer_matching_count": int,
         "installer_architectures": str,
@@ -214,7 +217,8 @@ def _safe_diagnostic_url(value: str) -> str | None:
     if (
         parsed.scheme != "https"
         or parsed.hostname not in {
-            "github.com", "raw.githubusercontent.com", "api.github.com", "registry.npmjs.org",
+            "github.com", "raw.githubusercontent.com", "api.github.com",
+            "cdn.winget.microsoft.com", "registry.npmjs.org",
         }
         or parsed.port not in (None, 443)
         or parsed.username is not None

@@ -31,13 +31,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd() / "src" / "backend"))
 
+from agent_backend.software_catalog import MicrosoftWinGetCatalogIndex
 from agent_backend.software_discovery import WinGetManifestRepository
 from agent_backend.software_evidence import SoftwareEvidenceRegistry
 from agent_backend.publisher_identity import publisher_matches_signer
 from agent_backend.software_staging import InstallerStager
 
 package_id, version, architecture = sys.argv[1:4]
-discovery = WinGetManifestRepository().discover(
+catalog_index = MicrosoftWinGetCatalogIndex()
+discovery = WinGetManifestRepository(
+    signed_manifest_fallback=catalog_index.get_manifest_document,
+).discover(
     package_id=package_id,
     version=version,
     architecture=architecture,

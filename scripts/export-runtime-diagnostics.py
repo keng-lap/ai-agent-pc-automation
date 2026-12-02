@@ -88,7 +88,7 @@ ALLOWED_FIELDS = {
 }
 
 _SAFE_URL = re.compile(
-    r"^https://(?:github\.com|raw\.githubusercontent\.com|api\.github\.com|registry\.npmjs\.org)/"
+    r"^https://(?:github\.com|raw\.githubusercontent\.com|api\.github\.com|cdn\.winget\.microsoft\.com|registry\.npmjs\.org)/"
     r"[A-Za-z0-9._~!$&'()*+,;=:@%/-]{1,480}$"
 )
 

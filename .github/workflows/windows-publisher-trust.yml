@@ -3,6 +3,7 @@ name: Windows Generic Publisher Trust
 on:
   pull_request:
     paths:
+      - "src/backend/agent_backend/software_catalog.py"
       - "src/backend/agent_backend/software_discovery.py"
       - "src/backend/agent_backend/publisher_identity.py"
       - "src/backend/agent_backend/software_staging.py"
@@ -10,6 +11,7 @@ on:
       - "src/backend/agent_backend/software_approval.py"
       - "src/backend/agent_backend/software_install_api.py"
       - "src/backend/agent_backend/runtime_diagnostics.py"
+      - "tests/backend/test_software_catalog.py"
       - "tests/backend/test_software_discovery.py"
       - "tests/backend/test_publisher_identity.py"
       - "tests/backend/test_software_staging.py"
@@ -23,6 +25,7 @@ on:
     branches:
       - main
     paths:
+      - "src/backend/agent_backend/software_catalog.py"
       - "src/backend/agent_backend/software_discovery.py"
       - "src/backend/agent_backend/publisher_identity.py"
       - "src/backend/agent_backend/software_staging.py"
@@ -30,6 +33,7 @@ on:
       - "src/backend/agent_backend/software_approval.py"
       - "src/backend/agent_backend/software_install_api.py"
       - "src/backend/agent_backend/runtime_diagnostics.py"
+      - "tests/backend/test_software_catalog.py"
       - "tests/backend/test_software_discovery.py"
       - "tests/backend/test_publisher_identity.py"
       - "tests/backend/test_software_staging.py"

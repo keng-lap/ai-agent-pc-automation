@@ -491,6 +491,7 @@ class WinGetManifestRepository:
         clock=None,
         publisher_verifier=None,
         fallback_latest_version: Callable[[str], str | None] | None = None,
+        signed_manifest_fallback: Callable[[str, str], tuple[str, dict[str, Any]]] | None = None,
     ) -> None:
         self._http_get = http_get or requests.get
         self._clock = clock or _utc_now_iso
@@ -498,6 +499,7 @@ class WinGetManifestRepository:
             http_get=self._http_get
         )
         self._fallback_latest_version = fallback_latest_version
+        self._signed_manifest_fallback = signed_manifest_fallback
 
     def discover(
         self,
@@ -518,13 +520,6 @@ class WinGetManifestRepository:
             "architecture": architecture,
             "scope": scope,
         }
-        commit_sha = self._run_diagnostic_step(
-            diagnostic_callback,
-            step="commit_resolution",
-            source="microsoft-winget-pkgs",
-            operation=self._get_latest_commit_sha,
-            fields=step_context,
-        )
         manifest_root = _manifest_package_path(normalized_id)
         if version is None:
             fallback_version = self._run_diagnostic_step(
@@ -534,26 +529,11 @@ class WinGetManifestRepository:
                 operation=lambda: self._get_fallback_latest_version(normalized_id),
                 fields=step_context,
             )
-            fallback_manifest_url = self._manifest_source_url(
-                commit_sha, manifest_root, fallback_version
+            _fallback_manifest_url, fallback_documents = self._get_signed_manifest_documents(
+                normalized_id, fallback_version, diagnostic_callback, step_context
             )
-            fallback_documents = self._run_diagnostic_step(
-                diagnostic_callback,
-                step="pinned_manifest_fetch",
-                source="microsoft-winget-pkgs",
-                operation=lambda: self._read_manifest_documents(
-                    normalized_id,
-                    fallback_version,
-                    commit_sha,
-                    manifest_root,
-                ),
-                fields={**step_context, "selected_version": fallback_version, "manifest_url": fallback_manifest_url},
-            )
-            default_locale = next(
-                document
-                for _name, _raw, document in fallback_documents
-                if document.get("ManifestType") == "defaultLocale"
-            )
+            default_locale = next(document for _name, _raw, document in fallback_documents
+                                  if document.get("ManifestType") == "defaultLocale")
             publisher_url_value = default_locale.get("PublisherUrl")
             publisher_url = (
                 publisher_url_value.strip()
@@ -617,19 +597,33 @@ class WinGetManifestRepository:
                 official_versions=None,
             )
         versions = (version,)
-        manifest_source_url = self._manifest_source_url(commit_sha, manifest_root, version)
-        documents = self._run_diagnostic_step(
+        commit_sha = self._run_diagnostic_step(
             diagnostic_callback,
-            step="selected_manifest_fetch",
+            step="commit_resolution",
             source="microsoft-winget-pkgs",
-            operation=lambda: self._read_manifest_documents(
-                normalized_id,
-                version,
-                commit_sha,
-                manifest_root,
-            ),
-            fields={**step_context, "manifest_url": manifest_source_url},
+            operation=self._get_latest_commit_sha,
+            fields=step_context,
         )
+        manifest_source_url = self._manifest_source_url(commit_sha, manifest_root, version)
+        try:
+            documents = self._run_diagnostic_step(
+                diagnostic_callback,
+                step="selected_manifest_fetch",
+                source="microsoft-winget-pkgs",
+                operation=lambda: self._read_manifest_documents(
+                    normalized_id, version, commit_sha, manifest_root,
+                ),
+                fields={**step_context, "manifest_url": manifest_source_url},
+            )
+        except DiscoveryUnavailable as exc:
+            if (
+                exc.failure_code not in {"winget_source_rate_limited", "winget_source_forbidden", "upstream_http_error"}
+                or self._signed_manifest_fallback is None
+            ):
+                raise
+            manifest_source_url, documents = self._get_signed_manifest_documents(
+                normalized_id, version, diagnostic_callback, step_context,
+            )
 
         # This exact-action proposal approves one Package ID/version only.
         # Do not allow WinGet to add undeclared-by-the-approval dependency installs.
@@ -1124,6 +1118,112 @@ class WinGetManifestRepository:
         if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
             raise DiscoveryNotFound("package has no safe version in the signed WinGet catalog")
         return version
+
+    def _get_signed_manifest_documents(
+        self,
+        package_id: str,
+        version: str,
+        callback: Callable[[dict[str, Any]], None] | None,
+        step_context: dict[str, Any],
+    ) -> tuple[str, list[tuple[str, bytes, dict[str, Any]]]]:
+        if self._signed_manifest_fallback is None:
+            commit_sha = self._get_latest_commit_sha()
+            root = _manifest_package_path(package_id)
+            source_url = self._manifest_source_url(commit_sha, root, version)
+            documents = self._read_manifest_documents(package_id, version, commit_sha, root)
+            return source_url, documents
+        started_at = time.perf_counter()
+        try:
+            source_url, merged = self._signed_manifest_fallback(package_id, version)
+            if not isinstance(merged, dict):
+                raise TypeError("invalid signed catalog manifest")
+            package_locale = merged.get("PackageLocale")
+            localizations = merged.get("Localization")
+            if not isinstance(package_locale, str) or not package_locale.strip():
+                raise ValueError("merged manifest localization is missing")
+            locale = None
+            if isinstance(localizations, list):
+                locale = next(
+                    (
+                        item for item in localizations
+                        if isinstance(item, dict) and item.get("PackageLocale") == package_locale
+                    ),
+                    None,
+                )
+            if locale is None:
+                if merged.get("PackageName") and merged.get("Publisher"):
+                    locale = {
+                        key: merged[key]
+                        for key in ("PackageLocale", "PackageName", "Publisher", "PublisherUrl")
+                        if key in merged
+                    }
+                else:
+                    raise ValueError("merged manifest default locale is missing")
+            common = {
+                "PackageIdentifier": merged.get("PackageIdentifier"),
+                "PackageVersion": merged.get("PackageVersion"),
+                "ManifestVersion": merged.get("ManifestVersion"),
+            }
+            version_doc = {
+                **common,
+                "ManifestType": "version",
+                "DefaultLocale": package_locale,
+            }
+            installer_doc = {
+                **common,
+                "ManifestType": "installer",
+                "Installers": merged.get("Installers"),
+                "InstallerType": merged.get("InstallerType"),
+                "InstallerSwitches": merged.get("InstallerSwitches"),
+                "InstallerSuccessCodes": merged.get("InstallerSuccessCodes"),
+            }
+            if "Scope" in merged:
+                installer_doc["Scope"] = merged["Scope"]
+            if "Dependencies" in merged:
+                installer_doc["Dependencies"] = merged["Dependencies"]
+            locale_doc = {**common, **locale, "ManifestType": "defaultLocale"}
+            normalized = []
+            for name, document in (
+                (f"{package_id}.yaml", version_doc),
+                (f"{package_id}.installer.yaml", installer_doc),
+                (f"{package_id}.locale.{package_locale}.yaml", locale_doc),
+            ):
+                raw = yaml.safe_dump(document, allow_unicode=True, sort_keys=True).encode("utf-8")
+                normalized.append((name, raw, document))
+            self._report_diagnostic_step(
+                callback,
+                step="signed_catalog_manifest_fetch",
+                source="microsoft-winget-source2",
+                status="SUCCESS",
+                started_at=started_at,
+                fields={
+                    **step_context,
+                    "selected_version": version,
+                    "manifest_url": source_url,
+                    "version_source": "signed_winget_catalog_fallback",
+                    "installer_evidence_source": "winget_manifest_fallback",
+                },
+            )
+            return source_url, normalized
+        except DiscoveryUnavailable:
+            raise
+        except Exception:  # noqa: BLE001 - source fallback errors become a bounded fail-closed result
+            self._report_diagnostic_step(
+                callback,
+                step="signed_catalog_manifest_fetch",
+                source="microsoft-winget-source2",
+                status="UNAVAILABLE",
+                started_at=started_at,
+                fields={
+                    **step_context,
+                    "selected_version": version,
+                    "reason_code": "trusted_fallback_unavailable",
+                },
+            )
+            raise DiscoveryUnavailable(
+                "trusted WinGet CDN manifest fallback is unavailable",
+                failure_code="trusted_fallback_unavailable",
+            ) from None
 
     def _get_latest_commit_sha(self) -> str:
         raw = self._read_response_bytes(
