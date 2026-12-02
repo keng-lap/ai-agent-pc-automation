@@ -5,7 +5,6 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from agent_backend import software_uninstall_api as api
-from agent_backend.auth_api import require_session
 from agent_backend.software_uninstall_plans import software_uninstall_plan_store
 from agent_backend.winget_inventory import InstalledPackage
 
