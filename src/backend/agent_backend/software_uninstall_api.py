@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agent_backend.runtime_diagnostics import emit_event
 from agent_backend.software_uninstall_plans import (
-    SoftwareUninstallPlan,
     UninstallPlanCapacityError,
     software_uninstall_plan_store,
 )
