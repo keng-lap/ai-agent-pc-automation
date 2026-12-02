@@ -39,12 +39,21 @@ def client(monkeypatch):
                 expires_at=datetime.now(UTC).timestamp() + 120,
             )
 
+        def verify_and_consume(self, **kwargs):
+            kwargs["secret_loader"]()
+            return True
+
+        def get(self, _challenge_id):
+            return SimpleNamespace(status="active")
+
         def invalidate_plan(self, **_kwargs):
             return None
 
     class FakeApprovalStore:
         def __init__(self):
             self.records = []
+            self.jobs = []
+            self.consumed = set()
 
         def has_active_approval(self, **kwargs):
             return any(
@@ -55,6 +64,25 @@ def client(monkeypatch):
 
         def create_approval(self, **kwargs):
             self.records.append(kwargs)
+
+        def consume_and_enqueue(self, **kwargs):
+            if kwargs["approval_id"] in self.consumed:
+                raise api.UninstallApprovalConflict("already consumed")
+            self.consumed.add(kwargs["approval_id"])
+            self.jobs.append(kwargs)
+            return "d" * 32
+
+        def get_job_for_plan(self, **kwargs):
+            job = next(item for item in self.jobs if item["plan_id"] == kwargs["plan_id"])
+            return {
+                "reservation_id": "d" * 32,
+                "plan_id": job["plan_id"],
+                "state": "QUEUED",
+                "attempts": 0,
+                "result_code": None,
+                "created_at": "2026-12-02T00:00:00Z",
+                "updated_at": "2026-12-02T00:00:00Z",
+            }
 
     app.state.auth_services = SimpleNamespace(
         secret_store=SimpleNamespace(load=lambda **_kwargs: "test-secret"),
@@ -156,3 +184,48 @@ def test_duplicate_uninstall_approval_does_not_invalidate_original_challenge(cli
     assert second.status_code == 409
     assert len(client.app.state.auth_services.step_up.created) == 1
     assert len(client.app.state.uninstall_approval_store.records) == 1
+
+
+def test_totp_confirmation_atomically_queues_exact_uninstall_job(client):
+    proposal = client.post(
+        "/api/software/uninstall/proposals",
+        json={"candidate_id": "a" * 32},
+    ).json()
+    challenge = client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval",
+    ).json()
+
+    response = client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval/confirm",
+        json={"challenge_id": challenge["challenge_id"], "totp_code": "123456"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["execution_state"] == "QUEUED"
+    assert body["notice"] == "APPROVED_QUEUED_NOT_YET_EXECUTED"
+    assert body["package_id"] == "Example.Editor"
+    job = client.app.state.uninstall_approval_store.jobs[0]
+    assert job["plan_id"] == proposal["plan_id"]
+    assert job["action_digest"] == challenge["approval_digest"]
+    assert "Example.Editor" in job["binding_json"]
+
+
+def test_uninstall_job_status_is_owner_scoped(client):
+    proposal = client.post(
+        "/api/software/uninstall/proposals",
+        json={"candidate_id": "a" * 32},
+    ).json()
+    challenge = client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval",
+    ).json()
+    client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval/confirm",
+        json={"challenge_id": challenge["challenge_id"], "totp_code": "123456"},
+    )
+
+    response = client.get(f"/api/software/uninstall/proposals/{proposal['plan_id']}/job")
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "QUEUED"
+    assert response.json()["reservation_id"] == "d" * 32
