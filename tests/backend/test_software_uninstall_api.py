@@ -72,6 +72,20 @@ def client(monkeypatch):
             self.jobs.append(kwargs)
             return "d" * 32
 
+        def list_jobs(self, *, owner_id, limit):
+            return [
+                {
+                    "reservation_id": "d" * 32,
+                    "plan_id": job["plan_id"],
+                    "state": "QUEUED",
+                    "attempts": 0,
+                    "result_code": None,
+                    "created_at": "2026-12-02T00:00:00Z",
+                    "updated_at": "2026-12-02T00:00:00Z",
+                }
+                for job in self.jobs[:limit]
+            ] if owner_id == "owner-1" else []
+
         def get_job_for_plan(self, **kwargs):
             job = next(item for item in self.jobs if item["plan_id"] == kwargs["plan_id"])
             return {
@@ -229,3 +243,24 @@ def test_uninstall_job_status_is_owner_scoped(client):
     assert response.status_code == 200
     assert response.json()["state"] == "QUEUED"
     assert response.json()["reservation_id"] == "d" * 32
+
+
+def test_uninstall_job_history_is_authenticated_and_bounded(client):
+    proposal = client.post(
+        "/api/software/uninstall/proposals",
+        json={"candidate_id": "a" * 32},
+    ).json()
+    challenge = client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval",
+    ).json()
+    client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval/confirm",
+        json={"challenge_id": challenge["challenge_id"], "totp_code": "123456"},
+    )
+
+    response = client.get("/api/software/uninstall/jobs?limit=10")
+
+    assert response.status_code == 200
+    assert len(response.json()["jobs"]) == 1
+    assert response.json()["jobs"][0]["state"] == "QUEUED"
+    assert client.get("/api/software/uninstall/jobs?limit=101").status_code == 422
