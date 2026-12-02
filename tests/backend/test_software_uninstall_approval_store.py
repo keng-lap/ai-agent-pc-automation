@@ -111,3 +111,62 @@ def test_uninstall_approval_payload_cannot_be_updated_or_deleted(tmp_path):
                 "DELETE FROM software_uninstall_approvals WHERE approval_id = ?",
                 ("a" * 32,),
             )
+
+
+def test_approval_consumption_and_job_enqueue_are_atomic_and_single_use(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    store = make_store(tmp_path, clock=lambda: now)
+    create_approval(store, now=now)
+
+    reservation_id = store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall","package_id":"Example.Editor"}',
+    )
+
+    assert len(reservation_id) == 32
+    job = store.get_job_for_plan(plan_id="b" * 32, owner_id="owner-1")
+    assert job["reservation_id"] == reservation_id
+    assert job["state"] == "QUEUED"
+    assert job["attempts"] == 0
+    with pytest.raises(UninstallApprovalConflict):
+        store.consume_and_enqueue(
+            approval_id="a" * 32,
+            owner_id="owner-1",
+            session_id="session-1",
+            plan_id="b" * 32,
+            plan_digest="c" * 64,
+            action_digest="d" * 64,
+            binding_json='{"action":"software.uninstall"}',
+        )
+
+
+def test_uninstall_job_payload_is_immutable_and_append_only(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    store = make_store(tmp_path, clock=lambda: now)
+    create_approval(store, now=now)
+    store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall"}',
+    )
+
+    with sqlite3.connect(store.path) as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE software_uninstall_jobs SET binding_json = ? WHERE plan_id = ?",
+                ('{"action":"software.install"}', "b" * 32),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM software_uninstall_jobs WHERE plan_id = ?",
+                ("b" * 32,),
+            )
