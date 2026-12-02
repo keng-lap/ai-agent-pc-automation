@@ -28,7 +28,7 @@ def make_store(tmp_path, *, clock):
     return SQLiteSoftwareUninstallApprovalStore(
         tmp_path / "private" / "uninstall.sqlite3",
         clock=clock,
-        secure_storage=TestSecureStorage(),
+        secure_storage=FakeSecureStorage(),
     )
 
 
