@@ -4,13 +4,13 @@ from types import SimpleNamespace
 
 import pytest
 
-import agent_backend.winget_inventory as inventory
-
 from agent_backend.winget_inventory import (
     WinGetInventoryError,
     parse_winget_export,
     read_installed_packages,
 )
+
+import agent_backend.winget_inventory as inventory
 
 
 def export_payload(packages=None):
