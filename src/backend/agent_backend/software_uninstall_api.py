@@ -28,11 +28,13 @@ router = APIRouter()
 _approval_store_lock = threading.RLock()
 
 
-def _authenticated_context(request: Request):
+def _authenticated_context(request: Request, *, require_enrolled: bool = True):
     services = getattr(request.app.state, "auth_services", None)
     principal = getattr(request.state, "principal", None)
     if services is None or principal is None:
         raise HTTPException(status_code=401, detail="Authentication required.")
+    if not require_enrolled:
+        return services, principal
     try:
         secret = services.secret_store.load(owner_sub=principal.owner_sub)
     except SecretStoreError:
