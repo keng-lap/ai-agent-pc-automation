@@ -15,6 +15,7 @@ from agent_backend.software_uninstall_approval import build_software_uninstall_a
 from agent_backend.software_uninstall_approval_store import (
     SQLiteSoftwareUninstallApprovalStore,
     UninstallApprovalConflict,
+    UninstallApprovalExpired,
     UninstallApprovalStoreError,
 )
 from agent_backend.software_uninstall_plans import (
