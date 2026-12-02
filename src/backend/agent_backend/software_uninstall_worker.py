@@ -108,6 +108,7 @@ class SoftwareUninstallWorker:
             event_code="UNINSTALL_JOB_STARTED",
             component="uninstall_worker",
             stage="execution",
+            correlation=reservation_id,
             fields={"reservation_id": reservation_id, "package_id": binding.package_id},
         )
         try:
@@ -140,6 +141,7 @@ class SoftwareUninstallWorker:
             event_code="UNINSTALL_JOB_STATE_CHANGED",
             component="uninstall_worker",
             stage="job_lifecycle",
+            correlation=reservation_id,
             severity="WARNING" if state in {"FAILED", "UNKNOWN"} else "INFO",
             fields={"reservation_id": reservation_id, "state": state, "result_code": result_code},
         )
