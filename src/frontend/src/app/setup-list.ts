@@ -185,6 +185,7 @@ export class SetupListComponent {
   protected discover(key: number): void {
     const row = this.rows().find((item) => item.key === key);
     if (!row || this.busy() || row.status === 'SEARCHING') return;
+    this.invalidateReview();
     this.patch(key, { status: 'SEARCHING', error: undefined, search: undefined, selectedCandidate: undefined, result: undefined });
     this.busy.set(true);
     this.api.searchSoftwareAcrossSources(row.proposal.name, false).subscribe({
@@ -210,6 +211,7 @@ export class SetupListComponent {
   protected selectCandidate(key: number, candidate: Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>): void {
     const row = this.rows().find((item) => item.key === key);
     if (!row || this.busy() || !row.search?.candidates.some((item) => item.source === 'microsoft-winget-source2' && item.package_id === candidate.package_id)) return;
+    this.invalidateReview();
     this.patch(key, { status: 'LOADING_VERSIONS', selectedCandidate: candidate, versions: [], selectedVersion: '', result: undefined, error: undefined });
     this.busy.set(true);
     this.api.discoverSoftware(candidate.package_id, null, row.architecture, row.scope).subscribe({
@@ -229,12 +231,13 @@ export class SetupListComponent {
     return result.package_id === packageId && Array.isArray(result.available_versions)
       && ['VERSION_REQUIRED', 'SCOPE_REQUIRED', 'CONDITIONAL', 'SOURCE_MISMATCH', 'SOURCE_CHECK_UNAVAILABLE'].includes(result.status);
   }
-  protected setVersion(key: number, version: string): void { this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
-  protected setArchitecture(key: number, value: string): void { if (['x86', 'x64', 'arm64'].includes(value)) this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); }
-  protected setScope(key: number, value: string): void { if (value === 'user' || value === 'machine') this.patch(key, { scope: value, result: undefined, status: 'VERSION_REQUIRED' }); }
+  protected setVersion(key: number, version: string): void { this.invalidateReview(); this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
+  protected setArchitecture(key: number, value: string): void { if (['x86', 'x64', 'arm64'].includes(value)) { this.invalidateReview(); this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); } }
+  protected setScope(key: number, value: string): void { if (value === 'user' || value === 'machine') { this.invalidateReview(); this.patch(key, { scope: value, result: undefined, status: 'VERSION_REQUIRED' }); } }
   protected verifyVersion(key: number): void {
     const row = this.rows().find((item) => item.key === key);
     if (!row?.selectedCandidate || !row.selectedVersion || this.busy()) return;
+    this.invalidateReview();
     this.patch(key, { status: 'VERIFYING', result: undefined, error: undefined });
     this.busy.set(true);
     this.api.discoverSoftware(row.selectedCandidate.package_id, row.selectedVersion, row.architecture, row.scope).subscribe({
