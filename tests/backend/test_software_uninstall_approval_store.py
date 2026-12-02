@@ -170,3 +170,87 @@ def test_uninstall_job_payload_is_immutable_and_append_only(tmp_path):
                 "DELETE FROM software_uninstall_jobs WHERE plan_id = ?",
                 ("b" * 32,),
             )
+
+
+def test_uninstall_job_is_claimed_once_and_transitions_to_terminal_state(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    store = make_store(tmp_path, clock=lambda: now)
+    create_approval(store, now=now)
+    store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall","package_id":"Example.Editor"}',
+    )
+
+    claimed = store.claim_next_job(worker_id="uninstall-worker-1", lease_seconds=60)
+
+    assert claimed["state"] == "CLAIMED"
+    assert claimed["attempts"] == 1
+    assert claimed["worker_id"] == "uninstall-worker-1"
+    assert store.claim_next_job(worker_id="uninstall-worker-2") is None
+
+    running = store.transition_job(
+        claimed["reservation_id"], worker_id="uninstall-worker-1", target="RUNNING"
+    )
+    assert running["state"] == "RUNNING"
+    completed = store.transition_job(
+        claimed["reservation_id"],
+        worker_id="uninstall-worker-1",
+        target="FAILED",
+        result_code="PRECHECK_MISMATCH",
+    )
+    assert completed["state"] == "FAILED"
+    assert completed["worker_id"] is None
+
+
+def test_uninstall_job_rejects_stale_worker_and_marks_expired_lease_unknown(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    clock = [now]
+    store = make_store(tmp_path, clock=lambda: clock[0])
+    create_approval(store, now=now)
+    store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall","package_id":"Example.Editor"}',
+    )
+    claimed = store.claim_next_job(worker_id="uninstall-worker-1", lease_seconds=30)
+
+    with pytest.raises(UninstallApprovalConflict):
+        store.transition_job(
+            claimed["reservation_id"], worker_id="uninstall-worker-2", target="RUNNING"
+        )
+
+    clock[0] += timedelta(seconds=31)
+    assert store.claim_next_job(worker_id="uninstall-worker-2") is None
+    job = store.get_job_for_plan(plan_id="b" * 32, owner_id="owner-1")
+    assert job["state"] == "UNKNOWN"
+    assert job["result_code"] == "WORKER_LEASE_EXPIRED"
+
+
+def test_uninstall_job_rejects_invalid_state_transition(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    store = make_store(tmp_path, clock=lambda: now)
+    create_approval(store, now=now)
+    store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall"}',
+    )
+    claimed = store.claim_next_job(worker_id="uninstall-worker-1", lease_seconds=60)
+
+    with pytest.raises(UninstallApprovalConflict):
+        store.transition_job(
+            claimed["reservation_id"], worker_id="uninstall-worker-1", target="SUCCEEDED"
+        )
