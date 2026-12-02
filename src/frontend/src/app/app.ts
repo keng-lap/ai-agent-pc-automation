@@ -27,6 +27,7 @@ import {
 import { GeminiSettingsComponent } from './gemini-settings';
 import { WorkflowBuilderComponent } from './workflow-builder/workflow-builder';
 import { JobMonitorComponent } from './job-monitor/job-monitor';
+import { SoftwareUninstallComponent } from './software-uninstall/software-uninstall';
 import { RuntimeDiagnosticsState } from './runtime-diagnostics.state';
 
 type EntryKind = 'user' | 'agent' | 'error';
@@ -477,7 +478,7 @@ function writeStoredConversationId(conversationId: string): void {
 
 @Component({
   selector: 'app-root',
-  imports: [GeminiSettingsComponent, WorkflowBuilderComponent, JobMonitorComponent],
+  imports: [GeminiSettingsComponent, WorkflowBuilderComponent, JobMonitorComponent, SoftwareUninstallComponent],
   styleUrls: ['./app.css', './dry-run-flow.css', './software-discovery.css'],
   templateUrl: './app.html',
 })
@@ -491,7 +492,7 @@ export class App implements AfterViewChecked {
   @ViewChild('messageLog') private messageLog?: ElementRef<HTMLElement>;
 
   protected readonly title = 'AI Agent PC Automation';
-  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs'>('chat');
+  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall'>('chat');
   protected readonly language = signal<UiLanguage>(readStoredLanguage());
   protected readonly draft = signal('');
   protected readonly entries = signal<ChatEntry[]>([]);
