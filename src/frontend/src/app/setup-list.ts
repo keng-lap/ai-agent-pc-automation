@@ -114,7 +114,7 @@ interface SetupRow {
             @if (row.result?.candidate; as candidate) {
               <div class="evidence">
                 <strong>{{ isThai() ? 'ข้อมูลที่ Backend ตรวจพบ' : 'Backend-resolved metadata' }}</strong>
-                <span>{{ candidate.package_id }} · {{ candidate.version }} · {{ candidate.architecture }} · {{ candidate.scope }}</span>
+                <span>WinGet · {{ candidate.package_id }} · {{ candidate.version }} · {{ candidate.architecture }} · {{ candidate.scope }}</span>
                 <span>{{ isThai() ? 'Publisher' : 'Publisher' }}: {{ candidate.publisher }} — {{ candidate.publisher_verification }}</span>
                 <span>{{ isThai() ? 'สถานะ' : 'Status' }}: {{ candidate.status }} · {{ candidate.limitations.join(', ') || (isThai() ? 'ไม่มีข้อจำกัดที่รายงาน' : 'No reported limitations') }}</span>
               </div>
@@ -207,19 +207,30 @@ export class SetupListComponent {
   private validSearch(value: unknown): value is SoftwareMultiSourceSearchResponse {
     if (!value || typeof value !== 'object') return false;
     const result = value as SoftwareMultiSourceSearchResponse;
-    return result.primary_source === 'microsoft-winget-source2' && result.install_authorized === false
+    return result.primary_source === 'microsoft-winget-source2'
+      && ['WINGET_CANDIDATES', 'SECONDARY_CANDIDATES', 'NO_CANDIDATES'].includes(result.status)
+      && typeof result.fallback_attempted === 'boolean' && result.install_authorized === false
       && Array.isArray(result.candidates) && result.candidates.length <= 10
+      && Array.isArray(result.source_results) && result.source_results.length <= 3
       && result.candidates.every((candidate) => candidate && (candidate.source === 'microsoft-winget-source2'
-        ? typeof candidate.package_id === 'string' && typeof candidate.name === 'string'
-        : (candidate.source === 'scoop' || candidate.source === 'npm') && typeof candidate.source_id === 'string'));
+        ? typeof candidate.package_id === 'string' && candidate.package_id.length > 0 && candidate.package_id.length <= 256
+          && typeof candidate.name === 'string' && candidate.name.length > 0 && candidate.name.length <= 256
+          && (typeof candidate.moniker === 'string' || candidate.moniker === null)
+          && typeof candidate.latest_version === 'string' && candidate.latest_version.length <= 128
+        : (candidate.source === 'scoop' || candidate.source === 'npm')
+          && typeof candidate.source_id === 'string' && candidate.source_id.length > 0 && candidate.source_id.length <= 256
+          && typeof candidate.name === 'string' && candidate.name.length > 0 && candidate.name.length <= 256
+          && typeof candidate.version === 'string' && candidate.version.length <= 128
+          && candidate.status === 'CONDITIONAL'));
   }
   protected selectCandidate(key: number, candidate: Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>): void {
     const row = this.rows().find((item) => item.key === key);
-    if (!row || this.busy() || !row.search?.candidates.some((item) => item.source === 'microsoft-winget-source2' && item.package_id === candidate.package_id)) return;
+    const trustedCandidate = row?.search?.candidates.find((item) => item.source === 'microsoft-winget-source2' && item.package_id === candidate.package_id);
+    if (!row || !this.busy() === false || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
     this.invalidateReview();
-    this.patch(key, { status: 'LOADING_VERSIONS', selectedCandidate: candidate, versions: [], selectedVersion: '', result: undefined, error: undefined });
+    this.patch(key, { status: 'LOADING_VERSIONS', selectedCandidate: trustedCandidate, versions: [], selectedVersion: '', result: undefined, error: undefined });
     this.busy.set(true);
-    this.api.discoverSoftware(candidate.package_id, null, row.architecture, row.scope).subscribe({
+    this.api.discoverSoftware(trustedCandidate.package_id, null, row.architecture, row.scope).subscribe({
       next: (value) => {
         this.busy.set(false);
         if (!this.validDiscovery(value, candidate.package_id) || value.status !== 'VERSION_REQUIRED' || !value.available_versions.length) {
@@ -233,8 +244,15 @@ export class SetupListComponent {
   private validDiscovery(value: unknown, packageId: string): value is SoftwareDiscoveryResponse {
     if (!value || typeof value !== 'object') return false;
     const result = value as SoftwareDiscoveryResponse;
-    return result.package_id === packageId && Array.isArray(result.available_versions)
-      && ['VERSION_REQUIRED', 'SCOPE_REQUIRED', 'CONDITIONAL', 'SOURCE_MISMATCH', 'SOURCE_CHECK_UNAVAILABLE'].includes(result.status);
+    return result.source === 'winget-community-repository' && result.package_id === packageId
+      && Array.isArray(result.available_versions) && result.available_versions.every((version) => typeof version === 'string' && version.length <= 128)
+      && Array.isArray(result.manifest_versions) && result.manifest_versions.every((version) => typeof version === 'string' && version.length <= 128)
+      && Array.isArray(result.available_scopes) && result.available_scopes.every((scope) => scope === 'user' || scope === 'machine')
+      && ['VERSION_REQUIRED', 'SCOPE_REQUIRED', 'CONDITIONAL', 'SOURCE_MISMATCH', 'SOURCE_CHECK_UNAVAILABLE'].includes(result.status)
+      && (result.candidate === null || (typeof result.candidate === 'object' && result.candidate.package_id === packageId
+        && typeof result.candidate.version === 'string' && typeof result.candidate.publisher === 'string'
+        && typeof result.candidate.architecture === 'string' && typeof result.candidate.scope === 'string'
+        && Array.isArray(result.candidate.limitations)));
   }
   protected setVersion(key: number, version: string): void { this.invalidateReview(); this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
   protected setArchitecture(key: number, value: string): void { if (['x86', 'x64', 'arm64'].includes(value)) { this.invalidateReview(); this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); } }
