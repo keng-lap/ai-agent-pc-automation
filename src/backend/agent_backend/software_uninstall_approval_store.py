@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,6 +99,30 @@ class SQLiteSoftwareUninstallApprovalStore:
                             state TEXT NOT NULL CHECK(state IN ('ACTIVE', 'CONSUMED', 'EXPIRED', 'REVOKED')),
                             UNIQUE(owner_id, plan_id)
                         );
+                        CREATE TABLE IF NOT EXISTS software_uninstall_jobs (
+                            reservation_id TEXT PRIMARY KEY CHECK(length(reservation_id) = 32),
+                            owner_id TEXT NOT NULL,
+                            plan_id TEXT NOT NULL UNIQUE CHECK(length(plan_id) = 32),
+                            approval_id TEXT NOT NULL UNIQUE,
+                            action_digest TEXT NOT NULL CHECK(length(action_digest) = 64),
+                            binding_json TEXT NOT NULL,
+                            state TEXT NOT NULL CHECK(state IN ('QUEUED', 'CLAIMED', 'RUNNING', 'VERIFYING', 'SUCCEEDED', 'FAILED', 'UNKNOWN')),
+                            attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
+                            result_code TEXT,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL
+                        );
+                        CREATE TRIGGER IF NOT EXISTS uninstall_job_binding_immutable
+                        BEFORE UPDATE OF reservation_id, owner_id, plan_id, approval_id, action_digest, binding_json, created_at
+                        ON software_uninstall_jobs
+                        BEGIN
+                            SELECT RAISE(ABORT, 'uninstall job binding is immutable');
+                        END;
+                        CREATE TRIGGER IF NOT EXISTS uninstall_job_no_delete
+                        BEFORE DELETE ON software_uninstall_jobs
+                        BEGIN
+                            SELECT RAISE(ABORT, 'uninstall jobs are append-only');
+                        END;
                         CREATE TRIGGER IF NOT EXISTS uninstall_approval_payload_immutable
                         BEFORE UPDATE OF approval_id, owner_id, session_id, plan_id,
                             plan_digest, action_digest, expires_at, created_at
@@ -190,6 +215,74 @@ class SQLiteSoftwareUninstallApprovalStore:
                 return False
         except sqlite3.Error:
             raise UninstallApprovalStoreError("uninstall approval storage is unavailable") from None
+
+    def consume_and_enqueue(
+        self,
+        *,
+        approval_id: str,
+        owner_id: str,
+        session_id: str,
+        plan_id: str,
+        plan_digest: str,
+        action_digest: str,
+        binding_json: str,
+    ) -> str:
+        """Atomically consume exact approval and reserve one inert uninstall job."""
+        now = self._clock()
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise UninstallApprovalStoreError("approval clock must return an aware timestamp")
+        reservation_id = uuid.uuid4().hex
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    """SELECT state, expires_at FROM software_uninstall_approvals
+                    WHERE approval_id = ? AND owner_id = ? AND session_id = ?
+                      AND plan_id = ? AND plan_digest = ? AND action_digest = ?""",
+                    (approval_id, owner_id, session_id, plan_id, plan_digest, action_digest),
+                ).fetchone()
+                if row is None or row[0] != "ACTIVE":
+                    connection.rollback()
+                    raise UninstallApprovalConflict("uninstall approval is missing or already consumed")
+                if _timestamp(now) >= row[1]:
+                    connection.execute(
+                        "UPDATE software_uninstall_approvals SET state = 'EXPIRED' WHERE approval_id = ? AND state = 'ACTIVE'",
+                        (approval_id,),
+                    )
+                    connection.commit()
+                    raise UninstallApprovalExpired("uninstall approval expired")
+                connection.execute(
+                    "UPDATE software_uninstall_approvals SET state = 'CONSUMED' WHERE approval_id = ? AND state = 'ACTIVE'",
+                    (approval_id,),
+                )
+                stamp = _timestamp(now)
+                connection.execute(
+                    """INSERT INTO software_uninstall_jobs (
+                        reservation_id, owner_id, plan_id, approval_id, action_digest,
+                        binding_json, state, attempts, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'QUEUED', 0, ?, ?)""",
+                    (reservation_id, owner_id, plan_id, approval_id, action_digest, binding_json, stamp, stamp),
+                )
+                connection.commit()
+                return reservation_id
+        except sqlite3.IntegrityError:
+            raise UninstallApprovalConflict("an uninstall job already exists for this plan") from None
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall job could not be durably queued") from None
+
+    def get_job_for_plan(self, *, plan_id: str, owner_id: str) -> dict:
+        try:
+            with self._lock, self._connection() as connection:
+                row = connection.execute(
+                    """SELECT reservation_id, plan_id, state, attempts, result_code, created_at, updated_at
+                    FROM software_uninstall_jobs WHERE plan_id = ? AND owner_id = ?""",
+                    (plan_id, owner_id),
+                ).fetchone()
+                if row is None:
+                    raise UninstallApprovalConflict("uninstall job not found")
+                return dict(zip(("reservation_id", "plan_id", "state", "attempts", "result_code", "created_at", "updated_at"), row, strict=True))
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall job status is unavailable") from None
 
     def consume_approval(
         self,
