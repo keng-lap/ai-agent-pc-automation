@@ -37,7 +37,7 @@ class FakeStore:
         assert worker_id == self.worker_id
         self.state = target
         self.transitions.append((target, result_code))
-        return {"reservation_id": reservation_id, "state": target}
+        return {"reservation_id": reservation_id, "state": target, "result_code": result_code}
 
 
 def make_binding():
