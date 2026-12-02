@@ -125,7 +125,7 @@ describe('SetupListComponent', () => {
     api.searchSoftwareAcrossSources.mockReturnValueOnce(of(secondary));
     (fixture.nativeElement.querySelector('.setup-row button') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Informational only');
+    expect(fixture.nativeElement.textContent).toContain('ข้อมูลประกอบเท่านั้น');
     expect(api.discoverSoftware).not.toHaveBeenCalled();
   });
 });
