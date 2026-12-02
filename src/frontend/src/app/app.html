@@ -260,6 +260,11 @@
                   <pre class="gemini-json">{{ entry.geminiRawJson }}</pre>
                 </details>
               }
+              @if (entry.geminiResponse; as setupResponse) {
+                @if (setupResponse.status === 'ready' && (setupResponse.intent === 'software.install_multiple' || setupResponse.intent === 'environment.prepare') && setupResponse.data.packages.length >= 2 && setupResponse.data.packages.length <= 20) {
+                  <app-setup-list [language]="language()" [proposals]="setupResponse.data.packages" [environment]="setupResponse.data.environment"></app-setup-list>
+                }
+              }
               @if (entry.review; as review) {
                 <section class="agent-details plan-review installer-card" [attr.aria-label]="language() === 'th' ? 'รายการซอฟต์แวร์และการจำลอง' : 'Software plan and dry run'">
                   <div class="composer-footer">
