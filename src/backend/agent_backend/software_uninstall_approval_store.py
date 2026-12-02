@@ -74,7 +74,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                     lease.verify()
                 finally:
                     connection.close()
-        except (PlatformStorageUnavailable, sqlite3.Error):
+        except PlatformStorageUnavailable:
             raise UninstallApprovalStoreError("uninstall approval storage is unavailable") from None
 
     def _initialize(self) -> None:
