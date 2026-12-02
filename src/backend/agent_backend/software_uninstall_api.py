@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+from datetime import UTC, datetime
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,12 +19,13 @@ from agent_backend.software_uninstall_approval_store import (
 )
 from agent_backend.software_uninstall_plans import (
     UninstallPlanCapacityError,
+    UninstallPlanNotFound,
     software_uninstall_plan_store,
 )
 from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
 
 router = APIRouter()
-_approval_store_lock = __import__("threading").RLock()
+_approval_store_lock = threading.RLock()
 
 
 def _authenticated_context(request: Request):
@@ -47,7 +52,7 @@ def _approval_store(request: Request) -> SQLiteSoftwareUninstallApprovalStore:
             job_store_path = getattr(request.app.state, "job_store_path", None)
             if job_store_path is None:
                 raise HTTPException(status_code=503, detail="Uninstall approval storage is unavailable.")
-            path = __import__("pathlib").Path(job_store_path).with_name("software-uninstall-approvals.sqlite3")
+            path = Path(job_store_path).with_name("software-uninstall-approvals.sqlite3")
             try:
                 store = SQLiteSoftwareUninstallApprovalStore(path)
             except UninstallApprovalStoreError:
@@ -247,12 +252,8 @@ def create_software_uninstall_approval(
     services, principal = _authenticated_context(request)
     try:
         plan = software_uninstall_plan_store.get(plan_id, owner_id=principal.owner_sub)
-    except Exception as exc:
-        from agent_backend.software_uninstall_plans import UninstallPlanNotFound
-
-        if isinstance(exc, UninstallPlanNotFound):
-            raise HTTPException(status_code=404, detail="Uninstall proposal not found or expired.") from None
-        raise
+    except UninstallPlanNotFound:
+        raise HTTPException(status_code=404, detail="Uninstall proposal not found or expired.") from None
     binding = build_software_uninstall_approval_binding(plan=plan)
     try:
         challenge = services.step_up.create(
