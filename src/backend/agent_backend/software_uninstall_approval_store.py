@@ -73,7 +73,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                     lease.verify()
                 finally:
                     connection.close()
-        except PlatformStorageUnavailable:
+        except (PlatformStorageUnavailable, sqlite3.Error):
             raise UninstallApprovalStoreError("uninstall approval storage is unavailable") from None
 
     def _initialize(self) -> None:
@@ -155,6 +155,41 @@ class SQLiteSoftwareUninstallApprovalStore:
                 )
         except sqlite3.IntegrityError:
             raise UninstallApprovalConflict("an uninstall approval already exists for this plan") from None
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall approval storage is unavailable") from None
+
+    def has_active_approval(self, *, owner_id: str, plan_id: str, plan_digest: str, action_digest: str) -> bool:
+        """Return whether this exact plan already owns a live approval challenge."""
+        now = self._clock()
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise UninstallApprovalStoreError("approval clock must return an aware timestamp")
+        try:
+            with self._lock, self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT state, expires_at, plan_digest, action_digest
+                    FROM software_uninstall_approvals
+                    WHERE owner_id = ? AND plan_id = ?
+                    """,
+                    (owner_id, plan_id),
+                ).fetchone()
+                if row is None:
+                    return False
+                if row[0] == "ACTIVE" and _timestamp(now) >= row[1]:
+                    connection.execute(
+                        "UPDATE software_uninstall_approvals SET state = 'EXPIRED' WHERE owner_id = ? AND plan_id = ? AND state = 'ACTIVE'",
+                        (owner_id, plan_id),
+                    )
+                    return False
+                if row[0] == "ACTIVE":
+                    if row[2] != plan_digest or row[3] != action_digest:
+                        raise UninstallApprovalConflict("active approval binding differs from current plan")
+                    return True
+                if row[0] in {"CONSUMED", "REVOKED"}:
+                    raise UninstallApprovalConflict("approval for this plan is no longer available")
+                return False
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall approval storage is unavailable") from None
 
     def consume_approval(
         self,
