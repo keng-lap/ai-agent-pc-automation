@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from pydantic import ValidationError
 
 from agent_backend.software_uninstall_plans import (
     UNINSTALL_PLAN_TTL,
@@ -38,7 +39,7 @@ def test_uninstall_plan_binds_exact_candidate_and_is_immutable():
     assert plan.plan_digest
     assert plan.expires_at == now + UNINSTALL_PLAN_TTL
     assert store.get(plan.plan_id, owner_id="owner-1") == plan
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         plan.package_id = "Other.Package"
 
 
