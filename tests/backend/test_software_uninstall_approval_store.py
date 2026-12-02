@@ -1,5 +1,5 @@
-import sqlite3
 from contextlib import contextmanager
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,7 +11,7 @@ from agent_backend.software_uninstall_approval_store import (
 )
 
 
-class TestSecureStorage:
+class FakeSecureStorage:
     @contextmanager
     def protect_database(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
