@@ -221,11 +221,13 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
             )
         except Exception:
             logging.getLogger(__name__).exception("Local software uninstall worker could not start.")
-            return
+            uninstall_worker = None
 
         uninstall_stop = application.state.uninstall_worker_stop
 
         def run_uninstall_worker() -> None:
+            if uninstall_worker is None:
+                return
             while not uninstall_stop.is_set():
                 try:
                     job = uninstall_worker.run_once()
