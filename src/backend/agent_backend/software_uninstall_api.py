@@ -321,17 +321,17 @@ def create_software_uninstall_approval(
                 expires_at=datetime.fromtimestamp(challenge.expires_at, tz=UTC),
             )
         except UninstallApprovalConflict:
-            services.step_up.invalidate_plan(
+            services.step_up.invalidate_challenge(
+                challenge_id=challenge.challenge_id,
                 owner_sub=principal.owner_sub,
                 session_id=principal.session_id,
-                plan_id=plan.plan_id,
             )
             raise HTTPException(status_code=409, detail="This uninstall proposal already has an approval challenge.") from None
         except UninstallApprovalStoreError:
-            services.step_up.invalidate_plan(
+            services.step_up.invalidate_challenge(
+                challenge_id=challenge.challenge_id,
                 owner_sub=principal.owner_sub,
                 session_id=principal.session_id,
-                plan_id=plan.plan_id,
             )
             raise HTTPException(status_code=503, detail="Uninstall approval could not be persisted.") from None
     emit_event(
