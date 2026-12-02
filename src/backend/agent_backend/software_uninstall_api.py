@@ -60,5 +60,10 @@ def get_software_uninstall_inventory(request: Request) -> dict:
             for item in packages
         ],
         "read_only": True,
+        "completeness": "WINGET_EXPORT_SOURCE_MATCHED_ONLY",
+        "limitations": [
+            "WinGet export may omit installed applications that cannot be matched to a configured source.",
+            "An absent candidate does not prove that an application is not installed.",
+        ],
         "notice": "INVENTORY_ONLY_NO_UNINSTALL_EXECUTED",
     }
