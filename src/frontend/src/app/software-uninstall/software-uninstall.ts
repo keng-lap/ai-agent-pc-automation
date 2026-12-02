@@ -1,6 +1,6 @@
 import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, catchError, exhaustMap, filter, of, switchMap, takeWhile, tap, timer } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, filter, finalize, of, switchMap, timer } from 'rxjs';
 import {
   ChatApi,
   SoftwareUninstallCandidate,
@@ -93,12 +93,12 @@ export class SoftwareUninstallComponent implements OnInit {
           : 'Could not create the uninstall proposal. The inventory may have changed.');
         return EMPTY;
       }),
+      finalize(() => this.busy.set(false)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((proposal) => {
       this.proposal.set(proposal);
       this.challenge.set(null);
       this.job.set(null);
-      this.busy.set(false);
     });
   }
 
@@ -114,10 +114,10 @@ export class SoftwareUninstallComponent implements OnInit {
           : 'Could not create an approval challenge. The proposal may have expired or already has one.');
         return EMPTY;
       }),
+      finalize(() => this.busy.set(false)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((challenge) => {
       this.challenge.set(challenge);
-      this.busy.set(false);
     });
   }
 
@@ -135,11 +135,11 @@ export class SoftwareUninstallComponent implements OnInit {
           : 'Approval failed. The code may be invalid or the challenge may have expired.');
         return EMPTY;
       }),
+      finalize(() => this.busy.set(false)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(() => {
       this.totpCode.set('');
       this.challenge.set(null);
-      this.busy.set(false);
       this.api.getSoftwareUninstallJob(proposal.plan_id).pipe(
         catchError(() => of(null)),
         takeUntilDestroyed(this.destroyRef),
