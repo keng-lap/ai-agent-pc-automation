@@ -15,7 +15,6 @@ from agent_backend.software_uninstall_approval import SoftwareUninstallApprovalB
 from agent_backend.software_uninstall_approval_store import (
     SQLiteSoftwareUninstallApprovalStore,
     UninstallApprovalConflict,
-    UninstallApprovalStoreError,
 )
 from agent_backend.winget_execution import _winget_alias_path
 from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
@@ -71,10 +70,7 @@ class SoftwareUninstallWorker:
         self._stop = stop_event or threading.Event()
 
     def run_once(self) -> dict | None:
-        try:
-            job = self._store.claim_next_job(worker_id=self._worker_id, lease_seconds=900)
-        except UninstallApprovalStoreError:
-            raise
+        job = self._store.claim_next_job(worker_id=self._worker_id, lease_seconds=900)
         if job is None:
             return None
         reservation_id = job["reservation_id"]
