@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatApi, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse } from './chat/chat-api';
 import { SetupListComponent } from './setup-list';
 
