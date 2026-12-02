@@ -46,7 +46,7 @@ def verify_exact_package_presence(binding: SoftwareUninstallApprovalBinding, *, 
         return False
     if result.returncode != 0:
         return None
-    exact_id = re.compile(rf"(?<!\\S){re.escape(binding.package_id)}(?!\\S)", re.IGNORECASE)
+    exact_id = re.compile(rf"(?<!\S){re.escape(binding.package_id)}(?!\S)", re.IGNORECASE)
     return True if any(exact_id.search(line) for line in (result.stdout or "").splitlines()) else None
 
 
