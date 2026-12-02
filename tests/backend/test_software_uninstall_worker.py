@@ -1,0 +1,154 @@
+from dataclasses import dataclass
+
+from agent_backend.software_uninstall_approval import (
+    SoftwareUninstallApprovalBinding,
+    digest_software_uninstall_approval,
+)
+from agent_backend.software_uninstall_worker import SoftwareUninstallWorker
+from agent_backend.winget_inventory import InstalledPackage
+
+
+@dataclass(frozen=True)
+class FakeExecutionResult:
+    exit_code: int | None
+    timed_out: bool = False
+    cancelled: bool = False
+
+
+class FakeStore:
+    def __init__(self, binding):
+        self.job = {
+            "reservation_id": "a" * 32,
+            "binding_json": binding.model_dump_json(),
+            "action_digest": binding.approval_digest,
+        }
+        self.state = "QUEUED"
+        self.transitions = []
+
+    def claim_next_job(self, *, worker_id, lease_seconds):
+        if self.state != "QUEUED":
+            return None
+        self.state = "CLAIMED"
+        self.worker_id = worker_id
+        return self.job
+
+    def transition_job(self, reservation_id, *, worker_id, target, result_code=None):
+        assert reservation_id == self.job["reservation_id"]
+        assert worker_id == self.worker_id
+        self.state = target
+        self.transitions.append((target, result_code))
+        return {"reservation_id": reservation_id, "state": target}
+
+
+def make_binding():
+    values = {
+        "plan_digest": "b" * 64,
+        "candidate_id": "c" * 32,
+        "package_id": "Example.Editor",
+        "version": "2.4.1",
+        "source": "winget",
+        "scope": None,
+    }
+    return SoftwareUninstallApprovalBinding(
+        **values,
+        approval_digest=digest_software_uninstall_approval(**values),
+    )
+
+
+def inventory_candidate(binding):
+    return InstalledPackage(
+        candidate_id=binding.candidate_id,
+        package_id=binding.package_id,
+        version=binding.version,
+        source=binding.source,
+        display_name=binding.package_id,
+        scope=binding.scope,
+    )
+
+
+def test_worker_executes_only_exact_current_candidate_and_verifies_absence():
+    binding = make_binding()
+    store = FakeStore(binding)
+    executed = []
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: (
+            executed.append(approved) or FakeExecutionResult(exit_code=0)
+        ),
+        package_presence_verifier=lambda approved: False,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "SUCCEEDED"
+    assert executed == [binding]
+    assert [state for state, _ in store.transitions] == [
+        "RUNNING", "VERIFYING", "SUCCEEDED"
+    ]
+
+
+def test_worker_never_executes_when_inventory_binding_changed():
+    binding = make_binding()
+    store = FakeStore(binding)
+    executed = []
+    changed = InstalledPackage(
+        candidate_id=binding.candidate_id,
+        package_id=binding.package_id,
+        version="2.4.0",
+        source=binding.source,
+        display_name=binding.package_id,
+        scope=binding.scope,
+    )
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (changed,),
+        executor=lambda approved, **kwargs: executed.append(approved),
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "FAILED"
+    assert result["result_code"] == "PRECHECK_PACKAGE_MISMATCH"
+    assert executed == []
+
+
+def test_worker_marks_ambiguous_postcheck_unknown_without_retry():
+    binding = make_binding()
+    store = FakeStore(binding)
+    executions = []
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: (
+            executions.append(approved) or FakeExecutionResult(exit_code=0)
+        ),
+        package_presence_verifier=lambda approved: None,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "UNKNOWN"
+    assert result["result_code"] == "POSTCHECK_RESULT_AMBIGUOUS"
+    assert len(executions) == 1
+    assert worker.run_once() is None
+
+
+def test_worker_does_not_claim_success_when_package_still_present():
+    binding = make_binding()
+    store = FakeStore(binding)
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: FakeExecutionResult(exit_code=0),
+        package_presence_verifier=lambda approved: True,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "FAILED"
+    assert result["result_code"] == "PACKAGE_STILL_PRESENT"
