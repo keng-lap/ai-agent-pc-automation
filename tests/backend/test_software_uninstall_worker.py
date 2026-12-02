@@ -4,7 +4,7 @@ from agent_backend.software_uninstall_approval import (
     SoftwareUninstallApprovalBinding,
     digest_software_uninstall_approval,
 )
-from agent_backend.software_uninstall_worker import SoftwareUninstallWorker
+from agent_backend.software_uninstall_worker import (\n    SoftwareUninstallWorker,\n    verify_exact_package_presence,\n)
 from agent_backend.winget_inventory import InstalledPackage
 
 
@@ -152,3 +152,45 @@ def test_worker_does_not_claim_success_when_package_still_present():
 
     assert result["state"] == "FAILED"
     assert result["result_code"] == "PACKAGE_STILL_PRESENT"
+
+
+
+def test_postcheck_checks_the_approved_version_not_only_package_id():
+    binding = make_binding()
+    other_version = InstalledPackage(
+        candidate_id="d" * 32,
+        package_id=binding.package_id,
+        version="2.5.0",
+        source=binding.source,
+        display_name=binding.package_id,
+        scope=binding.scope,
+    )
+
+    assert verify_exact_package_presence(
+        binding, inventory_reader=lambda: (other_version,)
+    ) is False
+
+
+def test_postcheck_reports_present_when_exact_version_remains():
+    binding = make_binding()
+    exact_version = inventory_candidate(binding)
+
+    assert verify_exact_package_presence(
+        binding, inventory_reader=lambda: (exact_version,)
+    ) is True
+
+
+def test_postcheck_is_ambiguous_when_remaining_package_version_is_unknown():
+    binding = make_binding()
+    unknown_version = InstalledPackage(
+        candidate_id="e" * 32,
+        package_id=binding.package_id,
+        version=None,
+        source=binding.source,
+        display_name=binding.package_id,
+        scope=binding.scope,
+    )
+
+    assert verify_exact_package_presence(
+        binding, inventory_reader=lambda: (unknown_version,)
+    ) is None
