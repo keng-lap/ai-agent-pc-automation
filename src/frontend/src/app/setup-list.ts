@@ -66,7 +66,7 @@ interface SetupRow {
               @if (search.candidates.length > 0) {
                 <div class="candidate-list">
                   <strong>{{ isThai() ? 'เลือก Candidate จาก Backend' : 'Select a backend candidate' }}</strong>
-                  @for (candidate of search.candidates; track candidate.source + ':' + (candidate.source === 'microsoft-winget-source2' ? candidate.package_id : candidate.source_id)) {
+                  @for (candidate of search.candidates; track $index) {
                     @if (candidate.source === 'microsoft-winget-source2') {
                       <button type="button" class="candidate" [disabled]="busy()" (click)="selectCandidate(row.key, candidate)">
                         <span><strong>{{ candidate.name }}</strong><small>{{ candidate.package_id }} · WinGet · {{ candidate.latest_version }}</small></span><span>เลือก</span>
