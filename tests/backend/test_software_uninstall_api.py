@@ -28,7 +28,6 @@ def client(monkeypatch):
         return await call_next(request)
 
     app.include_router(api.router)
-    app.dependency_overrides[require_session] = lambda: object()
     return TestClient(app)
 
 
