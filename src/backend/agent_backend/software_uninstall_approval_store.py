@@ -33,6 +33,11 @@ def _timestamp(value: datetime) -> str:
     return value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _job_row(connection: sqlite3.Connection, row: tuple) -> dict:
+    columns = connection.execute("PRAGMA table_info(software_uninstall_jobs)").fetchall()
+    return dict(zip((column[1] for column in columns), row, strict=True))
+
+
 def _valid_hex(value: str, length: int) -> bool:
     return (
         isinstance(value, str)
@@ -345,7 +350,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                     (row[0],),
                 ).fetchone()
                 connection.commit()
-                return dict(zip((column[1] for column in connection.execute("PRAGMA table_info(software_uninstall_jobs)").fetchall()), claimed, strict=True))
+                return _job_row(connection, claimed)
         except sqlite3.Error:
             raise UninstallApprovalStoreError("uninstall job could not be claimed") from None
 
@@ -399,7 +404,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                     (reservation_id,),
                 ).fetchone()
                 connection.commit()
-                return dict(zip((column[1] for column in connection.execute("PRAGMA table_info(software_uninstall_jobs)").fetchall()), updated, strict=True))
+                return _job_row(connection, updated)
         except UninstallApprovalConflict:
             raise
         except sqlite3.Error:
