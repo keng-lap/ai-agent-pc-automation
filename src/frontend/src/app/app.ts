@@ -2033,7 +2033,8 @@ export class App implements AfterViewChecked {
     if (packageCount > 20) return false;
     if (intent === 'software.install' && packageCount !== 1) return false;
     if (intent === 'software.install_multiple' && (packageCount < 2 || packageCount > 20)) return false;
-    if (intent === 'environment.prepare' && (data['environment'] === null || packageCount < 2 || packageCount > 20)) return false;
+    if (intent === 'environment.prepare' && data['environment'] === null) return false;
+    if (intent === 'environment.prepare' && response['status'] === 'ready' && packageCount < 2) return false;
     if (intent === 'environment.inspect' && data['checks'].length < 1) return false;
     if (intent === 'software.remove' && packageCount !== 1) return false;
     if (['conversation.chat', 'system.help'].includes(intent)
