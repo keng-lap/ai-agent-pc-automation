@@ -1,5 +1,5 @@
 import json
-import subprocess
+import agent_backend.winget_inventory as inventory
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -114,7 +114,7 @@ def test_inventory_timeout_fails_closed(tmp_path):
     executable.write_text("test", encoding="utf-8")
 
     def fake_runner(_args, **_kwargs):
-        raise subprocess.TimeoutExpired("winget", 30)
+        raise inventory.subprocess.TimeoutExpired("winget", 30)
 
     with pytest.raises(WinGetInventoryError):
         read_installed_packages(runner=fake_runner, executable=executable)
