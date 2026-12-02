@@ -226,7 +226,7 @@ export class SetupListComponent {
   protected selectCandidate(key: number, candidate: Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>): void {
     const row = this.rows().find((item) => item.key === key);
     const trustedCandidate = row?.search?.candidates.find((item) => item.source === 'microsoft-winget-source2' && item.package_id === candidate.package_id);
-    if (!row || !this.busy() === false || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
+    if (!row || this.busy() || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
     this.invalidateReview();
     this.patch(key, { status: 'LOADING_VERSIONS', selectedCandidate: trustedCandidate, versions: [], selectedVersion: '', result: undefined, error: undefined });
     this.busy.set(true);
