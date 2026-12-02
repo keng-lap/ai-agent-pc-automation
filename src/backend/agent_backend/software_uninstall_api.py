@@ -6,6 +6,13 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent_backend.runtime_diagnostics import emit_event
+from agent_backend.authenticator import AuthenticatorNotEnrolled, SecretStoreError
+from agent_backend.software_uninstall_approval import build_software_uninstall_approval_binding
+from agent_backend.software_uninstall_approval_store import (
+    SQLiteSoftwareUninstallApprovalStore,
+    UninstallApprovalConflict,
+    UninstallApprovalStoreError,
+)
 from agent_backend.software_uninstall_plans import (
     UninstallPlanCapacityError,
     software_uninstall_plan_store,
@@ -13,6 +20,40 @@ from agent_backend.software_uninstall_plans import (
 from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
 
 router = APIRouter()
+_approval_store_lock = __import__("threading").RLock()
+
+
+def _authenticated_context(request: Request):
+    services = getattr(request.app.state, "auth_services", None)
+    principal = getattr(request.state, "principal", None)
+    if services is None or principal is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    try:
+        secret = services.secret_store.load(owner_sub=principal.owner_sub)
+    except SecretStoreError:
+        raise HTTPException(status_code=503, detail="Authenticator storage unavailable.") from None
+    if secret is None:
+        raise HTTPException(status_code=403, detail="Authenticator enrollment required.")
+    return services, principal
+
+
+def _approval_store(request: Request) -> SQLiteSoftwareUninstallApprovalStore:
+    store = getattr(request.app.state, "uninstall_approval_store", None)
+    if store is not None:
+        return store
+    with _approval_store_lock:
+        store = getattr(request.app.state, "uninstall_approval_store", None)
+        if store is None:
+            job_store_path = getattr(request.app.state, "job_store_path", None)
+            if job_store_path is None:
+                raise HTTPException(status_code=503, detail="Uninstall approval storage is unavailable.")
+            path = __import__("pathlib").Path(job_store_path).with_name("software-uninstall-approvals.sqlite3")
+            try:
+                store = SQLiteSoftwareUninstallApprovalStore(path)
+            except UninstallApprovalStoreError:
+                raise HTTPException(status_code=503, detail="Uninstall approval storage is unavailable.") from None
+            request.app.state.uninstall_approval_store = store
+    return store
 
 
 class SoftwareUninstallProposalRequest(BaseModel):
@@ -21,6 +62,20 @@ class SoftwareUninstallProposalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     candidate_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class SoftwareUninstallApprovalChallengeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    plan_id: str
+    challenge_id: str
+    expires_at: float
+    package_id: str
+    installed_version: str | None
+    source: str | None
+    scope: str | None
+    approval_digest: str
+    notice: str = "EXACT_ACTION_TOTP_REQUIRED"
 
 
 class SoftwareUninstallProposalResponse(BaseModel):
@@ -177,4 +232,76 @@ def create_software_uninstall_proposal(
         source=plan.source,
         scope=plan.scope,
         expires_at=plan.expires_at.isoformat(),
+    )
+
+
+@router.post(
+    "/api/software/uninstall/proposals/{plan_id}/approval",
+    response_model=SoftwareUninstallApprovalChallengeResponse,
+)
+def create_software_uninstall_approval(
+    plan_id: str,
+    request: Request,
+) -> SoftwareUninstallApprovalChallengeResponse:
+    """Create a session-bound TOTP challenge for this exact uninstall plan."""
+    services, principal = _authenticated_context(request)
+    try:
+        plan = software_uninstall_plan_store.get(plan_id, owner_id=principal.owner_sub)
+    except Exception as exc:
+        from agent_backend.software_uninstall_plans import UninstallPlanNotFound
+
+        if isinstance(exc, UninstallPlanNotFound):
+            raise HTTPException(status_code=404, detail="Uninstall proposal not found or expired.") from None
+        raise
+    binding = build_software_uninstall_approval_binding(plan=plan)
+    try:
+        challenge = services.step_up.create(
+            owner_sub=principal.owner_sub,
+            session_id=principal.session_id,
+            plan_id=plan.plan_id,
+            action_digest=binding.approval_digest,
+            risk_class="high",
+        )
+    except (ValueError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Uninstall approval challenge is unavailable.") from None
+    try:
+        _approval_store(request).create_approval(
+            approval_id=challenge.challenge_id,
+            owner_id=principal.owner_sub,
+            session_id=principal.session_id,
+            plan_id=plan.plan_id,
+            plan_digest=plan.plan_digest,
+            action_digest=binding.approval_digest,
+            expires_at=datetime.fromtimestamp(challenge.expires_at, tz=UTC),
+        )
+    except UninstallApprovalConflict:
+        services.step_up.invalidate_plan(
+            owner_sub=principal.owner_sub,
+            session_id=principal.session_id,
+            plan_id=plan.plan_id,
+        )
+        raise HTTPException(status_code=409, detail="This uninstall proposal already has an approval challenge.") from None
+    except UninstallApprovalStoreError:
+        services.step_up.invalidate_plan(
+            owner_sub=principal.owner_sub,
+            session_id=principal.session_id,
+            plan_id=plan.plan_id,
+        )
+        raise HTTPException(status_code=503, detail="Uninstall approval could not be persisted.") from None
+    emit_event(
+        event_code="UNINSTALL_APPROVAL_CHALLENGE_CREATED",
+        component="uninstall",
+        stage="approval_challenge",
+        correlation=getattr(request.state, "correlation_id", "unknown"),
+        fields={"package_id": plan.package_id},
+    )
+    return SoftwareUninstallApprovalChallengeResponse(
+        plan_id=plan.plan_id,
+        challenge_id=challenge.challenge_id,
+        expires_at=challenge.expires_at,
+        package_id=plan.package_id,
+        installed_version=plan.version,
+        source=plan.source,
+        scope=plan.scope,
+        approval_digest=binding.approval_digest,
     )
