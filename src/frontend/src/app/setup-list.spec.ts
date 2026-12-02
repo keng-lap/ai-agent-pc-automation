@@ -1,0 +1,131 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChatApi, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse } from './chat/chat-api';
+import { SetupListComponent } from './setup-list';
+
+const proposal = { name: 'DBeaver', version: 'latest', purpose: 'Database tools', suggested_source: 'Vendor', suggested_method: 'WinGet' };
+const wingetSearch: SoftwareMultiSourceSearchResponse = {
+  status: 'WINGET_CANDIDATES',
+  primary_source: 'microsoft-winget-source2',
+  fallback_attempted: false,
+  install_authorized: false,
+  candidates: [{ source: 'microsoft-winget-source2', package_id: 'DBeaver.DBeaver.Community', name: 'DBeaver Community', moniker: 'dbeaver', latest_version: '26.2.5' }],
+  source_results: [{ source: 'microsoft-winget-source2', status: 'MATCHES' }],
+};
+const versionResponse: SoftwareDiscoveryResponse = {
+  status: 'VERSION_REQUIRED',
+  package_id: 'DBeaver.DBeaver.Community',
+  available_versions: ['26.2.5', '25.3.0'],
+  manifest_versions: ['26.2.5', '25.3.0'],
+  official_versions: ['26.2.5'],
+  candidate: null,
+  available_scopes: ['user', 'machine'],
+  source: 'winget-community-repository',
+};
+const resolvedResponse: SoftwareDiscoveryResponse = {
+  status: 'CONDITIONAL',
+  package_id: 'DBeaver.DBeaver.Community',
+  available_versions: ['26.2.5', '25.3.0'],
+  manifest_versions: ['26.2.5', '25.3.0'],
+  official_versions: ['26.2.5'],
+  candidate: {
+    package_id: 'DBeaver.DBeaver.Community',
+    package_name: 'DBeaver Community',
+    publisher: 'DBeaver Corp',
+    version: '26.2.5',
+    architecture: 'x64',
+    scope: 'user',
+    installer_type: 'exe',
+    installer_url: 'https://example.invalid/installer.exe',
+    installer_domain: 'example.invalid',
+    installer_sha256: 'a'.repeat(64),
+    manifest_sha256: 'b'.repeat(64),
+    repository_commit: 'c'.repeat(40),
+    manifest_source_url: 'https://example.invalid/manifest',
+    checked_at: '2026-12-03T00:00:00Z',
+    publisher_verification: 'VERIFIED',
+    official_version: '26.2.5',
+    official_release_url: 'https://example.invalid/release',
+    official_asset_sha256: 'a'.repeat(64),
+    status: 'CONDITIONAL',
+    limitations: [],
+  },
+  available_scopes: ['user', 'machine'],
+  source: 'winget-community-repository',
+};
+
+describe('SetupListComponent', () => {
+  let fixture: ComponentFixture<SetupListComponent>;
+  let api: { searchSoftwareAcrossSources: ReturnType<typeof vi.fn>; discoverSoftware: ReturnType<typeof vi.fn> };
+
+  beforeEach(async () => {
+    api = {
+      searchSoftwareAcrossSources: vi.fn().mockReturnValue(of(wingetSearch)),
+      discoverSoftware: vi.fn().mockReturnValue(of(versionResponse)),
+    };
+    await TestBed.configureTestingModule({
+      imports: [SetupListComponent],
+      providers: [{ provide: ChatApi, useValue: api }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(SetupListComponent);
+    fixture.componentInstance.proposals = [proposal, { ...proposal, name: 'VS Code' }];
+    fixture.detectChanges();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('keeps proposals inert until the user starts discovery', () => {
+    expect(api.searchSoftwareAcrossSources).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelectorAll('.setup-row').length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('REVIEW ONLY');
+  });
+
+  it('requires explicit WinGet candidate and version selection before showing resolved metadata', () => {
+    const discover = fixture.nativeElement.querySelector('.setup-row button') as HTMLButtonElement;
+    discover.click();
+    fixture.detectChanges();
+    expect(api.searchSoftwareAcrossSources).toHaveBeenCalledWith('DBeaver', false);
+
+    (fixture.nativeElement.querySelector('.candidate') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(api.discoverSoftware).toHaveBeenCalledWith('DBeaver.DBeaver.Community', null, 'x64', 'user');
+
+    const version = fixture.nativeElement.querySelector('.selectors select') as HTMLSelectElement;
+    version.value = '26.2.5';
+    version.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    api.discoverSoftware.mockReturnValueOnce(of(resolvedResponse));
+    (fixture.nativeElement.querySelector('.selectors button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(api.discoverSoftware).toHaveBeenLastCalledWith('DBeaver.DBeaver.Community', '26.2.5', 'x64', 'user');
+    expect(fixture.nativeElement.textContent).toContain('DBeaver Corp');
+    expect(fixture.nativeElement.textContent).toContain('VERIFIED');
+  });
+
+  it('keeps Scoop and npm candidates informational and never calls exact discovery for them', () => {
+    const secondary: SoftwareMultiSourceSearchResponse = {
+      status: 'SECONDARY_CANDIDATES',
+      primary_source: 'microsoft-winget-source2',
+      fallback_attempted: true,
+      install_authorized: false,
+      candidates: [{
+        source: 'npm', source_id: 'typescript', name: 'TypeScript', version: '5.8.0',
+        description: null, source_url: 'https://registry.npmjs.org/typescript',
+        homepage: null, repository: null, integrity: null, publisher: null,
+        checked_at: '2026-12-03T00:00:00Z', status: 'CONDITIONAL', limitations: ['not_installable'],
+      }],
+      source_results: [
+        { source: 'microsoft-winget-source2', status: 'NO_MATCHES' },
+        { source: 'scoop', status: 'NO_MATCHES' },
+        { source: 'npm', status: 'MATCHES' },
+      ],
+    };
+    api.searchSoftwareAcrossSources.mockReturnValueOnce(of(secondary));
+    (fixture.nativeElement.querySelector('.setup-row button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Informational only');
+    expect(api.discoverSoftware).not.toHaveBeenCalled();
+  });
+});
