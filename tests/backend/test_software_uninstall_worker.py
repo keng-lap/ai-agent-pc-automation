@@ -4,7 +4,10 @@ from agent_backend.software_uninstall_approval import (
     SoftwareUninstallApprovalBinding,
     digest_software_uninstall_approval,
 )
-from agent_backend.software_uninstall_worker import (\n    SoftwareUninstallWorker,\n    verify_exact_package_presence,\n)
+from agent_backend.software_uninstall_worker import (
+    SoftwareUninstallWorker,
+    verify_exact_package_presence,
+)
 from agent_backend.winget_inventory import InstalledPackage
 
 
