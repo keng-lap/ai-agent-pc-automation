@@ -43,6 +43,8 @@ from .software_discovery_api import router as software_discovery_router
 from .software_install_api import router as software_install_router
 from .software_install_worker import SoftwareInstallWorker
 from .software_uninstall_api import router as software_uninstall_router
+from .software_uninstall_approval_store import SQLiteSoftwareUninstallApprovalStore
+from .software_uninstall_worker import SoftwareUninstallWorker
 
 
 def enforce_single_worker(*, environ=None, argv=None) -> None:
@@ -169,6 +171,8 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
 
     application.state.install_worker_stop = threading.Event()
     application.state.install_worker_thread = None
+    application.state.uninstall_worker_stop = threading.Event()
+    application.state.uninstall_worker_thread = None
 
     @application.on_event("startup")
     def start_local_install_worker() -> None:
@@ -204,6 +208,43 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
             logging.getLogger(__name__).exception("Local software install worker could not start.")
             return
 
+        # Uninstall has a separate durable queue and worker. It never shares
+        # Install reservations or approval records.
+        try:
+            uninstall_store = SQLiteSoftwareUninstallApprovalStore(
+                Path(settings.job_store_path).with_name("software-uninstall-approvals.sqlite3")
+            )
+            application.state.uninstall_approval_store = uninstall_store
+            uninstall_worker = SoftwareUninstallWorker(
+                uninstall_store,
+                stop_event=application.state.uninstall_worker_stop,
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("Local software uninstall worker could not start.")
+            return
+
+        uninstall_stop = application.state.uninstall_worker_stop
+
+        def run_uninstall_worker() -> None:
+            while not uninstall_stop.is_set():
+                try:
+                    job = uninstall_worker.run_once()
+                    if job is None:
+                        uninstall_stop.wait(2)
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Local software uninstall worker stopped a queue cycle."
+                    )
+                    uninstall_stop.wait(5)
+
+        uninstall_thread = threading.Thread(
+            target=run_uninstall_worker,
+            name="local-approved-winget-uninstall-worker",
+            daemon=True,
+        )
+        application.state.uninstall_worker_thread = uninstall_thread
+        uninstall_thread.start()
+
         stop = application.state.install_worker_stop
 
         def run_worker() -> None:
@@ -229,6 +270,10 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     @application.on_event("shutdown")
     def stop_local_install_worker() -> None:
         application.state.install_worker_stop.set()
+        application.state.uninstall_worker_stop.set()
+        uninstall_thread = application.state.uninstall_worker_thread
+        if uninstall_thread is not None:
+            uninstall_thread.join()
         thread = application.state.install_worker_thread
         if thread is not None:
             # Shutdown is not complete until the worker has observed the stop
