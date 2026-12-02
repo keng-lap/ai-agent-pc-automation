@@ -1,9 +1,10 @@
 import json
-import agent_backend.winget_inventory as inventory
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+import agent_backend.winget_inventory as inventory
 
 from agent_backend.winget_inventory import (
     WinGetInventoryError,
