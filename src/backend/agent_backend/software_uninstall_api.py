@@ -429,6 +429,21 @@ def confirm_software_uninstall_approval(
     )
 
 
+@router.get("/api/software/uninstall/jobs")
+def list_software_uninstall_jobs(request: Request, limit: int = 50) -> dict:
+    """Return only the authenticated owner's bounded uninstall job history."""
+    _services, principal = _authenticated_context(request, require_enrolled=False)
+    if not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="Job history limit must be between 1 and 100.")
+    try:
+        rows = _approval_store(request).list_jobs(
+            owner_id=principal.owner_sub, limit=limit,
+        )
+    except UninstallApprovalStoreError:
+        raise HTTPException(status_code=503, detail="Uninstall job history is temporarily unavailable.") from None
+    return {"jobs": [store_job_summary(row) for row in rows]}
+
+
 @router.get("/api/software/uninstall/proposals/{plan_id}/job")
 def get_software_uninstall_job_for_plan(plan_id: str, request: Request) -> dict:
     _services, principal = _authenticated_context(request, require_enrolled=False)
