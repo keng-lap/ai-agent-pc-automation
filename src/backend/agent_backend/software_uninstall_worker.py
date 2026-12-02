@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import json
-import re
-import subprocess
 import threading
 import uuid
+from collections.abc import Callable
 
 from pydantic import ValidationError
 
@@ -17,37 +16,42 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalConflict,
     UninstallApprovalStoreError,
 )
-from agent_backend.winget_execution import _winget_alias_path
-from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
+from agent_backend.winget_inventory import (
+    InstalledPackage,
+    WinGetInventoryError,
+    read_installed_packages,
+)
 from agent_backend.winget_uninstall_execution import (
     WinGetUninstallExecutionError,
     execute_approved_winget_uninstall,
 )
 
 
-def verify_exact_package_presence(binding: SoftwareUninstallApprovalBinding, *, timeout_seconds: int = 30) -> bool | None:
-    """True=still present, False=WinGet's explicit no-match result, None=ambiguous."""
+def verify_exact_package_presence(
+    binding: SoftwareUninstallApprovalBinding,
+    *,
+    inventory_reader: Callable[[], tuple[InstalledPackage, ...]] = read_installed_packages,
+) -> bool | None:
+    """Return whether the approved ID+version remains in read-only inventory.
+
+    True means the exact version is still present, False means it is absent,
+    and None means the inventory cannot establish the result. Other versions
+    of the same package ID do not make the approved version present.
+    """
     try:
-        executable = _winget_alias_path()
-        arguments = [
-            str(executable), "list", "--id", binding.package_id, "--exact",
-            "--source", binding.source, "--disable-interactivity",
-            "--accept-source-agreements",
-        ]
-        if binding.scope is not None:
-            arguments.extend(["--scope", binding.scope])
-        result = subprocess.run(
-            arguments, shell=False, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=timeout_seconds, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+        packages = inventory_reader()
+    except (WinGetInventoryError, OSError):
         return None
-    if result.returncode in {0x8A150014, -1978335212}:
-        return False
-    if result.returncode != 0:
+
+    same_id = [
+        item for item in packages
+        if item.package_id.casefold() == binding.package_id.casefold()
+    ]
+    if any(item.version == binding.version for item in same_id):
+        return True
+    if any(item.version is None for item in same_id):
         return None
-    exact_id = re.compile(rf"(?<!\S){re.escape(binding.package_id)}(?!\S)", re.IGNORECASE)
-    return True if any(exact_id.search(line) for line in (result.stdout or "").splitlines()) else None
+    return False
 
 
 class SoftwareUninstallWorker:
@@ -67,7 +71,7 @@ class SoftwareUninstallWorker:
         self._worker_id = worker_id or f"uninstall-{uuid.uuid4().hex}"
         self._executor = executor
         self._inventory_reader = inventory_reader
-        self._package_presence_verifier = package_presence_verifier or verify_exact_package_presence
+        self._package_presence_verifier = package_presence_verifier or (\n            lambda binding: verify_exact_package_presence(\n                binding, inventory_reader=self._inventory_reader\n            )\n        )
         self._stop = stop_event or threading.Event()
 
     def run_once(self) -> dict | None:
