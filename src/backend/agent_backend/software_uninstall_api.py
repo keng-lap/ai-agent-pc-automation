@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from agent_backend.authenticator import SecretStoreError
+from agent_backend.authenticator import AuthenticatorNotEnrolled, SecretStoreError
 from agent_backend.runtime_diagnostics import emit_event
 from agent_backend.software_uninstall_approval import build_software_uninstall_approval_binding
 from agent_backend.software_uninstall_approval_store import (
@@ -81,6 +81,26 @@ class SoftwareUninstallApprovalChallengeResponse(BaseModel):
     scope: str | None
     approval_digest: str
     notice: str = "EXACT_ACTION_TOTP_REQUIRED"
+
+
+class SoftwareUninstallApprovalProofRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    challenge_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    totp_code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class SoftwareUninstallApprovalResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    plan_id: str
+    approved: bool = True
+    approval_digest: str
+    package_id: str
+    version: str | None
+    reservation_id: str
+    execution_state: str = "QUEUED"
+    notice: str = "APPROVED_QUEUED_NOT_YET_EXECUTED"
 
 
 class SoftwareUninstallProposalResponse(BaseModel):
@@ -328,3 +348,106 @@ def create_software_uninstall_approval(
         scope=plan.scope,
         approval_digest=binding.approval_digest,
     )
+
+
+@router.post(
+    "/api/software/uninstall/proposals/{plan_id}/approval/confirm",
+    response_model=SoftwareUninstallApprovalResult,
+)
+def confirm_software_uninstall_approval(
+    plan_id: str,
+    payload: SoftwareUninstallApprovalProofRequest,
+    request: Request,
+) -> SoftwareUninstallApprovalResult:
+    """Verify TOTP, then atomically consume approval and enqueue one uninstall job."""
+    services, principal = _authenticated_context(request)
+    try:
+        plan = software_uninstall_plan_store.get(plan_id, owner_id=principal.owner_sub)
+    except UninstallPlanNotFound:
+        raise HTTPException(status_code=404, detail="Uninstall proposal not found or expired.") from None
+    binding = build_software_uninstall_approval_binding(plan=plan)
+    store = _approval_store(request)
+    with _approval_store_lock:
+        def load_current_secret() -> str:
+            secret = services.secret_store.load(owner_sub=principal.owner_sub)
+            if secret is None:
+                raise AuthenticatorNotEnrolled
+            return secret
+
+        try:
+            accepted = services.step_up.verify_and_consume(
+                challenge_id=payload.challenge_id,
+                owner_sub=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=plan.plan_id,
+                action_digest=binding.approval_digest,
+                risk_class="high",
+                secret_loader=load_current_secret,
+                code=payload.totp_code,
+            )
+        except AuthenticatorNotEnrolled:
+            raise HTTPException(status_code=403, detail="Authenticator enrollment required.") from None
+        except SecretStoreError:
+            raise HTTPException(status_code=503, detail="Authenticator storage unavailable.") from None
+        if not accepted:
+            challenge = services.step_up.get(payload.challenge_id)
+            if challenge is None or challenge.status != "active":
+                raise HTTPException(status_code=410, detail="Uninstall approval challenge expired or is no longer usable.")
+            raise HTTPException(status_code=403, detail="Step-up verification failed.")
+        try:
+            reservation_id = store.consume_and_enqueue(
+                approval_id=payload.challenge_id,
+                owner_id=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=plan.plan_id,
+                plan_digest=plan.plan_digest,
+                action_digest=binding.approval_digest,
+                binding_json=binding.model_dump_json(),
+            )
+        except UninstallApprovalExpired:
+            raise HTTPException(status_code=410, detail="Uninstall approval expired before it could be queued.") from None
+        except UninstallApprovalConflict:
+            raise HTTPException(status_code=409, detail="Uninstall approval was already consumed or conflicts with an existing job.") from None
+        except UninstallApprovalStoreError:
+            raise HTTPException(status_code=503, detail="Uninstall job could not be durably queued.") from None
+    emit_event(
+        event_code="UNINSTALL_APPROVAL_QUEUED",
+        component="uninstall",
+        stage="approval_queue",
+        correlation=getattr(request.state, "correlation_id", "unknown"),
+        fields={"package_id": plan.package_id, "reservation_id": reservation_id},
+    )
+    return SoftwareUninstallApprovalResult(
+        plan_id=plan.plan_id,
+        approval_digest=binding.approval_digest,
+        package_id=plan.package_id,
+        version=plan.version,
+        reservation_id=reservation_id,
+    )
+
+
+@router.get("/api/software/uninstall/proposals/{plan_id}/job")
+def get_software_uninstall_job_for_plan(plan_id: str, request: Request) -> dict:
+    _services, principal = _authenticated_context(request, require_enrolled=False)
+    if len(plan_id) != 32 or any(char not in "0123456789abcdef" for char in plan_id):
+        raise HTTPException(status_code=404, detail="Uninstall job not found.")
+    try:
+        return store_job_summary(_approval_store(request).get_job_for_plan(
+            plan_id=plan_id, owner_id=principal.owner_sub,
+        ))
+    except UninstallApprovalConflict:
+        raise HTTPException(status_code=404, detail="Uninstall job not found.") from None
+    except UninstallApprovalStoreError:
+        raise HTTPException(status_code=503, detail="Uninstall job status is temporarily unavailable.") from None
+
+
+def store_job_summary(row: dict) -> dict:
+    return {
+        "reservation_id": row["reservation_id"],
+        "plan_id": row["plan_id"],
+        "state": row["state"],
+        "attempts": row["attempts"],
+        "result_code": row["result_code"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
