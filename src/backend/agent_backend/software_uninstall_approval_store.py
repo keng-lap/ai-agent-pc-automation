@@ -6,7 +6,7 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from agent_backend.platform_storage import (
@@ -313,7 +313,7 @@ class SQLiteSoftwareUninstallApprovalStore:
         if now.tzinfo is None or now.utcoffset() is None:
             raise UninstallApprovalStoreError("approval clock must return an aware timestamp")
         stamp = _timestamp(now)
-        expiry = _timestamp(now.replace(microsecond=0) + __import__("datetime").timedelta(seconds=lease_seconds))
+        expiry = _timestamp(now + timedelta(seconds=lease_seconds))
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -345,7 +345,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                     (row[0],),
                 ).fetchone()
                 connection.commit()
-                return dict(claimed)
+                return dict(zip((column[1] for column in connection.execute("PRAGMA table_info(software_uninstall_jobs)").fetchall()), claimed, strict=True))
         except sqlite3.Error:
             raise UninstallApprovalStoreError("uninstall job could not be claimed") from None
 
@@ -399,7 +399,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                     (reservation_id,),
                 ).fetchone()
                 connection.commit()
-                return dict(updated)
+                return dict(zip((column[1] for column in connection.execute("PRAGMA table_info(software_uninstall_jobs)").fetchall()), updated, strict=True))
         except UninstallApprovalConflict:
             raise
         except sqlite3.Error:
