@@ -36,6 +36,7 @@ from .runtime_diagnostics import (
     set_workflow_context,
 )
 from .runtime_privilege import enforce_backend_not_elevated
+from .secondary_discovery_api import router as secondary_discovery_router
 from .security import LocalWebSecurityMiddleware
 from .software_approval_api import router as software_approval_router
 from .software_discovery_api import router as software_discovery_router
@@ -159,6 +160,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.include_router(chat_router, dependencies=[Depends(require_session)])
     application.include_router(plan_router, dependencies=[Depends(require_session)])
     application.include_router(software_discovery_router, dependencies=[Depends(require_session)])
+    application.include_router(secondary_discovery_router, dependencies=[Depends(require_session)])
     application.include_router(software_install_router, dependencies=[Depends(require_session)])
     application.include_router(software_approval_router, dependencies=[Depends(require_session)])
     application.include_router(jobs_router)

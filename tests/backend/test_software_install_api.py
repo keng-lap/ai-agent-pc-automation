@@ -57,6 +57,8 @@ def make_evidence():
         repository_commit="c" * 40,
         installer_sha256="a" * 64,
         manifest_sha256="b" * 64,
+        signer_subject="CN=DBeaver, O=DBeaver Corp",
+        signer_certificate_sha256="d" * 64,
         architecture="x64",
         scope="user",
         verified_at=NOW,
@@ -92,6 +94,8 @@ def test_verified_candidate_creates_an_exact_install_plan_and_cleans_staged_file
         staged_at=NOW.isoformat(),
     )
     evidence = make_evidence()
+    emitted = []
+    monkeypatch.setattr(api, "emit_event", lambda **kwargs: emitted.append(kwargs))
     monkeypatch.setattr(api.sys, "platform", "win32")
     monkeypatch.setattr(api._repository, "discover", lambda **_kwargs: SimpleNamespace(status="CONDITIONAL", candidate=candidate))
     monkeypatch.setattr(api._stager, "stage", lambda *_args, **_kwargs: staged)
@@ -113,6 +117,20 @@ def test_verified_candidate_creates_an_exact_install_plan_and_cleans_staged_file
     assert response.notice == "VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP"
     assert plan.evidence_id == evidence.evidence_id
     assert plan.plan_digest
+    event_codes = [event["event_code"] for event in emitted]
+    assert event_codes.index("INSTALLER_VERIFICATION_COMPLETED") < event_codes.index(
+        "INSTALL_PROPOSAL_CREATED"
+    )
+    verification_event = next(
+        event for event in emitted
+        if event["event_code"] == "INSTALLER_VERIFICATION_COMPLETED"
+    )
+    assert verification_event["fields"] == {
+        "manifest_sha256_verified": True,
+        "authenticode_chain_verified": True,
+        "publisher_identity_matched": True,
+        "signer_fingerprint_bound": True,
+    }
     from agent_backend.software_install_plans import InstallPlanNotFound
 
     with pytest.raises(InstallPlanNotFound):
@@ -144,6 +162,8 @@ def test_generic_package_proposal_uses_publisher_independent_sha256_trust_path(m
         file_size=18,
         sha256="a" * 64,
         authenticode_valid=True,
+        signature_subject="CN=Acme Inc, O=Acme Inc",
+        signature_sha256="d" * 64,
         official_release_url=None,
         staged_at=NOW.isoformat(),
     )

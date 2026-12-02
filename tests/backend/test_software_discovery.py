@@ -1,6 +1,5 @@
 """Tests for read-only, fail-closed WinGet manifest discovery."""
 
-import base64
 import json
 
 import pytest
@@ -17,9 +16,12 @@ VERSION = "25.3.0"
 
 
 class FakeResponse:
-    def __init__(self, payload, status_code=200):
+    def __init__(self, payload, status_code=200, headers=None):
         self.status_code = status_code
-        self._body = json.dumps(payload).encode()
+        self._body = payload if isinstance(payload, bytes) else (
+            payload.encode() if isinstance(payload, str) else json.dumps(payload).encode()
+        )
+        self.headers = headers or {"Content-Length": str(len(self._body))}
 
     def iter_content(self, chunk_size):
         yield self._body
@@ -36,17 +38,23 @@ class FakeSource:
         bad_scope=False,
         bad_hash=False,
         bad_url=False,
-        wrap_base64=False,
         publisher_url=None,
+        package_id=PACKAGE_ID,
+        package_name="Acme Editor",
+        publisher="Acme Inc",
+        version=VERSION,
     ):
         self.calls = []
-        self.wrap_base64 = wrap_base64
+        self.package_id = package_id
+        self.version = version
+        package_parts = package_id.split(".")
+        self.manifest_folder = f"{package_id[0].lower()}/" + "/".join(package_parts)
         installer = {
             "Architecture": "x64",
             "Scope": "user" if not bad_scope else "machine",
             "InstallerType": "exe",
             "InstallerSwitches": {"Silent": "/S"},
-            "InstallerUrl": f"https://github.com/acme/editor/releases/download/{VERSION}/acme-editor-{VERSION}-windows-x86_64.exe",
+            "InstallerUrl": f"https://github.com/acme/editor/releases/download/{version}/acme-editor-{version}-windows-x86_64.exe",
             "InstallerSha256": "b" * 64,
         }
         if bad_hash:
@@ -54,26 +62,26 @@ class FakeSource:
         if bad_url:
             installer["InstallerUrl"] = "http://127.0.0.1/installer.exe"
         self.documents = {
-            "Acme.Editor.yaml": {
-                "PackageIdentifier": PACKAGE_ID,
-                "PackageVersion": VERSION,
+            f"{package_id}.yaml": {
+                "PackageIdentifier": package_id,
+                "PackageVersion": version,
                 "DefaultLocale": "en-US",
                 "ManifestType": "version",
                 "ManifestVersion": "1.10.0",
             },
-            "Acme.Editor.locale.en-US.yaml": {
-                "PackageIdentifier": PACKAGE_ID,
-                "PackageVersion": VERSION,
+            f"{package_id}.locale.en-US.yaml": {
+                "PackageIdentifier": package_id,
+                "PackageVersion": version,
                 "PackageLocale": "en-US",
-                "PackageName": "Acme Editor",
-                "Publisher": "Acme Inc",
+                "PackageName": package_name,
+                "Publisher": publisher,
                 **({"PublisherUrl": publisher_url} if publisher_url else {}),
                 "ManifestType": "defaultLocale",
                 "ManifestVersion": "1.10.0",
             },
-            "Acme.Editor.installer.yaml": {
-                "PackageIdentifier": PACKAGE_ID,
-                "PackageVersion": VERSION,
+            f"{package_id}.installer.yaml": {
+                "PackageIdentifier": package_id,
+                "PackageVersion": version,
                 "ManifestType": "installer",
                 "ManifestVersion": "1.10.0",
                 "InstallerType": "msi",
@@ -84,29 +92,21 @@ class FakeSource:
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
         path = request_path(url)
-        if path.endswith("/commits/master"):
-            payload = {"sha": COMMIT}
+        if path == "microsoft/winget-pkgs/commits/master.atom":
+            return FakeResponse(
+                f'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+                f'<id>tag:github.com,2008:Grit::Commit/{COMMIT}</id>'
+                f'<link href="https://github.com/microsoft/winget-pkgs/commit/{COMMIT}"/>'
+                "</entry></feed>",
+                headers={"Content-Type": "application/atom+xml; charset=utf-8"},
+            )
         elif path.startswith("repos/acme/editor/releases/tags/"):
-            payload = {"message": "Not Found"}
-        elif path.endswith("/Acme/Editor"):
-            payload = [{"name": VERSION, "type": "dir"}]
-        elif path.endswith(f"/{VERSION}"):
-            payload = [
-                {"name": name, "type": "file"}
-                for name in self.documents
-            ]
+            return FakeResponse({"message": "Not Found"}, status_code=404)
         else:
             filename = path.rsplit("/", 1)[-1]
             document = self.documents[filename]
             raw = json.dumps(document).encode()
-            encoded = base64.b64encode(raw).decode()
-            if self.wrap_base64:
-                encoded = "\n".join(
-                    encoded[index:index + 60]
-                    for index in range(0, len(encoded), 60)
-                )
-            payload = {"encoding": "base64", "content": encoded}
-        return FakeResponse(payload)
+            return FakeResponse(raw, headers={"Content-Length": str(len(raw))})
 
 
 def test_discovery_reads_source_and_returns_conditional_candidate_only():
@@ -130,7 +130,11 @@ def test_discovery_reads_source_and_returns_conditional_candidate_only():
     assert all(call[1]["allow_redirects"] is False for call in source.calls)
     assert all("winget.exe" not in call[0] for call in source.calls)
     assert any(
-        "/contents/manifests/a/Acme/Editor" in call[0]
+        call[0].startswith("https://raw.githubusercontent.com/microsoft/winget-pkgs/")
+        for call in source.calls
+    )
+    assert not any(
+        call[0].startswith("https://api.github.com/repos/microsoft/winget-pkgs/")
         for call in source.calls
     )
 
@@ -139,6 +143,7 @@ def test_discovery_reads_source_and_returns_conditional_candidate_only():
 def test_generic_github_publisher_release_is_discovered_from_manifest_publisher_url():
     source = FakeSource(publisher_url="https://github.com/acme/editor")
     original_get = source.get
+    diagnostic_events = []
 
     def with_release(url, **kwargs):
         if request_path(url) == "repos/acme/editor/releases/tags/" + VERSION:
@@ -161,11 +166,14 @@ def test_generic_github_publisher_release_is_discovered_from_manifest_publisher_
         package_id=PACKAGE_ID,
         version=VERSION,
         architecture="x64",
+        diagnostic_callback=diagnostic_events.append,
     )
 
     assert result.status == "CONDITIONAL"
     assert result.candidate is not None
     assert result.candidate.publisher_verification == "VERIFIED"
+    assert result.candidate.installer_url.endswith("windows-x86_64.exe")
+    assert result.candidate.installer_sha256 == "b" * 64
     assert result.candidate.publisher_url == "https://github.com/acme/editor"
     assert result.candidate.official_version == VERSION
     assert result.candidate.official_asset_sha256 == "b" * 64
@@ -176,6 +184,18 @@ def test_generic_github_publisher_release_is_discovered_from_manifest_publisher_
     ]
     assert len(release_calls) == 1
     assert release_calls[0][1]["allow_redirects"] is False
+    verification_event = next(
+        event for event in diagnostic_events
+        if event["step"] == "publisher_release_verification"
+    )
+    assert verification_event["source"] == "official_developer_release"
+    assert verification_event["status"] == "SUCCESS"
+    assert verification_event["installer_evidence_source"] == "official_developer_release"
+    assert verification_event["release_url"] == (
+        "https://github.com/acme/editor/releases/tag/" + VERSION
+    )
+    assert verification_event["manifest_url"] == result.candidate.manifest_source_url
+    assert verification_event["duration_ms"] >= 0
 
 
 def test_generic_github_publisher_release_hash_mismatch_fails_closed_for_candidate():
@@ -239,9 +259,37 @@ def test_generic_github_release_without_api_digest_remains_optional_not_mismatch
     assert result.candidate.publisher_verification == "NOT_CHECKED"
 
 
-def test_non_github_publisher_url_uses_generic_manifest_hash_policy_without_hardcoded_lookup():
-    source = FakeSource(publisher_url="https://www.acme.example")
+def test_figma_publisher_url_reports_unsupported_optional_release_check():
+    source = FakeSource(
+        publisher_url="https://www.figma.com/",
+        package_id="Figma.Figma",
+        package_name="Figma",
+        publisher="Figma, Inc.",
+    )
     result = WinGetManifestRepository(http_get=source.get).discover(
+        package_id="Figma.Figma",
+        version=VERSION,
+        architecture="x64",
+    )
+
+    assert result.status == "CONDITIONAL"
+    assert result.candidate is not None
+    assert result.candidate.publisher_verification == "NOT_CHECKED"
+    assert result.candidate.publisher_check_reason_code == "publisher_url_unsupported"
+    assert "publisher_check_reason_code" not in result.candidate.model_dump(mode="json")
+    assert not any("api.github.com/repos/acme/editor/" in call[0] for call in source.calls)
+
+
+def test_unavailable_optional_release_check_has_safe_reason_code():
+    source = FakeSource(publisher_url="https://github.com/acme/editor")
+    original_get = source.get
+
+    def unavailable_release(url, **kwargs):
+        if request_path(url) == "repos/acme/editor/releases/tags/" + VERSION:
+            return FakeResponse({}, status_code=503)
+        return original_get(url, **kwargs)
+
+    result = WinGetManifestRepository(http_get=unavailable_release).discover(
         package_id=PACKAGE_ID,
         version=VERSION,
         architecture="x64",
@@ -250,7 +298,7 @@ def test_non_github_publisher_url_uses_generic_manifest_hash_policy_without_hard
     assert result.status == "CONDITIONAL"
     assert result.candidate is not None
     assert result.candidate.publisher_verification == "NOT_CHECKED"
-    assert not any("api.github.com/repos/acme/editor/" in call[0] for call in source.calls)
+    assert result.candidate.publisher_check_reason_code == "official_release_unavailable"
 
 
 @pytest.mark.parametrize("manifest_type", ["nullsoft", "inno", "burn"])
@@ -309,8 +357,8 @@ def test_discovery_inherits_user_scope_declared_at_installer_manifest_level():
 
 
 
-def test_discovery_accepts_whitespace_wrapped_github_base64_manifest_content():
-    source = FakeSource(wrap_base64=True)
+def test_discovery_reads_raw_yaml_documents_from_a_pinned_commit():
+    source = FakeSource()
     result = WinGetManifestRepository(http_get=source.get).discover(
         package_id=PACKAGE_ID,
         version=VERSION,
@@ -318,6 +366,7 @@ def test_discovery_accepts_whitespace_wrapped_github_base64_manifest_content():
     )
     assert result.candidate is not None
     assert result.candidate.package_id == PACKAGE_ID
+    assert any(COMMIT in call[0] for call in source.calls)
 
 
 def test_discovery_offers_manifest_versions_when_official_release_source_is_unavailable():
@@ -329,7 +378,10 @@ def test_discovery_offers_manifest_versions_when_official_release_source_is_unav
             return FakeResponse({}, status_code=503)
         return original_get(url, **kwargs)
 
-    result = WinGetManifestRepository(http_get=unavailable_releases).discover(
+    result = WinGetManifestRepository(
+        http_get=unavailable_releases,
+        fallback_latest_version=lambda _package_id: VERSION,
+    ).discover(
         package_id=PACKAGE_ID,
         version=None,
         architecture="x64",
@@ -377,7 +429,10 @@ def test_publisher_release_versions_are_primary_and_intersect_with_installable_m
             ])
         return original_get(url, **kwargs)
 
-    result = WinGetManifestRepository(http_get=with_release_list).discover(
+    result = WinGetManifestRepository(
+        http_get=with_release_list,
+        fallback_latest_version=lambda _package_id: VERSION,
+    ).discover(
         package_id=PACKAGE_ID,
         version=None,
         architecture="x64",
@@ -386,7 +441,7 @@ def test_publisher_release_versions_are_primary_and_intersect_with_installable_m
     assert result.status == "VERSION_REQUIRED"
     assert result.manifest_versions == (VERSION,)
     assert result.official_versions == (VERSION, "26.0.0")
-    assert result.available_versions == (VERSION,)
+    assert result.available_versions == result.official_versions
     publisher_list_calls = [
         call for call in source.calls
         if "api.github.com/repos/acme/editor/releases?per_page=100" in call[0]
@@ -396,7 +451,10 @@ def test_publisher_release_versions_are_primary_and_intersect_with_installable_m
 
 def test_discovery_requires_explicit_version_and_never_guesses_latest():
     source = FakeSource()
-    result = WinGetManifestRepository(http_get=source.get).discover(
+    result = WinGetManifestRepository(
+        http_get=source.get,
+        fallback_latest_version=lambda _package_id: VERSION,
+    ).discover(
         package_id=PACKAGE_ID,
         version=None,
         architecture="x64",
@@ -476,11 +534,10 @@ def test_manifest_schema_version_with_long_digit_run_is_rejected():
     def malformed_version_get(url, **kwargs):
         response = original_get(url, **kwargs)
         if url.endswith(".yaml"):
-            payload = json.loads(response._body)
-            document = json.loads(base64.b64decode(payload["content"]))
+            document = json.loads(response._body)
             document["ManifestVersion"] = ("9" * 100_000) + ".0.0"
-            payload["content"] = base64.b64encode(json.dumps(document).encode()).decode()
-            response._body = json.dumps(payload).encode()
+            response._body = json.dumps(document).encode()
+            response.headers["Content-Length"] = str(len(response._body))
         return response
 
     with pytest.raises(DiscoveryUnavailable):
@@ -494,7 +551,7 @@ def test_manifest_schema_version_with_long_digit_run_is_rejected():
 def test_missing_package_is_not_found():
     class MissingSource(FakeSource):
         def get(self, url, **kwargs):
-            if request_path(url).endswith("/Acme/Editor"):
+            if request_path(url).endswith(f"/{PACKAGE_ID}.yaml"):
                 return FakeResponse({"message": "Not Found"}, status_code=404)
             return super().get(url, **kwargs)
 
@@ -528,85 +585,100 @@ def test_repository_requests_are_pinned_to_one_commit_and_fixed_origin():
 
     manifest_calls = [
         call for call in source.calls
-        if "/repos/microsoft/winget-pkgs/" in call[0]
+        if call[0].startswith(
+            "https://raw.githubusercontent.com/microsoft/winget-pkgs/"
+        )
     ]
     assert manifest_calls
-    assert all(
-        call[0].startswith("https://api.github.com/repos/microsoft/winget-pkgs/")
-        for call in manifest_calls
-    )
-    pinned_manifest_calls = [
-        call for call in manifest_calls
-        if "commits/master" not in call[0]
-    ]
-    assert all(call[1]["params"]["ref"] == COMMIT for call in pinned_manifest_calls)
-    # Discovery is intentionally independent of vendor-specific release APIs.
-    assert all("releases/tags" not in call[0] for call in source.calls)
+    assert all(call[0].startswith("https://raw.githubusercontent.com/microsoft/winget-pkgs/") for call in manifest_calls)
+    assert all(COMMIT in call[0] for call in manifest_calls)
+    assert any(call[0] == "https://github.com/microsoft/winget-pkgs/commits/master.atom" for call in source.calls)
+    assert not any(call[0].startswith("https://api.github.com/repos/microsoft/winget-pkgs/") for call in source.calls)
 
 
+def test_official_release_rate_limit_falls_back_to_signed_catalog_and_pinned_manifest():
+    source = FakeSource(publisher_url="https://github.com/acme/editor")
+    release_calls = []
 
-
-def test_manifest_source_retries_transient_server_errors_and_uses_actions_token(monkeypatch):
-    source = FakeSource()
-    attempts = 0
-
-    def flaky_get(url, **kwargs):
-        nonlocal attempts
-        attempts += 1
-        if attempts == 1:
-            return FakeResponse({}, status_code=503)
+    def rate_limited_release(url, **kwargs):
+        if url == "https://api.github.com/repos/acme/editor/releases?per_page=100":
+            release_calls.append(url)
+            response = FakeResponse({}, status_code=403)
+            response.headers = {
+                "X-RateLimit-Remaining": "0",
+                "Retry-After": "120",
+            }
+            return response
         return source.get(url, **kwargs)
 
-    monkeypatch.setenv("GITHUB_TOKEN", "read-only-actions-token")
-    result = WinGetManifestRepository(http_get=flaky_get).discover(
+    diagnostic_events = []
+    result = WinGetManifestRepository(
+        http_get=rate_limited_release,
+        fallback_latest_version=lambda package_id: VERSION if package_id == PACKAGE_ID else None,
+    ).discover(
         package_id=PACKAGE_ID,
-        version=VERSION,
+        version=None,
         architecture="x64",
+        diagnostic_callback=diagnostic_events.append,
     )
 
-    assert result.candidate is not None
-    assert attempts > len(source.calls)
-    manifest_calls = [
-        call for call in source.calls if "/repos/microsoft/winget-pkgs/" in call[0]
-    ]
-    assert manifest_calls
-    assert all(
-        call[1]["headers"]["Authorization"] == "Bearer read-only-actions-token"
-        for call in manifest_calls
+    assert result.status == "VERSION_REQUIRED"
+    assert result.available_versions == (VERSION,)
+    assert result.manifest_versions == (VERSION,)
+    assert result.official_versions is None
+    release_event = next(
+        event for event in diagnostic_events
+        if event["step"] == "official_release_version_lookup"
     )
+    assert release_event["status"] == "FALLBACK"
+    assert release_event["reason_code"] == "official_release_rate_limited"
+    assert release_event["version_source"] == "signed_winget_catalog_fallback"
+    assert release_event["source_url"] == "https://api.github.com/repos/acme/editor/releases"
+    assert release_event["duration_ms"] >= 0
+    assert len(release_calls) == 1
+    assert not any(call[0].startswith("https://api.github.com/repos/microsoft/winget-pkgs/") for call in source.calls)
 
 
-def test_discovery_unavailable_preserves_upstream_http_status(monkeypatch):
-    monkeypatch.setattr("agent_backend.software_discovery.time.sleep", lambda _delay: None)
+@pytest.mark.parametrize(
+    ("status_code", "failure_code"),
+    [(429, "winget_source_rate_limited"), (503, "upstream_http_error")],
+)
+def test_manifest_raw_source_failure_is_bounded_and_fails_closed(status_code, failure_code):
+    calls = []
 
-    class UnavailableResponse(FakeResponse):
-        def __init__(self, status_code):
-            super().__init__({}, status_code=status_code)
-
-    repository = WinGetManifestRepository(
-        http_get=lambda *_args, **_kwargs: UnavailableResponse(503)
-    )
+    def unavailable_raw(url, **kwargs):
+        calls.append(url)
+        if url.endswith("master.atom"):
+            return FakeSource().get(url, **kwargs)
+        return FakeResponse(b"", status_code=status_code)
 
     with pytest.raises(DiscoveryUnavailable) as captured:
-        repository._get_json("/repos/microsoft/winget-pkgs/commits/master")
+        WinGetManifestRepository(http_get=unavailable_raw).discover(
+            package_id=PACKAGE_ID,
+            version=VERSION,
+            architecture="x64",
+        )
 
-    assert captured.value.upstream_status == 503
-    assert captured.value.failure_code == "upstream_http_error"
+    assert captured.value.upstream_status == status_code
+    assert captured.value.failure_code == failure_code
+    assert len(calls) == 2
 
 
-def test_discovery_not_found_preserves_upstream_404(monkeypatch):
-    monkeypatch.setattr("agent_backend.software_discovery.time.sleep", lambda _delay: None)
+def test_missing_pinned_manifest_preserves_upstream_404():
+    calls = []
 
-    class NotFoundResponse(FakeResponse):
-        def __init__(self):
-            super().__init__({}, status_code=404)
-
-    repository = WinGetManifestRepository(
-        http_get=lambda *_args, **_kwargs: NotFoundResponse()
-    )
+    def missing_manifest(url, **kwargs):
+        calls.append(url)
+        if url.endswith("master.atom"):
+            return FakeSource().get(url, **kwargs)
+        return FakeResponse(b"", status_code=404)
 
     with pytest.raises(DiscoveryNotFound) as captured:
-        repository._get_json("/repos/microsoft/winget-pkgs/commits/master")
+        WinGetManifestRepository(http_get=missing_manifest).discover(
+            package_id=PACKAGE_ID,
+            version=VERSION,
+            architecture="x64",
+        )
 
     assert captured.value.upstream_status == 404
 
@@ -625,44 +697,30 @@ def test_discovery_reports_safe_scope_choices_without_implicitly_selecting_machi
     assert result.available_scopes == ("machine",)
 
 def test_version_listing_uses_one_numeric_order_and_limit_for_every_package():
-    class VersionListingSource(FakeSource):
-        def __init__(self):
-            super().__init__()
+    source = FakeSource(publisher_url="https://github.com/acme/editor")
+    versions = [f"{major}.0.0" for major in range(1, 26)]
+    versions.extend(["26.0.0", "26.1.0", "26.2.5", "26.2.6-beta", "CN"])
 
-        def get(self, url, **kwargs):
-            if request_path(url).endswith("/Acme/Editor"):
-                versions = [f"{major}.0.0" for major in range(1, 26)]
-                versions.extend([VERSION, "26.0.0", "26.1.0", "26.2.5", "26.2.6-beta", "CN"])
-                return FakeResponse([
-                    {"name": version, "type": "dir"} for version in versions
-                ])
-            return super().get(url, **kwargs)
+    def release_list(url, **kwargs):
+        if url.endswith("/releases?per_page=100"):
+            return FakeResponse([
+                {"tag_name": value, "draft": False, "prerelease": False}
+                for value in versions
+            ])
+        return source.get(url, **kwargs)
 
     result = WinGetManifestRepository(
-        http_get=VersionListingSource().get
-    ).discover(
-        package_id=PACKAGE_ID,
-        version=None,
-        architecture="x64",
-    )
+        http_get=release_list,
+        fallback_latest_version=lambda _package_id: VERSION,
+    ).discover(package_id=PACKAGE_ID, version=None, architecture="x64")
 
     assert result.status == "VERSION_REQUIRED"
-    assert len(result.manifest_versions) == 20
-    # The fixture contains 30 distinct valid versions; the newest-20 window starts at 11.0.0.
-    assert result.manifest_versions[0] == "11.0.0"
-    assert result.available_versions == result.manifest_versions
-    assert result.manifest_versions[-1] == "26.2.6-beta"
-    assert "25.3.0" in result.manifest_versions
-    assert "CN" not in result.manifest_versions
-
-    selected = WinGetManifestRepository(
-        http_get=VersionListingSource().get
-    ).discover(
-        package_id=PACKAGE_ID,
-        version=VERSION,
-        architecture="x64",
-    )
-    assert selected.available_versions == result.manifest_versions
+    assert len(result.available_versions) == 20
+    assert result.available_versions[0] == "10.0.0"
+    assert result.available_versions[-1] == "26.2.6-beta"
+    assert "CN" not in result.available_versions
+    assert result.official_versions == result.available_versions
+    assert result.manifest_versions == (VERSION,)
 
 
 
@@ -705,52 +763,17 @@ def test_discovery_accepts_manifest_filenames_containing_plus_signs():
     assert result.candidate.package_id == plus_package_id
 
 
-def test_discovery_accepts_yaml_file_entries_with_missing_optional_type_metadata():
-    class IncompleteMetadataSource(FakeSource):
-        def get(self, url, **kwargs):
-            response = super().get(url, **kwargs)
-            if request_path(url).endswith(f"/manifests/a/Acme/Editor/{VERSION}"):
-                entries = json.loads(response._body)
-                for entry in entries:
-                    entry.pop("type", None)
-                response._body = json.dumps(entries).encode()
-            return response
+def test_discovery_rejects_unsafe_default_locale_before_following_manifest_path():
+    source = FakeSource()
+    source.documents[f"{PACKAGE_ID}.yaml"]["DefaultLocale"] = "../escape"
 
-    result = WinGetManifestRepository(
-        http_get=IncompleteMetadataSource().get
-    ).discover(
-        package_id=PACKAGE_ID,
-        version=VERSION,
-        architecture="x64",
-    )
-
-    assert result.candidate is not None
-    assert result.candidate.package_id == PACKAGE_ID
-
-
-def test_discovery_rejects_manifest_listing_with_no_safe_yaml_files():
-    class UnsafeListingSource(FakeSource):
-        def get(self, url, **kwargs):
-            if request_path(url).endswith(f"/{VERSION}"):
-                return FakeResponse([
-                    {"name": "../manifest.yaml", "type": "file"},
-                    {"name": "manifest.txt", "type": "file"},
-                    {"name": "directory.yaml", "type": "dir"},
-                ])
-            return super().get(url, **kwargs)
-
-    with pytest.raises(DiscoveryUnavailable) as captured:
-        WinGetManifestRepository(
-            http_get=UnsafeListingSource().get
-        ).discover(
+    with pytest.raises(DiscoveryUnavailable, match="default locale was invalid"):
+        WinGetManifestRepository(http_get=source.get).discover(
             package_id=PACKAGE_ID,
             version=VERSION,
             architecture="x64",
         )
-
-    assert captured.value.failure_code == "manifest_file_set_empty"
-    assert captured.value.diagnostic_fields["manifest_listing_item_count"] == 3
-    assert captured.value.diagnostic_fields["manifest_yaml_file_count"] == 0
+    assert not any("../escape" in url for url, _kwargs in source.calls)
 
 def test_discovery_can_explicitly_enumerate_machine_scope_without_authorizing_installation():
     source = FakeSource(bad_scope=True)
@@ -777,6 +800,29 @@ def test_discovery_returns_available_scope_choices_when_user_scope_is_missing():
     assert result.status == "SCOPE_REQUIRED"
     assert result.candidate is None
     assert result.available_scopes == ("machine",)
+
+
+def test_scope_mismatch_diagnostics_explain_why_no_candidate_was_created():
+    events = []
+    source = FakeSource(bad_scope=True)
+
+    result = WinGetManifestRepository(http_get=source.get).discover(
+        package_id=PACKAGE_ID,
+        version=VERSION,
+        architecture="x64",
+        scope="user",
+        diagnostic_callback=events.append,
+    )
+
+    assert result.status == "SCOPE_REQUIRED"
+    assert result.candidate is None
+    selection = next(event for event in events if event["step"] == "installer_selection")
+    assert selection["status"] == "SCOPE_REQUIRED"
+    assert selection["architecture"] == "x64"
+    assert selection["scope"] == "user"
+    assert selection["installer_matching_count"] == 0
+    assert selection["installer_architectures"] == "x64"
+    assert selection["installer_scopes"] == "machine"
 
 
 def test_discovery_uses_winget_default_installer_type_priority_for_multiple_matches():
@@ -812,44 +858,131 @@ def test_discovery_uses_winget_default_installer_type_priority_for_multiple_matc
 
 
 
-def test_github_api_403_is_classified_as_rate_limited_only_when_headers_prove_it(monkeypatch):
-    monkeypatch.setattr("agent_backend.software_discovery.time.sleep", lambda _delay: None)
-    response = FakeResponse({}, status_code=403)
-    response.headers = {
-        "X-GitHub-Request-Id": "ABC123",
-        "X-RateLimit-Limit": "60",
-        "X-RateLimit-Remaining": "0",
-        "X-RateLimit-Reset": "1795900000",
+def test_official_release_rate_limit_does_not_retry_and_uses_signed_fallback():
+    source = FakeSource(publisher_url="https://github.com/acme/editor")
+    calls = []
+
+    def rate_limited_release(url, **kwargs):
+        if "/releases?per_page=100" in url:
+            calls.append(url)
+            return FakeResponse({}, status_code=403)
+        return source.get(url, **kwargs)
+
+    result = WinGetManifestRepository(
+        http_get=rate_limited_release,
+        fallback_latest_version=lambda _package_id: VERSION,
+    ).discover(
+        package_id=PACKAGE_ID,
+        version=None,
+        architecture="x64",
+    )
+    assert result.available_versions == (VERSION,)
+    assert result.official_versions is None
+    assert len(calls) == 1
+
+
+def _rate_limited_raw_manifest_get(source):
+    def _get(url, **kwargs):
+        if url.startswith("https://raw.githubusercontent.com/microsoft/winget-pkgs/"):
+            return FakeResponse({}, status_code=429)
+        return source.get(url, **kwargs)
+
+    return _get
+
+
+def test_discovery_falls_back_to_signed_catalog_manifest_on_429():
+    source = FakeSource()
+    rate_limited_manifest = _rate_limited_raw_manifest_get(source)
+
+    fallback_url = "https://cdn.winget.microsoft.com/cache/manifests/a/Acme/Editor/25.3.0/abcd"
+    merged_manifest = {
+        "ManifestType": "merged",
+        "ManifestVersion": "1.6.0",
+        "PackageIdentifier": PACKAGE_ID,
+        "PackageVersion": VERSION,
+        "PackageLocale": "en-US",
+        "PackageName": "Acme Editor",
+        "Publisher": "Acme Inc",
+        "Scope": "user",
+        "Installers": [{
+            "Architecture": "x64",
+            "InstallerType": "exe",
+            "InstallerSwitches": {"Silent": "/S"},
+            "InstallerUrl": f"https://github.com/acme/editor/releases/download/{VERSION}/acme-editor-{VERSION}-windows-x86_64.exe",
+            "InstallerSha256": "b" * 64,
+        }],
     }
-    repository = WinGetManifestRepository(
-        http_get=lambda *_args, **_kwargs: response
+    events = []
+
+    result = WinGetManifestRepository(
+        http_get=rate_limited_manifest,
+        signed_manifest_fallback=lambda _pkg, _ver: (fallback_url, merged_manifest),
+    ).discover(
+        package_id=PACKAGE_ID,
+        version=VERSION,
+        architecture="x64",
+        diagnostic_callback=events.append,
     )
 
-    with pytest.raises(DiscoveryUnavailable) as captured:
-        repository._get_json("/repos/microsoft/winget-pkgs/commits/master")
-
-    assert captured.value.upstream_status == 403
-    assert captured.value.failure_code == "github_api_rate_limited"
-    assert captured.value.diagnostic_fields == {
-        "upstream_request_id": "ABC123",
-        "rate_limit_limit": "60",
-        "rate_limit_remaining": "0",
-        "rate_limit_reset": "1795900000",
-    }
-
-
-def test_github_api_403_without_rate_limit_evidence_is_not_mislabeled(monkeypatch):
-    monkeypatch.setattr("agent_backend.software_discovery.time.sleep", lambda _delay: None)
-    response = FakeResponse({}, status_code=403)
-    response.headers = {"X-GitHub-Request-Id": "DEF456"}
-    repository = WinGetManifestRepository(
-        http_get=lambda *_args, **_kwargs: response
+    assert result.status == "CONDITIONAL"
+    assert result.candidate is not None
+    assert result.candidate.repository_commit == COMMIT
+    assert result.candidate.manifest_source_url == fallback_url
+    assert result.candidate.scope == "user"
+    assert any(
+        ev["step"] == "signed_catalog_manifest_fetch" and ev["status"] == "SUCCESS"
+        for ev in events
     )
 
-    with pytest.raises(DiscoveryUnavailable) as captured:
-        repository._get_json("/repos/microsoft/winget-pkgs/commits/master")
 
-    assert captured.value.failure_code == "github_api_forbidden"
-    assert captured.value.diagnostic_fields == {
-        "upstream_request_id": "DEF456",
+def test_discovery_rejects_root_dependencies_in_signed_catalog_fallback():
+    source = FakeSource()
+    rate_limited_manifest = _rate_limited_raw_manifest_get(source)
+
+    merged_manifest = {
+        "ManifestType": "merged",
+        "ManifestVersion": "1.6.0",
+        "PackageIdentifier": PACKAGE_ID,
+        "PackageVersion": VERSION,
+        "PackageLocale": "en-US",
+        "PackageName": "Acme Editor",
+        "Publisher": "Acme Inc",
+        "Dependencies": {"PackageDependencies": [{"PackageIdentifier": "Extra.Dep"}]},
+        "Installers": [{
+            "Architecture": "x64",
+            "Scope": "user",
+            "InstallerType": "exe",
+            "InstallerUrl": f"https://github.com/acme/editor/releases/download/{VERSION}/acme-editor-{VERSION}-windows-x86_64.exe",
+            "InstallerSha256": "b" * 64,
+        }],
     }
+
+    with pytest.raises(DiscoveryUnavailable, match="additional package dependencies"):
+        WinGetManifestRepository(
+            http_get=rate_limited_manifest,
+            signed_manifest_fallback=lambda _pkg, _ver: (
+                "https://cdn.winget.microsoft.com/cache/manifests/a/Acme/Editor/25.3.0/abcd",
+                merged_manifest,
+            ),
+        ).discover(
+            package_id=PACKAGE_ID,
+            version=VERSION,
+            architecture="x64",
+        )
+
+
+def test_discovery_fails_closed_when_commit_resolution_is_rate_limited():
+    def rate_limited_atom(url, **kwargs):
+        return FakeResponse({}, status_code=429)
+
+    with pytest.raises(DiscoveryUnavailable) as exc_info:
+        WinGetManifestRepository(
+            http_get=rate_limited_atom,
+            signed_manifest_fallback=lambda _pkg, _ver: ("https://cdn.winget.microsoft.com/cache/x", {}),
+        ).discover(
+            package_id=PACKAGE_ID,
+            version=VERSION,
+            architecture="x64",
+        )
+
+    assert exc_info.value.failure_code == "winget_source_rate_limited"

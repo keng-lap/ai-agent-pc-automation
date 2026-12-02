@@ -1,10 +1,12 @@
 """Tests for the signed Microsoft WinGet source2 catalog search."""
 
+import hashlib
 import io
 import sqlite3
 import zipfile
 
 import pytest
+import yaml
 
 from agent_backend.software_catalog import (
     EXPECTED_PACKAGE_NAME,
@@ -128,6 +130,22 @@ def test_catalog_search_resolves_product_name_without_ai_or_winget_cli():
     assert verifier.paths and not verifier.paths[0].exists()
 
 
+def test_catalog_exact_package_lookup_returns_signed_version_hint():
+    index = make_index(FakeSource())
+
+    candidate = index.find_by_id("mozilla.firefox")
+
+    assert candidate is not None
+    assert candidate.package_id == "Mozilla.Firefox"
+    assert candidate.latest_version == "145.0"
+
+
+def test_catalog_exact_package_lookup_does_not_return_prefix_or_fuzzy_matches():
+    index = make_index(FakeSource())
+
+    assert index.find_by_id("Mozilla.Firefox.Beta") is None
+
+
 def test_catalog_search_matches_all_words_in_natural_product_name():
     result = make_index(FakeSource()).search("DBeaver Community")
 
@@ -248,3 +266,172 @@ def test_catalog_rejects_trusted_but_unexpected_signer_identity():
 )
 def test_expected_microsoft_publisher_subject_is_attribute_pinned(subject, expected):
     assert _matches_expected_publisher_subject(subject) is expected
+
+
+def _build_manifest_catalog_fixture(
+    *,
+    package_id="Acme.Editor",
+    version="25.3.0",
+    relative_path="manifests/a/Acme/Editor/25.3.0/abcd",
+    version_data_bytes=None,
+    manifest_bytes=None,
+    manifest_hash_override=None,
+    version_data_hash_override=None,
+):
+    if manifest_bytes is None:
+        manifest_bytes = yaml.safe_dump({
+            "ManifestType": "merged",
+            "ManifestVersion": "1.6.0",
+            "PackageIdentifier": package_id,
+            "PackageVersion": version,
+            "PackageLocale": "en-US",
+            "PackageName": "Acme Editor",
+            "Publisher": "Acme Inc",
+            "Installers": [{
+                "Architecture": "x64",
+                "Scope": "user",
+                "InstallerType": "exe",
+                "InstallerUrl": "https://downloads.acme.example/editor.exe",
+                "InstallerSha256": "b" * 64,
+            }],
+        }).encode("utf-8")
+    manifest_sha256 = manifest_hash_override or hashlib.sha256(manifest_bytes).hexdigest()
+    if version_data_bytes is None:
+        version_data_bytes = yaml.safe_dump({
+            "vD": [{"v": version, "rP": relative_path, "s256H": manifest_sha256}],
+        }).encode("utf-8")
+    compressed_version_data = b"mszip-compressed-" + version_data_bytes
+    version_data_digest = version_data_hash_override or hashlib.sha256(compressed_version_data).digest()
+
+    database = sqlite3.connect(":memory:")
+    database.execute(
+        "CREATE TABLE packages (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
+        "moniker TEXT, latest_version TEXT NOT NULL, hash BLOB)"
+    )
+    database.execute(
+        "INSERT INTO packages VALUES (?, ?, ?, ?, ?)",
+        (package_id, "Acme Editor", "acme", version, version_data_digest),
+    )
+    database_bytes = database.serialize()
+    database.close()
+
+    manifest = (
+        '<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">'
+        f'<Identity Name="{EXPECTED_PACKAGE_NAME}" Publisher="{EXPECTED_PUBLISHER}" Version="1.0.0.0" />'
+        "</Package>"
+    )
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("AppxManifest.xml", manifest)
+        archive.writestr("AppxBlockMap.xml", "<BlockMap />")
+        archive.writestr("AppxSignature.p7x", b"PKCX-test-signature")
+        archive.writestr("Public/index.db", database_bytes)
+    msix_bytes = output.getvalue()
+
+    version_data_url = (
+        f"https://cdn.winget.microsoft.com/cache/packages/{package_id}/"
+        f"{version_data_digest.hex()[:8]}/versionData.mszyml"
+    )
+    manifest_url = f"https://cdn.winget.microsoft.com/cache/{relative_path}"
+    routes = {
+        WINGET_SOURCE2_URL: msix_bytes,
+        version_data_url: compressed_version_data,
+        manifest_url: manifest_bytes,
+    }
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        if url not in routes:
+            return FakeResponse(b"", status_code=404)
+        return FakeResponse(routes[url], status_code=200)
+
+    return fake_get, calls, version_data_bytes, manifest_url
+
+
+def test_get_manifest_document_verifies_signed_hashes_and_returns_merged_doc(monkeypatch):
+    fake_get, calls, version_data_bytes, manifest_url = _build_manifest_catalog_fixture()
+    monkeypatch.setattr(
+        MicrosoftWinGetCatalogIndex,
+        "_decompress_mszip",
+        staticmethod(lambda payload: version_data_bytes),
+    )
+    index = MicrosoftWinGetCatalogIndex(
+        http_get=fake_get,
+        signature_verifier=AcceptSignatureWithIdentity(),
+    )
+
+    url, document = index.get_manifest_document("acme.editor", "25.3.0")
+
+    assert url == manifest_url
+    assert document["PackageIdentifier"] == "Acme.Editor"
+    assert document["PackageVersion"] == "25.3.0"
+    assert all(kwargs["allow_redirects"] is False for _, kwargs in calls)
+
+
+def test_get_manifest_document_rejects_tampered_manifest_hash(monkeypatch):
+    fake_get, _calls, version_data_bytes, _url = _build_manifest_catalog_fixture(
+        manifest_hash_override="f" * 64,
+    )
+    monkeypatch.setattr(
+        MicrosoftWinGetCatalogIndex,
+        "_decompress_mszip",
+        staticmethod(lambda payload: version_data_bytes),
+    )
+    index = MicrosoftWinGetCatalogIndex(
+        http_get=fake_get,
+        signature_verifier=AcceptSignatureWithIdentity(),
+    )
+
+    with pytest.raises(CatalogUnavailable, match="failed its signed-index hash check"):
+        index.get_manifest_document("Acme.Editor", "25.3.0")
+
+
+def test_get_manifest_document_rejects_yaml_aliases(monkeypatch):
+    fake_get, _calls, version_data_bytes, _url = _build_manifest_catalog_fixture(
+        manifest_bytes=(
+            b"ManifestType: merged\n"
+            b"PackageIdentifier: Acme.Editor\n"
+            b"PackageVersion: 25.3.0\n"
+            b"Anchor: &a x\n"
+            b"Alias: *a\n"
+        ),
+    )
+    monkeypatch.setattr(
+        MicrosoftWinGetCatalogIndex,
+        "_decompress_mszip",
+        staticmethod(lambda payload: version_data_bytes),
+    )
+    index = MicrosoftWinGetCatalogIndex(
+        http_get=fake_get,
+        signature_verifier=AcceptSignatureWithIdentity(),
+    )
+
+    with pytest.raises(CatalogUnavailable, match="could not be parsed safely"):
+        index.get_manifest_document("Acme.Editor", "25.3.0")
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        "manifests/a/Acme/../Evil/25.3.0/abcd",
+        "other/a/Acme/Editor/25.3.0/abcd",
+        "manifests/a/Acme/Editor/25.3.0/nothex",
+    ],
+)
+def test_get_manifest_document_rejects_unsafe_relative_paths(monkeypatch, relative_path):
+    fake_get, _calls, version_data_bytes, _url = _build_manifest_catalog_fixture(
+        relative_path=relative_path,
+    )
+    monkeypatch.setattr(
+        MicrosoftWinGetCatalogIndex,
+        "_decompress_mszip",
+        staticmethod(lambda payload: version_data_bytes),
+    )
+    index = MicrosoftWinGetCatalogIndex(
+        http_get=fake_get,
+        signature_verifier=AcceptSignatureWithIdentity(),
+    )
+
+    with pytest.raises(CatalogUnavailable, match="safe manifest reference"):
+        index.get_manifest_document("Acme.Editor", "25.3.0")

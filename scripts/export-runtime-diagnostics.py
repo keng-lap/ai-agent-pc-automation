@@ -23,6 +23,23 @@ ALLOWED_FIELDS = {
     "upstream_status",
     "failure_code",
     "failure_reason",
+    "query",
+    "primary_source",
+    "fallback_source",
+    "fallback_attempted",
+    "no_candidates_reason",
+    "source",
+    "reason_code",
+    "source_id",
+    "candidate_name",
+    "candidate_version",
+    "source_url",
+    "manifest_url",
+    "release_url",
+    "version_source",
+    "installer_evidence_source",
+    "publisher_verification",
+    "step",
     "mismatch_fields",
     "installer_type",
     "manifest_listing_item_count",
@@ -65,11 +82,29 @@ ALLOWED_FIELDS = {
     "official_version",
     "response_bytes",
     "provider_error_code",
-    "publisher_verification",
     "exception_type",
     "error_type",
     "stack",
 }
+
+_SAFE_URL = re.compile(
+    r"^https://(?:github\.com|raw\.githubusercontent\.com|api\.github\.com|cdn\.winget\.microsoft\.com|registry\.npmjs\.org)/"
+    r"[A-Za-z0-9._~!$&'()*+,;=:@%/-]{1,480}$"
+)
+
+
+def _safe_label(value: str, maximum: int) -> bool:
+    return (
+        0 < len(value) <= maximum
+        and all(char.isalnum() or char in " ._+@/-:#()[]" for char in value)
+    )
+
+
+def _safe_source_url(value: str) -> bool:
+    if not _SAFE_URL.fullmatch(value):
+        return False
+    path = value.split("/", 3)[-1]
+    return all(segment != ".." for segment in path.split("/"))
 
 
 def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
@@ -92,6 +127,22 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
                     for item in value
                 )
             ):
+                if key in {"query", "candidate_name"}:
+                    if not isinstance(value, str) or not _safe_label(value, 80 if key == "query" else 120):
+                        continue
+                elif key in {"source_id", "package_id"}:
+                    if not isinstance(value, str) or not re.fullmatch(r"@?[A-Za-z0-9][A-Za-z0-9._+/@-]{0,159}", value):
+                        continue
+                elif key in {"candidate_version", "selected_version", "version"}:
+                    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+!-]{0,79}", value):
+                        continue
+                elif key in {"source_url", "manifest_url", "release_url"}:
+                    if not isinstance(value, str) or not _safe_source_url(value):
+                        continue
+                elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
+                    type(value) is not int or value < 0 or value > 600_000
+                ):
+                    continue
                 safe_fields[key] = value
     return {
         "timestamp": str(event.get("timestamp", ""))[:40],

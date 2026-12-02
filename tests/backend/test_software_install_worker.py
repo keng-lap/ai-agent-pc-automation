@@ -33,6 +33,8 @@ def make_binding(scope='user'):
         repository_commit="c" * 40,
         installer_sha256="b" * 64,
         manifest_sha256="c" * 64,
+        signer_subject="CN=DBeaver, O=DBeaver Corp",
+        signer_certificate_sha256="e" * 64,
         architecture="x64",
         scope=scope,
         verified_at=now - timedelta(seconds=1),

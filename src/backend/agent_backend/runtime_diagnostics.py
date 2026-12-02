@@ -8,10 +8,12 @@ import re
 import sqlite3
 import threading
 import traceback
+import unicodedata
 from contextvars import ContextVar, Token
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from .platform_storage import create_platform_secure_storage
@@ -25,6 +27,209 @@ _store: RuntimeDiagnosticsStore | None = None
 _workflow_context: ContextVar[str] = ContextVar(
     "runtime_diagnostics_workflow_id", default="unknown"
 )
+_PUBLISHER_REASON_CODES = {
+    "publisher_url_missing",
+    "publisher_url_unsupported",
+    "official_release_unavailable",
+    "official_release_no_stable_versions",
+}
+_MULTI_SOURCE_REASON_CODES = {
+    "catalog_no_matches",
+    "scoop_no_matches",
+    "npm_no_matches",
+    "secondary_sources_unavailable",
+    "some_secondary_sources_unavailable_no_matches",
+    "no_queried_source_matches",
+    "explicit_node_intent_required",
+    "source_http_error",
+    "source_content_type_invalid",
+    "source_response_too_large",
+    "source_json_invalid",
+    "scoop_unavailable",
+    "scoop_index_invalid",
+    "npm_unavailable",
+    "npm_response_invalid",
+    "secondary_source_error",
+}
+_MANIFEST_REASON_CODES = {
+    "winget_source_rate_limited",
+    "winget_source_forbidden",
+    "upstream_http_error",
+    "trusted_fallback_unavailable",
+    "official_release_rate_limited",
+    "official_release_forbidden",
+    "official_release_unavailable",
+    "publisher_url_unsupported",
+    "publisher_url_missing",
+    "installer_not_found",
+    "official_release_manifest_mismatch",
+    "manifest_identity_mismatch",
+    "manifest_invalid",
+    "package_not_found",
+    "source_unavailable",
+    "response_too_large",
+    "installer_switch_invalid",
+    "installer_success_codes_invalid",
+    "no_installer_matches_requested_architecture_and_scope",
+    "package_or_version_not_found",
+    "trusted_source_unavailable",
+}
+_EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
+    **{
+        f"PUBLISHER_{status}": {
+            "check_scope": {"official_release_metadata"},
+            "reason_code": _PUBLISHER_REASON_CODES | {None},
+        }
+        for status in ("NOT_CHECKED", "VERIFIED", "MISMATCH", "UNAVAILABLE")
+    },
+    "INSTALLER_VERIFICATION_COMPLETED": {
+        "manifest_sha256_verified": {True},
+        "authenticode_chain_verified": {True},
+        "publisher_identity_matched": {True},
+        "signer_fingerprint_bound": {True},
+    },
+    "MULTI_SOURCE_DISCOVERY_COMPLETED": {
+        "query": str,
+        "status": {"WINGET_CANDIDATES", "SECONDARY_CANDIDATES", "NO_CANDIDATES"},
+        "candidate_count": int,
+        "primary_source": {"microsoft-winget-source2"},
+        "fallback_source": {None, "scoop+npm"},
+        "fallback_attempted": bool,
+        "no_candidates_reason": _MULTI_SOURCE_REASON_CODES | {None},
+        "duration_ms": int,
+    },
+    "MULTI_SOURCE_PRIMARY_UNAVAILABLE": {
+        "query": str,
+        "source": {"microsoft-winget-source2"},
+        "failure_code": {"catalog_unavailable"},
+        "duration_ms": int,
+    },
+    "MULTI_SOURCE_SOURCE_COMPLETED": {
+        "query": str,
+        "source": {"microsoft-winget-source2", "scoop", "npm"},
+        "status": {"MATCHES", "NO_MATCHES", "UNAVAILABLE", "SKIPPED"},
+        "reason_code": _MULTI_SOURCE_REASON_CODES | {None},
+        "candidate_count": int,
+        "duration_ms": int,
+    },
+    "MULTI_SOURCE_CANDIDATE": {
+        "query": str,
+        "source": {"microsoft-winget-source2", "scoop", "npm"},
+        "source_id": str,
+        "candidate_name": str,
+        "candidate_version": str,
+        "package_id": str,
+        "source_url": str,
+    },
+    "MANIFEST_DISCOVERY_STEP": {
+        "step": {
+            "commit_resolution",
+            "signed_catalog_version_lookup",
+            "signed_catalog_manifest_fetch",
+            "pinned_manifest_fetch",
+            "official_release_version_lookup",
+            "selected_manifest_fetch",
+            "publisher_release_verification",
+            "installer_selection",
+        },
+        "source": {
+            "microsoft-winget-pkgs",
+            "microsoft-winget-source2",
+            "official_developer_release",
+        },
+        "status": {"SUCCESS", "FALLBACK", "NO_MATCHES", "UNAVAILABLE", "MISMATCH", "SCOPE_REQUIRED", "FAILED"},
+        "reason_code": _MANIFEST_REASON_CODES | {None},
+        "fallback_source": {
+            "microsoft-winget-source2+microsoft-winget-pkgs",
+        },
+        "duration_ms": int,
+        "upstream_status": int,
+        "package_id": str,
+        "candidate_name": str,
+        "selected_version": str,
+        "architecture": {"x86", "x64", "arm64"},
+        "scope": {"user", "machine"},
+        "version_source": {"official_developer_release", "signed_winget_catalog_fallback"},
+        "installer_evidence_source": {"official_developer_release", "winget_manifest_fallback"},
+        "source_url": str,
+        "release_url": str,
+        "manifest_url": str,
+        "installer_matching_count": int,
+        "installer_architectures": str,
+        "installer_scopes": str,
+    },
+    "MANIFEST_DISCOVERY_FAILED": {
+        "package_id": str,
+        "selected_version": str,
+        "architecture": {"x86", "x64", "arm64"},
+        "scope": {"user", "machine"},
+        "source": {"microsoft-winget-pkgs", "microsoft-winget-source2", "official_developer_release"},
+        "failure_code": _MANIFEST_REASON_CODES,
+        "failure_reason": {
+            "no_installer_matches_requested_architecture_and_scope",
+            "package_or_version_not_found",
+            "trusted_source_unavailable",
+        },
+        "upstream_status": int,
+        "duration_ms": int,
+        "installer_matching_count": int,
+        "installer_architectures": str,
+        "installer_scopes": str,
+    },
+    "MANIFEST_CANDIDATE": {
+        "package_id": str,
+        "source_id": str,
+        "candidate_name": str,
+        "candidate_version": str,
+        "architecture": {"x86", "x64", "arm64"},
+        "scope": {"user", "machine"},
+        "source": {"microsoft-winget-pkgs"},
+        "fallback_source": {"microsoft-winget-source2+microsoft-winget-pkgs"},
+        "source_url": str,
+        "manifest_url": str,
+        "release_url": str,
+        "version_source": {"official_developer_release", "signed_winget_catalog_fallback"},
+        "installer_evidence_source": {"official_developer_release", "winget_manifest_fallback"},
+        "publisher_verification": {"NOT_CHECKED", "VERIFIED", "MISMATCH"},
+    },
+}
+
+
+def _safe_diagnostic_label(value: str, *, limit: int) -> str | None:
+    if not value or len(value) > limit:
+        return None
+    allowed_punctuation = " ._+@/-:#()[]"
+    if any(
+        not (unicodedata.category(char)[0] in {"L", "M", "N"} or char in allowed_punctuation)
+        for char in value
+    ):
+        return None
+    return value
+
+
+def _safe_diagnostic_url(value: str) -> str | None:
+    if not value or len(value) > 512:
+        return None
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return None
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in {
+            "github.com", "raw.githubusercontent.com", "api.github.com",
+            "cdn.winget.microsoft.com", "registry.npmjs.org",
+        }
+        or parsed.port not in (None, 443)
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or not parsed.path.startswith("/")
+        or ".." in parsed.path.split("/")
+    ):
+        return None
+    return value
 
 
 class RuntimeDiagnosticsStore:
@@ -193,7 +398,34 @@ def emit_event(
     if not is_enabled():
         return
     safe_fields: dict[str, Any] = {}
+    allowlist = _EVENT_FIELD_ALLOWLIST.get(event_code)
     for key, value in (fields or {}).items():
+        if allowlist is not None:
+            allowed = allowlist.get(key)
+            if allowed is None:
+                continue
+            if isinstance(allowed, set) and (type(value) not in {str, int, float, bool, type(None)} or value not in allowed):
+                continue
+            if isinstance(allowed, type) and type(value) is not allowed:
+                continue
+        if key == "query" or key == "candidate_name":
+            value = _safe_diagnostic_label(value, limit=120 if key == "candidate_name" else 80)
+            if value is None:
+                continue
+        elif key in {"source_id", "package_id"}:
+            if not isinstance(value, str) or not re.fullmatch(r"@?[A-Za-z0-9][A-Za-z0-9._+/@-]{0,159}", value):
+                continue
+        elif key == "candidate_version" or key == "selected_version":
+            if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+!-]{0,79}", value):
+                continue
+        elif key in {"source_url", "manifest_url", "release_url"}:
+            value = _safe_diagnostic_url(value) if isinstance(value, str) else None
+            if value is None:
+                continue
+        elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
+            type(value) is not int or value < 0 or value > 600_000
+        ):
+            continue
         normalized_key = key.casefold().replace("-", "_")
         sensitive_markers = (
             "authorization", "cookie", "password", "token", "api_key",

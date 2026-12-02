@@ -64,6 +64,57 @@ def test_enabled_events_are_structured_and_exclude_sensitive_fields(caplog):
         diagnostics.set_enabled(False)
 
 
+def test_publisher_and_installer_verification_events_use_strict_allowlisted_fields(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="PUBLISHER_NOT_CHECKED",
+                component="publisher",
+                stage="publisher_verification",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "check_scope": "official_release_metadata",
+                    "reason_code": "publisher_url_unsupported",
+                    "publisher_url": "https://private.example/",
+                    "signer_subject": "CN=Private Publisher",
+                    "certificate_sha256": "a" * 64,
+                },
+            )
+            publisher_event = json.loads(caplog.records[-1].message)
+            diagnostics.emit_event(
+                event_code="INSTALLER_VERIFICATION_COMPLETED",
+                component="install",
+                stage="pre_approval_verification",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "manifest_sha256_verified": True,
+                    "authenticode_chain_verified": True,
+                    "publisher_identity_matched": True,
+                    "signer_fingerprint_bound": True,
+                    "installer_sha256": "b" * 64,
+                    "signer_subject": "CN=Private Publisher",
+                },
+            )
+            installer_event = json.loads(caplog.records[-1].message)
+
+        assert publisher_event["fields"] == {
+            "check_scope": "official_release_metadata",
+            "reason_code": "publisher_url_unsupported",
+        }
+        assert installer_event["fields"] == {
+            "manifest_sha256_verified": True,
+            "authenticode_chain_verified": True,
+            "publisher_identity_matched": True,
+            "signer_fingerprint_bound": True,
+        }
+        assert "private.example" not in caplog.text
+        assert "Private Publisher" not in caplog.text
+        assert "b" * 64 not in caplog.text
+    finally:
+        diagnostics.set_enabled(False)
+
+
 def test_diagnostics_control_api_changes_mode_immediately(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -162,10 +213,12 @@ def test_exception_events_include_safe_stack_without_exception_message(caplog):
 
 
 def test_diagnostics_store_persists_and_exports_bounded_structured_events(tmp_path):
+    from datetime import UTC, datetime
+
     store = diagnostics.RuntimeDiagnosticsStore(tmp_path / "diagnostics" / "runtime.sqlite3")
     try:
         event = {
-            "timestamp": "2026-11-24T00:00:00+00:00",
+            "timestamp": datetime.now(UTC).isoformat(),
             "severity": "ERROR",
             "event_code": "MANIFEST_SOURCE_UNAVAILABLE_OR_INVALID",
             "component": "manifest",
@@ -324,6 +377,80 @@ def test_version_choices_over_limit_are_not_recorded(caplog):
     finally:
         diagnostics.set_enabled(False)
 
+
+def test_multisource_diagnostics_allowlist_keeps_query_source_and_failure_reason(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="MULTI_SOURCE_DISCOVERY_COMPLETED",
+                component="software_discovery",
+                stage="multi_source_lookup",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "query": "Visual Studio Code",
+                    "status": "NO_CANDIDATES",
+                    "candidate_count": 0,
+                    "primary_source": "microsoft-winget-source2",
+                    "fallback_source": "scoop+npm",
+                    "fallback_attempted": True,
+                    "no_candidates_reason": "secondary_sources_unavailable",
+                    "duration_ms": 24,
+                    "api_key": "must-not-appear",
+                    "raw_response": "must-not-appear",
+                },
+            )
+
+        payload = json.loads(caplog.records[-1].message)
+        assert payload["fields"] == {
+            "query": "Visual Studio Code",
+            "status": "NO_CANDIDATES",
+            "candidate_count": 0,
+            "primary_source": "microsoft-winget-source2",
+            "fallback_source": "scoop+npm",
+            "fallback_attempted": True,
+            "no_candidates_reason": "secondary_sources_unavailable",
+            "duration_ms": 24,
+        }
+    finally:
+        diagnostics.set_enabled(False)
+
+
+def test_manifest_diagnostics_reject_untrusted_urls_and_bound_candidate_fields(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="MANIFEST_CANDIDATE",
+                component="manifest",
+                stage="candidate_metadata",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "package_id": "Vendor.Editor",
+                    "source_id": "Vendor.Editor",
+                    "candidate_name": "Editor",
+                    "candidate_version": "3.2.1",
+                    "architecture": "x64",
+                    "scope": "user",
+                    "source": "microsoft-winget-pkgs",
+                    "source_url": "https://attacker.example/path",
+                    "manifest_url": "https://github.com/microsoft/winget-pkgs/tree/abc/path",
+                    "release_url": "https://github.com/vendor/editor/releases/tag/3.2.1",
+                    "version_source": "official_developer_release",
+                    "installer_evidence_source": "official_developer_release",
+                    "publisher_verification": "VERIFIED",
+                    "extra": "must-not-appear",
+                },
+            )
+
+        payload = json.loads(caplog.records[-1].message)
+        assert payload["fields"]["manifest_url"].startswith("https://github.com/")
+        assert payload["fields"]["release_url"].endswith("/releases/tag/3.2.1")
+        assert "source_url" not in payload["fields"]
+        assert "extra" not in payload["fields"]
+    finally:
+        diagnostics.set_enabled(False)
+
 def test_export_sanitizer_includes_only_bounded_version_options():
     import runpy
     from pathlib import Path
@@ -394,6 +521,44 @@ def test_export_sanitizer_includes_only_bounded_version_options():
         "failure_reason": "Selected manifest candidate failed exact evidence checks.",
         "mismatch_fields": "silent_install_strategy",
         "installer_type": "exe",
+    }
+
+
+def test_export_sanitizer_allows_bounded_discovery_diagnostics_only():
+    import runpy
+    from pathlib import Path
+
+    exporter = Path(__file__).resolve().parents[2] / "scripts" / "export-runtime-diagnostics.py"
+    sanitize_event = runpy.run_path(str(exporter))["sanitize_event"]
+    event = {
+        "timestamp": "2026-11-25T00:00:00+00:00",
+        "severity": "INFO",
+        "event_code": "MULTI_SOURCE_CANDIDATE",
+        "component": "software_discovery",
+        "stage": "candidate_metadata",
+        "correlation_id": "6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+        "workflow_id": "11111111-2222-4333-8444-555555555555",
+        "fields": {
+            "query": "Visual Studio Code",
+            "source": "scoop",
+            "source_id": "vscode",
+            "candidate_name": "Visual Studio Code",
+            "candidate_version": "1.2.3",
+            "source_url": "https://github.com/ScoopInstaller/Main/blob/master/bucket/vscode.json",
+            "authorization": "secret",
+            "unbounded_payload": {"credential": "secret"},
+        },
+    }
+
+    sanitized = sanitize_event(event)
+
+    assert sanitized["fields"] == {
+        "query": "Visual Studio Code",
+        "source": "scoop",
+        "source_id": "vscode",
+        "candidate_name": "Visual Studio Code",
+        "candidate_version": "1.2.3",
+        "source_url": "https://github.com/ScoopInstaller/Main/blob/master/bucket/vscode.json",
     }
 
 

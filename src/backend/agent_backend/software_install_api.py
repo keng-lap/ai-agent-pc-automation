@@ -102,7 +102,7 @@ def create_software_install_proposal(
     payload: SoftwareInstallProposalRequest,
     request: Request,
 ) -> SoftwareInstallProposalResponse:
-    """Rediscover, stage, hash and verify Authenticode signature integrity before approval."""
+    """Rediscover and verify hash, Authenticode, and publisher identity before approval."""
     correlation = getattr(request.state, "correlation_id", "unknown")
     started = datetime.now(UTC)
     emit_event(
@@ -304,6 +304,18 @@ def create_software_install_proposal(
             candidate=candidate,
             staged=staged,
         )
+        emit_event(
+            event_code="INSTALLER_VERIFICATION_COMPLETED",
+            component="install",
+            stage="pre_approval_verification",
+            correlation=correlation,
+            fields={
+                "manifest_sha256_verified": True,
+                "authenticode_chain_verified": True,
+                "publisher_identity_matched": True,
+                "signer_fingerprint_bound": True,
+            },
+        )
         plan = software_install_plan_store.create(evidence, owner_id=principal.owner_sub)
     except InstallerStageError as exc:
         emit_exception(
@@ -379,7 +391,8 @@ def create_software_install_proposal(
         correlation=correlation,
         fields={
             "duration_ms": round((datetime.now(UTC) - started).total_seconds() * 1000, 2),
-            "publisher_verification": candidate.publisher_verification,
+            "official_release_check_status": candidate.publisher_verification,
+            "publisher_check_reason_code": candidate.publisher_check_reason_code,
             "plan_id": plan.plan_id,
             "package_id": evidence.package_id,
             "version": evidence.version,

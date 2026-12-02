@@ -13,12 +13,15 @@ import {
   PlanReviewResponse,
   SoftwareApprovalChallenge,
   SoftwareApprovalResult,
+  SecondaryDiscoveryCandidate,
+  SoftwareDiscoveryCandidate,
   SoftwareCatalogSearchResponse,
   SoftwareDiscoveryResponse,
   SoftwareInstallJobStatus,
   SoftwareInstallJobSummary,
   SoftwareInstallProposalResponse,
   SoftwareInstallReadiness,
+  SoftwareMultiSourceSearchResponse,
   UiLanguage,
 } from './chat/chat-api';
 import { GeminiSettingsComponent } from './gemini-settings';
@@ -33,6 +36,8 @@ interface SoftwareDiscoveryUiState {
   query: string;
   status: 'searching' | 'matches' | 'not_found' | 'checking_versions' | 'version_required' | 'scope_required' | 'verifying_manifest' | 'conditional' | 'source_mismatch' | 'source_check_unavailable' | 'error';
   catalog?: SoftwareCatalogSearchResponse;
+  multiSource?: SoftwareMultiSourceSearchResponse;
+  selectedSecondaryCandidate?: SecondaryDiscoveryCandidate;
   packageId?: string;
   result?: SoftwareDiscoveryResponse;
   readiness?: SoftwareInstallReadiness;
@@ -85,22 +90,108 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isSoftwareCatalogSearchResponse(value: unknown): value is SoftwareCatalogSearchResponse {
+function isWinGetDiscoveryCandidate(value: unknown): value is Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }> {
   return isRecord(value)
-    && value['status'] === 'CATALOG_MATCHES'
     && value['source'] === 'microsoft-winget-source2'
-    && typeof value['source_version'] === 'string'
-    && typeof value['source_sha256'] === 'string'
-    && /^[0-9a-f]{64}$/i.test(value['source_sha256'])
-    && typeof value['checked_at'] === 'string'
-    && Array.isArray(value['candidates'])
-    && value['candidates'].every((candidate) => (
-      isRecord(candidate)
-      && typeof candidate['package_id'] === 'string'
-      && typeof candidate['name'] === 'string'
-      && (typeof candidate['moniker'] === 'string' || candidate['moniker'] === null)
-      && typeof candidate['latest_version'] === 'string'
-    ));
+    && typeof value['package_id'] === 'string'
+    && value['package_id'].length <= 256
+    && typeof value['name'] === 'string'
+    && value['name'].length <= 256
+    && (typeof value['moniker'] === 'string' || value['moniker'] === null)
+    && typeof value['latest_version'] === 'string'
+    && value['latest_version'].length <= 128;
+}
+
+function isSecondaryDiscoveryCandidate(value: unknown): value is SecondaryDiscoveryCandidate {
+  if (
+    !isRecord(value)
+    || (value['source'] !== 'scoop' && value['source'] !== 'npm')
+    || typeof value['source_id'] !== 'string'
+    || value['source_id'].length < 1
+    || value['source_id'].length > 256
+    || typeof value['name'] !== 'string'
+    || value['name'].length < 1
+    || value['name'].length > 256
+    || typeof value['version'] !== 'string'
+    || value['version'].length < 1
+    || value['version'].length > 128
+    || !(value['description'] === null || (typeof value['description'] === 'string' && value['description'].length <= 1024))
+    || typeof value['source_url'] !== 'string'
+    || value['source_url'].length > 512
+    || !(value['homepage'] === null || (typeof value['homepage'] === 'string' && value['homepage'].length <= 512))
+    || !(value['repository'] === null || (typeof value['repository'] === 'string' && value['repository'].length <= 512))
+    || !(value['integrity'] === null || (typeof value['integrity'] === 'string' && value['integrity'].length <= 256))
+    || !(value['publisher'] === null || (typeof value['publisher'] === 'string' && value['publisher'].length <= 256))
+    || typeof value['checked_at'] !== 'string'
+    || value['checked_at'].length > 64
+    || value['status'] !== 'CONDITIONAL'
+    || !Array.isArray(value['limitations'])
+    || value['limitations'].length > 20
+    || !value['limitations'].every((item) => typeof item === 'string' && item.length <= 128)
+  ) return false;
+
+  try {
+    const url = new URL(value['source_url']);
+    if (url.protocol !== 'https:' || url.username || url.password) return false;
+    return value['source'] === 'scoop'
+      ? url.hostname === 'github.com'
+        && url.pathname.startsWith('/ScoopInstaller/Main/blob/master/')
+      : url.hostname === 'registry.npmjs.org' && url.pathname.length > 1;
+  } catch {
+    return false;
+  }
+}
+
+function isSoftwareMultiSourceSearchResponse(value: unknown): value is SoftwareMultiSourceSearchResponse {
+  if (
+    !isRecord(value)
+    || !['WINGET_CANDIDATES', 'SECONDARY_CANDIDATES', 'NO_CANDIDATES'].includes(String(value['status']))
+    || value['primary_source'] !== 'microsoft-winget-source2'
+    || typeof value['fallback_attempted'] !== 'boolean'
+    || value['install_authorized'] !== false
+    || !Array.isArray(value['candidates'])
+    || value['candidates'].length > 10
+    || !Array.isArray(value['source_results'])
+    || value['source_results'].length > 3
+    || !value['source_results'].every((item) => isRecord(item)
+      && ['microsoft-winget-source2', 'scoop', 'npm'].includes(String(item['source']))
+      && ['MATCHES', 'NO_MATCHES', 'SKIPPED', 'UNAVAILABLE'].includes(String(item['status']))
+      && (item['reason'] === undefined || item['reason'] === 'explicit_node_intent_required')
+      && Object.keys(item).every((key) => ['source', 'status', 'reason'].includes(key)))
+  ) return false;
+
+  const candidates = value['candidates'];
+  const sourceResults = value['source_results'] as SoftwareMultiSourceSearchResponse['source_results'];
+  const resultSources = sourceResults.map((result) => result.source);
+  if (new Set(resultSources).size !== resultSources.length) return false;
+  const primaryResult = sourceResults.find((result) => result.source === 'microsoft-winget-source2');
+  if (!primaryResult) return false;
+
+  if (value['status'] === 'WINGET_CANDIDATES') {
+    return value['fallback_attempted'] === false
+      && sourceResults.length === 1
+      && primaryResult.status === 'MATCHES'
+      && candidates.length > 0
+      && candidates.every(isWinGetDiscoveryCandidate);
+  }
+  if (value['status'] === 'SECONDARY_CANDIDATES') {
+    return value['fallback_attempted'] === true
+      && primaryResult.status === 'NO_MATCHES'
+      && sourceResults.some((result) => result.source === 'scoop')
+      && sourceResults.some((result) => result.source === 'npm')
+      && candidates.length > 0
+      && candidates.every((candidate) => isSecondaryDiscoveryCandidate(candidate)
+        && sourceResults.some((result) => result.source === candidate.source && result.status === 'MATCHES'));
+  }
+  return value['fallback_attempted'] === true
+    && primaryResult.status === 'NO_MATCHES'
+    && sourceResults.some((result) => result.source === 'scoop')
+    && sourceResults.some((result) => result.source === 'npm')
+    && candidates.length === 0;
+}
+
+function isExplicitNodePackageIntent(message: string): boolean {
+  return /\bnpm\b|\bnode\.js\b|\bnode\s+(?:package|tool|library|module|dependency)\b/i.test(message);
 }
 
 function isSoftwareDiscoveryResponse(value: unknown): value is SoftwareDiscoveryResponse {
@@ -954,7 +1045,7 @@ export class App implements AfterViewChecked {
             this.entries.update((entries) => entries.map((entry) => entry.id === entryId
               ? { ...entry, discovery: { query, status: 'searching' } }
               : entry));
-            this.beginSoftwareCatalogSearch(entryId, query);
+            this.beginSoftwareCatalogSearch(entryId, query, isExplicitNodePackageIntent(message));
             return;
           }
 
@@ -989,9 +1080,9 @@ export class App implements AfterViewChecked {
       });
   }
 
-  private beginSoftwareCatalogSearch(entryId: number, query: string): void {
+  private beginSoftwareCatalogSearch(entryId: number, query: string, explicitNodeIntent: boolean): void {
     this.planning.set(true);
-    defer(() => this.chatApi.searchSoftwareCatalog(query))
+    defer(() => this.chatApi.searchSoftwareAcrossSources(query, explicitNodeIntent))
       .pipe(
         timeout({ first: REQUEST_TIMEOUT_MS }),
         take(1),
@@ -1000,21 +1091,22 @@ export class App implements AfterViewChecked {
       .subscribe({
         next: (result: unknown) => this.entries.update((entries) => entries.map((entry) => {
           if (entry.id !== entryId || !entry.discovery) return entry;
-          if (!isSoftwareCatalogSearchResponse(result)) {
-            return { ...entry, discovery: { ...entry.discovery, status: 'error', error: this.language() === 'th' ? 'Backend ส่งข้อมูล Catalog ในรูปแบบที่ไม่ถูกต้อง' : 'The backend returned an invalid catalog response.' } };
+          if (!isSoftwareMultiSourceSearchResponse(result)) {
+            return { ...entry, discovery: { ...entry.discovery, status: 'error', error: this.language() === 'th' ? 'Backend ส่งผลการค้นหาหลายแหล่งในรูปแบบที่ไม่ถูกต้อง' : 'The backend returned an invalid multi-source search response.' } };
           }
           return {
             ...entry,
             discovery: {
               ...entry.discovery,
               status: result.candidates.length ? 'matches' : 'not_found',
-              catalog: result,
+              multiSource: result,
+              selectedSecondaryCandidate: undefined,
             },
           };
         })),
         error: () => this.entries.update((entries) => entries.map((entry) => (
           entry.id === entryId && entry.discovery
-            ? { ...entry, discovery: { ...entry.discovery, status: 'error', error: this.language() === 'th' ? 'ค้นหา Microsoft Catalog ไม่สำเร็จ ตรวจสอบการเชื่อมต่อ Backend แล้วลองใหม่' : 'Microsoft Catalog search failed. Check the backend connection and try again.' } }
+            ? { ...entry, discovery: { ...entry.discovery, status: 'error', error: this.language() === 'th' ? 'ค้นหาหลายแหล่งไม่สำเร็จ ตรวจสอบการเชื่อมต่อ Backend แล้วลองใหม่' : 'Multi-source search failed. Check the backend connection and try again.' } }
             : entry
         ))),
       });
@@ -1022,9 +1114,13 @@ export class App implements AfterViewChecked {
 
   protected selectSoftwarePackage(entryId: number, packageId: string): void {
     const entry = this.entries().find((item) => item.id === entryId);
-    if (!entry?.discovery || this.planning()) return;
+    const discovery = entry?.discovery;
+    const isKnownWinGetCandidate = discovery?.multiSource?.candidates.some((candidate) => (
+      candidate.source === 'microsoft-winget-source2' && candidate.package_id === packageId
+    )) ?? discovery?.catalog?.candidates.some((candidate) => candidate.package_id === packageId) ?? false;
+    if (!discovery || !isKnownWinGetCandidate || this.planning()) return;
     this.entries.update((entries) => entries.map((item) => item.id === entryId && item.discovery
-      ? { ...item, discovery: { ...item.discovery, status: 'checking_versions', packageId, result: undefined, error: undefined } }
+      ? { ...item, discovery: { ...item.discovery, status: 'checking_versions', packageId, result: undefined, selectedSecondaryCandidate: undefined, error: undefined } }
       : item));
     this.planning.set(true);
     defer(() => this.chatApi.discoverSoftware(packageId, null))
@@ -1037,6 +1133,46 @@ export class App implements AfterViewChecked {
         next: (result: unknown) => this.updateSoftwareDiscovery(entryId, result),
         error: () => this.setSoftwareDiscoveryError(entryId),
       });
+  }
+
+  protected selectSecondarySoftwareCandidate(entryId: number, candidate: SecondaryDiscoveryCandidate): void {
+    const entry = this.entries().find((item) => item.id === entryId);
+    const discovery = entry?.discovery;
+    const isKnownCandidate = discovery?.multiSource?.candidates.some((item) => (
+      (item.source === 'scoop' || item.source === 'npm')
+      && item.source === candidate.source
+      && item.source_id === candidate.source_id
+    ));
+    if (!discovery || !isKnownCandidate || this.planning()) return;
+    this.entries.update((entries) => entries.map((item) => item.id === entryId && item.discovery
+      ? { ...item, discovery: { ...item.discovery, selectedSecondaryCandidate: candidate } }
+      : item));
+  }
+
+  protected wingetCandidates(discovery: SoftwareDiscoveryUiState): Array<Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>> {
+    const candidates = discovery.multiSource?.candidates.filter((candidate) => (
+      candidate.source === 'microsoft-winget-source2'
+    ));
+    if (candidates?.length) return candidates;
+    return (discovery.catalog?.candidates ?? []).map((candidate) => ({
+      source: 'microsoft-winget-source2' as const,
+      ...candidate,
+    }));
+  }
+
+  protected secondaryCandidates(discovery: SoftwareDiscoveryUiState): SecondaryDiscoveryCandidate[] {
+    return discovery.multiSource?.candidates.filter((candidate): candidate is SecondaryDiscoveryCandidate => (
+      candidate.source === 'scoop' || candidate.source === 'npm'
+    )) ?? [];
+  }
+
+  protected discoverySourceName(source: string): string {
+    if (source === 'microsoft-winget-source2') return 'Microsoft WinGet Catalog';
+    return source === 'scoop' ? 'Scoop Main' : source === 'npm' ? 'npm Registry' : source;
+  }
+
+  protected sourceResultsHaveUnavailable(discovery: SoftwareDiscoveryUiState): boolean {
+    return discovery.multiSource?.source_results.some((result) => result.status === 'UNAVAILABLE') ?? false;
   }
 
   protected selectSoftwareScope(entryId: number, scope: 'user' | 'machine'): void {

@@ -1,5 +1,6 @@
 """Authenticated, read-only API for exact WinGet package manifest lookup."""
 
+import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -14,8 +15,25 @@ from agent_backend.software_discovery import (
 )
 
 router = APIRouter()
-_repository = WinGetManifestRepository()
 _catalog = MicrosoftWinGetCatalogIndex()
+
+
+def _signed_catalog_fallback_version(package_id: str) -> str | None:
+    try:
+        candidate = _catalog.find_by_id(package_id)
+    except CatalogUnavailable as exc:
+        raise DiscoveryUnavailable(
+            "signed Microsoft WinGet catalog is unavailable",
+            upstream_status=exc.upstream_status,
+            failure_code="trusted_fallback_unavailable",
+        ) from None
+    return candidate.latest_version if candidate is not None else None
+
+
+_repository = WinGetManifestRepository(
+    fallback_latest_version=_signed_catalog_fallback_version,
+    signed_manifest_fallback=_catalog.get_manifest_document,
+)
 
 
 class SoftwareDiscoverySearchRequest(BaseModel):
@@ -99,14 +117,45 @@ def search_software_catalog(payload: SoftwareDiscoverySearchRequest, request: Re
 @router.post("/api/software/discovery")
 def discover_software(payload: SoftwareDiscoveryRequest, request: Request) -> dict:
     """Read official WinGet community manifests; never download or execute installers."""
+    started_at = time.perf_counter()
+    correlation = getattr(request.state, "correlation_id", "unknown")
+
+    def record_discovery_step(fields: dict) -> None:
+        emit_event(
+            event_code="MANIFEST_DISCOVERY_STEP",
+            component="manifest",
+            stage="manifest_source_lookup",
+            correlation=correlation,
+            severity=("WARNING" if fields.get("status") in {"FALLBACK", "UNAVAILABLE", "MISMATCH"} else "INFO"),
+            fields=fields,
+        )
+
     try:
         result = _repository.discover(
             package_id=payload.package_id,
             version=payload.version,
             architecture=payload.architecture,
             scope=payload.scope,
+            diagnostic_callback=record_discovery_step,
         )
     except DiscoveryNotFound as exc:
+        emit_event(
+            event_code="MANIFEST_DISCOVERY_FAILED",
+            component="manifest",
+            stage="manifest_source_lookup",
+            correlation=correlation,
+            severity="WARNING",
+            fields={
+                "package_id": payload.package_id,
+                "selected_version": payload.version,
+                "architecture": payload.architecture,
+                "scope": payload.scope,
+                "source": "microsoft-winget-pkgs",
+                "failure_code": "package_not_found",
+                "failure_reason": "package_or_version_not_found",
+                "duration_ms": _elapsed_ms(started_at),
+            },
+        )
         emit_exception(
             event_code="MANIFEST_NOT_FOUND",
             component="manifest",
@@ -124,6 +173,37 @@ def discover_software(payload: SoftwareDiscoveryRequest, request: Request) -> di
         )
         raise HTTPException(status_code=404, detail="Package or version not found in the approved source.") from None
     except DiscoveryUnavailable as exc:
+        failure_source = (
+            "official_developer_release"
+            if exc.failure_code.startswith("official_release")
+            else "microsoft-winget-source2"
+            if exc.failure_code.startswith("trusted_fallback")
+            else "microsoft-winget-pkgs"
+        )
+        failure_reason = (
+            "no_installer_matches_requested_architecture_and_scope"
+            if exc.failure_code == "installer_not_found"
+            else "trusted_source_unavailable"
+        )
+        emit_event(
+            event_code="MANIFEST_DISCOVERY_FAILED",
+            component="manifest",
+            stage="manifest_source_lookup",
+            correlation=correlation,
+            severity="WARNING" if exc.failure_code == "installer_not_found" else "ERROR",
+            fields={
+                "package_id": payload.package_id,
+                "selected_version": payload.version,
+                "architecture": payload.architecture,
+                "scope": payload.scope,
+                "source": failure_source,
+                "failure_code": exc.failure_code,
+                "upstream_status": exc.upstream_status,
+                "failure_reason": failure_reason,
+                "duration_ms": _elapsed_ms(started_at),
+                **exc.diagnostic_fields,
+            },
+        )
         emit_exception(
             event_code="MANIFEST_SOURCE_UNAVAILABLE_OR_INVALID",
             component="manifest",
@@ -185,6 +265,38 @@ def discover_software(payload: SoftwareDiscoveryRequest, request: Request) -> di
         },
     )
     if result.candidate is not None:
+        candidate = result.candidate
+        installer_evidence_source = (
+            "official_developer_release"
+            if candidate.publisher_verification == "VERIFIED"
+            else "winget_manifest_fallback"
+        )
+        emit_event(
+            event_code="MANIFEST_CANDIDATE",
+            component="manifest",
+            stage="candidate_metadata",
+            correlation=correlation,
+            fields={
+                "package_id": candidate.package_id,
+                "source_id": candidate.package_id,
+                "candidate_name": candidate.package_name,
+                "candidate_version": candidate.version,
+                "architecture": candidate.architecture,
+                "scope": candidate.scope,
+                "source": "microsoft-winget-pkgs",
+                "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
+                "source_url": candidate.official_release_url or candidate.manifest_source_url,
+                "manifest_url": candidate.manifest_source_url,
+                "release_url": candidate.official_release_url,
+                "version_source": (
+                    "official_developer_release"
+                    if candidate.publisher_verification == "VERIFIED"
+                    else "signed_winget_catalog_fallback"
+                ),
+                "installer_evidence_source": installer_evidence_source,
+                "publisher_verification": candidate.publisher_verification,
+            },
+        )
         emit_event(
             event_code="PUBLISHER_" + result.candidate.publisher_verification,
             component="publisher",
@@ -195,8 +307,12 @@ def discover_software(payload: SoftwareDiscoveryRequest, request: Request) -> di
                 else "INFO"
             ),
             fields={
-                "official_version": result.candidate.official_version,
-                "status_code": 200,
+                "check_scope": "official_release_metadata",
+                "reason_code": result.candidate.publisher_check_reason_code,
             },
         )
     return result.model_dump(mode="json")
+
+
+def _elapsed_ms(started_at: float) -> int:
+    return max(0, round((time.perf_counter() - started_at) * 1000))

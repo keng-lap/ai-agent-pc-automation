@@ -494,37 +494,86 @@
                 </section>
               }
               @if (entry.discovery; as discovery) {
-                <section class="agent-details software-discovery-card" [attr.aria-label]="language() === 'th' ? 'ผลการค้นหาโปรแกรมจาก Microsoft Catalog' : 'Microsoft Catalog software discovery results'">
+                <section class="agent-details software-discovery-card" [attr.aria-label]="language() === 'th' ? 'ผลการค้นหาโปรแกรมจากหลายแหล่ง' : 'Multi-source software discovery results'">
                   <div class="composer-footer">
                     <div>
                       <p class="eyebrow">BACKEND VERIFICATION</p>
-                      <h3>{{ language() === 'th' ? 'ค้นหาจาก Microsoft WinGet Catalog' : 'Microsoft WinGet Catalog search' }}</h3>
+                      <h3>{{ language() === 'th' ? 'ค้นหาซอฟต์แวร์จากหลายแหล่ง' : 'Multi-source software search' }}</h3>
                     </div>
                     <span class="status-pill installer-status--pending">
-                      {{ discovery.status === 'source_mismatch' ? 'SOURCE MISMATCH' : discovery.status === 'source_check_unavailable' ? 'SOURCE CHECK UNAVAILABLE' : discovery.status === 'conditional' ? 'CONDITIONAL' : discovery.status === 'error' ? (language() === 'th' ? 'ตรวจสอบไม่สำเร็จ' : 'Check failed') : (language() === 'th' ? 'กำลังตรวจสอบ' : 'Checking') }}
+                      {{ discovery.status === 'matches' ? (language() === 'th' ? 'พบ Candidate' : 'Candidates found') : discovery.status === 'not_found' ? (language() === 'th' ? 'ไม่พบรายการ' : 'No candidates') : discovery.status === 'searching' ? (language() === 'th' ? 'กำลังค้นหา' : 'Searching') : discovery.status === 'source_mismatch' ? 'SOURCE MISMATCH' : discovery.status === 'source_check_unavailable' ? 'SOURCE CHECK UNAVAILABLE' : discovery.status === 'conditional' ? 'CONDITIONAL' : discovery.status === 'error' ? (language() === 'th' ? 'ตรวจสอบไม่สำเร็จ' : 'Check failed') : (language() === 'th' ? 'กำลังตรวจสอบ' : 'Checking') }}
                     </span>
                   </div>
                   <p class="detail-meta">{{ language() === 'th' ? 'คำค้น' : 'Search query' }}: {{ discovery.query }}</p>
 
                   @if (discovery.status === 'searching') {
-                    <p class="detail-meta" role="status">{{ language() === 'th' ? 'กำลังค้นหาฐานข้อมูล Microsoft...' : 'Searching the Microsoft catalog...' }}</p>
+                    <p class="detail-meta" role="status">{{ language() === 'th' ? 'กำลังค้นหา WinGet ก่อน และจะค้นหาแหล่งเสริมเมื่อไม่พบรายการ...' : 'Searching WinGet first; secondary sources are checked only when it has no matches...' }}</p>
                   }
                   @if (discovery.status === 'not_found') {
-                    <p class="detail-meta" role="status">{{ language() === 'th' ? 'ไม่พบโปรแกรมที่ตรงกับคำค้นใน Catalog' : 'No matching software was found in the catalog.' }}</p>
+                    <p class="detail-meta" role="status">
+                      {{ sourceResultsHaveUnavailable(discovery)
+                        ? (language() === 'th' ? 'ยังยืนยันผลค้นหาไม่ได้ เพราะบางแหล่งไม่พร้อมใช้งาน' : 'Search results are incomplete because one or more sources were unavailable.')
+                        : (language() === 'th' ? 'ไม่พบรายการที่ตรงกันในแหล่งค้นหาที่เปิดใช้' : 'No matches were found in the enabled sources.') }}
+                    </p>
                   }
-                  @if (discovery.status === 'matches' && discovery.catalog) {
+                  @if (discovery.status === 'matches') {
                     <div class="detail-heading">{{ language() === 'th' ? 'เลือกรายการที่ต้องการ' : 'Choose the intended package' }}</div>
-                    <p class="detail-meta">{{ language() === 'th' ? 'เลือกให้ตรงกับ Edition ที่ต้องการ ระบบจะไม่เลือก Package ID ให้โดยอัตโนมัติ' : 'Choose the exact edition. The system will not select a Package ID automatically.' }}</p>
+                    <p class="detail-meta">{{ language() === 'th' ? 'ระบบไม่เลือก Package ID หรือเปลี่ยนแหล่งให้โดยอัตโนมัติ' : 'The system will not choose a package ID or switch sources automatically.' }}</p>
                     <div class="software-candidate-list">
-                      @for (candidate of discovery.catalog.candidates; track candidate.package_id) {
+                      @for (candidate of wingetCandidates(discovery); track candidate.package_id) {
                         <button class="software-candidate" type="button" [disabled]="planning()" (click)="selectSoftwarePackage(entry.id, candidate.package_id)">
                           <strong>{{ candidate.name }}</strong>
-                          <span>{{ candidate.package_id }}</span>
-                          <small>{{ language() === 'th' ? 'เวอร์ชันล่าสุดที่ Catalog ระบุ (เป็นเพียงข้อมูลอ้างอิง)' : 'Catalog latest-version hint (reference only)' }}: {{ candidate.latest_version }}</small>
+                          <span>{{ discoverySourceName(candidate.source) }} · {{ candidate.package_id }}</span>
+                          <small>{{ language() === 'th' ? 'เวอร์ชันจาก Catalog (ข้อมูลอ้างอิงเท่านั้น)' : 'Catalog version hint (reference only)' }}: {{ candidate.latest_version }}</small>
+                          <small>{{ language() === 'th' ? 'เป็น Candidate เท่านั้น ยังไม่ใช่หลักฐานยืนยัน Publisher หรืออนุญาตติดตั้ง' : 'Candidate only; not publisher verification or install authorization.' }}</small>
+                          <small>{{ language() === 'th' ? 'ผู้ใช้เลือกแล้วจึงตรวจ Manifest ผ่าน flow WinGet เดิม' : 'Selecting this candidate continues through the existing WinGet manifest flow.' }}</small>
+                        </button>
+                      }
+                      @for (candidate of secondaryCandidates(discovery); track candidate.source + ':' + candidate.source_id) {
+                        <button class="software-candidate" type="button" [disabled]="planning()"
+                          [attr.aria-pressed]="discovery.selectedSecondaryCandidate?.source === candidate.source && discovery.selectedSecondaryCandidate?.source_id === candidate.source_id"
+                          (click)="selectSecondarySoftwareCandidate(entry.id, candidate)">
+                          <strong>{{ candidate.name }}</strong>
+                          <span>{{ discoverySourceName(candidate.source) }} · {{ candidate.source_id }}</span>
+                          <small>{{ language() === 'th' ? 'เวอร์ชัน' : 'Version' }}: {{ candidate.version }} · CONDITIONAL</small>
+                          <small>{{ language() === 'th' ? 'ข้อมูล Metadata เท่านั้น ไม่อนุญาตให้ติดตั้ง' : 'Metadata only; not authorized for installation.' }}</small>
                         </button>
                       }
                     </div>
-                    <small class="detail-meta">{{ language() === 'th' ? 'Catalog SHA-256' : 'Catalog SHA-256' }}: {{ discovery.catalog.source_sha256 }}</small>
+                  }
+                  @if (discovery.selectedSecondaryCandidate; as candidate) {
+                    <div class="detail-heading">{{ language() === 'th' ? 'Candidate ที่เลือก — ตรวจสอบข้อมูลเท่านั้น' : 'Selected candidate — metadata review only' }}</div>
+                    <div class="program-review secondary-candidate-details">
+                      <strong>{{ candidate.name }}</strong>
+                      <span>{{ language() === 'th' ? 'แหล่งที่มา' : 'Source' }}: {{ discoverySourceName(candidate.source) }}</span>
+                      <span>{{ language() === 'th' ? 'Package ID' : 'Package ID' }}: {{ candidate.source_id }}</span>
+                      <span>{{ language() === 'th' ? 'เวอร์ชัน' : 'Version' }}: {{ candidate.version }}</span>
+                      <span>{{ language() === 'th' ? 'ผู้เผยแพร่' : 'Publisher' }}: {{ candidate.publisher ?? (language() === 'th' ? 'ไม่ทราบ' : 'Unknown') }}</span>
+                      <span>{{ language() === 'th' ? 'สถานะความน่าเชื่อถือ' : 'Trust status' }}: CONDITIONAL</span>
+                      <span>{{ language() === 'th' ? 'ตรวจเมื่อ' : 'Checked at' }}: {{ candidate.checked_at }}</span>
+                      <span>{{ language() === 'th' ? 'Source URL' : 'Source URL' }}: {{ candidate.source_url }}</span>
+                      @if (candidate.integrity) {
+                        <span>{{ language() === 'th' ? 'Registry integrity (ไม่ใช่การตรวจ Authenticode)' : 'Registry integrity (not Authenticode verification)' }}: {{ candidate.integrity }}</span>
+                      }
+                      @if (candidate.repository) { <span>Repository metadata: {{ candidate.repository }}</span> }
+                      @if (candidate.homepage) { <span>Homepage metadata: {{ candidate.homepage }}</span> }
+                      @if (candidate.description) { <span>{{ candidate.description }}</span> }
+                      <ul class="secondary-candidate-limitations">
+                        @for (limitation of candidate.limitations; track limitation) { <li>{{ limitation }}</li> }
+                      </ul>
+                    </div>
+                    <div class="tool-preview installer-actions--blocked" role="status">
+                      <strong>{{ language() === 'th' ? 'ไม่สามารถติดตั้ง Candidate จากแหล่งเสริมได้' : 'Secondary candidates cannot be installed from this flow.' }}</strong>
+                      <span>{{ language() === 'th' ? 'การเลือกนี้ไม่เรียก API ตรวจ Manifest, สร้างข้อเสนอ, ขออนุมัติ, ดาวน์โหลด หรือติดตั้ง' : 'Selecting this item does not call manifest discovery, create a proposal, request approval, download, or install.' }}</span>
+                    </div>
+                  }
+                  @if (discovery.multiSource?.source_results?.length) {
+                    <div class="detail-heading">{{ language() === 'th' ? 'สถานะของแหล่งค้นหา' : 'Source search status' }}</div>
+                    <ul class="secondary-source-results">
+                      @for (result of discovery.multiSource.source_results; track result.source) {
+                        <li>{{ discoverySourceName(result.source) }} — {{ result.status }}{{ result.reason === 'explicit_node_intent_required' ? (language() === 'th' ? ' (ต้องระบุว่าเป็นแพ็กเกจ Node.js)' : ' (explicit Node.js intent required)') : '' }}</li>
+                      }
+                    </ul>
                   }
                   @if (discovery.status === 'checking_versions') {
                     <p class="detail-meta" role="status">{{ language() === 'th' ? 'กำลังตรวจสอบรายการ Version ใน Manifest...' : 'Checking manifest versions...' }}</p>
