@@ -8,7 +8,10 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from agent_backend.platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
+from agent_backend.platform_storage import (
+    PlatformStorageUnavailable,
+    create_platform_secure_storage,
+)
 
 
 class UninstallApprovalStoreError(RuntimeError):
