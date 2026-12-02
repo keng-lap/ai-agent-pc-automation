@@ -255,40 +255,62 @@ def create_software_uninstall_approval(
     except UninstallPlanNotFound:
         raise HTTPException(status_code=404, detail="Uninstall proposal not found or expired.") from None
     binding = build_software_uninstall_approval_binding(plan=plan)
-    try:
-        challenge = services.step_up.create(
-            owner_sub=principal.owner_sub,
-            session_id=principal.session_id,
-            plan_id=plan.plan_id,
-            action_digest=binding.approval_digest,
-            risk_class="high",
-        )
-    except (ValueError, RuntimeError):
-        raise HTTPException(status_code=503, detail="Uninstall approval challenge is unavailable.") from None
-    try:
-        _approval_store(request).create_approval(
-            approval_id=challenge.challenge_id,
-            owner_id=principal.owner_sub,
-            session_id=principal.session_id,
-            plan_id=plan.plan_id,
-            plan_digest=plan.plan_digest,
-            action_digest=binding.approval_digest,
-            expires_at=datetime.fromtimestamp(challenge.expires_at, tz=UTC),
-        )
-    except UninstallApprovalConflict:
-        services.step_up.invalidate_plan(
-            owner_sub=principal.owner_sub,
-            session_id=principal.session_id,
-            plan_id=plan.plan_id,
-        )
-        raise HTTPException(status_code=409, detail="This uninstall proposal already has an approval challenge.") from None
-    except UninstallApprovalStoreError:
-        services.step_up.invalidate_plan(
-            owner_sub=principal.owner_sub,
-            session_id=principal.session_id,
-            plan_id=plan.plan_id,
-        )
-        raise HTTPException(status_code=503, detail="Uninstall approval could not be persisted.") from None
+    store = _approval_store(request)
+    # Serialize the durable uniqueness check and challenge creation. The app
+    # rejects multi-worker mode, so this lock covers every in-process caller.
+    with _approval_store_lock:
+        try:
+            if store.has_active_approval(
+                owner_id=principal.owner_sub,
+                plan_id=plan.plan_id,
+                plan_digest=plan.plan_digest,
+                action_digest=binding.approval_digest,
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="This uninstall proposal already has an active approval challenge.",
+                )
+        except UninstallApprovalConflict:
+            raise HTTPException(
+                status_code=409,
+                detail="This uninstall proposal already has an approval record.",
+            ) from None
+        except UninstallApprovalStoreError:
+            raise HTTPException(status_code=503, detail="Uninstall approval storage is unavailable.") from None
+        try:
+            challenge = services.step_up.create(
+                owner_sub=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=plan.plan_id,
+                action_digest=binding.approval_digest,
+                risk_class="high",
+            )
+        except (ValueError, RuntimeError):
+            raise HTTPException(status_code=503, detail="Uninstall approval challenge is unavailable.") from None
+        try:
+            store.create_approval(
+                approval_id=challenge.challenge_id,
+                owner_id=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=plan.plan_id,
+                plan_digest=plan.plan_digest,
+                action_digest=binding.approval_digest,
+                expires_at=datetime.fromtimestamp(challenge.expires_at, tz=UTC),
+            )
+        except UninstallApprovalConflict:
+            services.step_up.invalidate_plan(
+                owner_sub=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=plan.plan_id,
+            )
+            raise HTTPException(status_code=409, detail="This uninstall proposal already has an approval challenge.") from None
+        except UninstallApprovalStoreError:
+            services.step_up.invalidate_plan(
+                owner_sub=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=plan.plan_id,
+            )
+            raise HTTPException(status_code=503, detail="Uninstall approval could not be persisted.") from None
     emit_event(
         event_code="UNINSTALL_APPROVAL_CHALLENGE_CREATED",
         component="uninstall",
