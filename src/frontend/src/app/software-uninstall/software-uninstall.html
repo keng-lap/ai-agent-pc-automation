@@ -1,0 +1,91 @@
+<section class="chat-card workspace-card" aria-labelledby="uninstall-title">
+  <div class="chat-heading">
+    <div>
+      <p class="eyebrow">P6-611 · SOFTWARE MANAGEMENT</p>
+      <h2 id="uninstall-title">{{ isThai() ? 'ถอนการติดตั้งโปรแกรม' : 'Uninstall software' }}</h2>
+    </div>
+    <button type="button" class="new-chat-button" [disabled]="busy()" (click)="refreshInventory()">
+      {{ isThai() ? 'รีเฟรชรายการ' : 'Refresh inventory' }}
+    </button>
+  </div>
+
+  <p>{{ isThai()
+    ? 'เลือกโปรแกรมจากรายการ WinGet ตรวจสอบแผน และยืนยัน TOTP ก่อนเริ่มถอน โปรแกรมที่ไม่ปรากฏในรายการอาจยังติดตั้งอยู่'
+    : 'Select a WinGet inventory item, review the proposal, and confirm with TOTP. Apps missing from this list may still be installed.' }}</p>
+
+  @if (status() === 'loading') {
+    <p role="status">{{ isThai() ? 'กำลังอ่านรายการโปรแกรม...' : 'Loading installed software...' }}</p>
+  } @else if (status() === 'unavailable') {
+    <p role="alert">{{ error() }}</p>
+  } @else if (inventory(); as data) {
+    @if (data.candidates.length === 0) {
+      <p role="status">{{ isThai() ? 'ไม่พบรายการที่ WinGet จับคู่ได้' : 'No WinGet source-matched packages were found.' }}</p>
+    } @else {
+      <label for="uninstall-candidate">{{ isThai() ? 'โปรแกรมที่ติดตั้ง' : 'Installed software' }}</label>
+      <select id="uninstall-candidate" [value]="selectedCandidateId() ?? ''"
+        (change)="select(data.candidates.find(item => item.candidate_id === $any($event.target).value)!)">
+        @for (candidate of data.candidates; track candidate.candidate_id) {
+          <option [value]="candidate.candidate_id">
+            {{ candidate.display_name }} · {{ candidate.installed_version ?? 'version unknown' }}
+          </option>
+        }
+      </select>
+      @if (selected(); as candidate) {
+        <div class="chat-install-status">
+          <strong>{{ candidate.display_name }}</strong>
+          <p>{{ isThai() ? 'Package ID' : 'Package ID' }}: {{ candidate.package_id }}</p>
+          <p>{{ isThai() ? 'เวอร์ชัน' : 'Version' }}: {{ candidate.installed_version ?? '—' }}</p>
+          <p>{{ isThai() ? 'แหล่งที่มา' : 'Source' }}: {{ candidate.source ?? '—' }}</p>
+          <p>{{ isThai() ? 'ขอบเขตติดตั้ง' : 'Install scope' }}: {{ candidate.scope ?? (isThai() ? 'ไม่ทราบ' : 'Unknown') }}</p>
+        </div>
+        @if (!proposal()) {
+          <button type="button" class="send-button" [disabled]="busy() || !candidate.uninstall_capable" (click)="prepareProposal()">
+            {{ isThai() ? 'ตรวจสอบและสร้างแผนถอน' : 'Validate and create proposal' }}
+          </button>
+        }
+      }
+    }
+    <small>{{ isThai() ? 'ขอบเขตข้อมูล: WinGet Export อาจไม่แสดงทุกโปรแกรม และไม่ยืนยัน Publisher หรือ Scope' : 'Inventory limitation: WinGet Export may omit apps and does not establish publisher or install scope.' }}</small>
+  }
+
+  @if (proposal(); as plan) {
+    <div class="chat-install-status">
+      <strong>{{ isThai() ? 'แผนถอนโปรแกรม' : 'Uninstall proposal' }}</strong>
+      <p>{{ plan.package_id }} · {{ plan.installed_version ?? '—' }}</p>
+      <p>{{ isThai() ? 'หมดอายุ' : 'Expires' }}: {{ plan.expires_at }}</p>
+      @if (!challenge() && !job()) {
+        <button type="button" class="send-button" [disabled]="busy()" (click)="requestChallenge()">
+          {{ isThai() ? 'ขอรหัสยืนยัน TOTP' : 'Request TOTP challenge' }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (challenge(); as approval) {
+    <div class="chat-install-status">
+      <strong>{{ isThai() ? 'ยืนยันการถอนโปรแกรม' : 'Confirm uninstall' }}</strong>
+      <p>{{ approval.package_id }} · {{ approval.installed_version ?? '—' }}</p>
+      <p>{{ isThai() ? 'กรอกรหัส Authenticator 6 หลักเพื่ออนุมัติการถอนรายการนี้เท่านั้น' : 'Enter your six-digit authenticator code to approve only this exact package.' }}</p>
+      <label for="uninstall-totp">{{ isThai() ? 'รหัส TOTP' : 'TOTP code' }}</label>
+      <input id="uninstall-totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+        [value]="totpCode()" (input)="onTotpInput($event)" />
+      <button type="button" class="send-button" [disabled]="busy() || totpCode().length !== 6" (click)="confirmApproval()">
+        {{ isThai() ? 'ยืนยันและเข้าคิวถอนโปรแกรม' : 'Approve and queue uninstall' }}
+      </button>
+    </div>
+  }
+
+  @if (job(); as currentJob) {
+    <div class="chat-install-status" role="status" aria-live="polite">
+      <strong>{{ isThai() ? 'สถานะการถอน' : 'Uninstall status' }}</strong>
+      <p>{{ stateLabel(currentJob.state) }}</p>
+      <p>{{ currentJob.result_code ?? '' }}</p>
+      @if (currentJob.state === 'UNKNOWN') {
+        <p role="alert">{{ isThai() ? 'อย่ากดถอนซ้ำจนกว่าจะตรวจสอบสถานะด้วยตนเอง' : 'Do not retry until the installed state has been manually reconciled.' }}</p>
+      }
+    </div>
+  }
+
+  @if (error()) { <p class="conversation-notice" role="alert">{{ error() }}</p> }
+  @if (busy()) { <p role="status">{{ isThai() ? 'กำลังดำเนินการ...' : 'Working...' }}</p> }
+</section>
