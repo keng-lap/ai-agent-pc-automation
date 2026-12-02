@@ -9,8 +9,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from agent_backend.authenticator import SecretStoreError
 from agent_backend.runtime_diagnostics import emit_event
-from agent_backend.authenticator import AuthenticatorNotEnrolled, SecretStoreError
 from agent_backend.software_uninstall_approval import build_software_uninstall_approval_binding
 from agent_backend.software_uninstall_approval_store import (
     SQLiteSoftwareUninstallApprovalStore,
