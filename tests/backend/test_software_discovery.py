@@ -1,6 +1,7 @@
 """Tests for read-only, fail-closed WinGet manifest discovery."""
 
 import json
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -881,13 +882,18 @@ def test_official_release_rate_limit_does_not_retry_and_uses_signed_fallback():
     assert len(calls) == 1
 
 
-def test_discovery_falls_back_to_signed_catalog_manifest_on_429():
-    source = FakeSource()
-
-    def rate_limited_manifest(url, **kwargs):
-        if "raw.githubusercontent.com" in url:
+def _rate_limited_raw_manifest_get(source):
+    def _get(url, **kwargs):
+        if urlsplit(url).hostname == "raw.githubusercontent.com":
             return FakeResponse({}, status_code=429)
         return source.get(url, **kwargs)
+
+    return _get
+
+
+def test_discovery_falls_back_to_signed_catalog_manifest_on_429():
+    source = FakeSource()
+    rate_limited_manifest = _rate_limited_raw_manifest_get(source)
 
     fallback_url = "https://cdn.winget.microsoft.com/cache/manifests/a/Acme/Editor/25.3.0/abcd"
     merged_manifest = {
@@ -932,11 +938,7 @@ def test_discovery_falls_back_to_signed_catalog_manifest_on_429():
 
 def test_discovery_rejects_root_dependencies_in_signed_catalog_fallback():
     source = FakeSource()
-
-    def rate_limited_manifest(url, **kwargs):
-        if "raw.githubusercontent.com" in url:
-            return FakeResponse({}, status_code=429)
-        return source.get(url, **kwargs)
+    rate_limited_manifest = _rate_limited_raw_manifest_get(source)
 
     merged_manifest = {
         "ManifestType": "merged",
