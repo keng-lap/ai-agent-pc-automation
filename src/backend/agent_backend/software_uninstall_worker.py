@@ -71,7 +71,11 @@ class SoftwareUninstallWorker:
         self._worker_id = worker_id or f"uninstall-{uuid.uuid4().hex}"
         self._executor = executor
         self._inventory_reader = inventory_reader
-        self._package_presence_verifier = package_presence_verifier or (\n            lambda binding: verify_exact_package_presence(\n                binding, inventory_reader=self._inventory_reader\n            )\n        )
+        self._package_presence_verifier = package_presence_verifier or (
+            lambda binding: verify_exact_package_presence(
+                binding, inventory_reader=self._inventory_reader
+            )
+        )
         self._stop = stop_event or threading.Event()
 
     def run_once(self) -> dict | None:
