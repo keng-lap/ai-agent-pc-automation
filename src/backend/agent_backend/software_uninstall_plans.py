@@ -118,6 +118,8 @@ class SoftwareUninstallPlanStore:
             raise ValueError("uninstall plan requires an authenticated owner")
         if candidate.evidence_status != "CONDITIONAL" or not candidate.uninstall_capable:
             raise ValueError("inventory candidate is not eligible for an uninstall proposal")
+        if not candidate.version or not candidate.source:
+            raise ValueError("uninstall requires an exact installed version and source")
         owner_digest = hashlib.sha256(owner_id.encode("utf-8")).hexdigest()
         now = self._now()
         expires_at = now + UNINSTALL_PLAN_TTL
