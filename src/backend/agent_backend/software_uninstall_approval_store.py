@@ -110,7 +110,10 @@ class SQLiteSoftwareUninstallApprovalStore:
                             attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
                             result_code TEXT,
                             created_at TEXT NOT NULL,
-                            updated_at TEXT NOT NULL
+                            updated_at TEXT NOT NULL,
+                            worker_id TEXT,
+                            lease_expires_at TEXT,
+                            version INTEGER NOT NULL DEFAULT 0 CHECK(version >= 0)
                         );
                         CREATE TRIGGER IF NOT EXISTS uninstall_job_binding_immutable
                         BEFORE UPDATE OF reservation_id, owner_id, plan_id, approval_id, action_digest, binding_json, created_at
@@ -137,6 +140,20 @@ class SQLiteSoftwareUninstallApprovalStore:
                         END;
                         """
                     )
+                    columns = {
+                        row[1] for row in connection.execute(
+                            "PRAGMA table_info(software_uninstall_jobs)"
+                        ).fetchall()
+                    }
+                    for name, definition in (
+                        ("worker_id", "TEXT"),
+                        ("lease_expires_at", "TEXT"),
+                        ("version", "INTEGER NOT NULL DEFAULT 0 CHECK(version >= 0)"),
+                    ):
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE software_uninstall_jobs ADD COLUMN {name} {definition}"
+                            )
                     lease.verify()
                 finally:
                     connection.close()
@@ -283,6 +300,110 @@ class SQLiteSoftwareUninstallApprovalStore:
                 return dict(zip(("reservation_id", "plan_id", "state", "attempts", "result_code", "created_at", "updated_at"), row, strict=True))
         except sqlite3.Error:
             raise UninstallApprovalStoreError("uninstall job status is unavailable") from None
+
+    def claim_next_job(
+        self, *, worker_id: str, lease_seconds: int = 120
+    ) -> dict | None:
+        """Atomically claim one queued uninstall; an expired lease becomes UNKNOWN."""
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id) <= 128:
+            raise ValueError("worker_id is invalid")
+        if type(lease_seconds) is not int or not 30 <= lease_seconds <= 900:
+            raise ValueError("lease_seconds must be between 30 and 900")
+        now = self._clock()
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise UninstallApprovalStoreError("approval clock must return an aware timestamp")
+        stamp = _timestamp(now)
+        expiry = _timestamp(now.replace(microsecond=0) + __import__("datetime").timedelta(seconds=lease_seconds))
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    """UPDATE software_uninstall_jobs
+                    SET state='UNKNOWN', result_code='WORKER_LEASE_EXPIRED',
+                        worker_id=NULL, lease_expires_at=NULL, version=version+1, updated_at=?
+                    WHERE state IN ('CLAIMED','RUNNING','VERIFYING')
+                      AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?""",
+                    (stamp, stamp),
+                )
+                row = connection.execute(
+                    """SELECT reservation_id FROM software_uninstall_jobs
+                    WHERE state='QUEUED' AND attempts=0
+                    ORDER BY created_at, reservation_id LIMIT 1"""
+                ).fetchone()
+                if row is None:
+                    connection.commit()
+                    return None
+                connection.execute(
+                    """UPDATE software_uninstall_jobs
+                    SET state='CLAIMED', worker_id=?, lease_expires_at=?,
+                        attempts=1, version=version+1, updated_at=?
+                    WHERE reservation_id=? AND state='QUEUED' AND attempts=0""",
+                    (worker_id, expiry, stamp, row[0]),
+                )
+                claimed = connection.execute(
+                    "SELECT * FROM software_uninstall_jobs WHERE reservation_id=?",
+                    (row[0],),
+                ).fetchone()
+                connection.commit()
+                return dict(claimed)
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall job could not be claimed") from None
+
+    def transition_job(
+        self, reservation_id: str, *, worker_id: str, target: str,
+        result_code: str | None = None,
+    ) -> dict:
+        """Move one claimed job forward while the worker's lease remains valid."""
+        allowed = {
+            "CLAIMED": {"RUNNING", "FAILED", "UNKNOWN"},
+            "RUNNING": {"VERIFYING", "FAILED", "UNKNOWN"},
+            "VERIFYING": {"SUCCEEDED", "FAILED", "UNKNOWN"},
+        }
+        if target not in {"RUNNING", "VERIFYING", "SUCCEEDED", "FAILED", "UNKNOWN"}:
+            raise ValueError("invalid uninstall job state")
+        if result_code is not None and (
+            not isinstance(result_code, str) or not 1 <= len(result_code) <= 64
+            or any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for ch in result_code)
+        ):
+            raise ValueError("invalid uninstall result code")
+        now = self._clock()
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise UninstallApprovalStoreError("approval clock must return an aware timestamp")
+        stamp = _timestamp(now)
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT state, worker_id, lease_expires_at FROM software_uninstall_jobs WHERE reservation_id=?",
+                    (reservation_id,),
+                ).fetchone()
+                if row is None:
+                    connection.rollback()
+                    raise UninstallApprovalConflict("uninstall job not found")
+                if row[1] != worker_id or row[2] is None or row[2] <= stamp:
+                    connection.rollback()
+                    raise UninstallApprovalConflict("uninstall worker lease is stale or expired")
+                if target not in allowed.get(row[0], set()):
+                    connection.rollback()
+                    raise UninstallApprovalConflict("uninstall job transition is not allowed")
+                terminal = target in {"SUCCEEDED", "FAILED", "UNKNOWN"}
+                connection.execute(
+                    """UPDATE software_uninstall_jobs
+                    SET state=?, result_code=?, worker_id=?, lease_expires_at=?,
+                        version=version+1, updated_at=? WHERE reservation_id=?""",
+                    (target, result_code, None if terminal else worker_id,
+                     None if terminal else row[2], stamp, reservation_id),
+                )
+                updated = connection.execute(
+                    "SELECT * FROM software_uninstall_jobs WHERE reservation_id=?",
+                    (reservation_id,),
+                ).fetchone()
+                connection.commit()
+                return dict(updated)
+        except UninstallApprovalConflict:
+            raise
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall job transition could not be persisted") from None
 
     def consume_approval(
         self,
