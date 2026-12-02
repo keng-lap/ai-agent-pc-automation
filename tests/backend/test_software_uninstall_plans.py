@@ -74,3 +74,16 @@ def test_uninstall_plan_rejects_invalid_owner():
     store = SoftwareUninstallPlanStore()
     with pytest.raises(ValueError):
         store.create(candidate(), owner_id=" ")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"version": None},
+        {"source": None},
+    ],
+)
+def test_uninstall_plan_rejects_candidates_without_exact_version_or_source(changes):
+    store = SoftwareUninstallPlanStore()
+    with pytest.raises(ValueError):
+        store.create(candidate(**changes), owner_id="owner-1")
