@@ -17,8 +17,8 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalConflict,
     UninstallApprovalStoreError,
 )
-from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
 from agent_backend.winget_execution import _winget_alias_path
+from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
 from agent_backend.winget_uninstall_execution import (
     WinGetUninstallExecutionError,
     execute_approved_winget_uninstall,
