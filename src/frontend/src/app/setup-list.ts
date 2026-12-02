@@ -18,7 +18,7 @@ interface SetupProposal {
 interface SetupRow {
   key: number;
   proposal: SetupProposal;
-  status: 'PROPOSED' | 'SEARCHING' | 'NEEDS_SELECTION' | 'LOADING_VERSIONS' | 'VERSION_REQUIRED' | 'VERIFYING' | 'RESOLVED' | 'BLOCKED';
+  status: 'PROPOSED' | 'SEARCHING' | 'NEEDS_SELECTION' | 'LOADING_VERSIONS' | 'VERSION_REQUIRED' | 'VERIFYING' | 'RESOLVED' | 'BLOCKED' | 'EXCLUDED';
   search?: SoftwareMultiSourceSearchResponse;
   selectedCandidate?: Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>;
   secondaryCandidates: SecondaryDiscoveryCandidate[];
@@ -57,6 +57,10 @@ interface SetupRow {
             <p class="muted">{{ row.proposal.purpose }}</p>
             <p class="hint">{{ isThai() ? 'ข้อเสนอจาก Gemini (ยังไม่ใช่ข้อมูลที่เชื่อถือได้)' : 'Gemini suggestion (untrusted proposal)' }} · {{ row.proposal.suggested_source }} / {{ row.proposal.suggested_method }}</p>
 
+            @if (row.status === 'EXCLUDED') {
+              <p class="muted">{{ isThai() ? 'รายการนี้ถูกแยกออกจากชุดเตรียมเครื่อง' : 'This item is excluded from the setup list.' }}</p>
+              <button type="button" class="secondary" (click)="restore(row.key)">{{ isThai() ? 'นำกลับเข้ารายการ' : 'Restore item' }}</button>
+            } @else {
             @if (row.status === 'PROPOSED' || row.status === 'BLOCKED') {
               <button type="button" class="secondary" [disabled]="busy()" (click)="discover(row.key)">{{ isThai() ? 'ค้นหาแหล่งโปรแกรม' : 'Discover package' }}</button>
             }
@@ -115,7 +119,8 @@ interface SetupRow {
                 <span>{{ isThai() ? 'สถานะ' : 'Status' }}: {{ candidate.status }} · {{ candidate.limitations.join(', ') || (isThai() ? 'ไม่มีข้อจำกัดที่รายงาน' : 'No reported limitations') }}</span>
               </div>
             }
-            <button type="button" class="remove" (click)="remove(row.key)">{{ isThai() ? 'นำออกจากรายการ' : 'Remove from list' }}</button>
+            <button type="button" class="remove" (click)="remove(row.key)">{{ isThai() ? 'แยกรายการนี้ออก' : 'Exclude from setup' }}</button>
+            }
           </article>
         }
       </div>
@@ -127,7 +132,7 @@ interface SetupRow {
       </div>
       <footer class="review-footer">
         <span class="muted">{{ isThai() ? 'การแก้ไขรายการจะยกเลิกสถานะการตรวจทานเดิม' : 'Any list edit invalidates the previous review.' }}</span>
-        <button type="button" (click)="reviewedRevision.set(revision())" [disabled]="rows().length === 0">{{ isThai() ? 'ตรวจทานรายการนี้' : 'Review this list' }}</button>
+        <button type="button" (click)="reviewedRevision.set(revision())" [disabled]="rows().length === 0 || busy()">{{ isThai() ? 'ตรวจทานรายการนี้' : 'Review this list' }}</button>
       </footer>
       @if (reviewedRevision() === revision()) {
         <p class="review-note" role="status">{{ isThai() ? 'ตรวจทานรายการแล้ว — ไม่มีการอนุมัติหรือเริ่มติดตั้ง' : 'List reviewed — no approval or installation has been initiated.' }}</p>
@@ -175,8 +180,8 @@ export class SetupListComponent {
   protected isThai(): boolean { return this.language === 'th'; }
   protected statusLabel(status: SetupRow['status']): string {
     const labels = this.isThai()
-      ? { PROPOSED: 'รอค้นหา', SEARCHING: 'กำลังค้นหา', NEEDS_SELECTION: 'รอเลือก Candidate', LOADING_VERSIONS: 'กำลังโหลดเวอร์ชัน', VERSION_REQUIRED: 'เลือกเวอร์ชัน', VERIFYING: 'กำลังตรวจสอบ', RESOLVED: 'ได้ข้อมูลจาก Backend', BLOCKED: 'ถูกระงับ' }
-      : { PROPOSED: 'Proposed', SEARCHING: 'Searching', NEEDS_SELECTION: 'Selection required', LOADING_VERSIONS: 'Loading versions', VERSION_REQUIRED: 'Version required', VERIFYING: 'Resolving', RESOLVED: 'Backend metadata loaded', BLOCKED: 'Blocked' };
+      ? { PROPOSED: 'รอค้นหา', SEARCHING: 'กำลังค้นหา', NEEDS_SELECTION: 'รอเลือก Candidate', LOADING_VERSIONS: 'กำลังโหลดเวอร์ชัน', VERSION_REQUIRED: 'เลือกเวอร์ชัน', VERIFYING: 'กำลังตรวจสอบ', RESOLVED: 'ได้ข้อมูลจาก Backend', BLOCKED: 'ถูกระงับ', EXCLUDED: 'แยกออก' }
+      : { PROPOSED: 'Proposed', SEARCHING: 'Searching', NEEDS_SELECTION: 'Selection required', LOADING_VERSIONS: 'Loading versions', VERSION_REQUIRED: 'Version required', VERIFYING: 'Resolving', RESOLVED: 'Backend metadata loaded', BLOCKED: 'Blocked', EXCLUDED: 'Excluded' };
     return labels[status];
   }
   private newRow(proposal: SetupProposal): SetupRow {
@@ -254,7 +259,8 @@ export class SetupListComponent {
       error: () => { this.busy.set(false); this.patch(key, { status: 'BLOCKED', error: this.isThai() ? 'ตรวจสอบเวอร์ชันไม่สำเร็จ' : 'Version resolution failed.' }); },
     });
   }
-  protected remove(key: number): void { this.rows.update((rows) => rows.filter((row) => row.key !== key)); this.invalidateReview(); }
+  protected remove(key: number): void { this.patch(key, { status: 'EXCLUDED', search: undefined, selectedCandidate: undefined, result: undefined, error: undefined }); this.invalidateReview(); }
+  protected restore(key: number): void { this.patch(key, { status: 'PROPOSED' }); this.invalidateReview(); }
   protected add(): void {
     const name = this.newName().trim();
     if (!name || name.length > 256 || this.rows().length >= 20) return;
