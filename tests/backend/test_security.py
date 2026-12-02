@@ -272,6 +272,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/diagnostics/browser-events"]) == {"post"}
     assert set(paths["/api/settings/gemini/test"]) == {"post"}
     assert set(paths["/api/plans"]) == {"post"}
+    assert set(paths["/api/software/uninstall/proposals"]) == {"post"}
     assert set(paths["/api/plans/{plan_id}"]) == {"get"}
     assert set(paths["/api/plans/{plan_id}/software-approval/reservation"]) == {"get"}
     assert set(paths["/api/plans/{plan_id}/refine"]) == {"post"}
