@@ -19,7 +19,10 @@ def export_payload(packages=None):
             "CreationDate": "2026-12-02T00:00:00.000-00:00",
             "Sources": [
                 {
-                    "SourceDetails": {"Name": "winget", "Argument": "https://cdn.winget.microsoft.com/cache"},
+                    "SourceDetails": {
+                        "Name": "winget",
+                        "Argument": "https://cdn.winget.microsoft.com/cache",
+                    },
                     "Packages": packages if packages is not None else [
                         {"PackageIdentifier": "Example.Editor", "Version": "2.4.1"}
                     ],
