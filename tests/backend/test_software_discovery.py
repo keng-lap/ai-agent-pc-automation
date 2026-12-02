@@ -1,7 +1,6 @@
 """Tests for read-only, fail-closed WinGet manifest discovery."""
 
 import json
-from urllib.parse import urlsplit
 
 import pytest
 
@@ -884,7 +883,7 @@ def test_official_release_rate_limit_does_not_retry_and_uses_signed_fallback():
 
 def _rate_limited_raw_manifest_get(source):
     def _get(url, **kwargs):
-        if urlsplit(url).hostname == "raw.githubusercontent.com":
+        if url.startswith("https://raw.githubusercontent.com/microsoft/winget-pkgs/"):
             return FakeResponse({}, status_code=429)
         return source.get(url, **kwargs)
 
