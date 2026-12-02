@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import threading
 import uuid
-from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -17,10 +18,36 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalStoreError,
 )
 from agent_backend.winget_inventory import WinGetInventoryError, read_installed_packages
+from agent_backend.winget_execution import _winget_alias_path
 from agent_backend.winget_uninstall_execution import (
     WinGetUninstallExecutionError,
     execute_approved_winget_uninstall,
 )
+
+
+def verify_exact_package_presence(binding: SoftwareUninstallApprovalBinding, *, timeout_seconds: int = 30) -> bool | None:
+    """True=still present, False=WinGet's explicit no-match result, None=ambiguous."""
+    try:
+        executable = _winget_alias_path()
+        arguments = [
+            str(executable), "list", "--id", binding.package_id, "--exact",
+            "--source", binding.source, "--disable-interactivity",
+            "--accept-source-agreements",
+        ]
+        if binding.scope is not None:
+            arguments.extend(["--scope", binding.scope])
+        result = subprocess.run(
+            arguments, shell=False, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout_seconds, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode in {0x8A150014, -1978335212}:
+        return False
+    if result.returncode != 0:
+        return None
+    exact_id = re.compile(rf"(?<!\\S){re.escape(binding.package_id)}(?!\\S)", re.IGNORECASE)
+    return True if any(exact_id.search(line) for line in (result.stdout or "").splitlines()) else None
 
 
 class SoftwareUninstallWorker:
@@ -33,12 +60,14 @@ class SoftwareUninstallWorker:
         worker_id: str | None = None,
         executor=execute_approved_winget_uninstall,
         inventory_reader=read_installed_packages,
+        package_presence_verifier=None,
         stop_event: threading.Event | None = None,
     ) -> None:
         self._store = store
         self._worker_id = worker_id or f"uninstall-{uuid.uuid4().hex}"
         self._executor = executor
         self._inventory_reader = inventory_reader
+        self._package_presence_verifier = package_presence_verifier or verify_exact_package_presence
         self._stop = stop_event or threading.Event()
 
     def run_once(self) -> dict | None:
@@ -92,19 +121,10 @@ class SoftwareUninstallWorker:
         self._store.transition_job(
             reservation_id, worker_id=self._worker_id, target="VERIFYING"
         )
-        try:
-            remaining = self._inventory_reader()
-        except WinGetInventoryError:
-            return self._transition(reservation_id, "UNKNOWN", "POSTCHECK_INVENTORY_UNAVAILABLE")
-        still_present = [
-            item for item in remaining
-            if item.package_id.casefold() == binding.package_id.casefold()
-            and item.version == binding.version
-            and item.source == binding.source
-        ]
-        if not still_present and result.exit_code == 0:
+        present = self._package_presence_verifier(binding)
+        if present is False and result.exit_code == 0:
             return self._transition(reservation_id, "SUCCEEDED", "PACKAGE_ABSENCE_CONFIRMED")
-        if still_present:
+        if present is True:
             return self._transition(reservation_id, "FAILED", "PACKAGE_STILL_PRESENT")
         return self._transition(reservation_id, "UNKNOWN", "POSTCHECK_RESULT_AMBIGUOUS")
 
