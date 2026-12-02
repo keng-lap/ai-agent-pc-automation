@@ -235,6 +235,57 @@ def test_uninstall_job_rejects_stale_worker_and_marks_expired_lease_unknown(tmp_
     assert job["result_code"] == "WORKER_LEASE_EXPIRED"
 
 
+def test_uninstall_job_heartbeat_renews_only_a_live_matching_lease(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    clock = [now]
+    store = make_store(tmp_path, clock=lambda: clock[0])
+    create_approval(store, now=now)
+    store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall"}',
+    )
+    claimed = store.claim_next_job(worker_id="worker-1", lease_seconds=30)
+    clock[0] += timedelta(seconds=10)
+
+    renewed = store.heartbeat_job(
+        claimed["reservation_id"], worker_id="worker-1", lease_seconds=60
+    )
+
+    assert renewed["version"] == claimed["version"] + 1
+    assert renewed["lease_expires_at"] > claimed["lease_expires_at"]
+    with pytest.raises(UninstallApprovalConflict):
+        store.heartbeat_job(claimed["reservation_id"], worker_id="worker-2")
+
+    clock[0] += timedelta(seconds=61)
+    with pytest.raises(UninstallApprovalConflict):
+        store.heartbeat_job(claimed["reservation_id"], worker_id="worker-1")
+
+
+def test_uninstall_job_history_is_bounded_and_owner_scoped(tmp_path):
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    store = make_store(tmp_path, clock=lambda: now)
+    create_approval(store, now=now)
+    store.consume_and_enqueue(
+        approval_id="a" * 32,
+        owner_id="owner-1",
+        session_id="session-1",
+        plan_id="b" * 32,
+        plan_digest="c" * 64,
+        action_digest="d" * 64,
+        binding_json='{"action":"software.uninstall"}',
+    )
+
+    assert len(store.list_jobs(owner_id="owner-1", limit=1)) == 1
+    assert store.list_jobs(owner_id="owner-2") == []
+    with pytest.raises(ValueError):
+        store.list_jobs(owner_id="owner-1", limit=101)
+
+
 def test_uninstall_job_rejects_invalid_state_transition(tmp_path):
     now = datetime(2026, 12, 2, tzinfo=UTC)
     store = make_store(tmp_path, clock=lambda: now)
