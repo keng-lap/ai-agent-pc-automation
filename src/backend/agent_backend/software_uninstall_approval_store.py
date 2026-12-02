@@ -306,6 +306,69 @@ class SQLiteSoftwareUninstallApprovalStore:
         except sqlite3.Error:
             raise UninstallApprovalStoreError("uninstall job status is unavailable") from None
 
+    def list_jobs(self, *, owner_id: str, limit: int = 50) -> list[dict]:
+        """Return a bounded, owner-scoped job history without approval payloads."""
+        if not isinstance(owner_id, str) or not owner_id or len(owner_id) > 256:
+            raise ValueError("owner_id is invalid")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        try:
+            with self._lock, self._connection() as connection:
+                rows = connection.execute(
+                    """SELECT reservation_id, plan_id, state, attempts, result_code,
+                              created_at, updated_at
+                       FROM software_uninstall_jobs
+                       WHERE owner_id = ?
+                       ORDER BY created_at DESC, reservation_id DESC
+                       LIMIT ?""",
+                    (owner_id, limit),
+                ).fetchall()
+                keys = (
+                    "reservation_id", "plan_id", "state", "attempts",
+                    "result_code", "created_at", "updated_at",
+                )
+                return [dict(zip(keys, row, strict=True)) for row in rows]
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall job history is unavailable") from None
+
+    def heartbeat_job(
+        self, reservation_id: str, *, worker_id: str, lease_seconds: int = 120
+    ) -> dict:
+        """Extend a live worker lease; an expired lease can never be resurrected."""
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id) <= 128:
+            raise ValueError("worker_id is invalid")
+        if type(lease_seconds) is not int or not 30 <= lease_seconds <= 900:
+            raise ValueError("lease_seconds must be between 30 and 900")
+        now = self._clock()
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise UninstallApprovalStoreError("approval clock must return an aware timestamp")
+        stamp = _timestamp(now)
+        expiry = _timestamp(now + timedelta(seconds=lease_seconds))
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                cursor = connection.execute(
+                    """UPDATE software_uninstall_jobs
+                       SET lease_expires_at = ?, version = version + 1, updated_at = ?
+                       WHERE reservation_id = ? AND worker_id = ?
+                         AND state IN ('CLAIMED', 'RUNNING', 'VERIFYING')
+                         AND lease_expires_at IS NOT NULL AND lease_expires_at > ?""",
+                    (expiry, stamp, reservation_id, worker_id, stamp),
+                )
+                if cursor.rowcount != 1:
+                    connection.rollback()
+                    raise UninstallApprovalConflict("uninstall worker lease is stale or expired")
+                row = connection.execute(
+                    "SELECT * FROM software_uninstall_jobs WHERE reservation_id = ?",
+                    (reservation_id,),
+                ).fetchone()
+                connection.commit()
+                return _job_row(connection, row)
+        except UninstallApprovalConflict:
+            raise
+        except sqlite3.Error:
+            raise UninstallApprovalStoreError("uninstall worker lease could not be renewed") from None
+
     def claim_next_job(
         self, *, worker_id: str, lease_seconds: int = 120
     ) -> dict | None:
