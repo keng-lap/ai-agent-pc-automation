@@ -46,6 +46,13 @@ def client(monkeypatch):
         def __init__(self):
             self.records = []
 
+        def has_active_approval(self, **kwargs):
+            return any(
+                item["owner_id"] == kwargs["owner_id"]
+                and item["plan_id"] == kwargs["plan_id"]
+                for item in self.records
+            )
+
         def create_approval(self, **kwargs):
             self.records.append(kwargs)
 
@@ -134,3 +141,18 @@ def test_uninstall_approval_challenge_is_bound_to_exact_plan_and_persisted(clien
     assert record["plan_id"] == proposal["plan_id"]
     assert record["plan_digest"] == proposal["plan_digest"]
     assert record["action_digest"] == body["approval_digest"]
+
+
+def test_duplicate_uninstall_approval_does_not_invalidate_original_challenge(client):
+    proposal = client.post(
+        "/api/software/uninstall/proposals",
+        json={"candidate_id": "a" * 32},
+    ).json()
+    path = f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval"
+    first = client.post(path)
+    second = client.post(path)
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+    assert len(client.app.state.auth_services.step_up.created) == 1
+    assert len(client.app.state.uninstall_approval_store.records) == 1
