@@ -478,7 +478,7 @@ function writeStoredConversationId(conversationId: string): void {
 
 @Component({
   selector: 'app-root',
-  imports: [GeminiSettingsComponent, WorkflowBuilderComponent, JobMonitorComponent],
+  imports: [GeminiSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent],
   styleUrls: ['./app.css', './dry-run-flow.css', './software-discovery.css'],
   templateUrl: './app.html',
 })
