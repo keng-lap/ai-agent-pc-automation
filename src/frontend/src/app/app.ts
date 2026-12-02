@@ -889,7 +889,7 @@ export class App implements AfterViewChecked {
     return labels[state][this.language() === 'th' ? 0 : 1];
   }
 
-  protected setActiveView(view: 'chat' | 'workflow' | 'jobs'): void {
+  protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall'): void {
     this.persistChatSession();
     this.activeView.set(view);
   }
