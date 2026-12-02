@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from agent_backend.process_containment import ProcessContainmentError, WindowsJobObject
 from agent_backend.software_uninstall_approval import SoftwareUninstallApprovalBinding
-from agent_backend.winget_execution import _StartupInfo, _ProcessInformation, _winget_alias_path
+from agent_backend.winget_execution import _ProcessInformation, _StartupInfo, _winget_alias_path
 
 _CREATE_SUSPENDED = 0x00000004
 _CREATE_NO_WINDOW = 0x08000000
