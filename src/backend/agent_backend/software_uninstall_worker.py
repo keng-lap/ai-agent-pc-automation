@@ -71,9 +71,35 @@ class SoftwareUninstallWorker:
         self._stop = stop_event or threading.Event()
 
     def run_once(self) -> dict | None:
-        job = self._store.claim_next_job(worker_id=self._worker_id, lease_seconds=900)
+        job = self._store.claim_next_job(worker_id=self._worker_id, lease_seconds=120)
         if job is None:
             return None
+        reservation_id = job["reservation_id"]
+        heartbeat_stop = threading.Event()
+        heartbeat_failed = threading.Event()
+
+        def renew_lease() -> None:
+            while not heartbeat_stop.wait(30):
+                try:
+                    self._store.heartbeat_job(
+                        reservation_id, worker_id=self._worker_id, lease_seconds=120
+                    )
+                except (UninstallApprovalConflict, UninstallApprovalStoreError):
+                    heartbeat_failed.set()
+                    self._stop.set()
+                    return
+
+        heartbeat = threading.Thread(
+            target=renew_lease, name="uninstall-lease-heartbeat", daemon=True,
+        )
+        heartbeat.start()
+        try:
+            return self._process_claimed_job(job, heartbeat_failed)
+        finally:
+            heartbeat_stop.set()
+            heartbeat.join(timeout=2)
+
+    def _process_claimed_job(self, job: dict, heartbeat_failed: threading.Event) -> dict:
         reservation_id = job["reservation_id"]
         try:
             binding_data = json.loads(job["binding_json"])
@@ -98,6 +124,8 @@ class SoftwareUninstallWorker:
         except WinGetInventoryError:
             return self._transition(reservation_id, "UNKNOWN", "PRECHECK_INVENTORY_UNAVAILABLE")
 
+        if heartbeat_failed.is_set() or self._stop.is_set():
+            return {"reservation_id": reservation_id, "state": "UNKNOWN"}
         self._store.transition_job(
             reservation_id, worker_id=self._worker_id, target="RUNNING"
         )
@@ -114,12 +142,16 @@ class SoftwareUninstallWorker:
             )
         except (OSError, WinGetUninstallExecutionError):
             return self._transition(reservation_id, "UNKNOWN", "EXECUTION_OUTCOME_AMBIGUOUS")
+        if heartbeat_failed.is_set():
+            return {"reservation_id": reservation_id, "state": "UNKNOWN"}
         if result.timed_out or result.cancelled or result.exit_code is None:
             return self._transition(reservation_id, "UNKNOWN", "EXECUTION_INTERRUPTED")
         self._store.transition_job(
             reservation_id, worker_id=self._worker_id, target="VERIFYING"
         )
         present = self._package_presence_verifier(binding)
+        if heartbeat_failed.is_set():
+            return {"reservation_id": reservation_id, "state": "UNKNOWN"}
         if present is False and result.exit_code == 0:
             return self._transition(reservation_id, "SUCCEEDED", "PACKAGE_ABSENCE_CONFIRMED")
         if present is True:
