@@ -31,6 +31,7 @@ def client(monkeypatch):
     class FakeStepUp:
         def __init__(self):
             self.created = []
+            self.invalidated = []
 
         def create(self, **kwargs):
             self.created.append(kwargs)
@@ -45,6 +46,10 @@ def client(monkeypatch):
 
         def get(self, _challenge_id):
             return SimpleNamespace(status="active")
+
+        def invalidate_challenge(self, **kwargs):
+            self.invalidated.append(kwargs["challenge_id"])
+            return True
 
         def invalidate_plan(self, **_kwargs):
             return None
@@ -63,6 +68,8 @@ def client(monkeypatch):
             )
 
         def create_approval(self, **kwargs):
+            if getattr(self, "fail_create", False):
+                raise api.UninstallApprovalConflict("simulated uniqueness race")
             self.records.append(kwargs)
 
         def consume_and_enqueue(self, **kwargs):
@@ -264,3 +271,18 @@ def test_uninstall_job_history_is_authenticated_and_bounded(client):
     assert len(response.json()["jobs"]) == 1
     assert response.json()["jobs"][0]["state"] == "QUEUED"
     assert client.get("/api/software/uninstall/jobs?limit=101").status_code == 422
+
+
+def test_approval_persistence_race_invalidates_only_new_challenge(client):
+    proposal = client.post(
+        "/api/software/uninstall/proposals",
+        json={"candidate_id": "a" * 32},
+    ).json()
+    client.app.state.uninstall_approval_store.fail_create = True
+
+    response = client.post(
+        f"/api/software/uninstall/proposals/{proposal['plan_id']}/approval",
+    )
+
+    assert response.status_code == 409
+    assert client.app.state.auth_services.step_up.invalidated == ["c" * 32]
