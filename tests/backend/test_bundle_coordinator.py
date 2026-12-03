@@ -216,7 +216,13 @@ def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path)
     assert second_receipt.state == "RESERVED"
 
 
-def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("failure_state", "result_code"),
+    [("FAILED", "PACKAGE_STILL_PRESENT"), ("UNKNOWN", "INSTALL_OUTCOME_UNKNOWN")],
+)
+def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
+    tmp_path: Path, failure_state: str, result_code: str
+) -> None:
     now = datetime.now(UTC)
     first = _binding(11, now)
     dependent = _binding(12, now).model_copy(update={"depends_on": (first.item_id,)})
@@ -230,8 +236,8 @@ def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
         bundle_id=bundle_id,
         owner_id=owner,
         item_id=first.item_id,
-        state="FAILED",
-        result_code="PACKAGE_STILL_PRESENT",
+        state=failure_state,
+        result_code=result_code,
         now=now + timedelta(seconds=2),
     )
 
@@ -292,7 +298,7 @@ def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
     assert coordinator.run_once() is True
     after_first = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
     states = {item["item_id"]: item["state"] for item in after_first["items"]}
-    assert states[first.item_id] == "FAILED"
+    assert states[first.item_id] == failure_state
     assert states[dependent.item_id] == "BLOCKED_DEPENDENCY"
     assert states[independent.item_id] == "QUEUED"
     assert states[downstream.item_id] == "NOT_STARTED"
