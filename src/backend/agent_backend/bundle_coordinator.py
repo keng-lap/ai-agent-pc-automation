@@ -125,9 +125,11 @@ class BundleCoordinator:
                 topological_order=order,
             )
             if (
-                order != stored_order
+                record.state != "APPROVED"
+                or order != stored_order
                 or not secrets.compare_digest(digest, record.bundle_digest)
                 or not secrets.compare_digest(snapshot["bundle_digest"], record.bundle_digest)
+                or not secrets.compare_digest(snapshot["session_binding_digest"], record.session_digest)
             ):
                 return False
             rows = {item["item_id"]: item for item in snapshot["items"]}
