@@ -438,12 +438,12 @@ def emit_event(
             value = _safe_diagnostic_url(value) if isinstance(value, str) else None
             if value is None:
                 continue
-        elif key == "exit_code" and (
-            type(value) is not int or value < 0 or value > 0xFFFFFFFF
-        ):
-            continue
-        elif key == "verification_attempts" and (
-            type(value) is not int or value < 1 or value > 10
+        elif (
+            key == "exit_code"
+            and (type(value) is not int or value < 0 or value > 0xFFFFFFFF)
+        ) or (
+            key == "verification_attempts"
+            and (type(value) is not int or value < 1 or value > 10)
         ):
             continue
         elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
