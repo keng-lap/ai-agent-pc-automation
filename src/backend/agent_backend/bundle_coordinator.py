@@ -13,6 +13,7 @@ import threading
 from datetime import UTC, datetime
 
 from .approval_reservation_store import (
+    ApprovalReservationBusy,
     ApprovalReservationError,
     ApprovalReservationNotFound,
     SQLiteApprovalReservationStore,
@@ -238,6 +239,8 @@ class BundleCoordinator:
                     correlation_id=snapshot["bundle_id"],
                     now=self._clock(),
                 )
+            except ApprovalReservationBusy:
+                return False
             except ApprovalReservationError:
                 # Re-read after an ambiguous result. A committed queue row is
                 # observed and monitored; it is never inserted a second time.
