@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import uuid
 from collections.abc import Callable
 
@@ -66,6 +67,8 @@ class SoftwareUninstallWorker:
         inventory_reader=read_installed_packages,
         package_presence_verifier=None,
         stop_event: threading.Event | None = None,
+        postcheck_attempts: int = 5,
+        postcheck_interval_seconds: float = 2.0,
     ) -> None:
         self._store = store
         self._worker_id = worker_id or f"uninstall-{uuid.uuid4().hex}"
@@ -77,6 +80,12 @@ class SoftwareUninstallWorker:
             )
         )
         self._stop = stop_event or threading.Event()
+        if type(postcheck_attempts) is not int or not 1 <= postcheck_attempts <= 10:
+            raise ValueError("postcheck_attempts must be between 1 and 10")
+        if isinstance(postcheck_interval_seconds, bool) or not isinstance(postcheck_interval_seconds, (int, float)) or not 0 <= postcheck_interval_seconds <= 30:
+            raise ValueError("postcheck_interval_seconds must be between 0 and 30")
+        self._postcheck_attempts = postcheck_attempts
+        self._postcheck_interval_seconds = float(postcheck_interval_seconds)
 
     def run_once(self) -> dict | None:
         job = self._store.claim_next_job(worker_id=self._worker_id, lease_seconds=120)
@@ -157,9 +166,17 @@ class SoftwareUninstallWorker:
         self._store.transition_job(
             reservation_id, worker_id=self._worker_id, target="VERIFYING"
         )
-        present = self._package_presence_verifier(binding)
-        if heartbeat_failed.is_set():
-            return {"reservation_id": reservation_id, "state": "UNKNOWN"}
+        present = None
+        for attempt in range(self._postcheck_attempts):
+            if heartbeat_failed.is_set() or self._stop.is_set():
+                return self._transition(reservation_id, "UNKNOWN", "POSTCHECK_INTERRUPTED")
+            present = self._package_presence_verifier(binding)
+            if present is False:
+                break
+            if attempt + 1 < self._postcheck_attempts and self._postcheck_interval_seconds:
+                time.sleep(self._postcheck_interval_seconds)
+        if heartbeat_failed.is_set() or self._stop.is_set():
+            return self._transition(reservation_id, "UNKNOWN", "POSTCHECK_INTERRUPTED")
         if present is False and result.exit_code == 0:
             return self._transition(reservation_id, "SUCCEEDED", "PACKAGE_ABSENCE_CONFIRMED")
         if present is True:
