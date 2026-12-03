@@ -9,6 +9,7 @@ import pytest
 from agent_backend.software_bundles import (
     BundleConflict,
     BundleItemBinding,
+    BundleItemRequest,
     SQLiteBundleStore,
     canonical_bundle_digest,
     owner_digest,
@@ -353,8 +354,8 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
 
     challenge = api.create_bundle_approval(
         api.BundleCreateRequest(items=(
-            api.BundleItemRequest(plan_id=f"{11:032x}"),
-            api.BundleItemRequest(plan_id=f"{12:032x}", depends_on=(f"{11:032x}",)),
+            BundleItemRequest(plan_id=f"{11:032x}"),
+            BundleItemRequest(plan_id=f"{12:032x}", depends_on=(f"{11:032x}",)),
         )),
         request,
     )
