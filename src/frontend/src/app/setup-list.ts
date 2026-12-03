@@ -496,6 +496,7 @@ export class SetupListComponent {
     if (!challenge || this.busy() || !/^[0-9]{6,8}$/.test(code)) return;
     this.busy.set(true);
     this.approvalError.set('');
+    this.totpCode.set('');
     this.api.confirmSoftwareBundleApproval(challenge.bundle_id, challenge.challenge_id, code).subscribe({
       next: (result) => {
         if (result.bundle_id !== challenge.bundle_id || result.bundle_digest !== challenge.bundle_digest
