@@ -210,7 +210,7 @@ def test_worker_rechecks_read_only_inventory_until_exact_package_is_absent():
     def verify(approved):
         assert approved == binding
         checks.append(len(checks) + 1)
-        return True if len(checks) < 3 else False
+        return len(checks) < 3
 
     worker = SoftwareUninstallWorker(
         store,
@@ -274,7 +274,6 @@ def test_worker_stays_unknown_when_all_bounded_postchecks_are_ambiguous():
 
     def verify(approved):
         checks.append(approved)
-        return None
 
     worker = SoftwareUninstallWorker(
         store,
