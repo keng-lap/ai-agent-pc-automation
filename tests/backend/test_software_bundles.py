@@ -26,6 +26,7 @@ def _item(number: int, *, depends_on: tuple[str, ...] = ()) -> BundleItemBinding
         plan_digest=f"{number:064x}",
         evidence_id=f"{number + 100:032x}",
         approval_digest=f"{number + 200:064x}",
+        binding_json="{}",
         package_source="winget",
         package_id=f"Vendor.Package{number}",
         package_name=f"Package {number}",
