@@ -243,3 +243,79 @@ app-job-monitor .jm-install-events code{font-size:8px;color:#a45d55}
 .chat-install-state--failed,.chat-install-state--unknown{color:#a45d55}
 @media(max-width:600px){.chat-install-status-row{align-items:flex-start;flex-direction:column}.chat-install-status-heading{align-items:flex-start}}
 @media(prefers-color-scheme:dark){.chat-install-status{background:#1d2c27;border-color:#344a42}.chat-install-state--running,.chat-install-state--verifying,.chat-install-state--succeeded{color:#9ed0ad}}
+
+
+/* P6-611 Software Uninstall — focused operations workspace */
+app-software-uninstall{display:block;min-width:0;color:var(--ink,#1d302d)}
+app-software-uninstall .uninstall-page{display:grid;gap:20px;min-width:0}
+app-software-uninstall .uninstall-page__header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:5px 2px 17px;border-bottom:1px solid var(--line,#dfe8e3)}
+app-software-uninstall .uninstall-eyebrow,app-software-uninstall .uninstall-step{margin:0 0 7px;color:var(--muted,#73827d);font-size:9px;font-weight:800;letter-spacing:.13em}
+app-software-uninstall .uninstall-eyebrow span{padding:0 4px;color:#9aab9f}
+app-software-uninstall .uninstall-page__header h2{margin:0;color:var(--ink,#1d302d);font-size:clamp(21px,2.5vw,27px);letter-spacing:-.045em}
+app-software-uninstall .uninstall-page__intro{max-width:680px;margin:7px 0 0;color:var(--muted,#73827d);font-size:12px;line-height:1.7}
+app-software-uninstall .uninstall-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(290px,.8fr);align-items:start;gap:17px}
+app-software-uninstall .uninstall-side{display:grid;gap:14px;min-width:0}
+app-software-uninstall .uninstall-panel{min-width:0;padding:19px;border:1px solid var(--line,#dfe8e3);border-radius:11px;background:var(--surface,#fff);box-shadow:0 5px 18px #173b3008}
+app-software-uninstall .uninstall-panel__heading,app-software-uninstall .uninstall-package__top,app-software-uninstall .uninstall-job__heading{display:flex;align-items:center;gap:12px}
+app-software-uninstall .uninstall-panel__heading{justify-content:space-between;margin-bottom:17px}
+app-software-uninstall .uninstall-panel h3{margin:0;color:var(--ink,#1d302d);font-size:15px;letter-spacing:-.02em}
+app-software-uninstall .uninstall-panel__heading .uninstall-step{margin-bottom:5px}
+app-software-uninstall .uninstall-count,.uninstall-source{padding:5px 8px;border:1px solid var(--line,#dfe8e3);border-radius:5px;color:var(--muted,#73827d);font-size:9px;font-weight:700}
+app-software-uninstall .uninstall-field-label{display:block;margin:0 0 7px;color:var(--muted,#73827d);font-size:10px;font-weight:750}
+app-software-uninstall .uninstall-select,app-software-uninstall .uninstall-totp{display:block;width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line-strong,#cbd9d2);border-radius:7px;color:var(--ink,#1d302d);background:var(--surface-raised,#f5f8f6);font:inherit;font-size:12px}
+app-software-uninstall .uninstall-select:focus-visible,app-software-uninstall .uninstall-totp:focus-visible{outline:3px solid #82a991;outline-offset:2px}
+app-software-uninstall .uninstall-package{margin-top:14px;padding:14px;border:1px solid var(--line,#dfe8e3);border-radius:8px;background:var(--surface-raised,#f5f8f6)}
+app-software-uninstall .uninstall-app-mark{display:grid;place-items:center;width:36px;height:36px;flex:0 0 auto;border-radius:8px;color:#285d50;background:#e5f0e9;font-size:19px}
+app-software-uninstall .uninstall-package__name{display:grid;gap:3px;min-width:0;flex:1}
+app-software-uninstall .uninstall-package__name strong{font-size:12px;overflow-wrap:anywhere}
+app-software-uninstall .uninstall-package__name span{color:var(--muted,#73827d);font-family:ui-monospace,monospace;font-size:9px;overflow-wrap:anywhere}
+app-software-uninstall .uninstall-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:14px 0;padding:12px 0;border-top:1px solid var(--line,#dfe8e3);border-bottom:1px solid var(--line,#dfe8e3)}
+app-software-uninstall .uninstall-facts div{display:grid;gap:4px;min-width:0}
+app-software-uninstall .uninstall-facts dt{color:var(--muted,#73827d);font-size:9px}
+app-software-uninstall .uninstall-facts dd{margin:0;color:var(--ink,#1d302d);font-size:11px;font-weight:700;overflow-wrap:anywhere}
+app-software-uninstall .uninstall-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:37px;padding:0 12px;border:1px solid var(--line-strong,#cbd9d2);border-radius:7px;color:var(--ink,#1d302d);background:var(--surface,#fff);font:inherit;font-size:10px;font-weight:750;cursor:pointer;transition:background .15s,border-color .15s}
+app-software-uninstall .uninstall-button:disabled{cursor:not-allowed;opacity:.48}
+app-software-uninstall .uninstall-button--quiet{white-space:nowrap}
+app-software-uninstall .uninstall-button--primary{border-color:#285d50;color:#fff;background:#285d50}
+app-software-uninstall .uninstall-button--primary:not(:disabled):hover{border-color:#1d493e;background:#1d493e}
+app-software-uninstall .uninstall-button--danger{border-color:#a74e45;color:#fff;background:#a74e45}
+app-software-uninstall .uninstall-button--danger:not(:disabled):hover{background:#8f3e37}
+app-software-uninstall .uninstall-button--wide{width:100%}
+app-software-uninstall .uninstall-footnote{display:flex;align-items:flex-start;gap:7px;margin:13px 0 0;color:var(--muted,#73827d);font-size:9px;line-height:1.65}
+app-software-uninstall .uninstall-footnote span{flex:0 0 auto;color:#648a73}
+app-software-uninstall .uninstall-inline-note{margin:9px 0 0;color:var(--muted,#73827d);font-size:9px;line-height:1.6}
+app-software-uninstall .uninstall-workflow>h3,.uninstall-approval>h3{margin-bottom:13px}
+app-software-uninstall .uninstall-next{display:grid;justify-items:start;gap:8px;padding:15px 0 2px;border-top:1px solid var(--line,#dfe8e3)}
+app-software-uninstall .uninstall-next__icon{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:#527c67;background:#eaf2ed;font-size:19px}
+app-software-uninstall .uninstall-next strong{font-size:11px}
+app-software-uninstall .uninstall-next p,app-software-uninstall .uninstall-approval>p{margin:0;color:var(--muted,#73827d);font-size:10px;line-height:1.7}
+app-software-uninstall .uninstall-review{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--line,#dfe8e3)}
+app-software-uninstall .uninstall-review__label{color:var(--muted,#73827d);font-size:8px;font-weight:800;letter-spacing:.13em}
+app-software-uninstall .uninstall-review>strong{font-family:ui-monospace,monospace;font-size:11px;overflow-wrap:anywhere}
+app-software-uninstall .uninstall-facts--stacked{grid-template-columns:1fr;margin:0;padding:10px 0}
+app-software-uninstall .uninstall-approval{border-color:#e6d5d0}
+app-software-uninstall .uninstall-approval>p{margin:0 0 13px}
+app-software-uninstall .uninstall-totp{margin-bottom:11px;letter-spacing:.28em;font-size:17px;font-weight:800;text-align:center}
+app-software-uninstall .uninstall-job{display:grid;gap:10px}
+app-software-uninstall .uninstall-job__heading{justify-content:space-between}
+app-software-uninstall .uninstall-job__heading h3{font-size:13px}
+app-software-uninstall .uninstall-job__indicator{width:9px;height:9px;flex:0 0 auto;border-radius:50%;background:#b68c43;box-shadow:0 0 0 4px #b68c431c}
+app-software-uninstall .uninstall-job--succeeded .uninstall-job__indicator{background:#4e966d;box-shadow:0 0 0 4px #4e966d1c}
+app-software-uninstall .uninstall-job--failed .uninstall-job__indicator,.uninstall-job--unknown .uninstall-job__indicator{background:#b65e53;box-shadow:0 0 0 4px #b65e531c}
+app-software-uninstall .uninstall-job code{color:var(--muted,#73827d);font-size:9px;overflow-wrap:anywhere}
+app-software-uninstall .uninstall-warning,.uninstall-error{margin:0;padding:10px;border:1px solid #ead1c8;border-radius:6px;color:#8f463e;background:#fff6f2;font-size:10px;line-height:1.6}
+app-software-uninstall .uninstall-state{display:flex;align-items:flex-start;gap:12px;padding:16px 12px;border:1px dashed var(--line-strong,#cbd9d2);border-radius:8px}
+app-software-uninstall .uninstall-state__mark{display:grid;place-items:center;width:27px;height:27px;flex:0 0 auto;border-radius:50%;color:#527c67;background:#eaf2ed;font-weight:800}
+app-software-uninstall .uninstall-state__mark--loading{border:2px solid var(--line-strong,#cbd9d2);border-top-color:#527c67;background:transparent;animation:uninstall-spin .8s linear infinite}
+app-software-uninstall .uninstall-state strong{font-size:11px}
+app-software-uninstall .uninstall-state p{margin:5px 0 0;color:var(--muted,#73827d);font-size:10px;line-height:1.6}
+app-software-uninstall .uninstall-state--error{border-color:#ead1c8;background:var(--error-surface,#fff5f2)}
+app-software-uninstall .uninstall-text-button{margin-top:9px;padding:0;border:0;color:#285d50;background:none;font:inherit;font-size:10px;font-weight:750;text-decoration:underline;cursor:pointer}
+app-software-uninstall .uninstall-error{margin-top:0}
+app-software-uninstall .uninstall-busy{display:flex;align-items:center;gap:8px;margin:0;color:var(--muted,#73827d);font-size:10px}
+app-software-uninstall .uninstall-busy span{width:7px;height:7px;border-radius:50%;background:#b68c43;animation:uninstall-pulse 1s ease-in-out infinite}
+@keyframes uninstall-spin{to{transform:rotate(360deg)}}@keyframes uninstall-pulse{50%{opacity:.35}}
+@media(max-width:920px){app-software-uninstall .uninstall-layout{grid-template-columns:minmax(0,1fr)}app-software-uninstall .uninstall-side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}app-software-uninstall .uninstall-job{grid-column:1/-1}}
+@media(max-width:600px){app-software-uninstall .uninstall-page{gap:14px}app-software-uninstall .uninstall-page__header{flex-direction:column;gap:12px;padding-bottom:13px}app-software-uninstall .uninstall-page__header h2{font-size:21px}app-software-uninstall .uninstall-panel{padding:15px}app-software-uninstall .uninstall-side{grid-template-columns:minmax(0,1fr)}app-software-uninstall .uninstall-job{grid-column:auto}app-software-uninstall .uninstall-facts{gap:8px}app-software-uninstall .uninstall-source{font-size:8px}}
+@media(prefers-reduced-motion:reduce){app-software-uninstall *,app-software-uninstall *:before,app-software-uninstall *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media(prefers-color-scheme:dark){app-software-uninstall .uninstall-panel,app-software-uninstall .uninstall-package{background:var(--surface,#1d2c27)}app-software-uninstall .uninstall-package{border-color:var(--line,#344a42)}app-software-uninstall .uninstall-app-mark,app-software-uninstall .uninstall-next__icon{color:#c6e2d1;background:#2a4437}app-software-uninstall .uninstall-warning,app-software-uninstall .uninstall-error{border-color:#63413d;color:#f0b0a5;background:#3a2927}app-software-uninstall .uninstall-approval{border-color:#63413d}}

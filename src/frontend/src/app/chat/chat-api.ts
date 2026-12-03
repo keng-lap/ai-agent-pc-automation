@@ -239,6 +239,69 @@ export interface SoftwareApprovalResult {
   notice: 'APPROVED_QUEUED_NOT_YET_EXECUTED';
 }
 
+
+export interface SoftwareUninstallCandidate {
+  candidate_id: string;
+  display_name: string;
+  package_id: string;
+  installed_version: string | null;
+  publisher: string | null;
+  source: string | null;
+  scope: 'user' | 'machine' | null;
+  uninstall_capable: boolean;
+  evidence_status: 'CONDITIONAL';
+  limitations: string[];
+}
+export interface SoftwareUninstallInventory {
+  candidates: SoftwareUninstallCandidate[];
+  read_only: true;
+  completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY';
+  limitations: string[];
+  notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED';
+}
+export interface SoftwareUninstallProposal {
+  plan_id: string;
+  plan_digest: string;
+  action: 'software.uninstall';
+  candidate_id: string;
+  package_id: string;
+  installed_version: string | null;
+  source: string | null;
+  scope: 'user' | 'machine' | null;
+  expires_at: string;
+  notice: 'PROPOSAL_ONLY_REQUIRES_SEPARATE_APPROVAL';
+}
+export interface SoftwareUninstallChallenge {
+  plan_id: string;
+  challenge_id: string;
+  expires_at: number;
+  package_id: string;
+  installed_version: string | null;
+  source: string | null;
+  scope: 'user' | 'machine' | null;
+  approval_digest: string;
+  notice: 'EXACT_ACTION_TOTP_REQUIRED';
+}
+export interface SoftwareUninstallApprovalResult {
+  plan_id: string;
+  approved: true;
+  approval_digest: string;
+  package_id: string;
+  version: string | null;
+  reservation_id: string;
+  execution_state: 'QUEUED';
+  notice: 'APPROVED_QUEUED_NOT_YET_EXECUTED';
+}
+export interface SoftwareUninstallJob {
+  reservation_id: string;
+  plan_id: string;
+  state: 'QUEUED' | 'CLAIMED' | 'RUNNING' | 'VERIFYING' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN';
+  attempts: number;
+  result_code: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface PlanReviewProgram {
   order: number;
   program: string;
@@ -425,6 +488,38 @@ export class ChatApi {
   getSoftwareInstallJobStatus(reservationId: string): Observable<SoftwareInstallJobStatus> {
     return this.http.get<SoftwareInstallJobStatus>(
       `/api/software/install/jobs/${encodeURIComponent(reservationId)}`,
+    );
+  }
+
+
+  getSoftwareUninstallInventory(): Observable<SoftwareUninstallInventory> {
+    return this.http.get<SoftwareUninstallInventory>('/api/software/uninstall/inventory');
+  }
+
+  createSoftwareUninstallProposal(candidateId: string): Observable<SoftwareUninstallProposal> {
+    return this.http.post<SoftwareUninstallProposal>('/api/software/uninstall/proposals', {
+      candidate_id: candidateId,
+    });
+  }
+
+  createSoftwareUninstallChallenge(planId: string): Observable<SoftwareUninstallChallenge> {
+    return this.http.post<SoftwareUninstallChallenge>(
+      `/api/software/uninstall/proposals/${encodeURIComponent(planId)}/approval`, {},
+    );
+  }
+
+  confirmSoftwareUninstall(
+    planId: string, challengeId: string, totpCode: string,
+  ): Observable<SoftwareUninstallApprovalResult> {
+    return this.http.post<SoftwareUninstallApprovalResult>(
+      `/api/software/uninstall/proposals/${encodeURIComponent(planId)}/approval/confirm`,
+      { challenge_id: challengeId, totp_code: totpCode },
+    );
+  }
+
+  getSoftwareUninstallJob(planId: string): Observable<SoftwareUninstallJob> {
+    return this.http.get<SoftwareUninstallJob>(
+      `/api/software/uninstall/proposals/${encodeURIComponent(planId)}/job`,
     );
   }
 
