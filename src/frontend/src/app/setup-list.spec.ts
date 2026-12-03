@@ -86,8 +86,8 @@ describe('SetupListComponent', () => {
       })),
       revokeSoftwareInstallProposal: vi.fn().mockReturnValue(of({ revoked: true, revoked_approvals: 0 })),
       getSoftwareBundleStatus: vi.fn().mockReturnValue(of({
-        bundle_id: '3'.repeat(32), bundle_digest: 'd'.repeat(64), state: 'APPROVED',
-        execution_state: 'SUCCEEDED', current_item_id: null, created_at: '2026-12-03T00:00:00Z',
+        bundle_id: '3'.repeat(32), bundle_digest: 'd'.repeat(64), state: 'AWAITING_APPROVAL',
+        execution_state: null, current_item_id: null, created_at: '2026-12-03T00:00:00Z',
         expires_at: '2026-12-03T01:00:00Z', approved_at: '2026-12-03T00:01:00Z',
         items: [], topological_order: [], notice: 'STATUS_ONLY_NO_DISPATCH',
       })),
@@ -154,6 +154,7 @@ describe('SetupListComponent', () => {
       { plan_id: '2'.repeat(32), depends_on: ['1'.repeat(32)] },
     ]);
     expect(fixture.nativeElement.querySelector('.approval-panel')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-bundle-monitor')).not.toBeNull();
 
     const totp = fixture.nativeElement.querySelector('.approval-panel input') as HTMLInputElement;
     totp.value = '123456';
