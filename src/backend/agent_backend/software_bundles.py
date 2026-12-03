@@ -427,7 +427,8 @@ class SQLiteBundleStore:
                 if cursor.rowcount != 1:
                     raise BundleConflict("bundle approval was concurrently consumed")
                 connection.commit()
-                row = connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone()\n                return self._record(row, items_json=self._items_json(connection, row))
+                row = connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone()
+                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.Error:
