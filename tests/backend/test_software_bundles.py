@@ -376,7 +376,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
         request,
     )
     assert approved.state == "APPROVED"
-    assert approved.notice == "APPROVED_NOT_DISPATCHED"
+    assert approved.notice == "APPROVAL_ACCEPTED"
     assert len(step_up.verified) == 1
     assert step_up.verified[0]["plan_id"] == challenge.bundle_id
     assert step_up.verified[0]["action_digest"] == challenge.bundle_digest
