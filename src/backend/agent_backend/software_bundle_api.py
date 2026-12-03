@@ -100,7 +100,8 @@ def _bundle_execution_enabled(request: Request) -> bool:
     settings = getattr(request.app.state, "settings", None)
     enabled = bool(getattr(settings, "bundle_install_enabled", False))
     available = bool(getattr(request.app.state, "bundle_execution_available", False))
-    return enabled and available
+    coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
+    return enabled and available and coordinator is not None and coordinator.is_alive()
 
 
 def _principal(request: Request):
