@@ -384,6 +384,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
 
 def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:
     import json
+    from dataclasses import replace
 
     from fastapi import HTTPException
 
