@@ -229,7 +229,10 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     from types import SimpleNamespace
 
     from agent_backend import software_bundle_api as api
-    from agent_backend.software_approval import VerifiedPackageEvidence, build_install_approval_binding
+    from agent_backend.software_approval import (
+        VerifiedPackageEvidence,
+        build_install_approval_binding,
+    )
     from agent_backend.software_bundles import BundleRecord
 
     now = datetime.now(UTC)
