@@ -138,8 +138,8 @@ def _validated_record_items(record, *, owner_id: str) -> tuple[tuple[BundleItemB
             bundle_id=record.bundle_id,
             owner_hash=owner_digest(owner_id),
             session_hash=record.session_digest,
-            created_at=datetime.fromisoformat(record.created_at.replace("Z", "+00:00")),
-            expires_at=datetime.fromisoformat(record.expires_at.replace("Z", "+00:00")),
+            created_at=datetime.fromisoformat(record.created_at),
+            expires_at=datetime.fromisoformat(record.expires_at),
             items=items,
             topological_order=computed_order,
         )
@@ -318,10 +318,10 @@ def confirm_bundle_approval(
         raise HTTPException(status_code=409, detail="Bundle approval is stale or already consumed.")
     if not secrets.compare_digest(record.session_digest, session_hash):
         raise HTTPException(status_code=403, detail="Bundle approval belongs to another session.")
-    if datetime.now(UTC) >= datetime.fromisoformat(record.expires_at.replace("Z", "+00:00")):
+    if datetime.now(UTC) >= datetime.fromisoformat(record.expires_at):
         raise HTTPException(status_code=410, detail="Bundle approval expired.")
     # Recompute the canonical digest before trusting any persisted child or dependency data.
-    stored_items, stored_order = _validated_record_items(record, owner_id=principal.owner_sub)
+    stored_items, _stored_order = _validated_record_items(record, owner_id=principal.owner_sub)
     for item in stored_items:
         try:
             plan = software_install_plan_store.get(item.plan_id, owner_id=principal.owner_sub)
@@ -435,7 +435,7 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
         state=(
             "EXPIRED"
             if record.state == "AWAITING_APPROVAL"
-            and datetime.now(UTC) >= datetime.fromisoformat(record.expires_at.replace("Z", "+00:00"))
+            and datetime.now(UTC) >= datetime.fromisoformat(record.expires_at)
             else record.state
         ),
         created_at=record.created_at,
