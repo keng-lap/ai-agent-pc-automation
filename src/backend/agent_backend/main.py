@@ -285,6 +285,9 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
             # Shutdown is not complete until the worker has observed the stop
             # signal and the contained WinGet process has exited.
             thread.join()
+        bundle_store = application.state.bundle_store
+        if bundle_store is not None:
+            bundle_store.close()
         close_store()
 
     return application
