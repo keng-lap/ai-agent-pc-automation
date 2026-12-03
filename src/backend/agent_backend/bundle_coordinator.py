@@ -152,6 +152,7 @@ class BundleCoordinator:
         if not reservation_id:
             self._bundle_store.record_child_state(
                 bundle_id=snapshot["bundle_id"],
+                owner_id=self._owner_id,
                 item_id=item["item_id"],
                 state="UNKNOWN",
                 result_code="RESERVATION_ID_MISSING",
@@ -182,6 +183,7 @@ class BundleCoordinator:
             result = job.result_code
         self._bundle_store.record_child_state(
             bundle_id=snapshot["bundle_id"],
+            owner_id=self._owner_id,
             item_id=item["item_id"],
             state=state,
             result_code=result,
@@ -206,6 +208,7 @@ class BundleCoordinator:
             if any(value in _DEPENDENCY_FAILURE_STATES for value in dependency_states):
                 self._bundle_store.mark_child_blocked(
                     bundle_id=snapshot["bundle_id"],
+                    owner_id=self._owner_id,
                     item_id=item_id,
                     now=self._clock(),
                 )
