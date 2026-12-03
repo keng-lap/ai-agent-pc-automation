@@ -28,13 +28,16 @@ Implementation proposal on the stacked F5 branch. It reuses the existing backend
 - Parent digest, owner, and session-binding digest are revalidated before dispatch.
 - Child binding evidence is persisted separately from the compact bundle summary and revalidated for integrity/freshness before each reservation.
 - A child reservation and its existing worker queue row are committed atomically in the same protected SQLite database.
-- The coordinator is single-threaded and the reservation transaction enforces one global active install queue slot for bundle dispatch.
+- The coordinator is single-threaded and the reservation transaction enforces one global active install queue slot across owners.
+- A `REBOOT_REQUIRED` child is a durable global queue hold. Lease expiry does not rewrite it to `UNKNOWN`; no other install (standalone or bundled) may be claimed or reserved while any bundle remains `PAUSED_REBOOT`.
+- **F5 does not implement post-reboot verification or resume.** A paused bundle remains paused indefinitely until a later, separately reviewed backend verification transition is implemented. There is no UI resume/force-success path and no manual database-edit workaround. This deliberately fails closed rather than allowing another install before verification.
+- Temporary protected-storage read failures leave child state unchanged and abort the current coordinator poll; the next poll may reconcile it. Only confirmed missing or invalid records can become terminal/blocked outcomes.
 - An ambiguous reservation result is reconciled by reading the child row; it is never blindly reinserted.
 - The backend remains non-elevated. The existing worker retains its process-containment and publisher/release verification behavior.
 
 ## Execution enablement
 
-`BUNDLE_INSTALL_ENABLED` defaults to `false`. The coordinator starts only on Windows when Google authentication/TOTP is configured and the Product Owner has separately enabled this capability. The API rejects bundle approval unless the flag is enabled and the coordinator thread is alive. The flag does not replace per-bundle TOTP.
+`BUNDLE_INSTALL_ENABLED` defaults to `false`. The coordinator starts only on Windows when Google authentication/TOTP is configured and the Product Owner has separately enabled this capability. The API rejects bundle approval unless the flag is enabled and the coordinator thread is alive. The flag does not replace per-bundle TOTP. The install worker also refuses to claim bundle-origin queue rows while this flag is false; already queued bundle work cannot drain after disablement.
 
 The current Product Owner decision waives only the separate independent A4 review for P6-612; it does not authorize live enablement. Until a separate enablement decision is made, bundle execution remains disabled.
 

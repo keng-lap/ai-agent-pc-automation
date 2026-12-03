@@ -313,6 +313,19 @@ class SQLiteBundleStore:
                     );
                     """
                 )
+                # Legacy pending approvals without separately persisted exact child
+                # bindings remain readable but cannot be confirmed or executed.
+                connection.execute(
+                    """
+                    UPDATE bundle_records
+                    SET state='EXPIRED', version=version+1
+                    WHERE state='AWAITING_APPROVAL'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM bundle_item_bindings b
+                          WHERE b.bundle_id=bundle_records.bundle_id
+                      )
+                    """
+                )
         except BundleError:
             raise
         except (OSError, sqlite3.Error):
