@@ -304,3 +304,39 @@ def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
     assert states[independent.item_id] == "SUCCEEDED"
     assert states[downstream.item_id] == "QUEUED"
     assert len(approval.reservations) == 2
+
+
+def test_expired_child_evidence_fails_only_that_item_and_keeps_independent_items_eligible(
+    tmp_path: Path,
+) -> None:
+    now = datetime.now(UTC)
+    stale = _binding(21, now)
+    stale_binding = build_install_approval_binding(
+        plan_digest=stale.plan_digest,
+        evidence=VerifiedPackageEvidence.model_validate_json(stale.binding_json).evidence.model_copy(
+            update={"expires_at": now + timedelta(minutes=5)}
+        ),
+    )
+    stale = stale.model_copy(update={
+        "binding_json": stale_binding.model_dump_json(),
+        "approval_digest": stale_binding.approval_digest,
+        "evidence_expires_at": stale_binding.evidence.expires_at,
+    })
+    independent = _binding(22, now)
+    bundle_store, approval_store, owner, bundle_id, _digest, _session_hash = _approved_bundle(
+        tmp_path / "expired-evidence.sqlite3",
+        (stale, independent),
+    )
+    snapshot = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
+    coordinator = BundleCoordinator(
+        bundle_store=bundle_store,
+        approval_store=approval_store,
+        owner_id=owner,
+        clock=lambda: now + timedelta(minutes=6),
+    )
+
+    assert coordinator._dispatch_next(snapshot) is True
+    after = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
+    states = {item["item_id"]: item["state"] for item in after["items"]}
+    assert states[stale.item_id] == "FAILED"
+    assert states[independent.item_id] == "QUEUED"
