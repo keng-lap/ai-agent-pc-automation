@@ -82,6 +82,22 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         }
         for status in ("NOT_CHECKED", "VERIFIED", "MISMATCH", "UNAVAILABLE")
     },
+    "UNINSTALL_EXECUTION_COMPLETED": {
+        "package_id": str,
+        "execution_outcome": {
+            "EXITED_ZERO", "EXITED_NONZERO", "TIMED_OUT", "CANCELLED",
+            "EXIT_CODE_UNAVAILABLE", "LAUNCH_OR_CONTAINMENT_ERROR",
+        },
+        "exit_code": int,
+        "timed_out": bool,
+        "cancelled": bool,
+        "error_type": {"OSError", "WinGetUninstallExecutionError"},
+    },
+    "UNINSTALL_POSTCHECK_COMPLETED": {
+        "package_id": str,
+        "verification_attempts": int,
+        "verification_result": {"PRESENT", "ABSENT", "UNKNOWN"},
+    },
     "INSTALLER_VERIFICATION_COMPLETED": {
         "manifest_sha256_verified": {True},
         "authenticode_chain_verified": {True},
@@ -422,6 +438,14 @@ def emit_event(
             value = _safe_diagnostic_url(value) if isinstance(value, str) else None
             if value is None:
                 continue
+        elif key == "exit_code" and (
+            type(value) is not int or value < 0 or value > 0xFFFFFFFF
+        ):
+            continue
+        elif key == "verification_attempts" and (
+            type(value) is not int or value < 1 or value > 10
+        ):
+            continue
         elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
             type(value) is not int or value < 0 or value > 600_000
         ):
