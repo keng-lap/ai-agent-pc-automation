@@ -80,6 +80,32 @@ class BundleStatusItem(BaseModel):
     architecture: Literal["x86", "x64", "arm64"]
     scope: Literal["user", "machine"]
     depends_on: tuple[str, ...]
+    state: Literal[
+        "NOT_STARTED", "QUEUED", "CLAIMED", "RUNNING", "VERIFYING",
+        "SUCCEEDED", "FAILED", "UNKNOWN", "REBOOT_REQUIRED", "BLOCKED_DEPENDENCY",
+    ] = "NOT_STARTED"
+    result_code: str | None = None
+
+
+class BundleExecutionEventResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    sequence: int
+    item_id: str | None
+    event_code: Literal["BUNDLE_APPROVED", "BUNDLE_STATE_CHANGED", "CHILD_STATE_CHANGED"]
+    previous_state: str | None
+    state: str
+    result_code: str | None
+    occurred_at: str
+
+
+class BundleExecutionEventsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    bundle_id: str
+    events: tuple[BundleExecutionEventResponse, ...]
+    next_after_sequence: int
+    has_more: bool
 
 
 class BundleStatusResponse(BaseModel):
@@ -88,6 +114,11 @@ class BundleStatusResponse(BaseModel):
     bundle_id: str
     bundle_digest: str
     state: Literal["AWAITING_APPROVAL", "APPROVED", "EXPIRED", "REVOKED"]
+    execution_state: Literal[
+        "APPROVED", "RUNNING", "PAUSED_REBOOT", "SUCCEEDED",
+        "COMPLETED_WITH_FAILURES", "COMPLETED_WITH_UNKNOWN", "FAILED", "BLOCKED",
+    ] | None = None
+    current_item_id: str | None = None
     created_at: str
     expires_at: str
     approved_at: str | None
@@ -499,6 +530,26 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
             )
             for item in items_verified
         )
+    execution_state = None
+    current_item_id = None
+    if record.state == "APPROVED":
+        try:
+            snapshot = _bundle_store(request).get_execution_snapshot(
+                bundle_id=record.bundle_id,
+                owner_id=principal.owner_sub,
+            )
+        except BundleError:
+            raise HTTPException(status_code=503, detail="Bundle execution status is unavailable.") from None
+        execution_state = snapshot["state"]
+        current_item_id = snapshot["current_item_id"]
+        execution_items = {item["item_id"]: item for item in snapshot["items"]}
+        items = tuple(
+            item.model_copy(update={
+                "state": execution_items[item.item_id]["state"],
+                "result_code": execution_items[item.item_id]["result_code"],
+            })
+            for item in items
+        )
     return BundleStatusResponse(
         bundle_id=record.bundle_id,
         bundle_digest=record.bundle_digest,
@@ -508,9 +559,45 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
             and datetime.now(UTC) >= datetime.fromisoformat(record.expires_at)
             else record.state
         ),
+        execution_state=execution_state,
+        current_item_id=current_item_id,
         created_at=record.created_at,
         expires_at=record.expires_at,
         approved_at=record.approved_at,
         items=items,
         topological_order=stored_order,
+    )
+
+
+@router.get(
+    "/api/software/install/bundles/{bundle_id}/events",
+    response_model=BundleExecutionEventsResponse,
+)
+def get_bundle_execution_events(
+    bundle_id: str,
+    request: Request,
+    after_sequence: int = 0,
+    limit: int = 50,
+) -> BundleExecutionEventsResponse:
+    """Read an owner-scoped append-only execution timeline; never dispatches work."""
+    principal = _principal(request)
+    if type(after_sequence) is not int or after_sequence < 0 or type(limit) is not int or not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="Bundle event cursor or limit is invalid.")
+    try:
+        events = _bundle_store(request).list_execution_events(
+            bundle_id=bundle_id,
+            owner_id=principal.owner_sub,
+            after_sequence=after_sequence,
+            limit=limit,
+        )
+    except BundleNotFound:
+        raise HTTPException(status_code=404, detail="Bundle not found.") from None
+    except BundleError:
+        raise HTTPException(status_code=503, detail="Bundle events are unavailable.") from None
+    next_sequence = events[-1]["sequence"] if events else after_sequence
+    return BundleExecutionEventsResponse(
+        bundle_id=bundle_id,
+        events=tuple(BundleExecutionEventResponse(**event) for event in events),
+        next_after_sequence=next_sequence,
+        has_more=len(events) == limit,
     )
