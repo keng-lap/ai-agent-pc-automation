@@ -514,7 +514,7 @@ class SQLiteBundleStore:
                     raise BundleNotFound("bundle not found")
                 items = connection.execute(
                     """SELECT i.*,b.binding_json FROM bundle_execution_items i JOIN bundle_item_bindings b ON b.bundle_id=i.bundle_id AND b.item_id=i.item_id WHERE i.bundle_id=?
-                    ORDER BY ordinal,item_id""",
+                    ORDER BY i.ordinal,i.item_id""",
                     (bundle_id,),
                 ).fetchall()
                 return {
