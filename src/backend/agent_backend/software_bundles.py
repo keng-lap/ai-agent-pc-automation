@@ -214,6 +214,12 @@ class SQLiteBundleStore:
                 close()
             raise
 
+    def close(self) -> None:
+        """Release the platform storage adapter after the application stops."""
+        close = getattr(self._secure_storage, "close", None)
+        if close is not None:
+            close()
+
     @contextmanager
     def _connection(self, *, require_wal: bool = True) -> Iterator[sqlite3.Connection]:
         try:
