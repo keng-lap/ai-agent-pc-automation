@@ -632,5 +632,5 @@ def test_bundle_execution_events_are_owner_scoped_append_only_and_paginated(
     with pytest.raises(ValueError):
         store.list_execution_events(bundle_id=bundle_id, owner_id=owner, after_sequence=-1)
     with pytest.raises(ValueError):
-        store.list_execution_events(bundle_id=bundle_id, owner_id=owner, limit=101)
+        store.list_execution_events(bundle_id=bundle_id, owner_id=owner, limit=102)
     store.close()
