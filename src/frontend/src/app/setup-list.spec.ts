@@ -170,6 +170,26 @@ describe('SetupListComponent', () => {
     expect(fixture.nativeElement.querySelector('app-bundle-monitor')).not.toBeNull();
   });
 
+  it('clears the submitted TOTP and keeps the same bundle visible when confirmation is uncertain', () => {
+    const component = fixture.componentInstance as any;
+    const resolvedRow = (key: number, name: string) => ({
+      key, proposal: { ...proposal, name }, status: 'RESOLVED', secondaryCandidates: [],
+      versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user',
+      result: resolvedResponse, dependsOn: [],
+    });
+    component.rows.set([resolvedRow(1, 'DBeaver'), resolvedRow(2, 'VS Code')]);
+    component.reviewList();
+    component.createBundleApproval();
+    component.setTotpCode('123456');
+    api.confirmSoftwareBundleApproval.mockReturnValueOnce(throwError(() => new Error('synthetic uncertain confirmation')));
+    component.confirmBundleApproval();
+
+    expect(component.totpCode()).toBe('');
+    expect(component.approvalChallenge()?.bundle_id).toBe('3'.repeat(32));
+    expect(component.activeBundleId()).toBeNull();
+    expect(api.createSoftwareBundleApproval).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects dependency cycles before creating child proposals', () => {
     const component = fixture.componentInstance as any;
     const resolvedRow = (key: number, name: string, dependsOn: number[]) => ({
