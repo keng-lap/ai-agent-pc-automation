@@ -352,7 +352,7 @@ class SQLiteBundleStore:
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
-                self._prune_expired(connection, now=self._clock())
+                self._expire_pending(connection, now=self._clock())
                 active = connection.execute(
                     """SELECT COUNT(*) FROM bundle_records b
                     LEFT JOIN bundle_execution_runs r ON r.bundle_id=b.bundle_id
