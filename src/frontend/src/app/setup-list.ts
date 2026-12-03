@@ -229,7 +229,7 @@ export class SetupListComponent {
   protected dependencyOptions(key: number): SetupRow[] {
     return this.activeRows().filter((row) => row.key !== key && row.status === 'RESOLVED');
   }
-  protected setTotpCode(value: string): void { this.totpCode.set(value.replace(/\\D/g, '').slice(0, 8)); }
+  protected setTotpCode(value: string): void { this.totpCode.set(value.replace(/\D/g, '').slice(0, 8)); }
   protected setDependency(key: number, dependencyKey: number, checked: boolean): void {
     if (this.busy() || this.locked()) return;
     const row = this.rows().find((item) => item.key === key);
