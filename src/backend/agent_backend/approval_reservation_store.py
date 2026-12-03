@@ -40,6 +40,10 @@ class ApprovalReservationNotFound(ApprovalReservationError):
     """The requested approval or owner-scoped reservation does not exist."""
 
 
+class ApprovalReservationBusy(ApprovalReservationError):
+    """A different install job currently owns the single execution slot."""
+
+
 class ApprovalReservationUnavailable(ApprovalReservationError):
     """The durable store is unavailable or cannot be trusted."""
 
@@ -1215,6 +1219,15 @@ class SQLiteApprovalReservationStore:
                     raise ApprovalReservationNotFound("bundle child not found")
                 if child["state"] != "NOT_STARTED" or child["reservation_id"] is not None:
                     raise ApprovalReservationConflict("bundle child was already dispatched or resolved")
+                if child["item_id"] != child["plan_id"]:
+                    raise ApprovalReservationConflict("bundle child identity does not match its plan")
+                active_job = connection.execute(
+                    """SELECT 1 FROM install_execution_jobs WHERE owner_id=?
+                    AND state IN ('QUEUED','CLAIMED','STARTING','RUNNING','VERIFYING') LIMIT 1""",
+                    (owner_id,),
+                ).fetchone()
+                if active_job is not None:
+                    raise ApprovalReservationBusy("another install job owns the execution slot")
                 evidence_row = connection.execute(
                     """SELECT binding_json FROM bundle_item_bindings
                     WHERE bundle_id=? AND item_id=?""",
