@@ -170,3 +170,25 @@ The Product Owner approved planning for a reusable backend-owned Background Job 
 The architecture, Jenkins-inspired declarative Job Definitions and scheduler, lifecycle, BAT/process-launch boundary, idempotency, operational persistence, restart recovery, retention controls, and test requirements are specified in `docs/P6-601-BACKGROUND-JOB-ARCHITECTURE.md`.
 
 This is documentation-only approval. It does not authorize a BAT launcher, worker implementation, package-manager invocation, installer execution, arbitrary scripts/pipelines, standing approval for recurring side effects, or any real PC-changing action. Operational Job Definitions and Job Run records may be persisted within the narrow scope above; chat/prompt history remains prohibited. A4 must independently review this architecture and its storage/scheduler controls before runtime work is proposed.
+
+## P6-612 Bundle Install — Product Owner review exception
+
+**Decision date:** 2026-12-03  
+**Decision owner:** Product Owner  
+**Scope:** P6-612 multi-application Bundle Install only, including its bundle approval, persistence/recovery, sequential coordinator, status API, and UI integration (F4–F7).
+
+The Product Owner explicitly declines a separate Independent Security Review / A4 review for this capability. This is a recorded, scope-limited risk acceptance and **not** an A4 review, security certification, or statement that the residual risk has been independently verified. The implementation team must not self-certify an independent review or report one as passed.
+
+For P6-612 only, this decision waives the independent A4 review prerequisites otherwise stated in this document and in the P6-601 background-job storage review gate, so bounded F4–F7 engineering and synthetic verification may proceed without commissioning that review. All other requirements remain in force, including:
+
+- backend-owned authorization and execution; one-use, owner/session-bound TOTP bound to the immutable bundle digest and exact revision;
+- fail-closed validation, replay/expiry protection, durable atomic approval reservation, and child-level revalidation immediately before dispatch;
+- strict typed models, canonical digest, dependency DAG validation, deterministic sequential execution, and independent continuation only for dependency-safe items;
+- `FAILED` and `UNKNOWN` outcomes are not retried; dependent items are marked `BLOCKED_DEPENDENCY`; no automatic rollback;
+- reboot-required work pauses until explicit post-reboot verification; aggregate state is backend-derived;
+- least-privilege local storage ACL/integrity, bounded retention and redacted diagnostics; no chat/prompt history;
+- negative tests, fault-injection/recovery tests, CI verification, existing install trust/release gates, and explicit Product Owner approval before any real machine-changing enablement.
+
+This exception does **not** authorize live installation during development, bypass existing publisher/release verification, weaken the existing single-package install path, or permit merging a PR without separate explicit Product Owner approval. Synthetic tests and mocked handlers only are permitted until the implementation is reviewed by the Product Owner and separately enabled.
+
+The exception is specific to P6-612 and does not waive independent review for any other capability or future material expansion of this scope.
