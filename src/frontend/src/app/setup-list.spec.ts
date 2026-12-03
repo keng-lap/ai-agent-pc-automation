@@ -57,12 +57,34 @@ const resolvedResponse: SoftwareDiscoveryResponse = {
 
 describe('SetupListComponent', () => {
   let fixture: ComponentFixture<SetupListComponent>;
-  let api: { searchSoftwareAcrossSources: ReturnType<typeof vi.fn>; discoverSoftware: ReturnType<typeof vi.fn> };
+  let api: Record<string, ReturnType<typeof vi.fn>>;
 
   beforeEach(async () => {
     api = {
       searchSoftwareAcrossSources: vi.fn().mockReturnValue(of(wingetSearch)),
       discoverSoftware: vi.fn().mockReturnValue(of(versionResponse)),
+      createSoftwareInstallProposal: vi.fn()
+        .mockReturnValueOnce(of({ plan_id: '1'.repeat(32), evidence_id: 'a'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' }))
+        .mockReturnValueOnce(of({ plan_id: '2'.repeat(32), evidence_id: 'b'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' })),
+      createSoftwareBundleApproval: vi.fn().mockReturnValue(of({
+        bundle_id: '3'.repeat(32), challenge_id: '4'.repeat(32), bundle_digest: 'd'.repeat(64),
+        expires_at: '2026-12-03T01:00:00Z', state: 'AWAITING_APPROVAL', item_count: 2,
+        topological_order: ['1'.repeat(32), '2'.repeat(32)],
+      })),
+      confirmSoftwareBundleApproval: vi.fn().mockReturnValue(of({
+        bundle_id: '3'.repeat(32), bundle_digest: 'd'.repeat(64), state: 'APPROVED',
+        approved_at: '2026-12-03T00:01:00Z', item_count: 2, notice: 'APPROVED_NOT_DISPATCHED',
+      })),
+      revokeSoftwareInstallProposal: vi.fn().mockReturnValue(of({ revoked: true, revoked_approvals: 0 })),
+      getSoftwareBundleStatus: vi.fn().mockReturnValue(of({
+        bundle_id: '3'.repeat(32), bundle_digest: 'd'.repeat(64), state: 'APPROVED',
+        execution_state: 'SUCCEEDED', current_item_id: null, created_at: '2026-12-03T00:00:00Z',
+        expires_at: '2026-12-03T01:00:00Z', approved_at: '2026-12-03T00:01:00Z',
+        items: [], topological_order: [], notice: 'STATUS_ONLY_NO_DISPATCH',
+      })),
+      getSoftwareBundleEvents: vi.fn().mockReturnValue(of({
+        bundle_id: '3'.repeat(32), events: [], next_after_sequence: 0, has_more: false,
+      })),
     };
     await TestBed.configureTestingModule({
       imports: [SetupListComponent],
@@ -74,6 +96,62 @@ describe('SetupListComponent', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('creates one immutable bundle challenge and confirms one TOTP for all resolved programs', () => {
+    const component = fixture.componentInstance as any;
+    const resolvedRow = (key: number, name: string, dependsOn: number[] = []) => ({
+      key,
+      proposal: { ...proposal, name },
+      status: 'RESOLVED',
+      secondaryCandidates: [],
+      versions: ['26.2.5'],
+      selectedVersion: '26.2.5',
+      architecture: 'x64',
+      scope: 'user',
+      result: resolvedResponse,
+      dependsOn,
+    });
+    component.rows.set([resolvedRow(1, 'DBeaver'), resolvedRow(2, 'VS Code', [1])]);
+    component.reviewList();
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector('.approve-bundle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(api.createSoftwareInstallProposal).toHaveBeenCalledTimes(2);
+    expect(api.createSoftwareBundleApproval).toHaveBeenCalledTimes(1);
+    expect(api.createSoftwareBundleApproval).toHaveBeenCalledWith([
+      { plan_id: '1'.repeat(32), depends_on: [] },
+      { plan_id: '2'.repeat(32), depends_on: ['1'.repeat(32)] },
+    ]);
+    expect(fixture.nativeElement.querySelector('.approval-panel')).not.toBeNull();
+
+    const totp = fixture.nativeElement.querySelector('.approval-panel input') as HTMLInputElement;
+    totp.value = '123456';
+    totp.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.approval-panel button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(api.confirmSoftwareBundleApproval).toHaveBeenCalledTimes(1);
+    expect(api.confirmSoftwareBundleApproval).toHaveBeenCalledWith('3'.repeat(32), '4'.repeat(32), '123456');
+    expect(api.confirmSoftwareApproval).toBeUndefined();
+    expect(component.activeBundleId()).toBe('3'.repeat(32));
+    expect(fixture.nativeElement.querySelector('app-bundle-monitor')).not.toBeNull();
+  });
+
+  it('rejects dependency cycles before creating child proposals', () => {
+    const component = fixture.componentInstance as any;
+    const resolvedRow = (key: number, name: string, dependsOn: number[]) => ({
+      key, proposal: { ...proposal, name }, status: 'RESOLVED', secondaryCandidates: [],
+      versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user',
+      result: resolvedResponse, dependsOn,
+    });
+    component.rows.set([resolvedRow(1, 'DBeaver', [2]), resolvedRow(2, 'VS Code', [1])]);
+    component.reviewList();
+    expect(component.reviewedRevision()).toBe(-1);
+    expect(component.listError()).toContain('วงจร');
+  });
 
   it('keeps proposals inert until the user starts discovery', () => {
     expect(api.searchSoftwareAcrossSources).not.toHaveBeenCalled();
