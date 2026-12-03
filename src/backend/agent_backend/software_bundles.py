@@ -74,6 +74,7 @@ class BundleItemBinding(BaseModel):
     plan_digest: str = Field(pattern=_DIGEST)
     evidence_id: str = Field(pattern=_ID)
     approval_digest: str = Field(pattern=_DIGEST)
+    package_source: Literal["winget"]
     package_id: str = Field(min_length=1, max_length=160)
     package_name: str = Field(min_length=1, max_length=200)
     publisher: str = Field(min_length=1, max_length=200)
