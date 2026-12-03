@@ -549,6 +549,7 @@ class SQLiteBundleStore:
         self,
         *,
         bundle_id: str,
+        owner_id: str,
         item_id: str,
         state: str,
         result_code: str | None = None,
@@ -571,8 +572,8 @@ class SQLiteBundleStore:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
-                    "SELECT state FROM bundle_execution_items WHERE bundle_id=? AND item_id=?",
-                    (bundle_id, item_id),
+                    "SELECT i.state FROM bundle_execution_items i JOIN bundle_execution_runs r ON r.bundle_id=i.bundle_id WHERE i.bundle_id=? AND i.item_id=? AND r.owner_id=?",
+                    (bundle_id, item_id, owner_id),
                 ).fetchone()
                 if row is None:
                     raise BundleNotFound("bundle child not found")
@@ -598,9 +599,10 @@ class SQLiteBundleStore:
         except sqlite3.Error:
             raise BundleUnavailable("Bundle child outcome could not be persisted.") from None
 
-    def mark_child_blocked(self, *, bundle_id: str, item_id: str, now: datetime | None = None) -> None:
+    def mark_child_blocked(self, *, bundle_id: str, owner_id: str, item_id: str, now: datetime | None = None) -> None:
         self.record_child_state(
             bundle_id=bundle_id,
+            owner_id=owner_id,
             item_id=item_id,
             state="BLOCKED_DEPENDENCY",
             result_code="DEPENDENCY_NOT_SUCCEEDED",
