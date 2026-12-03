@@ -223,9 +223,8 @@ def test_bundle_store_rejects_cross_session_and_duplicate_child_claims(tmp_path:
 
 def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch) -> None:
     import json
+    from dataclasses import replace
     from types import SimpleNamespace
-
-    from fastapi import HTTPException
 
     from agent_backend import software_bundle_api as api
     from agent_backend.software_approval import VerifiedPackageEvidence, build_install_approval_binding
@@ -236,7 +235,6 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     session = "bundle-session"
     plans = {}
     bindings = {}
-    requests = []
     for number in (11, 12):
         plan_id = f"{number:032x}"
         evidence_id = f"{number + 100:032x}"
@@ -330,13 +328,11 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
 
         def approve(self, **kwargs):
             self.approve_calls.append(kwargs)
-            self.record = BundleRecord(
-                **{
-                    **self.record.__dict__,
-                    "state": "APPROVED",
-                    "approved_at": kwargs["now"].isoformat(),
-                    "version": self.record.version + 1,
-                }
+            self.record = replace(
+                self.record,
+                state="APPROVED",
+                approved_at=kwargs["now"].isoformat(),
+                version=self.record.version + 1,
             )
             return self.record
 
@@ -351,7 +347,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
         app=SimpleNamespace(state=SimpleNamespace(auth_services=services)),
     )
     monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
-    monkeypatch.setattr(api.software_install_plans.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
+    monkeypatch.setattr(api.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
     monkeypatch.setattr(api.software_evidence_registry, "bind_to_plan", lambda evidence_id, **_kwargs: bindings[evidence_id])
 
     challenge = api.create_bundle_approval(
@@ -364,7 +360,8 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     assert challenge.state == "AWAITING_APPROVAL"
     assert challenge.item_count == 2
     assert len(step_up.created) == 2
-    assert step_up.created[0]["action_digest"] != step_up.created[1]["action_digest"] or step_up.created[0]["plan_id"] == step_up.created[1]["plan_id"]
+    assert step_up.created[1]["action_digest"] == challenge.bundle_digest
+    assert len(step_up.invalidated) == 1
     assert store.record.state == "AWAITING_APPROVAL"
 
     approved = api.confirm_bundle_approval(
