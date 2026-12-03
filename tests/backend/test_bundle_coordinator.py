@@ -198,6 +198,7 @@ def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path)
     )
     bundle_store.record_child_state(
         bundle_id=bundle_id,
+        owner_id=owner,
         item_id=first.item_id,
         state="SUCCEEDED",
         result_code="PACKAGE_ABSENCE_CONFIRMED",
@@ -226,6 +227,7 @@ def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
     )
     bundle_store.record_child_state(
         bundle_id=bundle_id,
+        owner_id=owner,
         item_id=first.item_id,
         state="FAILED",
         result_code="PACKAGE_STILL_PRESENT",
