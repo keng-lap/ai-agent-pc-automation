@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from agent_backend.approval_reservation_store import (
+    ApprovalReservationBusy,
     ApprovalReservationConflict,
     SQLiteApprovalReservationStore,
 )
@@ -341,3 +342,54 @@ def test_expired_child_evidence_fails_only_that_item_and_keeps_independent_items
     states = {item["item_id"]: item["state"] for item in after["items"]}
     assert states[stale.item_id] == "FAILED"
     assert states[independent.item_id] == "QUEUED"
+
+
+def test_reboot_required_install_holds_global_bundle_dispatch_slot(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    first = _binding(31, now)
+    second = _binding(32, now)
+    _bundle_store, approval_store, owner, bundle_id, digest, session_hash = _approved_bundle(
+        tmp_path / "reboot-lock.sqlite3",
+        (first, second),
+    )
+    first_receipt = approval_store.reserve_bundle_child(
+        bundle_id=bundle_id,
+        bundle_digest=digest,
+        session_binding_digest=session_hash,
+        item_id=first.item_id,
+        owner_id=owner,
+        now=now + timedelta(seconds=2),
+    )
+    claimed = approval_store.claim_next_install(
+        worker_id="synthetic-reboot-test",
+        now=now + timedelta(seconds=3),
+        lease_seconds=60,
+    )
+    assert claimed is not None
+    running = approval_store.transition_install(
+        claimed.reservation_id,
+        worker_id="synthetic-reboot-test",
+        lease_token=claimed.lease_token,
+        expected_version=claimed.version,
+        target="RUNNING",
+        now=now + timedelta(seconds=4),
+    )
+    approval_store.transition_install(
+        running.reservation_id,
+        worker_id="synthetic-reboot-test",
+        lease_token=running.lease_token,
+        expected_version=running.version,
+        target="REBOOT_REQUIRED",
+        result_code="REBOOT_REQUIRED",
+        now=now + timedelta(seconds=5),
+    )
+
+    with pytest.raises(ApprovalReservationBusy):
+        approval_store.reserve_bundle_child(
+            bundle_id=bundle_id,
+            bundle_digest=digest,
+            session_binding_digest=session_hash,
+            item_id=second.item_id,
+            owner_id=owner,
+            now=now + timedelta(seconds=6),
+        )
