@@ -1,0 +1,48 @@
+# P6-612-F7 — Setup List to Bundle Approval Integration
+
+## Scope
+
+F7 connects the existing Setup List review surface to the F4 bundle-wide approval API and the F5 coordinator, then attaches the F6 read-only monitor after successful confirmation. It does not create a second installation engine.
+
+## User workflow
+
+1. The user discovers a WinGet candidate and explicitly selects version, architecture, and scope for each program.
+2. Every included program must reach the backend-resolved `RESOLVED` state. Excluded items are not included.
+3. The user may explicitly mark dependencies between included programs. Items have no implicit dependencies by default. The UI rejects cycles and the backend remains authoritative for DAG validation.
+4. The user reviews the complete list. The UI creates one exact install proposal per included program, sequentially, then submits the resulting plan IDs and dependency edges to `POST /api/software/install/bundles/approval`.
+5. The backend creates one immutable bundle digest and one TOTP challenge for the entire bundle. The UI freezes the list while the challenge is pending and displays the digest prefix and item count.
+6. The user enters one TOTP. The UI confirms through `POST /api/software/install/bundles/{bundle_id}/confirm`. It verifies the returned bundle ID, digest, state, and item count before attaching the F6 monitor.
+7. The F5 coordinator dispatches eligible children sequentially. The F6 monitor reads owner-scoped status and append-only events.
+
+## Failure handling
+
+- If any child proposal cannot be created, no bundle challenge is requested; already-created proposals are best-effort revoked and no install is dispatched.
+- If the bundle challenge response does not match the exact submitted child IDs and dependency order, the UI fails closed and does not request TOTP.
+- If TOTP confirmation fails or the result is uncertain, the UI does not create another bundle or dispatch a child. It keeps the challenge visible for status-aware recovery.
+- After approval, the monitor is read-only. FAILED and UNKNOWN outcomes do not trigger retry or rollback; F5 continues unrelated items and blocks dependents whose prerequisites did not succeed.
+- Reboot-required remains paused pending a separately implemented post-reboot verification transition. F7 adds no resume or override.
+- The bundle contents are frozen from challenge creation through approval. The UI does not permit edits that could make the displayed list differ from the digest-bound bundle.
+
+## Security and compatibility
+
+- One bundle = one approval = one TOTP; no per-program TOTP prompts.
+- The browser sends only plan IDs and dependency edges. It never sends installer URLs, publisher evidence, hashes, executable paths, or approval bindings.
+- Backend re-resolves exact child plans/evidence and computes the canonical digest.
+- Existing single-program install and uninstall flows are unchanged.
+- Backend/worker remain non-elevated; no UAC helper or new process launcher is added.
+- `BUNDLE_INSTALL_ENABLED=false` remains the default. F7 does not enable live bundle installation or authorize real PC changes.
+- No auto-retry, auto-rollback, force-success, cancellation, or parallel install is added.
+- The separate A4 Independent Security Review is not performed or claimed as passed, consistent with the Product Owner's stated exclusion.
+
+## Validation
+
+Frontend synthetic tests cover:
+- one bundle challenge for multiple resolved programs;
+- one TOTP confirmation for the complete bundle;
+- explicit dependency mapping into backend plan IDs;
+- cycle rejection before approval;
+- partial child-proposal failure cleanup with no bundle challenge.
+
+Existing F4/F5/F6 backend and monitor tests remain responsible for digest integrity, one-use approval, serial dispatch, dependency gating, continuation after FAILED/UNKNOWN, event ownership/pagination, and aggregate-state derivation.
+
+No live WinGet installation, UAC prompt, process launch, or PC mutation is part of F7 validation. Required CI must pass on the exact F7 head before the phase is considered complete.
