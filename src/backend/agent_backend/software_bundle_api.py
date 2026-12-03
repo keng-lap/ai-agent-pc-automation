@@ -98,7 +98,9 @@ class BundleStatusResponse(BaseModel):
 
 def _bundle_execution_enabled(request: Request) -> bool:
     settings = getattr(request.app.state, "settings", None)
-    return bool(getattr(settings, "bundle_install_enabled", False))
+    enabled = bool(getattr(settings, "bundle_install_enabled", False))
+    available = bool(getattr(request.app.state, "bundle_execution_available", False))
+    return enabled and available
 
 
 def _principal(request: Request):
