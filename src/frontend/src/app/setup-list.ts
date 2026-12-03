@@ -410,6 +410,7 @@ export class SetupListComponent {
     }
     this.busy.set(true);
     this.listError.set('');
+    this.approvalError.set('');
     this.createChildProposals(rows, 0, []);
   }
   private createChildProposals(rows: SetupRow[], index: number, created: CreatedBundleChild[]): void {
@@ -421,7 +422,19 @@ export class SetupListComponent {
       }));
       this.api.createSoftwareBundleApproval(items).subscribe({
         next: (challenge) => {
-          if (challenge.item_count !== rows.length || challenge.state !== 'AWAITING_APPROVAL' || !/^[0-9a-f]{32}$/.test(challenge.bundle_id) || !/^[0-9a-f]{32}$/.test(challenge.challenge_id)) {
+          const expectedIds = created.map((item) => item.proposal.plan_id);
+          const order = challenge.topological_order;
+          const positions = new Map(Array.isArray(order) ? order.map((id, position) => [id, position]) : []);
+          const orderValid = Array.isArray(order) && order.length === expectedIds.length
+            && new Set(order).size === expectedIds.length
+            && expectedIds.every((id) => positions.has(id))
+            && created.every(({ row, proposal }) => row.dependsOn.every((key) => {
+              const dependencyId = created.find((item) => item.row.key === key)?.proposal.plan_id;
+              return !!dependencyId && positions.get(dependencyId)! < positions.get(proposal.plan_id)!;
+            }));
+          if (challenge.item_count !== rows.length || challenge.state !== 'AWAITING_APPROVAL'
+            || !/^[0-9a-f]{32}$/.test(challenge.bundle_id) || !/^[0-9a-f]{32}$/.test(challenge.challenge_id)
+            || !/^[0-9a-f]{64}$/.test(challenge.bundle_digest) || !orderValid) {
             this.revokeCreated(created);
             this.busy.set(false);
             this.approvalError.set(this.isThai() ? 'Backend ส่งข้อมูลอนุมัติชุดไม่ถูกต้อง' : 'Backend returned an invalid bundle challenge.');
@@ -452,9 +465,10 @@ export class SetupListComponent {
       candidate.package_id, candidate.version, candidate.architecture, candidate.scope,
     ).subscribe({
       next: (proposal) => {
-        if (proposal.package_id !== candidate.package_id || proposal.version !== candidate.version
+        if (proposal.package_id !== candidate.package_id || proposal.package_name !== candidate.package_name
+          || proposal.publisher !== candidate.publisher || proposal.version !== candidate.version
           || proposal.architecture !== candidate.architecture || proposal.scope !== candidate.scope
-          || !/^[0-9a-f]{32}$/.test(proposal.plan_id)) {
+          || !/^[0-9a-f]{32}$/.test(proposal.plan_id) || !/^[0-9a-f]{32}$/.test(proposal.evidence_id)) {
           this.revokeCreated([...created, { row, proposal }]);
           this.busy.set(false);
           this.approvalError.set(this.isThai() ? 'Proposal จาก Backend ไม่ตรงกับรายการที่เลือก' : 'Backend proposal does not match the selected package.');
@@ -482,7 +496,8 @@ export class SetupListComponent {
     this.approvalError.set('');
     this.api.confirmSoftwareBundleApproval(challenge.bundle_id, challenge.challenge_id, code).subscribe({
       next: (result) => {
-        if (result.bundle_id !== challenge.bundle_id || result.state !== 'APPROVED' || result.item_count !== challenge.item_count) {
+        if (result.bundle_id !== challenge.bundle_id || result.bundle_digest !== challenge.bundle_digest
+          || result.state !== 'APPROVED' || result.item_count !== challenge.item_count) {
           this.busy.set(false);
           this.approvalError.set(this.isThai() ? 'ผลยืนยันไม่ตรงกับ Bundle ที่อนุมัติ' : 'Approval result does not match this bundle.');
           return;
