@@ -1,4 +1,5 @@
 import { Component, DestroyRef, Input, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subscription, catchError, exhaustMap, forkJoin, timer } from 'rxjs';
 import { BundleExecutionEvent, BundleStatusResponse, UiLanguage } from '../chat/chat-api';
@@ -7,6 +8,7 @@ import { ChatApi } from '../chat/chat-api';
 @Component({
   selector: 'app-bundle-monitor',
   standalone: true,
+  imports: [CommonModule],
   template: `
     <section class="monitor" aria-label="Bundle execution monitor" aria-live="polite">
       <header>
