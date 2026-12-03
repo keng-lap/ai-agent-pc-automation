@@ -70,6 +70,9 @@ ALLOWED_FIELDS = {
     "state",
     "result_code",
     "exit_code",
+    "winget_error_hresult",
+    "winget_error_name",
+    "winget_error_description",
     "timed_out",
     "cancelled",
     "result",
@@ -144,8 +147,19 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
                         continue
                 elif key in {
                     "exit_code", "verification_attempts", "execution_outcome",
-                    "verification_result", "error_type",
+                    "verification_result", "error_type", "winget_error_hresult",
+                    "winget_error_name", "winget_error_description",
                 }:
+                    if key == "winget_error_hresult" and value not in {"0x8A150030"}:
+                        continue
+                    if key == "winget_error_name" and value not in {
+                        "APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED"
+                    }:
+                        continue
+                    if key == "winget_error_description" and value not in {
+                        "WinGet failed while running the package uninstall command."
+                    }:
+                        continue
                     if key == "exit_code" and (
                         type(value) is not int or value < 0 or value > 0xFFFFFFFF
                     ):
