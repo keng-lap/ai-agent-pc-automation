@@ -74,6 +74,7 @@ class BundleItemBinding(BaseModel):
     plan_digest: str = Field(pattern=_DIGEST)
     evidence_id: str = Field(pattern=_ID)
     approval_digest: str = Field(pattern=_DIGEST)
+    binding_json: str = Field(min_length=2, max_length=65536)
     package_source: Literal["winget"]
     package_id: str = Field(min_length=1, max_length=160)
     package_name: str = Field(min_length=1, max_length=200)
@@ -274,6 +275,12 @@ class SQLiteBundleStore:
                         bundle_id TEXT NOT NULL REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
                         PRIMARY KEY(owner_id, plan_id)
                     );
+                    CREATE TABLE IF NOT EXISTS bundle_item_bindings (
+                        bundle_id TEXT NOT NULL REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
+                        item_id TEXT NOT NULL CHECK(length(item_id)=32),
+                        binding_json TEXT NOT NULL CHECK(length(binding_json) BETWEEN 2 AND 65536),
+                        PRIMARY KEY(bundle_id, item_id)
+                    );
                     """
                 )
         except BundleError:
@@ -314,7 +321,7 @@ class SQLiteBundleStore:
             raise ValueError("invalid bundle digest")
         if not items or len(items) > MAX_BUNDLE_ITEMS:
             raise ValueError("invalid bundle items")
-        items_json = json.dumps([item.model_dump(mode="json") for item in items], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        items_json = json.dumps([item.model_dump(mode="json", exclude={"binding_json"}) for item in items], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         order_json = json.dumps(list(topological_order), separators=(",", ":"))
         if len(items_json) > 65536 or len(order_json) > 2048:
             raise ValueError("bundle payload exceeds storage bounds")
@@ -347,8 +354,13 @@ class SQLiteBundleStore:
                         "INSERT INTO bundle_item_claims(owner_id,plan_id,bundle_id) VALUES (?,?,?)",
                         (owner_id, item.plan_id, bundle_id),
                     )
+                    connection.execute(
+                        "INSERT INTO bundle_item_bindings(bundle_id,item_id,binding_json) VALUES (?,?,?)",
+                        (bundle_id, item.item_id, item.binding_json),
+                    )
                 connection.commit()
-                return self._record(connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone())
+                row = connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone()
+                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.IntegrityError:
@@ -367,7 +379,7 @@ class SQLiteBundleStore:
                 ).fetchone()
                 if row is None:
                     raise BundleNotFound("bundle not found")
-                return self._record(row)
+                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.Error:
@@ -415,18 +427,32 @@ class SQLiteBundleStore:
                 if cursor.rowcount != 1:
                     raise BundleConflict("bundle approval was concurrently consumed")
                 connection.commit()
-                return self._record(connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone())
+                row = connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone()\n                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.Error:
             raise BundleUnavailable("Bundle approval could not be committed.") from None
 
     @staticmethod
-    def _record(row: sqlite3.Row) -> BundleRecord:
+    def _items_json(connection: sqlite3.Connection, row: sqlite3.Row) -> str:
+        summaries = json.loads(row["items_json"])
+        bindings = {
+            value["item_id"]: value["binding_json"]
+            for value in connection.execute(
+                "SELECT item_id,binding_json FROM bundle_item_bindings WHERE bundle_id=?",
+                (row["bundle_id"],),
+            ).fetchall()
+        }
+        for item in summaries:
+            item["binding_json"] = bindings[item["item_id"]]
+        return json.dumps(summaries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    @staticmethod
+    def _record(row: sqlite3.Row, *, items_json: str | None = None) -> BundleRecord:
         return BundleRecord(
             bundle_id=row["bundle_id"], owner_id=row["owner_id"],
             session_digest=row["session_digest"], bundle_digest=row["bundle_digest"],
-            challenge_id=row["challenge_id"], state=row["state"], items_json=row["items_json"],
+            challenge_id=row["challenge_id"], state=row["state"], items_json=items_json if items_json is not None else row["items_json"],
             topological_order_json=row["topological_order_json"], created_at=row["created_at"],
             expires_at=row["expires_at"], approved_at=row["approved_at"], version=row["version"],
         )
