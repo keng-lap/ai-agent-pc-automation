@@ -307,7 +307,7 @@ def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
     assert coordinator.run_once() is True
     after_third = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
     states = {item["item_id"]: item["state"] for item in after_third["items"]}
-    assert states[first.item_id] == "FAILED"
+    assert states[first.item_id] == failure_state
     assert states[dependent.item_id] == "BLOCKED_DEPENDENCY"
     assert states[independent.item_id] == "SUCCEEDED"
     assert states[downstream.item_id] == "QUEUED"
