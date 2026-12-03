@@ -350,7 +350,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     )
     request = SimpleNamespace(
         state=SimpleNamespace(principal=principal, correlation_id="correlation"),
-        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, settings=SimpleNamespace(bundle_install_enabled=True), bundle_execution_available=True)),
+        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, settings=SimpleNamespace(bundle_install_enabled=True), bundle_execution_available=True, bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True))),
     )
     monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
     monkeypatch.setattr(api.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
