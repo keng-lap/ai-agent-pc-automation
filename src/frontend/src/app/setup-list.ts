@@ -424,7 +424,8 @@ export class SetupListComponent {
         next: (challenge) => {
           const expectedIds = created.map((item) => item.proposal.plan_id);
           const order = challenge.topological_order;
-          const positions = new Map(Array.isArray(order) ? order.map((id, position) => [id, position]) : []);
+          const positions = new Map<string, number>();
+          if (Array.isArray(order)) order.forEach((id, position) => positions.set(id, position));
           const orderValid = Array.isArray(order) && order.length === expectedIds.length
             && new Set(order).size === expectedIds.length
             && expectedIds.every((id) => positions.has(id))
