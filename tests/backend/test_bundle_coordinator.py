@@ -9,6 +9,7 @@ import pytest
 from agent_backend.approval_reservation_store import (
     ApprovalReservationBusy,
     ApprovalReservationConflict,
+    ApprovalReservationUnavailable,
     SQLiteApprovalReservationStore,
 )
 from agent_backend.bundle_coordinator import BundleCoordinator
@@ -166,6 +167,12 @@ def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path)
             now=now + timedelta(seconds=3),
         )
 
+    assert approval_store.claim_next_install(
+        worker_id="synthetic-bundle-disabled-test",
+        now=now + timedelta(seconds=4),
+        lease_seconds=60,
+        allow_bundle_jobs=False,
+    ) is None
     claimed = approval_store.claim_next_install(
         worker_id="synthetic-bundle-test",
         now=now + timedelta(seconds=4),
@@ -390,6 +397,20 @@ def test_reboot_required_install_holds_global_bundle_dispatch_slot(tmp_path: Pat
         now=now + timedelta(seconds=5),
     )
 
+    # A reboot hold survives lease expiry and blocks any subsequent queue claim.
+    assert approval_store.reconcile_expired_install_leases(
+        now=now + timedelta(minutes=3)
+    ) == 0
+    held = approval_store.get_install_job(
+        reservation_id=running.reservation_id,
+        owner_id=owner,
+    )
+    assert held.state == "REBOOT_REQUIRED"
+    assert approval_store.claim_next_install(
+        worker_id="synthetic-after-reboot-test",
+        now=now + timedelta(minutes=3),
+    ) is None
+
     with pytest.raises(ApprovalReservationBusy):
         approval_store.reserve_bundle_child(
             bundle_id=bundle_id,
@@ -399,3 +420,30 @@ def test_reboot_required_install_holds_global_bundle_dispatch_slot(tmp_path: Pat
             owner_id=owner,
             now=now + timedelta(seconds=6),
         )
+
+
+def test_temporary_job_status_store_failure_does_not_terminalize_bundle_child() -> None:
+    class _BundleStore:
+        def __init__(self):
+            self.recorded = []
+
+        def record_child_state(self, **kwargs):
+            self.recorded.append(kwargs)
+
+    class _ApprovalStore:
+        def get_install_job(self, **_kwargs):
+            raise ApprovalReservationUnavailable("temporary protected storage read failure")
+
+    bundle_store = _BundleStore()
+    coordinator = BundleCoordinator(
+        bundle_store=bundle_store,
+        approval_store=_ApprovalStore(),
+        owner_id="bundle-owner",
+    )
+    snapshot = {"bundle_id": "a" * 32}
+    item = {"item_id": "b" * 32, "reservation_id": "reservation-1"}
+
+    with pytest.raises(ApprovalReservationUnavailable):
+        coordinator._reconcile_child(snapshot, item)
+
+    assert bundle_store.recorded == []

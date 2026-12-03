@@ -828,9 +828,16 @@ class SQLiteApprovalReservationStore:
                     )
                 # A paused reboot bundle holds the single install slot across
                 # restarts and lease expiry until a separate verification path clears it.
-                paused = connection.execute(
-                    "SELECT 1 FROM bundle_execution_runs WHERE state='PAUSED_REBOOT' LIMIT 1"
+                bundle_schema = connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='bundle_execution_runs'"
                 ).fetchone()
+                paused = (
+                    connection.execute(
+                        "SELECT 1 FROM bundle_execution_runs WHERE state='PAUSED_REBOOT' LIMIT 1"
+                    ).fetchone()
+                    if bundle_schema is not None
+                    else None
+                )
                 if paused is not None:
                     connection.commit()
                     return None
