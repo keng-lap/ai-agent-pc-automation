@@ -84,6 +84,9 @@ ALLOWED_FIELDS = {
     "provider_error_code",
     "exception_type",
     "error_type",
+    "execution_outcome",
+    "verification_attempts",
+    "verification_result",
     "stack",
 }
 
@@ -138,6 +141,32 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
                         continue
                 elif key in {"source_url", "manifest_url", "release_url"}:
                     if not isinstance(value, str) or not _safe_source_url(value):
+                        continue
+                elif key in {
+                    "exit_code", "verification_attempts", "execution_outcome",
+                    "verification_result", "error_type",
+                }:
+                    if key == "exit_code" and (
+                        type(value) is not int or value < 0 or value > 0xFFFFFFFF
+                    ):
+                        continue
+                    if key == "verification_attempts" and (
+                        type(value) is not int or value < 1 or value > 10
+                    ):
+                        continue
+                    if key == "execution_outcome" and value not in {
+                        "EXITED_ZERO", "EXITED_NONZERO", "TIMED_OUT", "CANCELLED",
+                        "EXIT_CODE_UNAVAILABLE", "LAUNCH_OR_CONTAINMENT_ERROR",
+                    }:
+                        continue
+                    if key == "verification_result" and value not in {
+                        "PRESENT", "ABSENT", "UNKNOWN"
+                    }:
+                        continue
+                    if key == "error_type" and (
+                        not isinstance(value, str)
+                        or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", value)
+                    ):
                         continue
                 elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
                     type(value) is not int or value < 0 or value > 600_000

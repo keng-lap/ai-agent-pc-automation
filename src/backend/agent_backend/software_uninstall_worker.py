@@ -161,8 +161,46 @@ class SoftwareUninstallWorker:
             result = self._executor(
                 binding, timeout_seconds=600, cancel_event=self._stop
             )
-        except (OSError, WinGetUninstallExecutionError):
+        except (OSError, WinGetUninstallExecutionError) as exc:
+            emit_event(
+                event_code="UNINSTALL_EXECUTION_COMPLETED",
+                component="uninstall_worker",
+                stage="execution",
+                correlation=reservation_id,
+                severity="ERROR",
+                fields={
+                    "package_id": binding.package_id,
+                    "execution_outcome": "LAUNCH_OR_CONTAINMENT_ERROR",
+                    "error_type": type(exc).__name__,
+                },
+            )
             return self._transition(reservation_id, "UNKNOWN", "EXECUTION_OUTCOME_AMBIGUOUS")
+
+        if result.timed_out:
+            execution_outcome = "TIMED_OUT"
+        elif result.cancelled:
+            execution_outcome = "CANCELLED"
+        elif result.exit_code is None:
+            execution_outcome = "EXIT_CODE_UNAVAILABLE"
+        elif result.exit_code == 0:
+            execution_outcome = "EXITED_ZERO"
+        else:
+            execution_outcome = "EXITED_NONZERO"
+        emit_event(
+            event_code="UNINSTALL_EXECUTION_COMPLETED",
+            component="uninstall_worker",
+            stage="execution",
+            correlation=reservation_id,
+            severity="WARNING" if execution_outcome != "EXITED_ZERO" else "INFO",
+            fields={
+                "package_id": binding.package_id,
+                "execution_outcome": execution_outcome,
+                "exit_code": result.exit_code,
+                "timed_out": result.timed_out,
+                "cancelled": result.cancelled,
+            },
+        )
+
         if heartbeat_failed.is_set():
             return {"reservation_id": reservation_id, "state": "UNKNOWN"}
         if result.timed_out or result.cancelled or result.exit_code is None:
@@ -171,14 +209,31 @@ class SoftwareUninstallWorker:
             reservation_id, worker_id=self._worker_id, target="VERIFYING"
         )
         present = None
+        verification_attempts = 0
         for attempt in range(self._postcheck_attempts):
             if heartbeat_failed.is_set() or self._stop.is_set():
                 return self._transition(reservation_id, "UNKNOWN", "POSTCHECK_INTERRUPTED")
+            verification_attempts = attempt + 1
             present = self._package_presence_verifier(binding)
             if present is False:
                 break
             if attempt + 1 < self._postcheck_attempts and self._postcheck_interval_seconds:
                 time.sleep(self._postcheck_interval_seconds)
+        verification_result = (
+            "PRESENT" if present is True else "ABSENT" if present is False else "UNKNOWN"
+        )
+        emit_event(
+            event_code="UNINSTALL_POSTCHECK_COMPLETED",
+            component="uninstall_worker",
+            stage="verification",
+            correlation=reservation_id,
+            severity="WARNING" if present is not False else "INFO",
+            fields={
+                "package_id": binding.package_id,
+                "verification_attempts": verification_attempts,
+                "verification_result": verification_result,
+            },
+        )
         if heartbeat_failed.is_set() or self._stop.is_set():
             return self._transition(reservation_id, "UNKNOWN", "POSTCHECK_INTERRUPTED")
         if present is False and result.exit_code == 0:
