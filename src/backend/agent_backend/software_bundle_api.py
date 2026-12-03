@@ -7,9 +7,10 @@ installers; dispatch belongs to the separately bounded F5 coordinator.
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -130,7 +131,7 @@ def _bundle_store(request: Request) -> SQLiteBundleStore:
 
 def _validated_record_items(record, *, owner_id: str) -> tuple[tuple[BundleItemBinding, ...], tuple[str, ...]]:
     try:
-        items = tuple(BundleItemBinding.model_validate(item) for item in json.loads(record.items_json))
+        items = tuple(BundleItemBinding.model_validate_json(json.dumps(item)) for item in json.loads(record.items_json))
         stored_order = tuple(json.loads(record.topological_order_json))
         computed_order = validate_dependency_order(items)
         computed_digest = canonical_bundle_digest(
