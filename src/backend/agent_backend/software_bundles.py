@@ -23,7 +23,7 @@ MIN_BUNDLE_ITEMS = 2
 MAX_BUNDLE_ITEMS = 20
 MAX_ACTIVE_BUNDLES = 64
 BUNDLE_APPROVAL_TTL = timedelta(minutes=2)
-BUNDLE_RETENTION = timedelta(days=7)
+MAX_STORED_BUNDLES = 512
 _DIGEST = r"^[0-9a-f]{64}$"
 _ID = r"^[0-9a-f]{32}$"
 
@@ -320,25 +320,10 @@ class SQLiteBundleStore:
 
     def _prune_expired(self, connection: sqlite3.Connection, *, now: datetime) -> None:
         now_text = _utc(now)
-        retention_cutoff = _utc(now - BUNDLE_RETENTION)
         connection.execute(
             """UPDATE bundle_records SET state='EXPIRED',version=version+1
             WHERE state='AWAITING_APPROVAL' AND expires_at<=?""",
             (now_text,),
-        )
-        connection.execute(
-            """DELETE FROM bundle_records
-            WHERE created_at<=? AND (
-                state IN ('EXPIRED','REVOKED')
-                OR EXISTS (
-                    SELECT 1 FROM bundle_execution_runs r
-                    WHERE r.bundle_id=bundle_records.bundle_id
-                    AND r.state IN (
-                        'SUCCEEDED','COMPLETED_WITH_FAILURES','COMPLETED_WITH_UNKNOWN','FAILED','BLOCKED'
-                    )
-                )
-            )""",
-            (retention_cutoff,),
         )
 
     def create_pending(
@@ -379,6 +364,12 @@ class SQLiteBundleStore:
                 ).fetchone()[0]
                 if active >= MAX_ACTIVE_BUNDLES:
                     raise BundleConflict("active bundle capacity reached")
+                stored_count = connection.execute(
+                    "SELECT COUNT(*) FROM bundle_records WHERE owner_id=?",
+                    (owner_id,),
+                ).fetchone()[0]
+                if stored_count >= MAX_STORED_BUNDLES:
+                    raise BundleConflict("bundle record capacity reached; retention policy must be configured")
                 for item in items:
                     existing = connection.execute(
                         "SELECT 1 FROM bundle_item_claims WHERE owner_id=? AND plan_id=?",
