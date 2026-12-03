@@ -656,6 +656,10 @@ class SQLiteBundleStore:
                 (row["bundle_id"],),
             ).fetchall()
         }
+        if not bindings:
+            # Legacy rows remain readable from their immutable original summary.
+            # They are never backfilled into executable binding rows.
+            return row["items_json"]
         try:
             for item in summaries:
                 item["binding_json"] = bindings[item["item_id"]]

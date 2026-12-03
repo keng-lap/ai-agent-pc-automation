@@ -752,7 +752,7 @@ class SQLiteApprovalReservationStore:
                 expired = connection.execute(
                     """
                     SELECT reservation_id FROM install_execution_jobs
-                    WHERE state IN ('CLAIMED','RUNNING','VERIFYING','REBOOT_REQUIRED')
+                    WHERE state IN ('CLAIMED','RUNNING','VERIFYING')
                       AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
                     """,
                     (timestamp,),
@@ -786,7 +786,8 @@ class SQLiteApprovalReservationStore:
             ) from None
 
     def claim_next_install(
-        self, *, worker_id: str, now: datetime | None = None, lease_seconds: int = 60
+        self, *, worker_id: str, now: datetime | None = None, lease_seconds: int = 60,
+        allow_bundle_jobs: bool = True,
     ) -> InstallExecutionJob | None:
         """Atomically claim one queued install. A lost lease becomes UNKNOWN, never retried."""
         _identity(worker_id, "worker_id")
@@ -801,7 +802,7 @@ class SQLiteApprovalReservationStore:
                 expired = connection.execute(
                     """
                     SELECT reservation_id FROM install_execution_jobs
-                    WHERE state IN ('CLAIMED','RUNNING','VERIFYING','REBOOT_REQUIRED')
+                    WHERE state IN ('CLAIMED','RUNNING','VERIFYING')
                       AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
                     """,
                     (timestamp,),
@@ -825,12 +826,32 @@ class SQLiteApprovalReservationStore:
                         """,
                         (row["reservation_id"], timestamp),
                     )
+                # A paused reboot bundle holds the single install slot across
+                # restarts and lease expiry until a separate verification path clears it.
+                paused = connection.execute(
+                    "SELECT 1 FROM bundle_execution_runs WHERE state='PAUSED_REBOOT' LIMIT 1"
+                ).fetchone()
+                if paused is not None:
+                    connection.commit()
+                    return None
+                active = connection.execute(
+                    """SELECT 1 FROM install_execution_jobs
+                    WHERE state IN ('CLAIMED','RUNNING','VERIFYING','REBOOT_REQUIRED')
+                    LIMIT 1"""
+                ).fetchone()
+                if active is not None:
+                    connection.commit()
+                    return None
                 row = connection.execute(
                     """
-                    SELECT * FROM install_execution_jobs
-                    WHERE state='QUEUED' AND attempts=0
-                    ORDER BY created_at, reservation_id LIMIT 1
-                    """
+                    SELECT jobs.* FROM install_execution_jobs AS jobs
+                    INNER JOIN job_reservations AS reservations
+                        ON reservations.reservation_id=jobs.reservation_id
+                    WHERE jobs.state='QUEUED' AND jobs.attempts=0
+                      AND (? = 1 OR reservations.idempotency_key NOT LIKE 'bundle:%')
+                    ORDER BY jobs.created_at, jobs.reservation_id LIMIT 1
+                    """,
+                    (1 if allow_bundle_jobs else 0,),
                 ).fetchone()
                 if row is None:
                     connection.commit()
@@ -1185,14 +1206,16 @@ class SQLiteApprovalReservationStore:
         _identity(owner_id, "owner_id")
         _hex(session_binding_digest, _DIGEST_LENGTH, "session_binding_digest")
         session_id = f"bundle:{bundle_id}"
-        current_time = now or self._clock()
-        timestamp = _timestamp(current_time)
         idempotency_key = f"bundle:{bundle_id}:{item_id}"
         approval_id = uuid.uuid4().hex
         reservation_id = str(uuid.uuid4())
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
+                # Production admission time is sampled after the write lock is held,
+                # so lock wait cannot make stale evidence appear fresh.
+                current_time = now if now is not None else self._clock()
+                timestamp = _timestamp(current_time)
                 parent = connection.execute(
                     "SELECT * FROM bundle_records WHERE bundle_id=? AND owner_id=?",
                     (bundle_id, owner_id),
@@ -1222,12 +1245,17 @@ class SQLiteApprovalReservationStore:
                 if child["item_id"] != child["plan_id"]:
                     raise ApprovalReservationConflict("bundle child identity does not match its plan")
                 active_job = connection.execute(
-                    """SELECT 1 FROM install_execution_jobs WHERE owner_id=?
-                    AND state IN ('QUEUED','CLAIMED','STARTING','RUNNING','VERIFYING','REBOOT_REQUIRED') LIMIT 1""",
-                    (owner_id,),
+                    """SELECT 1 FROM install_execution_jobs
+                    WHERE state IN ('QUEUED','CLAIMED','STARTING','RUNNING','VERIFYING','REBOOT_REQUIRED') LIMIT 1"""
+                ,
                 ).fetchone()
                 if active_job is not None:
                     raise ApprovalReservationBusy("another install job owns the execution slot")
+                paused_bundle = connection.execute(
+                    "SELECT 1 FROM bundle_execution_runs WHERE state='PAUSED_REBOOT' LIMIT 1"
+                ).fetchone()
+                if paused_bundle is not None:
+                    raise ApprovalReservationBusy("a bundle is paused pending post-reboot verification")
                 evidence_row = connection.execute(
                     """SELECT binding_json FROM bundle_item_bindings
                     WHERE bundle_id=? AND item_id=?""",
