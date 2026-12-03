@@ -129,6 +129,11 @@
             <span class="uninstall-job__indicator" aria-hidden="true"></span>
           </div>
           @if (currentJob.result_code) { <code>{{ currentJob.result_code }}</code> }
+          @if (currentJob.state === 'VERIFYING') {
+            <p class="uninstall-job__detail">{{ isThai()
+              ? 'ระบบกำลังรอผลตรวจจากรายการ WinGet อีกครั้ง โดยจะตรวจสอบแบบอ่านอย่างเดียวและไม่ส่งคำสั่งถอนซ้ำ'
+              : 'Waiting for another read-only WinGet inventory check. No additional uninstall command will be sent.' }}</p>
+          }
           @if (currentJob.state === 'UNKNOWN') {
             <p class="uninstall-warning" role="alert">{{ isThai() ? 'อย่าลองถอนซ้ำจนกว่าจะตรวจสอบสถานะการติดตั้งด้วยตนเอง' : 'Do not retry until the installed state has been manually reconciled.' }}</p>
           }

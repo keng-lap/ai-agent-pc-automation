@@ -125,7 +125,7 @@ Proposed states:
 
 `QUEUED → CLAIMED → RUNNING → VERIFYING → SUCCEEDED | FAILED | UNKNOWN`
 
-- One attempt only; no automatic retry.
+- One uninstall execution attempt only; no automatic retry of the side-effecting WinGet command. Read-only post-uninstall inventory verification may be repeated within a fixed bound.
 - Atomic claim with worker lease, heartbeat, versioned transitions, and owner-scoped status lookup.
 - Immutable job payload binds action, owner, plan ID/digest, Package ID, version, scope, source, and approval digest.
 - Dedicated worker class: `SoftwareUninstallWorker`.
@@ -138,11 +138,17 @@ Proposed WinGet invocation is a fixed argument vector using exact `--id`, `--exa
 
 ## 7. Post-uninstall verification
 
-- Query installed state again using the exact Package ID and scope.
-- `SUCCEEDED` only when the exact selected package is positively absent.
-- `FAILED` only when the worker can positively establish that the uninstall was rejected before changing state or the exact package remains installed with a conclusive failure.
-- `UNKNOWN` for timeout, process/containment failure, unparseable inventory, storage/lease failure, or any ambiguous outcome.
-- Never auto-retry `UNKNOWN`; show the user that they must refresh inventory before deciding what to do next.
+Threat analysis and verification test mapping: `docs/threat-models/P6-611-POST-UNINSTALL-VERIFICATION.md`.
+
+- After the single WinGet execution attempt completes, transition the job to `VERIFYING` and query installed state using the exact Package ID and version.
+- Allow up to five read-only inventory checks, two seconds apart, to tolerate inventory propagation delay. The worker may use a lower bound in deterministic tests; production defaults remain five checks / two-second spacing. The constructor rejects more than ten checks and intervals above 30 seconds.
+- Keep the job in `VERIFYING` during these checks. The UI must explain that it is waiting for another read-only inventory check and that no additional uninstall command will be sent.
+- Stop checking immediately when the exact approved package version is positively absent.
+- `SUCCEEDED` only when the exact selected package is positively absent and the execution result is not ambiguous.
+- `FAILED` when the exact approved package version remains present after the bounded checks.
+- `UNKNOWN` for timeout, process/containment failure, unparseable inventory after the bounded checks, storage/lease failure, cancellation, or any ambiguous outcome.
+- Never auto-retry the side-effecting uninstall command or `UNKNOWN`; after an ambiguous terminal result, the user must refresh inventory before deciding what to do next.
+- No `ACTION_REQUIRED` / user-click state is introduced: the fixed WinGet invocation uses `--silent` and `--disable-interactivity`, so a required interactive confirmation must not be inferred without concrete execution evidence.
 - A nonzero exit code alone is not sufficient to determine whether the package was removed.
 
 ## 8. API proposal

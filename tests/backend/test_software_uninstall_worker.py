@@ -130,6 +130,7 @@ def test_worker_marks_ambiguous_postcheck_unknown_without_retry():
             executions.append(approved) or FakeExecutionResult(exit_code=0)
         ),
         package_presence_verifier=lambda approved: None,
+        postcheck_interval_seconds=0,
     )
 
     result = worker.run_once()
@@ -149,6 +150,7 @@ def test_worker_does_not_claim_success_when_package_still_present():
         inventory_reader=lambda: (inventory_candidate(binding),),
         executor=lambda approved, **kwargs: FakeExecutionResult(exit_code=0),
         package_presence_verifier=lambda approved: True,
+        postcheck_interval_seconds=0,
     )
 
     result = worker.run_once()
@@ -197,3 +199,110 @@ def test_postcheck_is_ambiguous_when_remaining_package_version_is_unknown():
     assert verify_exact_package_presence(
         binding, inventory_reader=lambda: (unknown_version,)
     ) is None
+
+
+def test_worker_rechecks_read_only_inventory_until_exact_package_is_absent():
+    binding = make_binding()
+    store = FakeStore(binding)
+    checks = []
+    executions = []
+
+    def verify(approved):
+        assert approved == binding
+        checks.append(len(checks) + 1)
+        return len(checks) < 3
+
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: (
+            executions.append(approved) or FakeExecutionResult(exit_code=0)
+        ),
+        package_presence_verifier=verify,
+        postcheck_attempts=5,
+        postcheck_interval_seconds=0,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "SUCCEEDED"
+    assert len(checks) == 3
+    assert executions == [binding]
+    assert [state for state, _ in store.transitions] == [
+        "RUNNING", "VERIFYING", "SUCCEEDED"
+    ]
+
+
+def test_worker_fails_after_bounded_read_only_checks_when_package_remains():
+    binding = make_binding()
+    store = FakeStore(binding)
+    checks = []
+    executions = []
+
+    def verify(approved):
+        assert approved == binding
+        checks.append(approved)
+        return True
+
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: (
+            executions.append(approved) or FakeExecutionResult(exit_code=0)
+        ),
+        package_presence_verifier=verify,
+        postcheck_attempts=4,
+        postcheck_interval_seconds=0,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "FAILED"
+    assert result["result_code"] == "PACKAGE_STILL_PRESENT"
+    assert len(checks) == 4
+    assert executions == [binding]
+    assert worker.run_once() is None
+
+
+def test_worker_stays_unknown_when_all_bounded_postchecks_are_ambiguous():
+    binding = make_binding()
+    store = FakeStore(binding)
+    checks = []
+    executions = []
+
+    def verify(approved):
+        checks.append(approved)
+
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: (
+            executions.append(approved) or FakeExecutionResult(exit_code=0)
+        ),
+        package_presence_verifier=verify,
+        postcheck_attempts=3,
+        postcheck_interval_seconds=0,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "UNKNOWN"
+    assert result["result_code"] == "POSTCHECK_RESULT_AMBIGUOUS"
+    assert len(checks) == 3
+    assert executions == [binding]
+
+
+def test_worker_rejects_unbounded_postcheck_configuration():
+    binding = make_binding()
+    store = FakeStore(binding)
+
+    try:
+        SoftwareUninstallWorker(store, postcheck_attempts=11)
+    except ValueError as exc:
+        assert str(exc) == "postcheck_attempts must be between 1 and 10"
+    else:
+        raise AssertionError("unbounded postcheck attempts must be rejected")
+
