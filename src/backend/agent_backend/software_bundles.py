@@ -507,7 +507,7 @@ class SQLiteBundleStore:
                 if run is None:
                     raise BundleNotFound("bundle execution not found")
                 parent = connection.execute(
-                    "SELECT bundle_digest,topological_order_json FROM bundle_records WHERE bundle_id=? AND owner_id=?",
+                    "SELECT bundle_digest,session_digest,topological_order_json FROM bundle_records WHERE bundle_id=? AND owner_id=?",
                     (bundle_id, owner_id),
                 ).fetchone()
                 if parent is None:
@@ -521,6 +521,7 @@ class SQLiteBundleStore:
                     "bundle_id": bundle_id,
                     "owner_id": owner_id,
                     "bundle_digest": parent["bundle_digest"],
+                    "session_binding_digest": parent["session_digest"],
                     "state": run["state"],
                     "current_item_id": run["current_item_id"],
                     "version": run["version"],
