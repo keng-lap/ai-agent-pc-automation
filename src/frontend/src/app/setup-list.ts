@@ -81,10 +81,10 @@ interface CreatedBundleChild {
             }
             @if (row.status === 'EXCLUDED') {
               <p class="muted">{{ isThai() ? 'รายการนี้ถูกแยกออกจากชุดเตรียมเครื่อง' : 'This item is excluded from the setup list.' }}</p>
-              <button type="button" class="secondary" (click)="restore(row.key)">{{ isThai() ? 'นำกลับเข้ารายการ' : 'Restore item' }}</button>
+              <button type="button" class="secondary" [disabled]="busy() || locked()" (click)="restore(row.key)">{{ isThai() ? 'นำกลับเข้ารายการ' : 'Restore item' }}</button>
             } @else {
             @if (row.status === 'PROPOSED' || row.status === 'BLOCKED') {
-              <button type="button" class="secondary" [disabled]="busy()" (click)="discover(row.key)">{{ isThai() ? 'ค้นหาแหล่งโปรแกรม' : 'Discover package' }}</button>
+              <button type="button" class="secondary" [disabled]="busy() || locked()" (click)="discover(row.key)">{{ isThai() ? 'ค้นหาแหล่งโปรแกรม' : 'Discover package' }}</button>
             }
             @if (row.error) { <p class="error" role="alert">{{ row.error }}</p> }
 
@@ -94,7 +94,7 @@ interface CreatedBundleChild {
                   <strong>{{ isThai() ? 'เลือก Candidate จาก Backend' : 'Select a backend candidate' }}</strong>
                   @for (candidate of search.candidates; track $index) {
                     @if (candidate.source === 'microsoft-winget-source2') {
-                      <button type="button" class="candidate" [disabled]="busy()" (click)="selectCandidate(row.key, candidate)">
+                      <button type="button" class="candidate" [disabled]="busy() || locked()" (click)="selectCandidate(row.key, candidate)">
                         <span><strong>{{ candidate.name }}</strong><small>{{ candidate.package_id }} · WinGet · {{ candidate.latest_version }}</small></span><span>เลือก</span>
                       </button>
                     } @else {
@@ -113,23 +113,23 @@ interface CreatedBundleChild {
             @if (row.status === 'VERSION_REQUIRED' || row.status === 'RESOLVED') {
               <div class="selectors">
                 <label>{{ isThai() ? 'เวอร์ชัน' : 'Version' }}
-                  <select [value]="row.selectedVersion" (change)="setVersion(row.key, $any($event.target).value)">
+                  <select [disabled]="locked()" [value]="row.selectedVersion" (change)="setVersion(row.key, $any($event.target).value)">
                     <option value="">{{ isThai() ? 'เลือกเวอร์ชัน' : 'Select a version' }}</option>
                     @for (version of row.versions; track version) { <option [value]="version">{{ version }}</option> }
                   </select>
                 </label>
                 <label>{{ isThai() ? 'สถาปัตยกรรม' : 'Architecture' }}
-                  <select [value]="row.architecture" (change)="setArchitecture(row.key, $any($event.target).value)">
+                  <select [disabled]="locked()" [value]="row.architecture" (change)="setArchitecture(row.key, $any($event.target).value)">
                     <option value="x64">x64</option><option value="x86">x86</option><option value="arm64">ARM64</option>
                   </select>
                 </label>
                 <label>{{ isThai() ? 'ขอบเขต' : 'Scope' }}
-                  <select [value]="row.scope" (change)="setScope(row.key, $any($event.target).value)">
+                  <select [disabled]="locked()" [value]="row.scope" (change)="setScope(row.key, $any($event.target).value)">
                     <option value="user">{{ isThai() ? 'ผู้ใช้ปัจจุบัน' : 'Current user' }}</option>
                     <option value="machine">{{ isThai() ? 'ทั้งเครื่อง' : 'Machine-wide' }}</option>
                   </select>
                 </label>
-                <button type="button" [disabled]="busy() || !row.selectedVersion" (click)="verifyVersion(row.key)">{{ isThai() ? 'ตรวจสอบเวอร์ชันนี้' : 'Resolve this version' }}</button>
+                <button type="button" [disabled]="busy() || locked() || !row.selectedVersion" (click)="verifyVersion(row.key)">{{ isThai() ? 'ตรวจสอบเวอร์ชันนี้' : 'Resolve this version' }}</button>
               </div>
             }
 
@@ -141,7 +141,7 @@ interface CreatedBundleChild {
                 <span>{{ isThai() ? 'สถานะ' : 'Status' }}: {{ candidate.status }} · {{ candidate.limitations.join(', ') || (isThai() ? 'ไม่มีข้อจำกัดที่รายงาน' : 'No reported limitations') }}</span>
               </div>
             }
-            <button type="button" class="remove" (click)="remove(row.key)">{{ isThai() ? 'แยกรายการนี้ออก' : 'Exclude from setup' }}</button>
+            <button type="button" class="remove" [disabled]="busy() || locked()" (click)="remove(row.key)">{{ isThai() ? 'แยกรายการนี้ออก' : 'Exclude from setup' }}</button>
             }
           </article>
         }
@@ -149,8 +149,8 @@ interface CreatedBundleChild {
 
       <div class="add-row">
         <label for="setup-add">{{ isThai() ? 'เพิ่มรายการเอง' : 'Add a package suggestion' }}</label>
-        <div><input id="setup-add" maxlength="256" [value]="newName()" (input)="newName.set($any($event.target).value)" [placeholder]="isThai() ? 'ชื่อโปรแกรม' : 'Package name'" />
-          <button type="button" class="secondary" [disabled]="rows().length >= 20 || !newName().trim()" (click)="add()">{{ isThai() ? 'เพิ่ม' : 'Add' }}</button></div>
+        <div><input id="setup-add" maxlength="256" [disabled]="busy() || locked()" [value]="newName()" (input)="newName.set($any($event.target).value)" [placeholder]="isThai() ? 'ชื่อโปรแกรม' : 'Package name'" />
+          <button type="button" class="secondary" [disabled]="busy() || locked() || rows().length >= 20 || !newName().trim()" (click)="add()">{{ isThai() ? 'เพิ่ม' : 'Add' }}</button></div>
       </div>
       <footer class="review-footer">
         <span class="muted">{{ isThai() ? 'ต้องตรวจสอบเวอร์ชันของทุกรายการก่อนสร้าง Bundle' : 'Resolve every included item before creating a bundle.' }}</span>
@@ -277,7 +277,7 @@ export class SetupListComponent {
   }
   protected discover(key: number): void {
     const row = this.rows().find((item) => item.key === key);
-    if (!row || this.busy() || row.status === 'SEARCHING') return;
+    if (!row || this.busy() || this.locked() || row.status === 'SEARCHING') return;
     this.invalidateReview();
     this.patch(key, { status: 'SEARCHING', error: undefined, search: undefined, selectedCandidate: undefined, result: undefined });
     this.busy.set(true);
@@ -314,7 +314,7 @@ export class SetupListComponent {
   protected selectCandidate(key: number, candidate: Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>): void {
     const row = this.rows().find((item) => item.key === key);
     const trustedCandidate = row?.search?.candidates.find((item) => item.source === 'microsoft-winget-source2' && item.package_id === candidate.package_id);
-    if (!row || this.busy() || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
+    if (!row || this.busy() || this.locked() || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
     this.invalidateReview();
     this.patch(key, { status: 'LOADING_VERSIONS', selectedCandidate: trustedCandidate, versions: [], selectedVersion: '', result: undefined, error: undefined });
     this.busy.set(true);
@@ -342,12 +342,12 @@ export class SetupListComponent {
         && typeof result.candidate.architecture === 'string' && typeof result.candidate.scope === 'string'
         && Array.isArray(result.candidate.limitations)));
   }
-  protected setVersion(key: number, version: string): void { this.invalidateReview(); this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
-  protected setArchitecture(key: number, value: string): void { if (['x86', 'x64', 'arm64'].includes(value)) { this.invalidateReview(); this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); } }
-  protected setScope(key: number, value: string): void { if (value === 'user' || value === 'machine') { this.invalidateReview(); this.patch(key, { scope: value, result: undefined, status: 'VERSION_REQUIRED' }); } }
+  protected setVersion(key: number, version: string): void { if (this.locked() || this.busy()) return; this.invalidateReview(); this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
+  protected setArchitecture(key: number, value: string): void { if (!this.locked() && !this.busy() && ['x86', 'x64', 'arm64'].includes(value)) { this.invalidateReview(); this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); } }
+  protected setScope(key: number, value: string): void { if (!this.locked() && !this.busy() && (value === 'user' || value === 'machine')) { this.invalidateReview(); this.patch(key, { scope: value, result: undefined, status: 'VERSION_REQUIRED' }); } }
   protected verifyVersion(key: number): void {
     const row = this.rows().find((item) => item.key === key);
-    if (!row?.selectedCandidate || !row.selectedVersion || this.busy()) return;
+    if (!row?.selectedCandidate || !row.selectedVersion || this.busy() || this.locked()) return;
     this.invalidateReview();
     this.patch(key, { status: 'VERIFYING', result: undefined, error: undefined });
     this.busy.set(true);
