@@ -513,7 +513,7 @@ class SQLiteBundleStore:
                 if parent is None:
                     raise BundleNotFound("bundle not found")
                 items = connection.execute(
-                    """SELECT * FROM bundle_execution_items WHERE bundle_id=?
+                    """SELECT i.*,b.binding_json FROM bundle_execution_items i JOIN bundle_item_bindings b ON b.bundle_id=i.bundle_id AND b.item_id=i.item_id WHERE i.bundle_id=?
                     ORDER BY ordinal,item_id""",
                     (bundle_id,),
                 ).fetchall()
@@ -536,6 +536,7 @@ class SQLiteBundleStore:
                         "state": row["state"],
                         "reservation_id": row["reservation_id"],
                         "result_code": row["result_code"],
+                        "binding_json": row["binding_json"],
                         "version": row["version"],
                     } for row in items),
                 }
