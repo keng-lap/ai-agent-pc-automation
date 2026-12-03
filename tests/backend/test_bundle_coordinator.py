@@ -143,7 +143,7 @@ def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path)
             now=now + timedelta(seconds=2),
         )
 
-    approval_store.reserve_bundle_child(
+    first_receipt = approval_store.reserve_bundle_child(
         bundle_id=bundle_id,
         bundle_digest=digest,
         session_binding_digest=session_hash,
@@ -352,7 +352,7 @@ def test_reboot_required_install_holds_global_bundle_dispatch_slot(tmp_path: Pat
         tmp_path / "reboot-lock.sqlite3",
         (first, second),
     )
-    first_receipt = approval_store.reserve_bundle_child(
+    approval_store.reserve_bundle_child(
         bundle_id=bundle_id,
         bundle_digest=digest,
         session_binding_digest=session_hash,
