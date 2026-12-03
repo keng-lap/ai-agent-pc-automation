@@ -1,6 +1,6 @@
 # P6-612-A — Multi-Program Setup Bundle Contract
 
-- **Status:** Draft design proposal; not a runtime capability or execution authorization
+- **Status:** Reconciled design contract proposal; runtime capability and execution remain separately gated
 - **Base:** main at 778f72cdd601d64edcabdc9df664eadf57a5b3fb
 - **Branch:** docs/P6-612-A-multi-program-setup-contract
 - **Scope:** Define the backend-owned contract and invariants for proposing, reviewing, and tracking a multi-program setup bundle
@@ -129,13 +129,15 @@ Readiness and execution outcome are separate dimensions; a READY item is not app
 
 - DRAFT: being assembled; no review snapshot.
 - REVIEW_REQUIRED: all included items have a reviewable state, but no approval has been consumed.
-- APPROVED_PARTIAL: only if a future explicit product decision permits item-by-item approval; otherwise this state is forbidden.
-- APPROVED: only when every included executable item has its own valid exact-action approval under an authorized capability.
+- AWAITING_BUNDLE_APPROVAL: the exact immutable bundle revision is ready for one bundle-wide approval; no child is authorized yet.
+- APPROVED: one valid, unconsumed bundle authorization is bound to the exact bundle digest and owner. Child dispatch remains sequential and individually revalidated.
 - IN_PROGRESS: at least one child job is active.
-- PARTIAL: terminal mixture of successful and unsuccessful child outcomes.
-- SUCCEEDED: every included item completed and independently verified.
-- FAILED: no included item succeeded and the bundle reached a terminal failure.
-- RECONCILIATION_REQUIRED: at least one item is UNKNOWN or otherwise cannot be safely classified.
+- SUCCEEDED: every included executable item is independently verified SUCCEEDED.
+- COMPLETED_WITH_FAILURES: eligible processing is complete; at least one definitive FAILED or BLOCKED_DEPENDENCY child exists and no child remains UNKNOWN.
+- COMPLETED_WITH_UNKNOWN: eligible independent processing is complete and at least one child remains UNKNOWN; this takes precedence over COMPLETED_WITH_FAILURES.
+- FAILED: no included executable item succeeded and all attempted items failed definitively, with no UNKNOWN and no unresolved dependency state.
+- BLOCKED: bundle-level authorization, policy, evidence, storage, or audit uncertainty prevents further safe dispatch.
+- PAUSED_REBOOT: a child requires reboot and post-reboot verification before progression.
 
 No UI or provider response may set authoritative state.
 
@@ -143,8 +145,8 @@ No UI or provider response may set authoritative state.
 
 1. The review snapshot must show each included item's exact backend-resolved package ID, source, version, architecture, scope, publisher/trust evidence summary, dependencies, and exclusions.
 2. Any change to an item, version, source, scope, architecture, dependency graph, or included/excluded set invalidates the review digest and every approval bound to the prior revision.
-3. Approval is per exact item/action unless a future Product Owner decision explicitly defines a different safe approval model. A bundle-level click must not imply blanket approval.
-4. Approval consumption, durable job creation, and item identity binding must use the existing approved authorization boundary; this contract does not define a replacement.
+3. Approval is one bundle-wide, one-use TOTP challenge bound to the exact immutable bundle revision, owner/session, and digest. It authorizes only the exact included READY WinGet child actions enumerated in that digest; it is not a reusable bearer token and is never exposed to the browser.
+4. Before each child dispatch, the backend must revalidate bundle authorization, exact child membership/digest, and the existing P6-609-C package-specific release authorization, Publisher Trust, and install preconditions. It then atomically reserves exactly one child. Existing single-item approval semantics remain unchanged and must not be weakened.
 5. No approval or execution capability may be inferred from a successful discovery, dry run, bundle preview, or prior item approval.
 6. A denied, stale, mismatched, expired, replayed, or ambiguous approval fails closed and must not dispatch a child worker.
 7. An item that is UNKNOWN must be reconciled against actual state before any further attempt. Never automatically retry it.
@@ -153,10 +155,12 @@ No UI or provider response may set authoritative state.
 
 - Dependencies are backend-validated references between canonical bundle items.
 - Reject cycles and missing dependencies before review.
-- A child item may be dispatched only after all required dependencies have reached their required verified terminal state.
-- Independent items may be considered for concurrency only after explicit concurrency limits, resource constraints, and worker isolation are designed and tested. Initial implementation should serialize by default.
+- A child item may be dispatched only after all required dependencies are independently verified SUCCEEDED.
+- Process one child at a time in backend-computed deterministic topological order; never dispatch in parallel.
+- FAILED, UNKNOWN, BLOCKED, or CANCELLED outcomes block only dependent descendants. Continue with later items that are independent of the failed/unknown branch while the bundle authorization, evidence, policy, storage, and audit state remain valid.
+- REBOOT_REQUIRED pauses the bundle until post-reboot verification resolves the child.
 - Failure of one item must not erase successful child evidence or silently mark dependent items successful.
-- Dependent items become blocked when a required dependency fails or is unknown.
+- Dependent items become BLOCKED_DEPENDENCY when any required dependency is not independently verified SUCCEEDED.
 - No automatic rollback/uninstall of successful items. Any compensating action is a separate capability and approval.
 
 ## 8. Parent/child job reporting
@@ -184,7 +188,7 @@ A future implementation may represent a bundle run as one parent operational rec
 2. The document clearly distinguishes provider proposal, backend-resolved bundle plan, review snapshot, approval, execution, and verification.
 3. Package identity, source, exact version, trust evidence, dependencies, and state are backend-owned.
 4. Bounds, duplicate handling, dependency validation, state transitions, and failure semantics are specified.
-5. Per-item exact-action approval and invalidation on review changes are explicit.
+5. One bundle-wide exact-digest TOTP approval, one-use owner binding, child membership revalidation, and invalidation on any review mutation are explicit.
 6. Unknown outcomes cannot be automatically retried.
 7. Bundle-level reporting cannot overstate child completion.
 8. No new persistence, provider, network destination, or executable capability is authorized.
