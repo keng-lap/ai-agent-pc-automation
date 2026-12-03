@@ -66,7 +66,7 @@ class BundleApprovalResult(BaseModel):
     state: Literal["APPROVED"] = "APPROVED"
     approved_at: str
     item_count: int
-    notice: Literal["APPROVED_NOT_DISPATCHED"] = "APPROVED_NOT_DISPATCHED"
+    notice: Literal["APPROVAL_ACCEPTED"] = "APPROVAL_ACCEPTED"
 
 
 class BundleStatusItem(BaseModel):
