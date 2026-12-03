@@ -399,7 +399,7 @@ class SQLiteBundleStore:
                     or not secrets.compare_digest(row["bundle_digest"], bundle_digest)
                 ):
                     raise BundleConflict("bundle approval binding is stale or already consumed")
-                if now >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
+                if now >= datetime.fromisoformat(row["expires_at"]):
                     connection.execute(
                         "UPDATE bundle_records SET state='EXPIRED',version=version+1 WHERE bundle_id=? AND state='AWAITING_APPROVAL'",
                         (bundle_id,),
