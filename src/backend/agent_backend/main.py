@@ -17,9 +17,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .approval_reservation_store import SQLiteApprovalReservationStore
-from .bundle_coordinator import BundleCoordinator
 from .auth_api import build_auth_services, require_session
 from .auth_api import router as auth_router
+from .bundle_coordinator import BundleCoordinator
 from .chat import router as chat_router
 from .config import load_settings
 from .diagnostics_api import router as diagnostics_router
