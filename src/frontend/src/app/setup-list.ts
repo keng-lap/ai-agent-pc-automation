@@ -57,8 +57,8 @@ interface CreatedBundleChild {
         <span class="review-only">BUNDLE APPROVAL</span>
       </header>
 
-      @if (activeBundleId() || bundleId) {
-        <app-bundle-monitor [bundleId]="activeBundleId() || bundleId" [language]="language" />
+      @if (activeBundleId() || approvalChallenge() || bundleId) {
+        <app-bundle-monitor [bundleId]="activeBundleId() || approvalChallenge()?.bundle_id || bundleId" [language]="language" />
       }
 
       <div class="rows">
