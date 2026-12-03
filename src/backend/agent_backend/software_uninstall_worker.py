@@ -17,6 +17,7 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalConflict,
     UninstallApprovalStoreError,
 )
+from agent_backend.winget_error_codes import describe_winget_exit_code
 from agent_backend.winget_inventory import (
     InstalledPackage,
     WinGetInventoryError,
@@ -186,19 +187,23 @@ class SoftwareUninstallWorker:
             execution_outcome = "EXITED_ZERO"
         else:
             execution_outcome = "EXITED_NONZERO"
+        execution_fields = {
+            "package_id": binding.package_id,
+            "execution_outcome": execution_outcome,
+            "exit_code": result.exit_code,
+            "timed_out": result.timed_out,
+            "cancelled": result.cancelled,
+        }
+        winget_error = describe_winget_exit_code(result.exit_code)
+        if winget_error is not None:
+            execution_fields.update(winget_error)
         emit_event(
             event_code="UNINSTALL_EXECUTION_COMPLETED",
             component="uninstall_worker",
             stage="execution",
             correlation=reservation_id,
             severity="WARNING" if execution_outcome != "EXITED_ZERO" else "INFO",
-            fields={
-                "package_id": binding.package_id,
-                "execution_outcome": execution_outcome,
-                "exit_code": result.exit_code,
-                "timed_out": result.timed_out,
-                "cancelled": result.cancelled,
-            },
+            fields=execution_fields,
         )
 
         if heartbeat_failed.is_set():
