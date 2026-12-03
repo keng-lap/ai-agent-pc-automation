@@ -627,3 +627,78 @@ def test_store_archives_events_older_than_seven_days(tmp_path):
 
     assert active_count == 0
     assert archived_count == 1
+
+def test_uninstall_diagnostics_keep_only_bounded_execution_and_verification_fields(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="UNINSTALL_EXECUTION_COMPLETED",
+                component="uninstall_worker",
+                stage="execution",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "package_id": "Oracle.MySQL",
+                    "execution_outcome": "EXITED_NONZERO",
+                    "exit_code": 1603,
+                    "timed_out": False,
+                    "cancelled": False,
+                    "error_type": "WinGetUninstallExecutionError",
+                    "command_line": "not-allowed",
+                    "stdout": "not-allowed",
+                },
+            )
+            execution = json.loads(caplog.records[-1].message)
+            diagnostics.emit_event(
+                event_code="UNINSTALL_POSTCHECK_COMPLETED",
+                component="uninstall_worker",
+                stage="verification",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "package_id": "Oracle.MySQL",
+                    "verification_attempts": 5,
+                    "verification_result": "PRESENT",
+                    "inventory": "not-allowed",
+                },
+            )
+            postcheck = json.loads(caplog.records[-1].message)
+
+        assert execution["fields"] == {
+            "package_id": "Oracle.MySQL",
+            "execution_outcome": "EXITED_NONZERO",
+            "exit_code": 1603,
+            "timed_out": False,
+            "cancelled": False,
+            "error_type": "WinGetUninstallExecutionError",
+        }
+        assert postcheck["fields"] == {
+            "package_id": "Oracle.MySQL",
+            "verification_attempts": 5,
+            "verification_result": "PRESENT",
+        }
+        assert "not-allowed" not in caplog.text
+    finally:
+        diagnostics.set_enabled(False)
+
+
+def test_uninstall_diagnostics_reject_invalid_numeric_and_enum_values(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="UNINSTALL_POSTCHECK_COMPLETED",
+                component="uninstall_worker",
+                stage="verification",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "package_id": "Oracle.MySQL",
+                    "verification_attempts": 99,
+                    "verification_result": "RAW_INVENTORY",
+                },
+            )
+
+        payload = json.loads(caplog.records[-1].message)
+        assert payload["fields"] == {"package_id": "Oracle.MySQL"}
+    finally:
+        diagnostics.set_enabled(False)
+
