@@ -249,6 +249,25 @@ export interface BundleStatusItem {
   result_code: string | null;
 }
 
+export interface BundleApprovalChallenge {
+  bundle_id: string;
+  challenge_id: string;
+  bundle_digest: string;
+  expires_at: string;
+  state: 'AWAITING_APPROVAL';
+  item_count: number;
+  topological_order: string[];
+}
+
+export interface BundleApprovalResult {
+  bundle_id: string;
+  bundle_digest: string;
+  state: 'APPROVED';
+  approved_at: string;
+  item_count: number;
+  notice: 'APPROVED_NOT_DISPATCHED' | 'APPROVAL_ACCEPTED';
+}
+
 export interface BundleStatusResponse {
   bundle_id: string;
   bundle_digest: string;
@@ -540,6 +559,26 @@ export class ChatApi {
   getSoftwareInstallJobStatus(reservationId: string): Observable<SoftwareInstallJobStatus> {
     return this.http.get<SoftwareInstallJobStatus>(
       `/api/software/install/jobs/${encodeURIComponent(reservationId)}`,
+    );
+  }
+
+  createSoftwareBundleApproval(
+    items: Array<{ plan_id: string; depends_on: string[] }>,
+  ): Observable<BundleApprovalChallenge> {
+    return this.http.post<BundleApprovalChallenge>(
+      '/api/software/install/bundles/approval',
+      { items },
+    );
+  }
+
+  confirmSoftwareBundleApproval(
+    bundleId: string,
+    challengeId: string,
+    totpCode: string,
+  ): Observable<BundleApprovalResult> {
+    return this.http.post<BundleApprovalResult>(
+      `/api/software/install/bundles/${encodeURIComponent(bundleId)}/confirm`,
+      { challenge_id: challengeId, totp_code: totpCode },
     );
   }
 
