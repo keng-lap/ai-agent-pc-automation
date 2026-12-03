@@ -78,11 +78,11 @@ describe('SetupListComponent', () => {
       createSoftwareBundleApproval: vi.fn().mockReturnValue(of({
         bundle_id: '3'.repeat(32), challenge_id: '4'.repeat(32), bundle_digest: 'd'.repeat(64),
         expires_at: '2026-12-03T01:00:00Z', state: 'AWAITING_APPROVAL', item_count: 2,
-        topological_order: ['1'.repeat(32), '2'.repeat(32)],
+        topological_order: ['5'.repeat(32), '6'.repeat(32)],
       })),
       confirmSoftwareBundleApproval: vi.fn().mockReturnValue(of({
         bundle_id: '3'.repeat(32), bundle_digest: 'd'.repeat(64), state: 'APPROVED',
-        approved_at: '2026-12-03T00:01:00Z', item_count: 2, notice: 'APPROVED_NOT_DISPATCHED',
+        approved_at: '2026-12-03T00:01:00Z', item_count: 2, notice: 'APPROVAL_ACCEPTED',
       })),
       revokeSoftwareInstallProposal: vi.fn().mockReturnValue(of({ revoked: true, revoked_approvals: 0 })),
       getSoftwareBundleStatus: vi.fn().mockReturnValue(of({
