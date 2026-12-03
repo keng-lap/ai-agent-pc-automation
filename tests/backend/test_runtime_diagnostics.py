@@ -702,3 +702,47 @@ def test_uninstall_diagnostics_reject_invalid_numeric_and_enum_values(caplog):
     finally:
         diagnostics.set_enabled(False)
 
+def test_export_sanitizer_keeps_bounded_uninstall_failure_evidence():
+    import runpy
+    from pathlib import Path
+
+    exporter = Path(__file__).resolve().parents[2] / "scripts" / "export-runtime-diagnostics.py"
+    sanitize_event = runpy.run_path(str(exporter))["sanitize_event"]
+    event = {
+        "timestamp": "2026-12-03T00:00:00+00:00",
+        "severity": "WARNING",
+        "event_code": "UNINSTALL_EXECUTION_COMPLETED",
+        "component": "uninstall_worker",
+        "stage": "execution",
+        "correlation_id": "6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+        "workflow_id": "11111111-2222-4333-8444-555555555555",
+        "fields": {
+            "package_id": "Oracle.MySQL",
+            "execution_outcome": "EXITED_NONZERO",
+            "exit_code": 1603,
+            "timed_out": False,
+            "cancelled": False,
+            "error_type": "WinGetUninstallExecutionError",
+            "command_line": "not-allowed",
+            "stdout": "not-allowed",
+        },
+    }
+
+    sanitized = sanitize_event(event)
+
+    assert sanitized["fields"] == {
+        "package_id": "Oracle.MySQL",
+        "execution_outcome": "EXITED_NONZERO",
+        "exit_code": 1603,
+        "timed_out": False,
+        "cancelled": False,
+        "error_type": "WinGetUninstallExecutionError",
+    }
+    event["fields"]["exit_code"] = -1
+    event["fields"]["verification_attempts"] = 99
+    event["fields"]["verification_result"] = "RAW_OUTPUT"
+    sanitized_invalid = sanitize_event(event)
+    assert "exit_code" not in sanitized_invalid["fields"]
+    assert "verification_attempts" not in sanitized_invalid["fields"]
+    assert "verification_result" not in sanitized_invalid["fields"]
+
