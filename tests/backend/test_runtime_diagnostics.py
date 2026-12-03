@@ -746,3 +746,35 @@ def test_export_sanitizer_keeps_bounded_uninstall_failure_evidence():
     assert "verification_attempts" not in sanitized_invalid["fields"]
     assert "verification_result" not in sanitized_invalid["fields"]
 
+
+
+
+def test_export_sanitizer_keeps_only_fixed_known_winget_error_mapping():
+    import runpy
+    from pathlib import Path
+
+    exporter = Path(__file__).resolve().parents[2] / "scripts" / "export-runtime-diagnostics.py"
+    sanitize_event = runpy.run_path(str(exporter))["sanitize_event"]
+    event = {
+        "timestamp": "2026-12-03T00:00:00+00:00",
+        "severity": "WARNING",
+        "event_code": "UNINSTALL_EXECUTION_COMPLETED",
+        "component": "uninstall_worker",
+        "stage": "execution",
+        "correlation_id": "6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+        "workflow_id": "11111111-2222-4333-8444-555555555555",
+        "fields": {
+            "package_id": "Oracle.MySQL",
+            "exit_code": 0x8A150030,
+            "winget_error_hresult": "0x8A150030",
+            "winget_error_name": "APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED",
+            "winget_error_description": "WinGet failed while running the package uninstall command.",
+            "command_line": "must-not-export",
+        },
+    }
+    sanitized = sanitize_event(event)
+    assert sanitized["fields"]["winget_error_hresult"] == "0x8A150030"
+    assert sanitized["fields"]["winget_error_name"] == "APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED"
+    assert "command_line" not in sanitized["fields"]
+    event["fields"]["winget_error_description"] = "secret command output"
+    assert "winget_error_description" not in sanitize_event(event)["fields"]
