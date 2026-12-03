@@ -191,6 +191,18 @@ def _legacy_status_items(record) -> tuple[tuple[BundleStatusItem, ...], tuple[st
             or set(order) != identifiers
         ):
             raise ValueError("legacy bundle summary order is invalid")
+        positions = {item_id: index for index, item_id in enumerate(order)}
+        for item in items:
+            if (
+                len(item.depends_on) != len(set(item.depends_on))
+                or any(
+                    dependency not in identifiers
+                    or dependency == item.item_id
+                    or positions[dependency] >= positions[item.item_id]
+                    for dependency in item.depends_on
+                )
+            ):
+                raise ValueError("legacy bundle dependency order is invalid")
         return items, order
     except (KeyError, TypeError, ValueError, json.JSONDecodeError, ValidationError):
         raise HTTPException(
