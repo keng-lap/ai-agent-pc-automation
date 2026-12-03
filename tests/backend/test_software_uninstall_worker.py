@@ -200,6 +200,7 @@ def test_postcheck_is_ambiguous_when_remaining_package_version_is_unknown():
         binding, inventory_reader=lambda: (unknown_version,)
     ) is None
 
+
 def test_worker_rechecks_read_only_inventory_until_exact_package_is_absent():
     binding = make_binding()
     store = FakeStore(binding)
