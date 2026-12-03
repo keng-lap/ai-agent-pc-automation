@@ -72,6 +72,7 @@ class BundleStatusItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     item_id: str
+    package_source: Literal["winget"]
     package_id: str
     package_name: str
     version: str
@@ -169,6 +170,7 @@ def _resolve_items(payload: BundleCreateRequest, *, owner_id: str) -> tuple[Bund
                 plan_digest=plan.plan_digest,
                 evidence_id=evidence.evidence_id,
                 approval_digest=binding.approval_digest,
+                package_source=evidence.source,
                 package_id=evidence.package_id,
                 package_name=evidence.package_name,
                 publisher=evidence.publisher,
@@ -391,6 +393,7 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
     items = tuple(
         BundleStatusItem(
             item_id=item.item_id,
+            package_source=item.package_source,
             package_id=item.package_id,
             package_name=item.package_name,
             version=item.version,
