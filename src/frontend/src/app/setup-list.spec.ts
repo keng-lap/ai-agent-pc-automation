@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatApi, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse } from './chat/chat-api';
 import { SetupListComponent } from './setup-list';
@@ -96,6 +96,26 @@ describe('SetupListComponent', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('revokes earlier child proposals and never creates a bundle when a later proposal fails', () => {
+    const component = fixture.componentInstance as any;
+    const resolvedRow = (key: number, name: string) => ({
+      key, proposal: { ...proposal, name }, status: 'RESOLVED', secondaryCandidates: [],
+      versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user',
+      result: resolvedResponse, dependsOn: [],
+    });
+    api.createSoftwareInstallProposal
+      .mockReturnValueOnce(of({ plan_id: '1'.repeat(32), evidence_id: 'a'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' }))
+      .mockReturnValueOnce(throwError(() => new Error('synthetic proposal failure')));
+    component.rows.set([resolvedRow(1, 'DBeaver'), resolvedRow(2, 'VS Code')]);
+    component.reviewList();
+    component.createBundleApproval();
+
+    expect(api.createSoftwareInstallProposal).toHaveBeenCalledTimes(2);
+    expect(api.revokeSoftwareInstallProposal).toHaveBeenCalledWith('1'.repeat(32));
+    expect(api.createSoftwareBundleApproval).not.toHaveBeenCalled();
+    expect(component.approvalChallenge()).toBeNull();
+  });
 
   it('creates one immutable bundle challenge and confirms one TOTP for all resolved programs', () => {
     const component = fixture.componentInstance as any;
