@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from .approval_reservation_store import (
     ApprovalReservationBusy,
     ApprovalReservationError,
+    ApprovalReservationExpired,
     ApprovalReservationNotFound,
     SQLiteApprovalReservationStore,
 )
@@ -220,13 +221,33 @@ class BundleCoordinator:
                 return False
             try:
                 binding = InstallApprovalBinding.model_validate_json(item["binding_json"])
-                binding.ensure_fresh(now=self._clock())
                 if (
                     binding.plan_digest != item["plan_digest"]
                     or binding.approval_digest != item["action_digest"]
                 ):
                     raise ValueError("bundle child digest mismatch")
             except (TypeError, ValueError):
+                self._bundle_store.set_execution_state(
+                    bundle_id=snapshot["bundle_id"],
+                    owner_id=self._owner_id,
+                    state="BLOCKED",
+                )
+                return False
+            current_time = self._clock()
+            try:
+                binding.ensure_fresh(now=current_time)
+            except ValueError:
+                if current_time >= binding.evidence.expires_at:
+                    self._bundle_store.record_child_state(
+                        bundle_id=snapshot["bundle_id"],
+                        owner_id=self._owner_id,
+                        item_id=item_id,
+                        state="FAILED",
+                        result_code="CHILD_EVIDENCE_EXPIRED",
+                        now=current_time,
+                    )
+                    states[item_id] = "FAILED"
+                    continue
                 self._bundle_store.set_execution_state(
                     bundle_id=snapshot["bundle_id"],
                     owner_id=self._owner_id,
@@ -246,6 +267,19 @@ class BundleCoordinator:
                 )
             except ApprovalReservationBusy:
                 return False
+            except ApprovalReservationExpired:
+                # Evidence can expire between preflight and the atomic reservation.
+                # Record a terminal child failure and keep unrelated branches eligible.
+                self._bundle_store.record_child_state(
+                    bundle_id=snapshot["bundle_id"],
+                    owner_id=self._owner_id,
+                    item_id=item_id,
+                    state="FAILED",
+                    result_code="CHILD_EVIDENCE_EXPIRED",
+                    now=self._clock(),
+                )
+                states[item_id] = "FAILED"
+                continue
             except ApprovalReservationError:
                 # Re-read after an ambiguous result. A committed queue row is
                 # observed and monitored; it is never inserted a second time.
