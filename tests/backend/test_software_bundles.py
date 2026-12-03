@@ -8,6 +8,7 @@ import pytest
 
 from agent_backend.software_bundles import (
     BundleConflict,
+    BundleNotFound,
     BundleItemBinding,
     BundleItemRequest,
     SQLiteBundleStore,
@@ -561,8 +562,6 @@ def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_ch
 def test_bundle_execution_events_are_owner_scoped_append_only_and_paginated(
     tmp_path: Path,
 ) -> None:
-    from fastapi import HTTPException
-
     path = tmp_path / "bundle-events.sqlite3"
     now = datetime.now(UTC)
     items = (_item(71), _item(72))
