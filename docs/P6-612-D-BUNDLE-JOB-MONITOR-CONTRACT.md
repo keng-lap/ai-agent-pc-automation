@@ -125,7 +125,7 @@ The event response includes a bounded event array, stable sequence, and opaque n
 - [ ] Bundle list is bounded, owner-scoped, and sorted deterministically.
 - [ ] Parent summary and child rows display backend state without client-derived outcomes.
 - [ ] Excluded children are visible but excluded from success counts.
-- [ ] Dependency order and BLOCKED_BY_DEPENDENCY are clear.
+- [ ] Dependency order and BLOCKED_DEPENDENCY are clear.
 - [ ] COMPLETED_WITH_FAILURES and COMPLETED_WITH_UNKNOWN are distinct; UNKNOWN takes precedence when both unknown and failure outcomes exist.
 - [ ] FAILED/UNKNOWN block dependent descendants but do not hide independent continuation; REBOOT_REQUIRED pauses the bundle. The UI explains safe next steps without offering retry/resume.
 - [ ] Timeline ordering, pagination, deduplication, and bounded redacted fields are validated.
