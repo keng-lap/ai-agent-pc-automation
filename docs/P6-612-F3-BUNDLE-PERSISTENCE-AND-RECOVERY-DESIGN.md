@@ -1,6 +1,6 @@
 # P6-612-F3 — Bundle Persistence and Restart-Recovery Design
 
-- **Status:** Design/review packet only; no schema or runtime persistence change.
+- **Status:** Design baseline; bounded P6-612 F4–F7 implementation is authorized under the scoped Product Owner review exception. This document remains a design record, not independent review evidence.
 - **Parent:** P6-612-F2 model/DAG specification branch `docs/P6-612-F2-bundle-model-dag-spec`
 - **Scope:** Define the minimum local parent/child operational records, atomic transaction boundaries, retention, integrity, and crash-recovery behavior for independent review.
 - **Non-goals:** No database migration, table/column creation, code, queue, worker, approval API, UI, or live PC operation.
