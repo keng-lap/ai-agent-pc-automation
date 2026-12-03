@@ -82,7 +82,11 @@ class SoftwareUninstallWorker:
         self._stop = stop_event or threading.Event()
         if type(postcheck_attempts) is not int or not 1 <= postcheck_attempts <= 10:
             raise ValueError("postcheck_attempts must be between 1 and 10")
-        if isinstance(postcheck_interval_seconds, bool) or not isinstance(postcheck_interval_seconds, (int, float)) or not 0 <= postcheck_interval_seconds <= 30:
+        if (
+            isinstance(postcheck_interval_seconds, bool)
+            or not isinstance(postcheck_interval_seconds, (int, float))
+            or not 0 <= postcheck_interval_seconds <= 30
+        ):
             raise ValueError("postcheck_interval_seconds must be between 0 and 30")
         self._postcheck_attempts = postcheck_attempts
         self._postcheck_interval_seconds = float(postcheck_interval_seconds)
