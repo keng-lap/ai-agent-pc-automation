@@ -1,0 +1,404 @@
+"""Immutable multi-package bundle approval domain and protected SQLite store (P6-612-F4)."""
+
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import secrets
+import sqlite3
+import threading
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
+
+MIN_BUNDLE_ITEMS = 2
+MAX_BUNDLE_ITEMS = 20
+MAX_ACTIVE_BUNDLES = 64
+BUNDLE_APPROVAL_TTL = timedelta(minutes=2)
+BUNDLE_RETENTION = timedelta(days=7)
+_DIGEST = r"^[0-9a-f]{64}$"
+_ID = r"^[0-9a-f]{32}$"
+
+
+class BundleError(RuntimeError):
+    """Base error for a rejected or unavailable bundle operation."""
+
+
+class BundleConflict(BundleError):
+    """The bundle or one of its child plans conflicts with existing state."""
+
+
+class BundleNotFound(BundleError):
+    """The owner-scoped bundle does not exist."""
+
+
+class BundleUnavailable(BundleError):
+    """Protected bundle storage is unavailable or cannot be trusted."""
+
+
+class BundleItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    plan_id: str = Field(pattern=_ID)
+    depends_on: tuple[str, ...] = Field(default=(), max_length=19)
+
+    @field_validator("depends_on")
+    @classmethod
+    def unique_dependencies(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if len(value) != len(set(value)):
+            raise ValueError("duplicate dependency")
+        return value
+
+
+class BundleCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    items: tuple[BundleItemRequest, ...] = Field(min_length=MIN_BUNDLE_ITEMS, max_length=MAX_BUNDLE_ITEMS)
+
+
+class BundleItemBinding(BaseModel):
+    """Backend-resolved exact child plan and evidence; never accepted from the browser."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    item_id: str = Field(pattern=_ID)
+    plan_id: str = Field(pattern=_ID)
+    plan_digest: str = Field(pattern=_DIGEST)
+    evidence_id: str = Field(pattern=_ID)
+    approval_digest: str = Field(pattern=_DIGEST)
+    package_id: str = Field(min_length=1, max_length=160)
+    package_name: str = Field(min_length=1, max_length=200)
+    publisher: str = Field(min_length=1, max_length=200)
+    version: str = Field(min_length=1, max_length=80)
+    architecture: Literal["x86", "x64", "arm64"]
+    scope: Literal["user", "machine"]
+    evidence_expires_at: datetime
+    depends_on: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_time(self) -> BundleItemBinding:
+        if self.evidence_expires_at.tzinfo is None or self.evidence_expires_at.utcoffset() is None:
+            raise ValueError("evidence expiry must be timezone-aware")
+        if self.evidence_expires_at.utcoffset() != timedelta(0):
+            raise ValueError("evidence expiry must be UTC")
+        return self
+
+
+@dataclass(frozen=True, slots=True)
+class BundleRecord:
+    bundle_id: str
+    owner_id: str
+    session_digest: str
+    bundle_digest: str
+    challenge_id: str
+    state: str
+    items_json: str
+    topological_order_json: str
+    created_at: str
+    expires_at: str
+    approved_at: str | None
+    version: int
+
+
+def owner_digest(owner_id: str) -> str:
+    if not isinstance(owner_id, str) or not 1 <= len(owner_id) <= 256:
+        raise ValueError("invalid owner")
+    return hashlib.sha256(owner_id.encode("utf-8")).hexdigest()
+
+
+def session_digest(session_id: str) -> str:
+    if not isinstance(session_id, str) or not 1 <= len(session_id) <= 128:
+        raise ValueError("invalid session")
+    return hashlib.sha256(session_id.encode("utf-8")).hexdigest()
+
+
+def validate_dependency_order(items: tuple[BundleItemBinding, ...]) -> tuple[str, ...]:
+    """Validate a same-bundle DAG and return deterministic Kahn topological order."""
+    if not MIN_BUNDLE_ITEMS <= len(items) <= MAX_BUNDLE_ITEMS:
+        raise ValueError("bundle item count is outside the supported range")
+    by_id = {item.item_id: item for item in items}
+    if len(by_id) != len(items):
+        raise ValueError("duplicate bundle item")
+    plan_ids = [item.plan_id for item in items]
+    if len(plan_ids) != len(set(plan_ids)):
+        raise ValueError("duplicate child plan")
+    indegree = {item_id: 0 for item_id in by_id}
+    outgoing: dict[str, list[str]] = {item_id: [] for item_id in by_id}
+    for item in items:
+        if len(item.depends_on) != len(set(item.depends_on)):
+            raise ValueError("duplicate dependency")
+        for dependency in item.depends_on:
+            if dependency == item.item_id or dependency not in by_id:
+                raise ValueError("dependency is missing or self-referential")
+            outgoing[dependency].append(item.item_id)
+            indegree[item.item_id] += 1
+    ordinal = {item.item_id: index for index, item in enumerate(items)}
+    ready = [(ordinal[item_id], item_id) for item_id, degree in indegree.items() if degree == 0]
+    heapq.heapify(ready)
+    ordered: list[str] = []
+    while ready:
+        _index, item_id = heapq.heappop(ready)
+        ordered.append(item_id)
+        for child_id in sorted(outgoing[item_id], key=lambda value: (ordinal[value], value)):
+            indegree[child_id] -= 1
+            if indegree[child_id] == 0:
+                heapq.heappush(ready, (ordinal[child_id], child_id))
+    if len(ordered) != len(items):
+        raise ValueError("dependency graph contains a cycle")
+    return tuple(ordered)
+
+
+def canonical_bundle_digest(
+    *,
+    bundle_id: str,
+    owner_hash: str,
+    session_hash: str,
+    created_at: datetime,
+    expires_at: datetime,
+    items: tuple[BundleItemBinding, ...],
+    topological_order: tuple[str, ...],
+) -> str:
+    if not re_fullmatch(_ID, bundle_id) or not re_fullmatch(_DIGEST, owner_hash) or not re_fullmatch(_DIGEST, session_hash):
+        raise ValueError("invalid bundle digest identity")
+    payload = {
+        "schema_version": "p6-612-bundle-v1",
+        "action": "software.install.bundle",
+        "bundle_id": bundle_id,
+        "owner_digest": owner_hash,
+        "session_binding_digest": session_hash,
+        "created_at": _utc(created_at),
+        "expires_at": _utc(expires_at),
+        "policy_id": "continue-independent-v1",
+        "items": [item.model_dump(mode="json") for item in items],
+        "topological_order": list(topological_order),
+    }
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _utc(value: datetime) -> str:
+    if value.tzinfo is None or value.utcoffset() is None or value.utcoffset() != timedelta(0):
+        raise ValueError("timestamps must be UTC")
+    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def re_fullmatch(pattern: str, value: str) -> bool:
+    import re
+    return re.fullmatch(pattern, value) is not None
+
+
+class SQLiteBundleStore:
+    """Protected local SQLite parent/child approval records; no dispatch capability."""
+
+    def __init__(self, path: Path | str, *, clock=None, secure_storage=None) -> None:
+        self.path = Path(path).expanduser()
+        if not self.path.is_absolute():
+            raise BundleUnavailable("Bundle-store path must be absolute.")
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._lock = threading.RLock()
+        self._secure_storage = secure_storage or create_platform_secure_storage()
+        try:
+            self._initialize()
+        except Exception:
+            close = getattr(self._secure_storage, "close", None)
+            if close is not None:
+                close()
+            raise
+
+    @contextmanager
+    def _connection(self, *, require_wal: bool = True) -> Iterator[sqlite3.Connection]:
+        try:
+            with self._secure_storage.protect_database(self.path) as lease:
+                connection = sqlite3.connect(self.path, timeout=5.0, isolation_level=None, check_same_thread=False)
+                try:
+                    connection.row_factory = sqlite3.Row
+                    connection.execute("PRAGMA foreign_keys = ON")
+                    connection.execute("PRAGMA busy_timeout = 5000")
+                    connection.execute("PRAGMA synchronous = FULL")
+                    if require_wal:
+                        mode = connection.execute("PRAGMA journal_mode").fetchone()
+                        if not mode or str(mode[0]).lower() != "wal":
+                            raise BundleUnavailable("Bundle database is not in WAL mode.")
+                    lease.verify()
+                    yield connection
+                    lease.verify()
+                finally:
+                    connection.close()
+        except PlatformStorageUnavailable:
+            raise BundleUnavailable("Protected bundle storage is unavailable.") from None
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle database operation failed.") from None
+
+    def _initialize(self) -> None:
+        try:
+            with self._lock, self._connection(require_wal=False) as connection:
+                mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()
+                if not mode or str(mode[0]).lower() != "wal":
+                    raise BundleUnavailable("Bundle database could not enter WAL mode.")
+                connection.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS bundle_records (
+                        bundle_id TEXT PRIMARY KEY CHECK(length(bundle_id)=32),
+                        owner_id TEXT NOT NULL,
+                        session_digest TEXT NOT NULL CHECK(length(session_digest)=64),
+                        bundle_digest TEXT NOT NULL CHECK(length(bundle_digest)=64),
+                        challenge_id TEXT NOT NULL UNIQUE CHECK(length(challenge_id)=32),
+                        state TEXT NOT NULL CHECK(state IN ('AWAITING_APPROVAL','APPROVED','EXPIRED','REVOKED')),
+                        items_json TEXT NOT NULL CHECK(length(items_json) BETWEEN 2 AND 65536),
+                        topological_order_json TEXT NOT NULL CHECK(length(topological_order_json) BETWEEN 2 AND 2048),
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        approved_at TEXT,
+                        version INTEGER NOT NULL DEFAULT 0 CHECK(version >= 0)
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_bundle_owner_created
+                        ON bundle_records(owner_id, created_at DESC);
+                    CREATE TABLE IF NOT EXISTS bundle_item_claims (
+                        owner_id TEXT NOT NULL,
+                        plan_id TEXT NOT NULL CHECK(length(plan_id)=32),
+                        bundle_id TEXT NOT NULL REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
+                        PRIMARY KEY(owner_id, plan_id)
+                    );
+                    """
+                )
+        except BundleError:
+            raise
+        except (OSError, sqlite3.Error):
+            raise BundleUnavailable("Bundle database could not be initialized.") from None
+
+    def create_pending(
+        self,
+        *,
+        bundle_id: str,
+        owner_id: str,
+        session_hash: str,
+        bundle_digest: str,
+        challenge_id: str,
+        items: tuple[BundleItemBinding, ...],
+        topological_order: tuple[str, ...],
+        created_at: datetime,
+        expires_at: datetime,
+    ) -> BundleRecord:
+        if not re_fullmatch(_ID, bundle_id) or not re_fullmatch(_ID, challenge_id):
+            raise ValueError("invalid bundle or challenge identifier")
+        if not re_fullmatch(_DIGEST, session_hash) or not re_fullmatch(_DIGEST, bundle_digest):
+            raise ValueError("invalid bundle digest")
+        if not items or len(items) > MAX_BUNDLE_ITEMS:
+            raise ValueError("invalid bundle items")
+        items_json = json.dumps([item.model_dump(mode="json") for item in items], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        order_json = json.dumps(list(topological_order), separators=(",", ":"))
+        if len(items_json) > 65536 or len(order_json) > 2048:
+            raise ValueError("bundle payload exceeds storage bounds")
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                active = connection.execute(
+                    "SELECT COUNT(*) FROM bundle_records WHERE owner_id=? AND state IN ('AWAITING_APPROVAL','APPROVED')",
+                    (owner_id,),
+                ).fetchone()[0]
+                if active >= MAX_ACTIVE_BUNDLES:
+                    raise BundleConflict("active bundle capacity reached")
+                connection.execute(
+                    """INSERT INTO bundle_records
+                    (bundle_id,owner_id,session_digest,bundle_digest,challenge_id,state,items_json,
+                     topological_order_json,created_at,expires_at)
+                    VALUES (?,?,?,?,?,'AWAITING_APPROVAL',?,?,?,?)""",
+                    (bundle_id, owner_id, session_hash, bundle_digest, challenge_id, items_json, order_json, _utc(created_at), _utc(expires_at)),
+                )
+                for item in items:
+                    connection.execute(
+                        "INSERT INTO bundle_item_claims(owner_id,plan_id,bundle_id) VALUES (?,?,?)",
+                        (owner_id, item.plan_id, bundle_id),
+                    )
+                connection.commit()
+                return self._record(connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone())
+        except BundleError:
+            raise
+        except sqlite3.IntegrityError:
+            raise BundleConflict("a child plan is already bound to another bundle") from None
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle approval could not be persisted.") from None
+
+    def get(self, *, bundle_id: str, owner_id: str) -> BundleRecord:
+        if not re_fullmatch(_ID, bundle_id):
+            raise BundleNotFound("bundle not found")
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    "SELECT * FROM bundle_records WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if row is None:
+                    raise BundleNotFound("bundle not found")
+                return self._record(row)
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle status could not be read.") from None
+
+    def approve(
+        self,
+        *,
+        bundle_id: str,
+        owner_id: str,
+        session_hash: str,
+        bundle_digest: str,
+        challenge_id: str,
+        now: datetime,
+    ) -> BundleRecord:
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT * FROM bundle_records WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if row is None:
+                    raise BundleNotFound("bundle not found")
+                if (
+                    row["state"] != "AWAITING_APPROVAL"
+                    or row["challenge_id"] != challenge_id
+                    or not secrets.compare_digest(row["session_digest"], session_hash)
+                    or not secrets.compare_digest(row["bundle_digest"], bundle_digest)
+                ):
+                    raise BundleConflict("bundle approval binding is stale or already consumed")
+                if now >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
+                    connection.execute(
+                        "UPDATE bundle_records SET state='EXPIRED',version=version+1 WHERE bundle_id=? AND state='AWAITING_APPROVAL'",
+                        (bundle_id,),
+                    )
+                    connection.commit()
+                    raise BundleConflict("bundle approval expired")
+                timestamp = _utc(now)
+                cursor = connection.execute(
+                    """UPDATE bundle_records SET state='APPROVED',approved_at=?,version=version+1
+                    WHERE bundle_id=? AND owner_id=? AND state='AWAITING_APPROVAL' AND version=?""",
+                    (timestamp, bundle_id, owner_id, row["version"]),
+                )
+                if cursor.rowcount != 1:
+                    raise BundleConflict("bundle approval was concurrently consumed")
+                connection.commit()
+                return self._record(connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone())
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle approval could not be committed.") from None
+
+    @staticmethod
+    def _record(row: sqlite3.Row) -> BundleRecord:
+        return BundleRecord(
+            bundle_id=row["bundle_id"], owner_id=row["owner_id"],
+            session_digest=row["session_digest"], bundle_digest=row["bundle_digest"],
+            challenge_id=row["challenge_id"], state=row["state"], items_json=row["items_json"],
+            topological_order_json=row["topological_order_json"], created_at=row["created_at"],
+            expires_at=row["expires_at"], approved_at=row["approved_at"], version=row["version"],
+        )
