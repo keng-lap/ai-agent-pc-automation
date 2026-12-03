@@ -1223,7 +1223,7 @@ class SQLiteApprovalReservationStore:
                     raise ApprovalReservationConflict("bundle child identity does not match its plan")
                 active_job = connection.execute(
                     """SELECT 1 FROM install_execution_jobs WHERE owner_id=?
-                    AND state IN ('QUEUED','CLAIMED','STARTING','RUNNING','VERIFYING') LIMIT 1""",
+                    AND state IN ('QUEUED','CLAIMED','STARTING','RUNNING','VERIFYING','REBOOT_REQUIRED') LIMIT 1""",
                     (owner_id,),
                 ).fetchone()
                 if active_job is not None:
