@@ -56,12 +56,13 @@ Only independently verified SUCCEEDED unlocks dependents. FAILED, UNKNOWN, BLOCK
 
 All runtime tests must use synthetic fixtures, fake workers, spies, and isolated temporary storage. No test may inspect or mutate the user's live PC.
 
-## 5. Review and release gates — not waived
+## 5. Product Owner disposition and remaining release gates
 
-- PR #185 (P6-612-E) remains the parent policy decision and must be merged before the reconciled contracts become normative.
-- The P6-601 persistent-storage gate must explicitly disposition schema, local ACL/integrity, transaction atomicity, retention, corruption, and crash recovery before persistent bundle schema/runtime changes.
-- The independent security review required by `docs/PHASE-6.md` and `AGENTS.md` must be completed by someone other than the implementer before the new machine-changing authorization capability is enabled. No A4 review is claimed by this PR.
-- Separate Product Owner approval is required for bounded runtime implementation and, later, live capability enablement.
+- The Product Owner has explicitly authorized bounded P6-612 F4–F7 implementation and declined a separate Independent Security Review / A4 review. The scope-limited exception is recorded in `docs/PHASE-6.md` and `docs/decisions/P6-612-PRODUCT-OWNER-REVIEW-EXCEPTION.md`.
+- That decision waives the independent A4 and P6-601 storage-review tasks for P6-612 only. It is accepted residual risk, not a review pass; no A4 result is claimed.
+- ACL/integrity, transaction atomicity, retention, corruption, restart recovery, negative tests, and fault-injection tests remain mandatory engineering requirements.
+- PR #185 and the contract PRs remain open proposals; the implementation branch is explicitly stacked on the reconciled contract lineage and the recorded Product Owner decision. No PR is merged by this work.
+- Separate Product Owner approval is still required before live capability enablement.
 - Existing single-item `software.install` semantics and live-execution release gates remain unchanged.
 
 ## 6. F1 completion criteria
@@ -71,6 +72,6 @@ All runtime tests must use synthetic fixtures, fake workers, spies, and isolated
 - [x] Monitor remains read-only and cannot initiate approval or dispatch.
 - [x] Test-impact map and review gates are recorded.
 - [ ] Parent P6-612-E policy PR merged.
-- [ ] Independent security/storage review gates completed before runtime implementation/enablement.
+- [x] Scoped Product Owner exception recorded for P6-612 only; review remains NOT PERFORMED and is not self-certified.
 
-This is a contract reconciliation proposal only. It does not authorize runtime code, persistence, approval endpoints, worker dispatch, or live installation.
+This remains a contract proposal until its PR is merged. The separate P6-612 Product Owner decision authorizes bounded F4–F7 implementation on the stacked feature branch, but does not authorize live installation or merge.
