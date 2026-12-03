@@ -443,8 +443,11 @@ class SQLiteBundleStore:
                 (row["bundle_id"],),
             ).fetchall()
         }
-        for item in summaries:
-            item["binding_json"] = bindings[item["item_id"]]
+        try:
+            for item in summaries:
+                item["binding_json"] = bindings[item["item_id"]]
+        except (KeyError, TypeError):
+            raise BundleUnavailable("Bundle child evidence binding is missing.") from None
         return json.dumps(summaries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
     @staticmethod
