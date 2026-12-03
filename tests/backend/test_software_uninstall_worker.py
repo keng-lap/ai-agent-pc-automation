@@ -306,3 +306,97 @@ def test_worker_rejects_unbounded_postcheck_configuration():
     else:
         raise AssertionError("unbounded postcheck attempts must be rejected")
 
+def test_worker_records_nonzero_exit_code_and_bounded_postcheck_evidence(monkeypatch):
+    from agent_backend import software_uninstall_worker as worker_module
+
+    binding = make_binding()
+    store = FakeStore(binding)
+    events = []
+    executions = []
+
+    monkeypatch.setattr(
+        worker_module,
+        "emit_event",
+        lambda **event: events.append(event),
+    )
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: (
+            executions.append(approved) or FakeExecutionResult(exit_code=1603)
+        ),
+        package_presence_verifier=lambda approved: True,
+        postcheck_attempts=3,
+        postcheck_interval_seconds=0,
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "FAILED"
+    assert result["result_code"] == "PACKAGE_STILL_PRESENT"
+    assert executions == [binding]
+    execution_event = next(
+        event for event in events
+        if event["event_code"] == "UNINSTALL_EXECUTION_COMPLETED"
+    )
+    assert execution_event["fields"] == {
+        "package_id": binding.package_id,
+        "execution_outcome": "EXITED_NONZERO",
+        "exit_code": 1603,
+        "timed_out": False,
+        "cancelled": False,
+    }
+    postcheck_event = next(
+        event for event in events
+        if event["event_code"] == "UNINSTALL_POSTCHECK_COMPLETED"
+    )
+    assert postcheck_event["fields"] == {
+        "package_id": binding.package_id,
+        "verification_attempts": 3,
+        "verification_result": "PRESENT",
+    }
+
+
+def test_worker_records_execution_exception_type_without_exception_text(monkeypatch):
+    from agent_backend import software_uninstall_worker as worker_module
+    from agent_backend.winget_uninstall_execution import WinGetUninstallExecutionError
+
+    binding = make_binding()
+    store = FakeStore(binding)
+    events = []
+    verification_calls = []
+
+    monkeypatch.setattr(
+        worker_module,
+        "emit_event",
+        lambda **event: events.append(event),
+    )
+
+    def fail_execution(approved, **kwargs):
+        raise WinGetUninstallExecutionError("sensitive command output must not be logged")
+
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=fail_execution,
+        package_presence_verifier=lambda approved: verification_calls.append(approved),
+    )
+
+    result = worker.run_once()
+
+    assert result["state"] == "UNKNOWN"
+    assert result["result_code"] == "EXECUTION_OUTCOME_AMBIGUOUS"
+    assert verification_calls == []
+    execution_event = next(
+        event for event in events
+        if event["event_code"] == "UNINSTALL_EXECUTION_COMPLETED"
+    )
+    assert execution_event["fields"] == {
+        "package_id": binding.package_id,
+        "execution_outcome": "LAUNCH_OR_CONTAINMENT_ERROR",
+        "error_type": "WinGetUninstallExecutionError",
+    }
+    assert "sensitive command output" not in str(events)
+
