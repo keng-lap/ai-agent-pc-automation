@@ -12,6 +12,7 @@ from agent_backend.approval_reservation_store import (
 )
 from agent_backend.bundle_coordinator import BundleCoordinator
 from agent_backend.software_approval import (
+    InstallApprovalBinding,
     VerifiedPackageEvidence,
     build_install_approval_binding,
 )
@@ -313,7 +314,7 @@ def test_expired_child_evidence_fails_only_that_item_and_keeps_independent_items
     stale = _binding(21, now)
     stale_binding = build_install_approval_binding(
         plan_digest=stale.plan_digest,
-        evidence=VerifiedPackageEvidence.model_validate_json(stale.binding_json).evidence.model_copy(
+        evidence=InstallApprovalBinding.model_validate_json(stale.binding_json).evidence.model_copy(
             update={"expires_at": now + timedelta(minutes=5)}
         ),
     )
