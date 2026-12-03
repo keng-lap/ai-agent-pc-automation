@@ -380,3 +380,53 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     status = api.get_bundle_status(challenge.bundle_id, request)
     assert status.state == "APPROVED"
     assert len(status.items) == 2
+
+
+def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:
+    import json
+
+    from fastapi import HTTPException
+
+    from agent_backend.software_bundle_api import _validated_record_items
+    from agent_backend.software_bundles import BundleRecord
+
+    now = datetime.now(UTC)
+    items = (_item(1), _item(2))
+    order = validate_dependency_order(items)
+    bundle_id = "9" * 32
+    owner = "integrity-owner"
+    session_hash = session_digest("integrity-session")
+    expires = now + timedelta(minutes=2)
+    digest = canonical_bundle_digest(
+        bundle_id=bundle_id,
+        owner_hash=owner_digest(owner),
+        session_hash=session_hash,
+        created_at=now,
+        expires_at=expires,
+        items=items,
+        topological_order=order,
+    )
+    record = BundleRecord(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        session_digest=session_hash,
+        bundle_digest=digest,
+        challenge_id="8" * 32,
+        state="AWAITING_APPROVAL",
+        items_json=json.dumps([item.model_dump(mode="json") for item in items]),
+        topological_order_json=json.dumps(list(order)),
+        created_at=now.isoformat(),
+        expires_at=expires.isoformat(),
+        approved_at=None,
+        version=0,
+    )
+    validated, validated_order = _validated_record_items(record, owner_id=owner)
+    assert validated == items
+    assert validated_order == order
+
+    changed = json.loads(record.items_json)
+    changed[0]["package_id"] = "Attacker.Replacement"
+    tampered = replace(record, items_json=json.dumps(changed))
+    with pytest.raises(HTTPException) as captured:
+        _validated_record_items(tampered, owner_id=owner)
+    assert captured.value.status_code == 503
