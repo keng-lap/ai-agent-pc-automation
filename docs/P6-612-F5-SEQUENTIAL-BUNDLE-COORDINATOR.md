@@ -21,6 +21,7 @@ Implementation proposal on the stacked F5 branch. It reuses the existing backend
 - `REBOOT_REQUIRED`: the bundle enters `PAUSED_REBOOT`; no further child is queued.
 - The coordinator never retries a child, rolls back completed children, or dispatches a dependent whose prerequisites are not independently verified `SUCCEEDED`.
 - Parent aggregate state is derived from durable child outcomes.
+- Pending approvals expire automatically. No arbitrary retention period is selected for completed operational records; the store is capped at 512 bundle records per owner and fails closed at capacity until a Product Owner-approved retention policy is configured.
 
 ## Recovery and safety
 
