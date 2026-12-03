@@ -436,3 +436,30 @@ def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:
     with pytest.raises(HTTPException) as captured:
         _validated_record_items(tampered, owner_id=owner)
     assert captured.value.status_code == 503
+
+
+def test_bundle_approval_api_fails_closed_when_coordinator_is_disabled() -> None:
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_backend import software_bundle_api as api
+    from agent_backend.software_bundles import BundleItemRequest
+
+    request = SimpleNamespace(
+        state=SimpleNamespace(principal=SimpleNamespace(owner_sub="owner", session_id="session")),
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=SimpleNamespace(bundle_install_enabled=False),
+                bundle_execution_available=False,
+                bundle_coordinator_thread=None,
+            )
+        ),
+    )
+    payload = api.BundleCreateRequest(items=(
+        BundleItemRequest(plan_id="1" * 32),
+        BundleItemRequest(plan_id="2" * 32),
+    ))
+    with pytest.raises(HTTPException) as captured:
+        api.create_bundle_approval(payload, request)
+    assert captured.value.status_code == 409
