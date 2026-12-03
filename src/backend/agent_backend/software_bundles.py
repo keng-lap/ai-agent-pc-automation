@@ -74,7 +74,7 @@ class BundleItemBinding(BaseModel):
     plan_digest: str = Field(pattern=_DIGEST)
     evidence_id: str = Field(pattern=_ID)
     approval_digest: str = Field(pattern=_DIGEST)
-    binding_json: str = Field(min_length=2, max_length=65536)
+    binding_json: str = Field(min_length=2, max_length=16384)
     package_source: Literal["winget"]
     package_id: str = Field(min_length=1, max_length=160)
     package_name: str = Field(min_length=1, max_length=200)
@@ -278,7 +278,7 @@ class SQLiteBundleStore:
                     CREATE TABLE IF NOT EXISTS bundle_item_bindings (
                         bundle_id TEXT NOT NULL REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
                         item_id TEXT NOT NULL CHECK(length(item_id)=32),
-                        binding_json TEXT NOT NULL CHECK(length(binding_json) BETWEEN 2 AND 65536),
+                        binding_json TEXT NOT NULL CHECK(length(binding_json) BETWEEN 2 AND 16384),
                         PRIMARY KEY(bundle_id, item_id)
                     );
                     CREATE TABLE IF NOT EXISTS bundle_execution_runs (
