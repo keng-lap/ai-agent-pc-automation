@@ -10,7 +10,7 @@
 
 ## 1. Intended behavior and non-goals
 
-Record the fixed WinGet execution outcome (numeric exit code or fixed outcome category) and bounded read-only postcheck result (attempt count and PRESENT/ABSENT/UNKNOWN). Preserve the existing job state machine, exact approval binding, fixed WinGet invocation, process containment, and one-shot side-effect semantics.
+Record the fixed WinGet execution outcome, static descriptions for explicitly recognized WinGet HRESULTs, and bounded read-only postcheck result. Unknown codes remain numeric only. Preserve the existing job state machine, exact approval binding, fixed WinGet invocation, process containment, and one-shot side-effect semantics.
 
 Non-goals: capture command lines, raw stdout/stderr, installer/uninstaller paths, exception messages, secrets, TOTP/session data, full inventory, alter uninstall behavior, add retries, or inspect/mutate a live PC.
 
@@ -38,7 +38,7 @@ Non-goals: capture command lines, raw stdout/stderr, installer/uninstaller paths
 
 The worker validates the persisted approval binding and current inventory, marks the job RUNNING, then calls the existing fixed contained WinGet executor once. The executor returns a typed result containing exit code, timeout, and cancellation flags; it does not return process output. The worker emits a fixed execution outcome and numeric exit code, then performs up to the existing configured maximum of read-only inventory checks. It emits the number of checks and final tri-state presence result before applying the existing SUCCEEDED/FAILED/UNKNOWN decision. emit_event filters fields through an event-specific allowlist before logging or persistence.
 
-No raw command line, stdout/stderr, exception text, executable path, token, OTP, or full inventory crosses into diagnostics.
+No raw command line, stdout/stderr, exception text, executable path, token, OTP, or full inventory crosses into diagnostics. HRESULT mapping uses backend-owned constants and never parses process output.
 
 ## 5. Threats and abuse cases
 
@@ -55,7 +55,7 @@ No raw command line, stdout/stderr, exception text, executable path, token, OTP,
 - Diagnostic failure MUST NOT trigger another uninstall attempt.
 - Raw stdout/stderr, command lines, executable paths, exception text, secrets, and full inventory MUST NOT be recorded.
 - Execution outcome MUST be one of the fixed allowlisted values.
-- Exit code MUST be an integer in the unsigned 32-bit range.
+- Exit code MUST be an integer in the unsigned 32-bit range. Symbolic mapping MUST be emitted only for an exact recognized WinGet HRESULT.
 - Verification attempts MUST be between 1 and 10; result MUST be PRESENT, ABSENT, or UNKNOWN.
 - Existing SUCCEEDED/FAILED/UNKNOWN rules MUST remain unchanged.
 
@@ -63,7 +63,7 @@ No raw command line, stdout/stderr, exception text, executable path, token, OTP,
 
 | Decision | Chosen design | Alternatives rejected | Reason |
 |---|---|---|---|
-| Execution evidence | Numeric exit code + fixed category | Raw stdout/stderr or full command line | Prevent accidental disclosure and unbounded output |
+| Execution evidence | Numeric exit code + fixed category; exact known HRESULT maps to static metadata | Raw stdout/stderr or full command line | Prevent accidental disclosure and unbounded output |
 | Exception evidence | Exception class only | Exception message/traceback | Error messages may include sensitive paths or process output |
 | Verification evidence | Attempt count + final tri-state | Full inventory snapshot | Minimal data sufficient to distinguish execution and verification outcomes |
 | Retry behavior | No change; one execution only | Retry on nonzero exit or package still present | Uninstall is non-idempotent and can have product-specific effects |
@@ -85,8 +85,8 @@ Only package ID, fixed execution outcome, numeric exit code, fixed exception cla
 
 ## 10. Residual risks and decisions required
 
-- A numeric WinGet exit code does not explain every vendor uninstaller failure; the diagnostic distinguishes process result from inventory result but does not claim to decode every vendor-specific code.
-- If further detail is required, it must be added through a separately reviewed, bounded, redacted parser—not by collecting raw stdout/stderr.
+- The mapping for `0x8A150030` identifies WinGet's wrapper error (`APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED`), not the underlying MSI/vendor uninstaller code or root cause. Unknown codes remain numeric only.
+- Additional mappings require a verified WinGet return-code reference and explicit allowlist tests. Raw stdout/stderr remains prohibited.
 - Independent A4 review is explicitly excluded and is not claimed as completed.
 
 ## 11. Review disposition
