@@ -6,14 +6,14 @@
 
 This phase-level authorization originally covered planning only. On 2026-11-21, the Product Owner separately authorized bounded implementation of one real local capability: `software.install` through WinGet, with exact Package ID/version binding, backend-pinned Publisher Trust, exact-action TOTP, a durable queue, a contained Windows worker, and post-install verification (P6-609-C / PR #170).
 
-This is **not** blanket authorization for other machine-changing capabilities, and it does not authorize a live package installation on the user's Windows machine. PR #170 remains Draft and unmerged. The DBeaver publisher pin and target-Windows acceptance are still outstanding; a package-specific approval is required before any live installation.
+This is **not** blanket authorization for other machine-changing capabilities, and it does not authorize a live package installation on the user's Windows machine. PR #171 was merged on 2026-11-23 and PR #170 on 2026-11-29. Those merges deliver the bounded implementation; they do not waive the package-specific release authorization, Publisher Trust, or target-Windows acceptance gates required before a live install.
 
 For this capability, the Product Owner explicitly decided that no separate Independent A4 Security Review task is to be introduced. The accepted F-516-01 residual remains disclosed and is not represented as an A4 pass. The bounded P6-609-C implementation must still satisfy:
 1. Exact tool ID, package ID/version, architecture, user scope, and explicit exclusions.
 2. Backend-enforced exact-action TOTP, fail-closed behavior, replay/expiry protection, and durable queue reservation.
 3. Publisher Trust anchored to an independently inspected Authenticode certificate fingerprint; no client- or manifest-supplied trust.
 4. CI evidence and target-Windows acceptance, including exact post-install verification and safe handling of ambiguous outcomes.
-5. Separate explicit Product Owner approval before merging its runtime PR and before any live package installation.
+5. Separate explicit Product Owner approval before any live package installation; merging the implementation PRs is not live-execution authorization.
 
 All other capabilities remain separately gated and must not inherit this authorization.
 
@@ -29,11 +29,11 @@ Introduce real Windows automation only through narrowly scoped, backend-owned ca
 - Never execute raw Gemini/model output, arbitrary shell, PowerShell, CMD, scripts, dynamic imports, command strings, or model-supplied handler names.
 - No general-purpose terminal, arbitrary command runner, unrestricted filesystem browser/editor, process manager, registry editor, or unrestricted administrator capability.
 - Unknown tools, malformed/extra parameters, policy uncertainty, missing authentication, missing user presence, stale/mismatched/replayed approval, handler drift, and audit/policy failure must fail closed.
-- `software.install` is being migrated to the bounded real WinGet path in P6-609-C. The legacy generic Dry Run approval path is blocked for `software.install`; the new path remains fail-closed until Publisher Trust and target-Windows acceptance pass. `software.remove` and all other machine-changing tools remain preview-only.
+- `software.install` uses the bounded real WinGet path implemented by merged P6-609-C PRs #170 and #171. The legacy generic Dry Run approval path is blocked for `software.install`; live execution remains gated by exact package release authorization, Publisher Trust, and target-Windows acceptance. `software.remove` and all other machine-changing tools remain preview-only.
 - No new provider, provider tool/function calling, external data flow, credential type, or network destination without a separate approved decision.
 - Do not persist chat messages, chat history, Gemini prompts/responses, or unrestricted task transcripts. The Product Owner has explicitly approved persistence of minimal operational Job Definitions, Job Runs, lifecycle state, and bounded redacted logs for the Background Job System, subject to `docs/P6-601-BACKGROUND-JOB-ARCHITECTURE.md`, A4 review, local ACL/integrity, and retention controls. This is not permission for general task-history or conversation persistence.
 - Do not inspect or mutate the user's live PC during planning or tests. Use synthetic fixtures, isolated temporary test directories, mocks, and spy handlers.
-- The accepted F-516-01 Phase 5 closeout residual remains a disclosed verification gap; do not call it an A4 pass. The Product Owner explicitly excluded a separate A4 review task from P6-609-C. The new install path must still prove exact-action TOTP binding, replay/expiry protection, durable reservation, and fail-closed behavior through tests and target-Windows acceptance. Any future capability requires its own explicit review decision.
+- The accepted F-516-01 Phase 5 closeout residual remains a disclosed verification gap; do not call it an A4 pass. The Product Owner explicitly excluded a separate A4 review task from P6-609-C. The merged install path must continue to enforce exact-action TOTP binding, replay/expiry protection, durable reservation, and fail-closed behavior. Package-specific target-Windows acceptance remains a separate release gate. Any future capability requires its own explicit review decision.
 - P5-515 Q30 and Q35 remain Partial; do not claim physical-device/screen-reader coverage or runtime sandboxing.
 - Branch convention: `<type>/<task-id>-<short-name>`. Thai is the default UI language.
 
