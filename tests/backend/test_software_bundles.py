@@ -500,8 +500,6 @@ def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_ch
         created_at=now,
         expires_at=expires,
     )
-    original_items = json.loads(store.get(bundle_id=bundle_id, owner_id=owner).items_json)
-    expected_item_ids = tuple(item["item_id"] for item in original_items)
     store.close()
     with sqlite3.connect(path) as connection:
         connection.execute("DELETE FROM bundle_item_bindings WHERE bundle_id=?", (bundle_id,))

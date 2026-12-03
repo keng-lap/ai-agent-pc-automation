@@ -282,7 +282,7 @@ def test_existing_install_reservation_can_be_recovered_by_owner_and_plan(tmp_pat
         store.get_install_job_for_plan(plan_id=PLAN_ID, owner_id="another-owner")
 
 
-def test_expired_reboot_required_lease_becomes_unknown_without_retry(tmp_path):
+def test_expired_reboot_required_lease_remains_durable_and_holds_slot(tmp_path):
     binding = make_binding()
     store = make_store(tmp_path)
     receipt = make_reservation(store, binding)
@@ -312,9 +312,9 @@ def test_expired_reboot_required_lease_becomes_unknown_without_retry(tmp_path):
         lease_seconds=60,
     ) is None
     recovered = store.get_install_job_for_plan(plan_id=PLAN_ID, owner_id=OWNER)
-    assert recovered.state == "UNKNOWN"
+    assert recovered.state == "REBOOT_REQUIRED"
     assert recovered.attempts == 1
-    assert recovered.result_code == "WORKER_LEASE_EXPIRED"
+    assert recovered.result_code == "REBOOT_REQUIRED"
 
 def test_real_install_release_is_created_by_reservation_and_consumed_once(tmp_path):
     binding = make_binding()
