@@ -219,3 +219,166 @@ def test_bundle_store_rejects_cross_session_and_duplicate_child_claims(tmp_path:
             created_at=now,
             expires_at=now + timedelta(minutes=2),
         )
+
+
+def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch) -> None:
+    import json
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_backend import software_bundle_api as api
+    from agent_backend.software_approval import VerifiedPackageEvidence, build_install_approval_binding
+    from agent_backend.software_bundles import BundleRecord
+
+    now = datetime.now(UTC)
+    owner = "bundle-owner"
+    session = "bundle-session"
+    plans = {}
+    bindings = {}
+    requests = []
+    for number in (11, 12):
+        plan_id = f"{number:032x}"
+        evidence_id = f"{number + 100:032x}"
+        plan_digest = f"{number:064x}"
+        evidence = VerifiedPackageEvidence(
+            evidence_id=evidence_id,
+            package_id=f"Vendor.Package{number}",
+            package_name=f"Package {number}",
+            publisher="Vendor Ltd.",
+            version="1.0.0",
+            source="winget",
+            installer_type="exe",
+            installer_silent_switch="/S",
+            installer_url=f"https://vendor.example/{number}.exe",
+            official_release_url=f"https://vendor.example/releases/{number}",
+            manifest_source_url=f"https://vendor.example/manifests/{number}",
+            repository_commit="c" * 40,
+            installer_sha256=f"{number:064x}",
+            manifest_sha256="d" * 64,
+            signer_subject="CN=Vendor, O=Vendor Ltd.",
+            signer_certificate_sha256="e" * 64,
+            architecture="x64",
+            scope="user",
+            verified_at=now,
+            expires_at=now + timedelta(minutes=10),
+        )
+        binding = build_install_approval_binding(plan_digest=plan_digest, evidence=evidence)
+        plans[plan_id] = SimpleNamespace(
+            plan_id=plan_id,
+            plan_digest=plan_digest,
+            evidence_id=evidence_id,
+            owner_digest=owner_digest(owner),
+            package_id=evidence.package_id,
+            package_name=evidence.package_name,
+            publisher=evidence.publisher,
+            version=evidence.version,
+            architecture=evidence.architecture,
+            scope=evidence.scope,
+        )
+        bindings[evidence_id] = binding
+
+    class StepUp:
+        def __init__(self):
+            self.created = []
+            self.invalidated = []
+            self.verified = []
+
+        def create(self, **kwargs):
+            self.created.append(kwargs)
+            return SimpleNamespace(challenge_id="f" * 32, expires_at=(now + timedelta(minutes=2)).timestamp())
+
+        def invalidate_challenge(self, **kwargs):
+            self.invalidated.append(kwargs)
+            return True
+
+        def verify_and_consume(self, **kwargs):
+            self.verified.append(kwargs)
+            assert kwargs["secret_loader"]() == "totp-secret"
+            return True
+
+        def get(self, _challenge_id):
+            return SimpleNamespace(status="active")
+
+    step_up = StepUp()
+    class BundleStore:
+        def __init__(self):
+            self.record = None
+            self.approve_calls = []
+
+        def create_pending(self, **kwargs):
+            self.record = BundleRecord(
+                bundle_id=kwargs["bundle_id"],
+                owner_id=kwargs["owner_id"],
+                session_digest=kwargs["session_hash"],
+                bundle_digest=kwargs["bundle_digest"],
+                challenge_id=kwargs["challenge_id"],
+                state="AWAITING_APPROVAL",
+                items_json=json.dumps([item.model_dump(mode="json") for item in kwargs["items"]]),
+                topological_order_json=json.dumps(list(kwargs["topological_order"])),
+                created_at=kwargs["created_at"].isoformat(),
+                expires_at=kwargs["expires_at"].isoformat(),
+                approved_at=None,
+                version=0,
+            )
+            return self.record
+
+        def get(self, **kwargs):
+            assert kwargs["owner_id"] == owner
+            assert self.record is not None
+            return self.record
+
+        def approve(self, **kwargs):
+            self.approve_calls.append(kwargs)
+            self.record = BundleRecord(
+                **{
+                    **self.record.__dict__,
+                    "state": "APPROVED",
+                    "approved_at": kwargs["now"].isoformat(),
+                    "version": self.record.version + 1,
+                }
+            )
+            return self.record
+
+    store = BundleStore()
+    principal = SimpleNamespace(owner_sub=owner, session_id=session)
+    services = SimpleNamespace(
+        step_up=step_up,
+        secret_store=SimpleNamespace(load=lambda owner_sub: "totp-secret"),
+    )
+    request = SimpleNamespace(
+        state=SimpleNamespace(principal=principal, correlation_id="correlation"),
+        app=SimpleNamespace(state=SimpleNamespace(auth_services=services)),
+    )
+    monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
+    monkeypatch.setattr(api.software_install_plans.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
+    monkeypatch.setattr(api.software_evidence_registry, "bind_to_plan", lambda evidence_id, **_kwargs: bindings[evidence_id])
+
+    challenge = api.create_bundle_approval(
+        api.BundleCreateRequest(items=(
+            api.BundleItemRequest(plan_id=f"{11:032x}"),
+            api.BundleItemRequest(plan_id=f"{12:032x}", depends_on=(f"{11:032x}",)),
+        )),
+        request,
+    )
+    assert challenge.state == "AWAITING_APPROVAL"
+    assert challenge.item_count == 2
+    assert len(step_up.created) == 2
+    assert step_up.created[0]["action_digest"] != step_up.created[1]["action_digest"] or step_up.created[0]["plan_id"] == step_up.created[1]["plan_id"]
+    assert store.record.state == "AWAITING_APPROVAL"
+
+    approved = api.confirm_bundle_approval(
+        challenge.bundle_id,
+        api.BundleApprovalConfirmRequest(challenge_id=challenge.challenge_id, totp_code="123456"),
+        request,
+    )
+    assert approved.state == "APPROVED"
+    assert approved.notice == "APPROVED_NOT_DISPATCHED"
+    assert len(step_up.verified) == 1
+    assert step_up.verified[0]["plan_id"] == challenge.bundle_id
+    assert step_up.verified[0]["action_digest"] == challenge.bundle_digest
+    assert len(store.approve_calls) == 1
+    assert not hasattr(store, "dispatch")
+    status = api.get_bundle_status(challenge.bundle_id, request)
+    assert status.state == "APPROVED"
+    assert len(status.items) == 2
