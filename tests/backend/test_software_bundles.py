@@ -492,8 +492,8 @@ def test_legacy_status_rejects_dependency_order_that_places_dependent_first() ->
     dependent = _item(52, depends_on=(prerequisite.item_id,))
     record = SimpleNamespace(
         items_json=json.dumps([
-            prerequisite.model_dump(mode="json"),
-            dependent.model_dump(mode="json"),
+            prerequisite.model_dump(mode="json", exclude={"binding_json"}),
+            dependent.model_dump(mode="json", exclude={"binding_json"}),
         ]),
         topological_order_json=json.dumps([dependent.item_id, prerequisite.item_id]),
     )
