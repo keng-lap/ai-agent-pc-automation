@@ -17,7 +17,7 @@ F7 connects the existing Setup List review surface to the F4 bundle-wide approva
 ## Failure handling
 
 - If any child proposal cannot be created, no bundle challenge is requested; already-created proposals are best-effort revoked and no install is dispatched.
-- If the bundle challenge response does not match the exact submitted child IDs and dependency order, the UI fails closed and does not request TOTP.
+- The UI validates the bundle digest, item count, and uniqueness/shape of backend-generated item IDs in the topological order. The backend remains authoritative for mapping those item IDs to child plans and validating the dependency graph. A malformed challenge response fails closed before TOTP.
 - If TOTP confirmation fails or the result is uncertain, the UI does not create another bundle or dispatch a child. The same read-only monitor remains visible to reconcile whether the backend accepted the one-use approval.
 - After approval, the monitor is read-only. FAILED and UNKNOWN outcomes do not trigger retry or rollback; F5 continues unrelated items and blocks dependents whose prerequisites did not succeed.
 - Reboot-required remains paused pending a separately implemented post-reboot verification transition. F7 adds no resume or override.
