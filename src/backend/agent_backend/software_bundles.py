@@ -8,7 +8,6 @@ import json
 import secrets
 import sqlite3
 import threading
-import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -307,6 +306,13 @@ class SQLiteBundleStore:
                 ).fetchone()[0]
                 if active >= MAX_ACTIVE_BUNDLES:
                     raise BundleConflict("active bundle capacity reached")
+                for item in items:
+                    existing = connection.execute(
+                        "SELECT 1 FROM bundle_item_claims WHERE owner_id=? AND plan_id=?",
+                        (owner_id, item.plan_id),
+                    ).fetchone()
+                    if existing is not None:
+                        raise BundleConflict("a child plan is already bound to another bundle")
                 connection.execute(
                     """INSERT INTO bundle_records
                     (bundle_id,owner_id,session_digest,bundle_digest,challenge_id,state,items_json,
