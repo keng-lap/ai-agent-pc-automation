@@ -444,10 +444,9 @@ def emit_event(
         ) or (
             key == "verification_attempts"
             and (type(value) is not int or value < 1 or value > 10)
-        ):
-            continue
-        elif key in {"candidate_count", "duration_ms", "installer_matching_count"} and (
-            type(value) is not int or value < 0 or value > 600_000
+        ) or (
+            key in {"candidate_count", "duration_ms", "installer_matching_count"}
+            and (type(value) is not int or value < 0 or value > 600_000)
         ):
             continue
         normalized_key = key.casefold().replace("-", "_")
