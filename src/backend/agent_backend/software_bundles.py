@@ -274,6 +274,20 @@ class SQLiteBundleStore:
         except (OSError, sqlite3.Error):
             raise BundleUnavailable("Bundle database could not be initialized.") from None
 
+    def _prune_expired(self, connection: sqlite3.Connection, *, now: datetime) -> None:
+        now_text = _utc(now)
+        retention_cutoff = _utc(now - BUNDLE_RETENTION)
+        connection.execute(
+            """UPDATE bundle_records SET state='EXPIRED',version=version+1
+            WHERE state='AWAITING_APPROVAL' AND expires_at<=?""",
+            (now_text,),
+        )
+        connection.execute(
+            """DELETE FROM bundle_records
+            WHERE state IN ('EXPIRED','REVOKED') AND created_at<=?""",
+            (retention_cutoff,),
+        )
+
     def create_pending(
         self,
         *,
@@ -300,6 +314,7 @@ class SQLiteBundleStore:
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
+                self._prune_expired(connection, now=self._clock())
                 active = connection.execute(
                     "SELECT COUNT(*) FROM bundle_records WHERE owner_id=? AND state IN ('AWAITING_APPROVAL','APPROVED')",
                     (owner_id,),
