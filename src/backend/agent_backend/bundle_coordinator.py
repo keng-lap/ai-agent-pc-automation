@@ -271,7 +271,6 @@ class BundleCoordinator:
                     owner_id=self._owner_id,
                     workflow_id="P6-612",
                     correlation_id=snapshot["bundle_id"],
-                    now=self._clock(),
                 )
             except ApprovalReservationBusy:
                 return False
