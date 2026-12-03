@@ -47,8 +47,8 @@ def test_bundle_dependency_order_is_deterministic_and_dependency_first() -> None
     order = validate_dependency_order(items)
     assert order == (first.item_id, second.item_id, third.item_id, fourth.item_id)
     assert validate_dependency_order(tuple(reversed(items))) == (
-        fourth.item_id, third.item_id, second.item_id, first.item_id
-    ) or set(validate_dependency_order(tuple(reversed(items)))) == {item.item_id for item in items}
+        first.item_id, third.item_id, second.item_id, fourth.item_id
+    )
 
 
 def test_bundle_dependency_cycle_and_missing_reference_are_rejected() -> None:
