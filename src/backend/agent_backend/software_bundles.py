@@ -327,12 +327,12 @@ class SQLiteBundleStore:
             (now_text,),
         )
         connection.execute(
-            """DELETE FROM bundle_records AS b
-            WHERE b.created_at<=? AND (
-                b.state IN ('EXPIRED','REVOKED')
+            """DELETE FROM bundle_records
+            WHERE created_at<=? AND (
+                state IN ('EXPIRED','REVOKED')
                 OR EXISTS (
                     SELECT 1 FROM bundle_execution_runs r
-                    WHERE r.bundle_id=b.bundle_id
+                    WHERE r.bundle_id=bundle_records.bundle_id
                     AND r.state IN (
                         'SUCCEEDED','COMPLETED_WITH_FAILURES','COMPLETED_WITH_UNKNOWN','FAILED','BLOCKED'
                     )
