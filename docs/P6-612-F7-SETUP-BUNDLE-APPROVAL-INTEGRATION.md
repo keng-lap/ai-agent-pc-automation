@@ -11,14 +11,14 @@ F7 connects the existing Setup List review surface to the F4 bundle-wide approva
 3. The user may explicitly mark dependencies between included programs. Items have no implicit dependencies by default. The UI rejects cycles and the backend remains authoritative for DAG validation.
 4. The user reviews the complete list. The UI creates one exact install proposal per included program, sequentially, then submits the resulting plan IDs and dependency edges to `POST /api/software/install/bundles/approval`.
 5. The backend creates one immutable bundle digest and one TOTP challenge for the entire bundle. The UI freezes the list while the challenge is pending and displays the digest prefix and item count.
-6. The user enters one TOTP. The UI confirms through `POST /api/software/install/bundles/{bundle_id}/confirm`. It verifies the returned bundle ID, digest, state, and item count before attaching the F6 monitor.
-7. The F5 coordinator dispatches eligible children sequentially. The F6 monitor reads owner-scoped status and append-only events.
+6. The F6 monitor is attached as soon as the immutable challenge exists, so an uncertain confirmation can be reconciled by reading the same bundle ID. The user enters one TOTP. The UI confirms through `POST /api/software/install/bundles/{bundle_id}/confirm` and verifies the returned bundle ID, digest, state, and item count.
+7. The F5 coordinator dispatches eligible children sequentially. The F6 monitor continues reading owner-scoped status and append-only events.
 
 ## Failure handling
 
 - If any child proposal cannot be created, no bundle challenge is requested; already-created proposals are best-effort revoked and no install is dispatched.
 - If the bundle challenge response does not match the exact submitted child IDs and dependency order, the UI fails closed and does not request TOTP.
-- If TOTP confirmation fails or the result is uncertain, the UI does not create another bundle or dispatch a child. It keeps the challenge visible for status-aware recovery.
+- If TOTP confirmation fails or the result is uncertain, the UI does not create another bundle or dispatch a child. The same read-only monitor remains visible to reconcile whether the backend accepted the one-use approval.
 - After approval, the monitor is read-only. FAILED and UNKNOWN outcomes do not trigger retry or rollback; F5 continues unrelated items and blocks dependents whose prerequisites did not succeed.
 - Reboot-required remains paused pending a separately implemented post-reboot verification transition. F7 adds no resume or override.
 - The bundle contents are frozen from challenge creation through approval. The UI does not permit edits that could make the displayed list differ from the digest-bound bundle.
