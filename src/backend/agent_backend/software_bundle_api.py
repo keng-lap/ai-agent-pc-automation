@@ -96,6 +96,11 @@ class BundleStatusResponse(BaseModel):
     notice: Literal["STATUS_ONLY_NO_DISPATCH"] = "STATUS_ONLY_NO_DISPATCH"
 
 
+def _bundle_execution_enabled(request: Request) -> bool:
+    settings = getattr(request.app.state, "settings", None)
+    return bool(getattr(settings, "bundle_install_enabled", False))
+
+
 def _principal(request: Request):
     principal = getattr(request.state, "principal", None)
     if principal is None or not getattr(principal, "owner_sub", None) or not getattr(principal, "session_id", None):
@@ -219,6 +224,8 @@ def _resolve_items(payload: BundleCreateRequest, *, owner_id: str) -> tuple[Bund
 def create_bundle_approval(payload: BundleCreateRequest, request: Request) -> BundleApprovalChallengeResponse:
     """Create one challenge bound to the exact immutable bundle; no child is queued."""
     principal = _principal(request)
+    if not _bundle_execution_enabled(request):
+        raise HTTPException(status_code=409, detail="Bundle installation is disabled.")
     services = _services(request)
     try:
         secret = services.secret_store.load(owner_sub=principal.owner_sub)
@@ -307,6 +314,8 @@ def confirm_bundle_approval(
 ) -> BundleApprovalResult:
     """Consume one TOTP for the whole bundle; approval does not dispatch children."""
     principal = _principal(request)
+    if not _bundle_execution_enabled(request):
+        raise HTTPException(status_code=409, detail="Bundle installation is disabled.")
     services = _services(request)
     try:
         record = _bundle_store(request).get(bundle_id=bundle_id, owner_id=principal.owner_sub)
