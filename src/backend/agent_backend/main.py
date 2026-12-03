@@ -41,7 +41,7 @@ from .secondary_discovery_api import router as secondary_discovery_router
 from .security import LocalWebSecurityMiddleware
 from .software_approval_api import router as software_approval_router
 from .software_bundle_api import router as software_bundle_router
-from .software_bundles import SQLiteBundleStore
+from .software_bundles import BundleError, SQLiteBundleStore
 from .software_discovery_api import router as software_discovery_router
 from .software_install_api import router as software_install_router
 from .software_install_worker import SoftwareInstallWorker
@@ -298,7 +298,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                 application.state.bundle_coordinator_thread = coordinator_thread
                 coordinator_thread.start()
                 application.state.bundle_execution_available = True
-            except Exception:
+            except (BundleError, ValueError, RuntimeError):
                 logging.getLogger(__name__).error(
                     "Bundle coordinator could not start; bundle execution remains disabled."
                 )
