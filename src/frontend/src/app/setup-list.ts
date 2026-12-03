@@ -246,6 +246,22 @@ export class SetupListComponent {
     this.invalidateReview();
     this.listError.set('');
   }
+  private dependencyGraphHasCycle(rows: SetupRow[]): boolean {
+    const byKey = new Map(rows.map((row) => [row.key, row]));
+    const visiting = new Set<number>();
+    const visited = new Set<number>();
+    const visit = (key: number): boolean => {
+      if (visiting.has(key)) return true;
+      if (visited.has(key)) return false;
+      visiting.add(key);
+      const row = byKey.get(key);
+      if (row?.dependsOn.some((dependency) => visit(dependency))) return true;
+      visiting.delete(key);
+      visited.add(key);
+      return false;
+    };
+    return rows.some((row) => visit(row.key));
+  }
   private dependsTransitivelyOn(from: number, target: number, visited: Set<number>): boolean {
     if (from === target) return true;
     if (visited.has(from)) return false;
@@ -261,6 +277,10 @@ export class SetupListComponent {
     }
     if (rows.some((row) => row.dependsOn.some((id) => !rows.some((candidate) => candidate.key === id)))) {
       this.listError.set(this.isThai() ? 'Dependency อ้างถึงรายการที่ไม่ได้อยู่ในชุด' : 'A dependency points outside the bundle.');
+      return;
+    }
+    if (this.dependencyGraphHasCycle(rows)) {
+      this.listError.set(this.isThai() ? 'Dependency มีวงจร กรุณาแก้ไขก่อนอนุมัติ' : 'The dependency graph contains a cycle.');
       return;
     }
     this.listError.set('');
