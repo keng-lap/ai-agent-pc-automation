@@ -57,7 +57,16 @@ const resolvedResponse: SoftwareDiscoveryResponse = {
 
 describe('SetupListComponent', () => {
   let fixture: ComponentFixture<SetupListComponent>;
-  let api: Record<string, ReturnType<typeof vi.fn>>;
+  let api: {
+    searchSoftwareAcrossSources: ReturnType<typeof vi.fn>;
+    discoverSoftware: ReturnType<typeof vi.fn>;
+    createSoftwareInstallProposal: ReturnType<typeof vi.fn>;
+    createSoftwareBundleApproval: ReturnType<typeof vi.fn>;
+    confirmSoftwareBundleApproval: ReturnType<typeof vi.fn>;
+    revokeSoftwareInstallProposal: ReturnType<typeof vi.fn>;
+    getSoftwareBundleStatus: ReturnType<typeof vi.fn>;
+    getSoftwareBundleEvents: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     api = {
@@ -155,7 +164,7 @@ describe('SetupListComponent', () => {
 
     expect(api.confirmSoftwareBundleApproval).toHaveBeenCalledTimes(1);
     expect(api.confirmSoftwareBundleApproval).toHaveBeenCalledWith('3'.repeat(32), '4'.repeat(32), '123456');
-    expect(api.confirmSoftwareApproval).toBeUndefined();
+    expect('confirmSoftwareApproval' in api).toBe(false);
     expect(component.activeBundleId()).toBe('3'.repeat(32));
     expect(fixture.nativeElement.querySelector('app-bundle-monitor')).not.toBeNull();
   });
