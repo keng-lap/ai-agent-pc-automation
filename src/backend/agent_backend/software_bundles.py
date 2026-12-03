@@ -327,8 +327,17 @@ class SQLiteBundleStore:
             (now_text,),
         )
         connection.execute(
-            """DELETE FROM bundle_records
-            WHERE state IN ('EXPIRED','REVOKED') AND created_at<=?""",
+            """DELETE FROM bundle_records AS b
+            WHERE b.created_at<=? AND (
+                b.state IN ('EXPIRED','REVOKED')
+                OR EXISTS (
+                    SELECT 1 FROM bundle_execution_runs r
+                    WHERE r.bundle_id=b.bundle_id
+                    AND r.state IN (
+                        'SUCCEEDED','COMPLETED_WITH_FAILURES','COMPLETED_WITH_UNKNOWN','FAILED','BLOCKED'
+                    )
+                )
+            )""",
             (retention_cutoff,),
         )
 
@@ -360,7 +369,12 @@ class SQLiteBundleStore:
                 connection.execute("BEGIN IMMEDIATE")
                 self._prune_expired(connection, now=self._clock())
                 active = connection.execute(
-                    "SELECT COUNT(*) FROM bundle_records WHERE owner_id=? AND state IN ('AWAITING_APPROVAL','APPROVED')",
+                    """SELECT COUNT(*) FROM bundle_records b
+                    LEFT JOIN bundle_execution_runs r ON r.bundle_id=b.bundle_id
+                    WHERE b.owner_id=? AND (
+                        b.state='AWAITING_APPROVAL'
+                        OR (b.state='APPROVED' AND (r.state IS NULL OR r.state IN ('APPROVED','RUNNING','PAUSED_REBOOT')))
+                    )""",
                     (owner_id,),
                 ).fetchone()[0]
                 if active >= MAX_ACTIVE_BUNDLES:
