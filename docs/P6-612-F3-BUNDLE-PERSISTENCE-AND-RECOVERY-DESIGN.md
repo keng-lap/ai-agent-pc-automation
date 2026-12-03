@@ -133,7 +133,7 @@ No restart recovery path may infer success from elapsed time, process exit code 
 
 ## 5. ACL, integrity, backup, retention, and deletion review
 
-Before runtime schema changes, the independent reviewer must inspect and explicitly disposition:
+The Product Owner's scoped exception waives the separate independent review of this P6-612 storage delta. The following items remain mandatory engineering requirements and must be covered by implementation evidence and synthetic fault-injection tests (they are not represented as independently reviewed):
 
 - Exact SQLite file location, owner, restrictive Windows DACL, inheritance, reparse-point handling, and handle-based access.
 - Whether backup, temporary, WAL/SHM, journal, and exported files inherit equally restrictive ACLs.
