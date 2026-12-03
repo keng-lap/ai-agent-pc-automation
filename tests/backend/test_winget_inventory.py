@@ -81,7 +81,7 @@ def test_inventory_runner_uses_fixed_read_only_arguments_and_shell_false(tmp_pat
         calls.append((args, kwargs))
         output = Path(args[args.index("--output") + 1])
         output.write_text(export_payload(), encoding="utf-8")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return SimpleNamespace(returncode=0, stdout=b"\\x81", stderr=b"\\x81")
 
     [candidate] = read_installed_packages(
         runner=fake_runner,
@@ -95,6 +95,7 @@ def test_inventory_runner_uses_fixed_read_only_arguments_and_shell_false(tmp_pat
     assert "--accept-source-agreements" in args
     assert kwargs["shell"] is False
     assert kwargs["capture_output"] is True
+    assert kwargs["text"] is False
     assert kwargs["timeout"] == 30
 
 
@@ -103,7 +104,7 @@ def test_inventory_nonzero_exit_fails_closed(tmp_path):
     executable.write_text("test", encoding="utf-8")
 
     def fake_runner(_args, **_kwargs):
-        return SimpleNamespace(returncode=1, stdout="secret output", stderr="secret error")
+        return SimpleNamespace(returncode=1, stdout=b"\\x81", stderr=b"\\x81")
 
     with pytest.raises(WinGetInventoryError):
         read_installed_packages(runner=fake_runner, executable=executable)
