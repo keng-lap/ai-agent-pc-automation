@@ -359,9 +359,9 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     )
     assert challenge.state == "AWAITING_APPROVAL"
     assert challenge.item_count == 2
-    assert len(step_up.created) == 2
-    assert step_up.created[1]["action_digest"] == challenge.bundle_digest
-    assert len(step_up.invalidated) == 1
+    assert len(step_up.created) == 1
+    assert step_up.created[0]["action_digest"] == challenge.bundle_digest
+    assert step_up.invalidated == []
     assert store.record.state == "AWAITING_APPROVAL"
 
     approved = api.confirm_bundle_approval(
