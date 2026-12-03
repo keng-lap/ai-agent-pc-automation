@@ -198,7 +198,7 @@ A future implementation may represent a bundle run as one parent operational rec
 ## 11. Proposed follow-on work (not authorized by this document)
 
 - P6-612-B: Setup List UI and backend review-plan assembly using existing discovery/evidence boundaries.
-- P6-612-C: Bundle orchestration, per-item approval/job lifecycle, and safe serial execution, subject to capability-specific approval and storage/Windows gates.
+- P6-612-C: Bundle-wide exact-digest approval, per-child authorization revalidation/job lifecycle, continue-on-independent-outcome orchestration, and safe serial execution, subject to capability-specific review and storage/Windows gates.
 - P6-612-D: Parent/child Job Monitor and diagnostics presentation.
 
 These are planning labels only. This document does not authorize implementation, merge, or live execution.
