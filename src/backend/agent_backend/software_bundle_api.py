@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .auth_audit import record_auth_audit_event
 from .authenticator import AuthenticatorNotEnrolled, SecretStoreError
@@ -126,6 +126,30 @@ def _bundle_store(request: Request) -> SQLiteBundleStore:
                 raise HTTPException(status_code=503, detail="Protected bundle storage is unavailable.") from None
             request.app.state.bundle_store = store
     return store
+
+
+def _validated_record_items(record, *, owner_id: str) -> tuple[tuple[BundleItemBinding, ...], tuple[str, ...]]:
+    try:
+        items = tuple(BundleItemBinding.model_validate(item) for item in json.loads(record.items_json))
+        stored_order = tuple(json.loads(record.topological_order_json))
+        computed_order = validate_dependency_order(items)
+        computed_digest = canonical_bundle_digest(
+            bundle_id=record.bundle_id,
+            owner_hash=owner_digest(owner_id),
+            session_hash=record.session_digest,
+            created_at=datetime.fromisoformat(record.created_at.replace("Z", "+00:00")),
+            expires_at=datetime.fromisoformat(record.expires_at.replace("Z", "+00:00")),
+            items=items,
+            topological_order=computed_order,
+        )
+    except (TypeError, ValueError, json.JSONDecodeError, ValidationError):
+        raise HTTPException(status_code=503, detail="Stored bundle integrity check failed.") from None
+    if (
+        computed_order != stored_order
+        or not secrets.compare_digest(computed_digest, record.bundle_digest)
+    ):
+        raise HTTPException(status_code=503, detail="Stored bundle integrity check failed.")
+    return items, stored_order
 
 
 def _resolve_items(payload: BundleCreateRequest, *, owner_id: str) -> tuple[BundleItemBinding, ...]:
@@ -295,8 +319,8 @@ def confirm_bundle_approval(
         raise HTTPException(status_code=403, detail="Bundle approval belongs to another session.")
     if datetime.now(UTC) >= datetime.fromisoformat(record.expires_at.replace("Z", "+00:00")):
         raise HTTPException(status_code=410, detail="Bundle approval expired.")
-    # Re-resolve every child immediately before consuming the one-use challenge.
-    stored_items = tuple(BundleItemBinding.model_validate(item) for item in json.loads(record.items_json))
+    # Recompute the canonical digest before trusting any persisted child or dependency data.
+    stored_items, stored_order = _validated_record_items(record, owner_id=principal.owner_sub)
     for item in stored_items:
         try:
             plan = software_install_plan_store.get(item.plan_id, owner_id=principal.owner_sub)
@@ -390,6 +414,7 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
         raise HTTPException(status_code=404, detail="Bundle not found.") from None
     except BundleError:
         raise HTTPException(status_code=503, detail="Bundle status is unavailable.") from None
+    items_verified, stored_order = _validated_record_items(record, owner_id=principal.owner_sub)
     items = tuple(
         BundleStatusItem(
             item_id=item.item_id,
@@ -401,15 +426,20 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
             scope=item.scope,
             depends_on=item.depends_on,
         )
-        for item in (BundleItemBinding.model_validate(value) for value in json.loads(record.items_json))
+        for item in items_verified
     )
     return BundleStatusResponse(
         bundle_id=record.bundle_id,
         bundle_digest=record.bundle_digest,
-        state=record.state,
+        state=(
+            "EXPIRED"
+            if record.state == "AWAITING_APPROVAL"
+            and datetime.now(UTC) >= datetime.fromisoformat(record.expires_at.replace("Z", "+00:00"))
+            else record.state
+        ),
         created_at=record.created_at,
         expires_at=record.expires_at,
         approved_at=record.approved_at,
         items=items,
-        topological_order=tuple(json.loads(record.topological_order_json)),
+        topological_order=stored_order,
     )
