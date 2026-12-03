@@ -1,0 +1,242 @@
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from agent_backend.approval_reservation_store import (
+    ApprovalReservationConflict,
+    SQLiteApprovalReservationStore,
+)
+from agent_backend.bundle_coordinator import BundleCoordinator
+from agent_backend.software_approval import (
+    VerifiedPackageEvidence,
+    build_install_approval_binding,
+)
+from agent_backend.software_bundles import (
+    BundleItemBinding,
+    SQLiteBundleStore,
+    canonical_bundle_digest,
+    owner_digest,
+    session_digest,
+    validate_dependency_order,
+)
+
+
+class _Lease:
+    def verify(self) -> None:
+        return None
+
+
+class _SecureStorage:
+    @contextmanager
+    def protect_database(self, _path: Path):
+        yield _Lease()
+
+
+def _binding(number: int, now: datetime):
+    plan_id = f"{number:032x}"
+    evidence = VerifiedPackageEvidence(
+        evidence_id=f"{number + 100:032x}",
+        package_id=f"Vendor.Package{number}",
+        package_name=f"Package {number}",
+        publisher="Vendor Ltd.",
+        version="1.0.0",
+        source="winget",
+        installer_type="exe",
+        installer_silent_switch="/S",
+        installer_url=f"https://vendor.example/{number}.exe",
+        official_release_url=f"https://vendor.example/releases/{number}",
+        manifest_source_url=f"https://vendor.example/manifests/{number}",
+        repository_commit="c" * 40,
+        installer_sha256=f"{number:064x}",
+        manifest_sha256="d" * 64,
+        signer_subject="CN=Vendor, O=Vendor Ltd.",
+        signer_certificate_sha256="e" * 64,
+        architecture="x64",
+        scope="user",
+        verified_at=now,
+        expires_at=now + timedelta(minutes=20),
+    )
+    plan_digest = f"{number + 200:064x}"
+    binding = build_install_approval_binding(plan_digest=plan_digest, evidence=evidence)
+    item = BundleItemBinding(
+        item_id=plan_id,
+        plan_id=plan_id,
+        plan_digest=plan_digest,
+        evidence_id=evidence.evidence_id,
+        approval_digest=binding.approval_digest,
+        binding_json=binding.model_dump_json(),
+        package_source="winget",
+        package_id=evidence.package_id,
+        package_name=evidence.package_name,
+        publisher=evidence.publisher,
+        version=evidence.version,
+        architecture="x64",
+        scope="user",
+        evidence_expires_at=evidence.expires_at,
+    )
+    return item
+
+
+def _approved_bundle(path: Path, items: tuple[BundleItemBinding, ...]):
+    secure_storage = _SecureStorage()
+    bundle_store = SQLiteBundleStore(path, secure_storage=secure_storage)
+    approval_store = SQLiteApprovalReservationStore(path, secure_storage=secure_storage)
+    owner = "bundle-owner"
+    session_hash = session_digest("bundle-session")
+    now = datetime.now(UTC)
+    bundle_id = "a" * 32
+    challenge_id = "b" * 32
+    order = validate_dependency_order(items)
+    expires = now + timedelta(minutes=2)
+    digest = canonical_bundle_digest(
+        bundle_id=bundle_id,
+        owner_hash=owner_digest(owner),
+        session_hash=session_hash,
+        created_at=now,
+        expires_at=expires,
+        items=items,
+        topological_order=order,
+    )
+    bundle_store.create_pending(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        session_hash=session_hash,
+        bundle_digest=digest,
+        challenge_id=challenge_id,
+        items=items,
+        topological_order=order,
+        created_at=now,
+        expires_at=expires,
+    )
+    bundle_store.approve(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        session_hash=session_hash,
+        bundle_digest=digest,
+        challenge_id=challenge_id,
+        now=now + timedelta(seconds=1),
+    )
+    return bundle_store, approval_store, owner, bundle_id, digest, session_hash
+
+
+def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    first = _binding(1, now)
+    second = _binding(2, now).model_copy(update={"depends_on": (first.item_id,)})
+    bundle_store, approval_store, owner, bundle_id, digest, session_hash = _approved_bundle(
+        tmp_path / "bundle.sqlite3",
+        (first, second),
+    )
+    with pytest.raises(ApprovalReservationConflict):
+        approval_store.reserve_bundle_child(
+            bundle_id=bundle_id,
+            bundle_digest=digest,
+            session_binding_digest=session_hash,
+            item_id=second.item_id,
+            owner_id=owner,
+            now=now + timedelta(seconds=2),
+        )
+
+    first_receipt = approval_store.reserve_bundle_child(
+        bundle_id=bundle_id,
+        bundle_digest=digest,
+        session_binding_digest=session_hash,
+        item_id=first.item_id,
+        owner_id=owner,
+        now=now + timedelta(seconds=2),
+    )
+    assert first_receipt.state == "RESERVED"
+    assert approval_store.get_install_job(
+        reservation_id=first_receipt.reservation_id,
+        owner_id=owner,
+    ).state == "QUEUED"
+    with pytest.raises(ApprovalReservationConflict):
+        approval_store.reserve_bundle_child(
+            bundle_id=bundle_id,
+            bundle_digest=digest,
+            session_binding_digest=session_hash,
+            item_id=first.item_id,
+            owner_id=owner,
+            now=now + timedelta(seconds=3),
+        )
+
+    bundle_store.record_child_state(
+        bundle_id=bundle_id,
+        item_id=first.item_id,
+        state="SUCCEEDED",
+        result_code="PACKAGE_ABSENCE_CONFIRMED",
+        now=now + timedelta(seconds=4),
+    )
+    second_receipt = approval_store.reserve_bundle_child(
+        bundle_id=bundle_id,
+        bundle_digest=digest,
+        session_binding_digest=session_hash,
+        item_id=second.item_id,
+        owner_id=owner,
+        now=now + timedelta(seconds=5),
+    )
+    assert second_receipt.state == "RESERVED"
+
+
+def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    first = _binding(11, now)
+    dependent = _binding(12, now).model_copy(update={"depends_on": (first.item_id,)})
+    independent = _binding(13, now)
+    downstream = _binding(14, now).model_copy(update={"depends_on": (independent.item_id,)})
+    bundle_store, real_approval_store, owner, bundle_id, _digest, _session_hash = _approved_bundle(
+        tmp_path / "coordinator.sqlite3",
+        (first, dependent, independent, downstream),
+    )
+    bundle_store.record_child_state(
+        bundle_id=bundle_id,
+        item_id=first.item_id,
+        state="FAILED",
+        result_code="PACKAGE_STILL_PRESENT",
+        now=now + timedelta(seconds=2),
+    )
+
+    class FakeApprovalStore:
+        def __init__(self):
+            self.reservations = []
+
+        def list_install_jobs(self, **_kwargs):
+            return []
+
+        def get_install_job(self, **_kwargs):
+            return SimpleNamespace(state="SUCCEEDED", result_code="PACKAGE_ABSENCE_CONFIRMED")
+
+        def reserve_bundle_child(self, **kwargs):
+            receipt = real_approval_store.reserve_bundle_child(**kwargs)
+            self.reservations.append(receipt)
+            return receipt
+
+    approval = FakeApprovalStore()
+    coordinator = BundleCoordinator(
+        bundle_store=bundle_store,
+        approval_store=approval,
+        owner_id=owner,
+        clock=lambda: now + timedelta(seconds=10),
+    )
+    assert coordinator.run_once() is True
+    after_first = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
+    states = {item["item_id"]: item["state"] for item in after_first["items"]}
+    assert states[first.item_id] == "FAILED"
+    assert states[dependent.item_id] == "BLOCKED_DEPENDENCY"
+    assert states[independent.item_id] == "QUEUED"
+    assert states[downstream.item_id] == "NOT_STARTED"
+
+    assert coordinator.run_once() is False
+    assert coordinator.run_once() is True
+    after_third = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
+    states = {item["item_id"]: item["state"] for item in after_third["items"]}
+    assert states[first.item_id] == "FAILED"
+    assert states[dependent.item_id] == "BLOCKED_DEPENDENCY"
+    assert states[independent.item_id] == "SUCCEEDED"
+    assert states[downstream.item_id] == "QUEUED"
+    assert len(approval.reservations) == 2
