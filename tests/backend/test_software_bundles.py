@@ -8,9 +8,9 @@ import pytest
 
 from agent_backend.software_bundles import (
     BundleConflict,
-    BundleNotFound,
     BundleItemBinding,
     BundleItemRequest,
+    BundleNotFound,
     SQLiteBundleStore,
     canonical_bundle_digest,
     owner_digest,
