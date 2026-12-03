@@ -465,6 +465,29 @@ def test_bundle_approval_api_fails_closed_when_coordinator_is_disabled() -> None
     assert captured.value.status_code == 409
 
 
+def test_legacy_status_rejects_dependency_order_that_places_dependent_first() -> None:
+    import json
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_backend.software_bundle_api import _legacy_status_items
+
+    prerequisite = _item(51)
+    dependent = _item(52, depends_on=(prerequisite.item_id,))
+    record = SimpleNamespace(
+        items_json=json.dumps([
+            prerequisite.model_dump(mode="json"),
+            dependent.model_dump(mode="json"),
+        ]),
+        topological_order_json=json.dumps([dependent.item_id, prerequisite.item_id]),
+    )
+
+    with pytest.raises(HTTPException) as captured:
+        _legacy_status_items(record)
+    assert captured.value.status_code == 503
+
+
 def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_challenge_expires(
     tmp_path: Path,
 ) -> None:
