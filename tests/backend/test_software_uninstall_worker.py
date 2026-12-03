@@ -400,3 +400,60 @@ def test_worker_records_execution_exception_type_without_exception_text(monkeypa
     }
     assert "sensitive command output" not in str(events)
 
+
+
+
+def test_worker_maps_known_winget_uninstall_hresult_without_capturing_process_output(monkeypatch):
+    from agent_backend import software_uninstall_worker as worker_module
+
+    binding = make_binding()
+    store = FakeStore(binding)
+    events = []
+    monkeypatch.setattr(
+        worker_module, "emit_event", lambda **event: events.append(event)
+    )
+    worker = SoftwareUninstallWorker(
+        store,
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: FakeExecutionResult(exit_code=0x8A150030),
+        package_presence_verifier=lambda approved: True,
+        postcheck_attempts=2,
+        postcheck_interval_seconds=0,
+    )
+    result = worker.run_once()
+    assert result["state"] == "FAILED"
+    event = next(e for e in events if e["event_code"] == "UNINSTALL_EXECUTION_COMPLETED")
+    assert event["fields"] == {
+        "package_id": binding.package_id,
+        "execution_outcome": "EXITED_NONZERO",
+        "exit_code": 0x8A150030,
+        "timed_out": False,
+        "cancelled": False,
+        "winget_error_hresult": "0x8A150030",
+        "winget_error_name": "APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED",
+        "winget_error_description": "WinGet failed while running the package uninstall command.",
+    }
+
+
+def test_worker_does_not_guess_unknown_winget_exit_code(monkeypatch):
+    from agent_backend import software_uninstall_worker as worker_module
+
+    binding = make_binding()
+    events = []
+    monkeypatch.setattr(
+        worker_module, "emit_event", lambda **event: events.append(event)
+    )
+    worker = SoftwareUninstallWorker(
+        FakeStore(binding),
+        worker_id="test-uninstall-worker",
+        inventory_reader=lambda: (inventory_candidate(binding),),
+        executor=lambda approved, **kwargs: FakeExecutionResult(exit_code=1603),
+        package_presence_verifier=lambda approved: True,
+        postcheck_attempts=1,
+        postcheck_interval_seconds=0,
+    )
+    worker.run_once()
+    event = next(e for e in events if e["event_code"] == "UNINSTALL_EXECUTION_COMPLETED")
+    assert event["fields"]["exit_code"] == 1603
+    assert "winget_error_name" not in event["fields"]
