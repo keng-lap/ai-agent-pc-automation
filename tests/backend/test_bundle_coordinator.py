@@ -59,7 +59,7 @@ def _binding(number: int, now: datetime):
         architecture="x64",
         scope="user",
         verified_at=now,
-        expires_at=now + timedelta(minutes=20),
+        expires_at=now + timedelta(minutes=10),
     )
     plan_digest = f"{number + 200:064x}"
     binding = build_install_approval_binding(plan_digest=plan_digest, evidence=evidence)
