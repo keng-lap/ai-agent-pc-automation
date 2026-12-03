@@ -318,7 +318,7 @@ class SQLiteBundleStore:
         except (OSError, sqlite3.Error):
             raise BundleUnavailable("Bundle database could not be initialized.") from None
 
-    def _prune_expired(self, connection: sqlite3.Connection, *, now: datetime) -> None:
+    def _expire_pending(self, connection: sqlite3.Connection, *, now: datetime) -> None:
         now_text = _utc(now)
         connection.execute(
             """UPDATE bundle_records SET state='EXPIRED',version=version+1
