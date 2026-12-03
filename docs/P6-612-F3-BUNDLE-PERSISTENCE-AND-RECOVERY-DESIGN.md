@@ -173,8 +173,8 @@ This is accepted residual risk, not an independent review, security certificatio
 
 - P6-612-E and F1 policy/contracts merged in order.
 - F2 model/digest/DAG specification accepted.
-- Independent security review completed by a separate reviewer.
-- P6-601 storage review explicitly approves the exact bundle schema/ACL/integrity/retention/recovery delta.
+- Scoped Product Owner review exception remains recorded and limited to P6-612; no independent review is claimed.
+- Synthetic tests provide evidence for the exact bundle schema/ACL/integrity/retention/recovery controls; no live enablement follows from those tests.
 - Separate Product Owner authorization for runtime implementation and later capability enablement.
 - No live install until all package-specific release authorization, Publisher Trust, Windows acceptance, and enablement gates are satisfied.
 
