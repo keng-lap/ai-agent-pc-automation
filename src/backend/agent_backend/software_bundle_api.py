@@ -600,16 +600,18 @@ def get_bundle_execution_events(
             bundle_id=bundle_id,
             owner_id=principal.owner_sub,
             after_sequence=after_sequence,
-            limit=limit,
+            limit=limit + 1,
         )
     except BundleNotFound:
         raise HTTPException(status_code=404, detail="Bundle not found.") from None
     except BundleError:
         raise HTTPException(status_code=503, detail="Bundle events are unavailable.") from None
-    next_sequence = events[-1]["sequence"] if events else after_sequence
+    has_more = len(events) > limit
+    page = events[:limit]
+    next_sequence = page[-1]["sequence"] if page else after_sequence
     return BundleExecutionEventsResponse(
         bundle_id=bundle_id,
-        events=tuple(BundleExecutionEventResponse(**event) for event in events),
+        events=tuple(BundleExecutionEventResponse(**event) for event in page),
         next_after_sequence=next_sequence,
-        has_more=len(events) == limit,
+        has_more=has_more,
     )
