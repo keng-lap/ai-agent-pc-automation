@@ -1,6 +1,6 @@
 # P6-612-F2 — Strict Bundle Models, Immutable Digest, and Dependency DAG Specification
 
-- **Status:** Design specification only; runtime model implementation is blocked by the review gates below.
+- **Status:** Design specification; bounded P6-612 F4–F7 runtime implementation is authorized under the scoped Product Owner review exception. Live machine-changing enablement remains separately gated.
 - **Parent:** P6-612-F1 contract reconciliation branch `docs/P6-612-F1-reconcile-bundle-contracts`
 - **Scope:** Define backend-owned immutable bundle/item models, canonical digest inputs, and deterministic dependency validation.
 - **Non-goals:** No Pydantic/runtime code, API routes, database migration, queue, worker, approval challenge, UI action, or live PC operation.
