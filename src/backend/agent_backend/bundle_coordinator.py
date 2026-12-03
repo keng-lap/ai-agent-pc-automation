@@ -30,7 +30,7 @@ from .software_bundles import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-_ACTIVE_JOB_STATES = frozenset({"QUEUED", "CLAIMED", "STARTING", "RUNNING", "VERIFYING"})
+_ACTIVE_JOB_STATES = frozenset({"QUEUED", "CLAIMED", "STARTING", "RUNNING", "VERIFYING", "REBOOT_REQUIRED"})
 _TERMINAL_CHILD_STATES = frozenset({
     "SUCCEEDED", "FAILED", "UNKNOWN", "REBOOT_REQUIRED", "BLOCKED_DEPENDENCY",
 })
