@@ -265,7 +265,7 @@ export interface BundleApprovalResult {
   state: 'APPROVED';
   approved_at: string;
   item_count: number;
-  notice: 'APPROVED_NOT_DISPATCHED' | 'APPROVAL_ACCEPTED';
+  notice: 'APPROVAL_ACCEPTED';
 }
 
 export interface BundleStatusResponse {
