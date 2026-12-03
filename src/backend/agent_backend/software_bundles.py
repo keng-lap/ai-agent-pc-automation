@@ -599,7 +599,7 @@ class SQLiteBundleStore:
     ) -> tuple[dict, ...]:
         if type(after_sequence) is not int or after_sequence < 0:
             raise ValueError("event cursor is invalid")
-        if type(limit) is not int or not 1 <= limit <= 100:
+        if type(limit) is not int or not 1 <= limit <= 101:
             raise ValueError("event limit is invalid")
         try:
             with self._connection() as connection:
