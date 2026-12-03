@@ -195,6 +195,7 @@ def _resolve_items(payload: BundleCreateRequest, *, owner_id: str) -> tuple[Bund
                 plan_digest=plan.plan_digest,
                 evidence_id=evidence.evidence_id,
                 approval_digest=binding.approval_digest,
+                binding_json=binding.model_dump_json(),
                 package_source=evidence.source,
                 package_id=evidence.package_id,
                 package_name=evidence.package_name,
