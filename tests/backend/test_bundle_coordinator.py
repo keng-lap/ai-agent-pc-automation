@@ -165,12 +165,43 @@ def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path)
             now=now + timedelta(seconds=3),
         )
 
+    claimed = approval_store.claim_next_install(
+        worker_id="synthetic-bundle-test",
+        now=now + timedelta(seconds=4),
+        lease_seconds=60,
+    )
+    assert claimed is not None
+    running = approval_store.transition_install(
+        claimed.reservation_id,
+        worker_id="synthetic-bundle-test",
+        lease_token=claimed.lease_token,
+        expected_version=claimed.version,
+        target="RUNNING",
+        now=now + timedelta(seconds=5),
+    )
+    verifying = approval_store.transition_install(
+        running.reservation_id,
+        worker_id="synthetic-bundle-test",
+        lease_token=running.lease_token,
+        expected_version=running.version,
+        target="VERIFYING",
+        now=now + timedelta(seconds=6),
+    )
+    approval_store.transition_install(
+        verifying.reservation_id,
+        worker_id="synthetic-bundle-test",
+        lease_token=verifying.lease_token,
+        expected_version=verifying.version,
+        target="SUCCEEDED",
+        result_code="PACKAGE_ABSENCE_CONFIRMED",
+        now=now + timedelta(seconds=7),
+    )
     bundle_store.record_child_state(
         bundle_id=bundle_id,
         item_id=first.item_id,
         state="SUCCEEDED",
         result_code="PACKAGE_ABSENCE_CONFIRMED",
-        now=now + timedelta(seconds=4),
+        now=now + timedelta(seconds=8),
     )
     second_receipt = approval_store.reserve_bundle_child(
         bundle_id=bundle_id,
