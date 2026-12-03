@@ -19,6 +19,7 @@ from .auth_audit import record_auth_audit_event
 from .authenticator import AuthenticatorNotEnrolled, SecretStoreError
 from .runtime_diagnostics import emit_event
 from .software_bundles import (
+    BUNDLE_APPROVAL_TTL,
     BundleConflict,
     BundleCreateRequest,
     BundleError,
@@ -203,7 +204,7 @@ def create_bundle_approval(payload: BundleCreateRequest, request: Request) -> Bu
     now = datetime.now(UTC)
     bundle_id = uuid.uuid4().hex
     expires_at = min(
-        [now + timedelta(minutes=2), *(item.evidence_expires_at for item in items)]
+        [now + BUNDLE_APPROVAL_TTL, *(item.evidence_expires_at for item in items)]
     )
     if expires_at <= now:
         raise HTTPException(status_code=409, detail="Bundle evidence has expired.")
@@ -216,41 +217,6 @@ def create_bundle_approval(payload: BundleCreateRequest, request: Request) -> Bu
         expires_at=expires_at,
         items=items,
         topological_order=order,
-    )
-    try:
-        challenge = services.step_up.create(
-            owner_sub=principal.owner_sub,
-            session_id=principal.session_id,
-            plan_id=bundle_id,
-            action_digest=digest,
-            risk_class="high",
-        )
-    except (RuntimeError, ValueError):
-        raise HTTPException(status_code=503, detail="Bundle approval challenge could not be created.") from None
-    challenge_expiry = datetime.fromtimestamp(challenge.expires_at, UTC)
-    expires_at = min(expires_at, challenge_expiry)
-    if expires_at <= now:
-        services.step_up.invalidate_challenge(
-            challenge_id=challenge.challenge_id,
-            owner_sub=principal.owner_sub,
-            session_id=principal.session_id,
-        )
-        raise HTTPException(status_code=409, detail="Bundle approval challenge expired.")
-    # Recompute after applying the challenge's actual expiry.
-    digest = canonical_bundle_digest(
-        bundle_id=bundle_id,
-        owner_hash=owner_digest(principal.owner_sub),
-        session_hash=session_hash,
-        created_at=now,
-        expires_at=expires_at,
-        items=items,
-        topological_order=order,
-    )
-    # The challenge must bind the final digest. Recreate it rather than mutate its binding.
-    services.step_up.invalidate_challenge(
-        challenge_id=challenge.challenge_id,
-        owner_sub=principal.owner_sub,
-        session_id=principal.session_id,
     )
     try:
         challenge = services.step_up.create(
