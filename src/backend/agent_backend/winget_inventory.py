@@ -127,7 +127,9 @@ def read_installed_packages(
                  "--accept-source-agreements"],
                 shell=False,
                 capture_output=True,
-                text=True,
+                # WinGet stdout/stderr are not used; keep them as bytes so a
+                # Windows legacy code page cannot crash subprocess reader threads.
+                text=False,
                 timeout=timeout_seconds,
                 check=False,
             )
