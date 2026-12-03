@@ -182,9 +182,8 @@ All tests use synthetic records and pure functions. No network, package manager,
 This document is a design artifact only. Before implementing F2 runtime models/validators or proceeding to persistence and dispatch:
 
 1. P6-612-E policy PR #185 and F1 contract reconciliation must be merged in order.
-2. The task-specific independent security review must be completed by a reviewer other than the implementer; no A4 pass is claimed.
-3. The P6-601 storage review must explicitly disposition bundle owner/session binding, ACL/integrity, retention, atomicity, corruption, and restart recovery before any durable schema is added.
-4. Product Owner authorization for bounded runtime implementation must be recorded separately from this design step.
-5. Real execution remains disabled pending separate capability/release enablement approval.
+2. The scoped Product Owner exception in `docs/PHASE-6.md` and the decision record waives the independent A4 and P6-601 storage-review tasks for P6-612 F4–F7 only. The residual is accepted, not independently verified; all storage integrity, ACL, atomicity, retention, and recovery engineering controls/tests remain required.
+3. Bounded F4–F7 implementation is authorized by the Product Owner's recorded decision. This does not authorize a live PC change.
+4. Real execution remains disabled pending separate capability/release enablement approval.
 
 No runtime code, schema, API, approval endpoint, worker, or live install is authorized by this document.
