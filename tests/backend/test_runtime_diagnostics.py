@@ -778,3 +778,45 @@ def test_export_sanitizer_keeps_only_fixed_known_winget_error_mapping():
     assert "command_line" not in sanitized["fields"]
     event["fields"]["winget_error_description"] = "secret command output"
     assert "winget_error_description" not in sanitize_event(event)["fields"]
+
+
+
+def test_runtime_diagnostics_accepts_only_the_fixed_winget_error_mapping(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="UNINSTALL_EXECUTION_COMPLETED",
+                component="uninstall_worker",
+                stage="execution",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "package_id": "Oracle.MySQL",
+                    "execution_outcome": "EXITED_NONZERO",
+                    "exit_code": 0x8A150030,
+                    "winget_error_hresult": "0x8A150030",
+                    "winget_error_name": "APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED",
+                    "winget_error_description": (
+                        "WinGet failed while running the package uninstall command."
+                    ),
+                    "raw_output": "must-not-appear",
+                },
+            )
+        payload = json.loads(caplog.records[-1].message)
+        assert payload["fields"]["winget_error_name"] == (
+            "APPINSTALLER_CLI_ERROR_EXEC_UNINSTALL_COMMAND_FAILED"
+        )
+        assert "raw_output" not in payload["fields"]
+
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="UNINSTALL_EXECUTION_COMPLETED",
+                component="uninstall_worker",
+                stage="execution",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={"winget_error_name": "ATTACKER_CONTROLLED_TEXT"},
+            )
+        invalid = json.loads(caplog.records[-1].message)
+        assert "winget_error_name" not in invalid["fields"]
+    finally:
+        diagnostics.set_enabled(False)
