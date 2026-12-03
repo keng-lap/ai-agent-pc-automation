@@ -1165,7 +1165,6 @@ class SQLiteApprovalReservationStore:
             created_at=row["created_at"],
         )
 
-
     def reserve_bundle_child(
         self,
         *,
