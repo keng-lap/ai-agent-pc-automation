@@ -115,6 +115,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.state.bundle_store_lock = threading.Lock()
     application.state.bundle_coordinator_stop = threading.Event()
     application.state.bundle_coordinator_thread = None
+    application.state.bundle_execution_available = False
 
     @application.middleware("http")
     async def runtime_diagnostics_middleware(request: Request, call_next):
@@ -296,6 +297,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                 )
                 application.state.bundle_coordinator_thread = coordinator_thread
                 coordinator_thread.start()
+                application.state.bundle_execution_available = True
             except Exception:
                 logging.getLogger(__name__).error(
                     "Bundle coordinator could not start; bundle execution remains disabled."
