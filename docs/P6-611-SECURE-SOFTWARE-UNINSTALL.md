@@ -138,6 +138,8 @@ Proposed WinGet invocation is a fixed argument vector using exact `--id`, `--exa
 
 ## 7. Post-uninstall verification
 
+Threat analysis and verification test mapping: `docs/threat-models/P6-611-POST-UNINSTALL-VERIFICATION.md`.
+
 - After the single WinGet execution attempt completes, transition the job to `VERIFYING` and query installed state using the exact Package ID and version.
 - Allow up to five read-only inventory checks, two seconds apart, to tolerate inventory propagation delay. The worker may use a lower bound in deterministic tests; production defaults remain five checks / two-second spacing. The constructor rejects more than ten checks and intervals above 30 seconds.
 - Keep the job in `VERIFYING` during these checks. The UI must explain that it is waiting for another read-only inventory check and that no additional uninstall command will be sent.
