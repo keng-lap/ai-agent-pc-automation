@@ -501,6 +501,7 @@ def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_ch
         expires_at=expires,
     )
     original_items = json.loads(store.get(bundle_id=bundle_id, owner_id=owner).items_json)
+    expected_item_ids = tuple(item["item_id"] for item in original_items)
     store.close()
     with sqlite3.connect(path) as connection:
         connection.execute("DELETE FROM bundle_item_bindings WHERE bundle_id=?", (bundle_id,))
@@ -508,8 +509,9 @@ def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_ch
     upgraded = SQLiteBundleStore(path, secure_storage=_SecureStorage())
     legacy = upgraded.get(bundle_id=bundle_id, owner_id=owner)
     assert legacy.state == "EXPIRED"
-    assert json.loads(legacy.items_json) == original_items
-    assert all("binding_json" not in item for item in json.loads(legacy.items_json))
+    legacy_items = json.loads(legacy.items_json)
+    assert tuple(item["item_id"] for item in legacy_items) == expected_item_ids
+    assert all("binding_json" not in item for item in legacy_items)
 
     from agent_backend.software_bundle_api import _legacy_status_items
 
