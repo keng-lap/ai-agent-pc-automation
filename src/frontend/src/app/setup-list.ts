@@ -213,6 +213,7 @@ export class SetupListComponent {
   protected readonly approvalError = signal('');
   protected readonly listError = signal('');
   @Input({ required: true }) set proposals(value: SetupProposal[]) {
+    if (this.locked()) return;
     const bounded = Array.isArray(value) ? value.slice(0, 20) : [];
     this.rows.set(bounded.map((proposal) => this.newRow(proposal)));
     this.revision.update((current) => current + 1);
