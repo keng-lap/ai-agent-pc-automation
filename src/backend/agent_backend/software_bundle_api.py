@@ -161,6 +161,44 @@ def _validated_record_items(record, *, owner_id: str) -> tuple[tuple[BundleItemB
     return items, stored_order
 
 
+def _legacy_status_items(record) -> tuple[tuple[BundleStatusItem, ...], tuple[str, ...]] | None:
+    """Build a read-only view from legacy summaries without recreating execution bindings."""
+    try:
+        summaries = json.loads(record.items_json)
+        if not isinstance(summaries, list) or any(
+            not isinstance(item, dict) or "binding_json" in item for item in summaries
+        ):
+            return None
+        items = tuple(
+            BundleStatusItem(
+                item_id=item["item_id"],
+                package_source=item["package_source"],
+                package_id=item["package_id"],
+                package_name=item["package_name"],
+                version=item["version"],
+                architecture=item["architecture"],
+                scope=item["scope"],
+                depends_on=tuple(item["depends_on"]),
+            )
+            for item in summaries
+        )
+        order = tuple(json.loads(record.topological_order_json))
+        identifiers = {item.item_id for item in items}
+        if (
+            len(items) < 1
+            or len(order) != len(items)
+            or len(set(order)) != len(order)
+            or set(order) != identifiers
+        ):
+            raise ValueError("legacy bundle summary order is invalid")
+        return items, order
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError, ValidationError):
+        raise HTTPException(
+            status_code=503,
+            detail="Legacy bundle status summary is unavailable.",
+        ) from None
+
+
 def _resolve_items(payload: BundleCreateRequest, *, owner_id: str) -> tuple[BundleItemBinding, ...]:
     plan_ids = [item.plan_id for item in payload.items]
     if len(plan_ids) != len(set(plan_ids)):
@@ -428,20 +466,27 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
         raise HTTPException(status_code=404, detail="Bundle not found.") from None
     except BundleError:
         raise HTTPException(status_code=503, detail="Bundle status is unavailable.") from None
-    items_verified, stored_order = _validated_record_items(record, owner_id=principal.owner_sub)
-    items = tuple(
-        BundleStatusItem(
-            item_id=item.item_id,
-            package_source=item.package_source,
-            package_id=item.package_id,
-            package_name=item.package_name,
-            version=item.version,
-            architecture=item.architecture,
-            scope=item.scope,
-            depends_on=item.depends_on,
+    try:
+        items_verified, stored_order = _validated_record_items(record, owner_id=principal.owner_sub)
+    except HTTPException:
+        legacy = _legacy_status_items(record)
+        if legacy is None:
+            raise
+        items, stored_order = legacy
+    else:
+        items = tuple(
+            BundleStatusItem(
+                item_id=item.item_id,
+                package_source=item.package_source,
+                package_id=item.package_id,
+                package_name=item.package_name,
+                version=item.version,
+                architecture=item.architecture,
+                scope=item.scope,
+                depends_on=item.depends_on,
+            )
+            for item in items_verified
         )
-        for item in items_verified
-    )
     return BundleStatusResponse(
         bundle_id=record.bundle_id,
         bundle_digest=record.bundle_digest,

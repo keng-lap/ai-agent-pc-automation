@@ -509,4 +509,12 @@ def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_ch
     legacy = upgraded.get(bundle_id=bundle_id, owner_id=owner)
     assert legacy.state == "EXPIRED"
     assert json.loads(legacy.items_json) == original_items
-    assert all("binding_json" in item for item in json.loads(legacy.items_json))
+    assert all("binding_json" not in item for item in json.loads(legacy.items_json))
+
+    from agent_backend.software_bundle_api import _legacy_status_items
+
+    legacy_status = _legacy_status_items(legacy)
+    assert legacy_status is not None
+    status_items, status_order = legacy_status
+    assert tuple(item.item_id for item in status_items) == tuple(item.item_id for item in items)
+    assert status_order == order
