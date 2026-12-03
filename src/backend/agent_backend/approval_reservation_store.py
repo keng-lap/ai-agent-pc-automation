@@ -1170,7 +1170,7 @@ class SQLiteApprovalReservationStore:
         bundle_digest: str,
         item_id: str,
         owner_id: str,
-        session_id: str,
+        session_binding_digest: str,
         workflow_id: str = "unknown",
         correlation_id: str = "unknown",
         now: datetime | None = None,
@@ -1180,10 +1180,10 @@ class SQLiteApprovalReservationStore:
         _hex(bundle_digest, _DIGEST_LENGTH, "bundle_digest")
         _hex(item_id, _PLAN_ID_LENGTH, "item_id")
         _identity(owner_id, "owner_id")
-        _identity(session_id, "session_id")
+        _hex(session_binding_digest, _DIGEST_LENGTH, "session_binding_digest")
+        session_id = f"bundle:{bundle_id}"
         current_time = now or self._clock()
         timestamp = _timestamp(current_time)
-        session_hash = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
         idempotency_key = f"bundle:{bundle_id}:{item_id}"
         approval_id = uuid.uuid4().hex
         reservation_id = str(uuid.uuid4())
@@ -1198,7 +1198,7 @@ class SQLiteApprovalReservationStore:
                     parent is None
                     or parent["state"] != "APPROVED"
                     or not secrets.compare_digest(parent["bundle_digest"], bundle_digest)
-                    or not secrets.compare_digest(parent["session_digest"], session_hash)
+                    or not secrets.compare_digest(parent["session_digest"], session_binding_digest)
                 ):
                     raise ApprovalReservationConflict("bundle authorization is not valid for this owner/session")
                 run = connection.execute(
