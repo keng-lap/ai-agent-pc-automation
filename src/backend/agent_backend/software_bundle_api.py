@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -18,14 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from .auth_audit import record_auth_audit_event
 from .authenticator import AuthenticatorNotEnrolled, SecretStoreError
 from .runtime_diagnostics import emit_event
-from .software_approval import InstallApprovalBinding
 from .software_bundles import (
     BundleConflict,
     BundleCreateRequest,
     BundleError,
     BundleItemBinding,
     BundleNotFound,
-    BundleUnavailable,
     SQLiteBundleStore,
     canonical_bundle_digest,
     owner_digest,
