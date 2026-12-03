@@ -113,7 +113,7 @@ describe('SetupListComponent', () => {
       versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user',
       result: resolvedResponse, dependsOn: [],
     });
-    api.createSoftwareInstallProposal
+    api.createSoftwareInstallProposal.mockReset()
       .mockReturnValueOnce(of({ plan_id: '1'.repeat(32), evidence_id: 'a'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' }))
       .mockReturnValueOnce(throwError(() => new Error('synthetic proposal failure')));
     component.rows.set([resolvedRow(1, 'DBeaver'), resolvedRow(2, 'VS Code')]);
@@ -185,7 +185,7 @@ describe('SetupListComponent', () => {
   it('keeps proposals inert until the user starts discovery', () => {
     expect(api.searchSoftwareAcrossSources).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelectorAll('.setup-row').length).toBe(2);
-    expect(fixture.nativeElement.textContent).toContain('REVIEW ONLY');
+    expect(fixture.nativeElement.textContent).toContain('BUNDLE APPROVAL');
   });
 
   it('requires explicit WinGet candidate and version selection before showing resolved metadata', () => {
