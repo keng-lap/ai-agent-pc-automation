@@ -157,6 +157,21 @@ def test_bundle_child_reservation_is_atomic_and_dependency_gated(tmp_path: Path)
         reservation_id=first_receipt.reservation_id,
         owner_id=owner,
     ).state == "QUEUED"
+    reservation_events = bundle_store.list_execution_events(
+        bundle_id=bundle_id, owner_id=owner, after_sequence=0, limit=10
+    )
+    assert any(
+        event["event_code"] == "CHILD_STATE_CHANGED"
+        and event["previous_state"] == "NOT_STARTED"
+        and event["state"] == "QUEUED"
+        for event in reservation_events
+    )
+    assert any(
+        event["event_code"] == "BUNDLE_STATE_CHANGED"
+        and event["previous_state"] == "APPROVED"
+        and event["state"] == "RUNNING"
+        for event in reservation_events
+    )
     with pytest.raises(ApprovalReservationConflict):
         approval_store.reserve_bundle_child(
             bundle_id=bundle_id,
