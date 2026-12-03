@@ -291,3 +291,23 @@ def test_owner_session_failure_window_resets_after_five_minutes():
         secret=RFC_SECRET,
         code=code_at(RFC_SECRET, now[0]),
     ) is True
+
+
+def test_invalidate_one_challenge_does_not_invalidate_sibling_challenges():
+    store = build_store()
+    first = create(store)
+    second = create(store)
+
+    assert store.invalidate_challenge(
+        challenge_id=second.challenge_id,
+        owner_sub=OWNER,
+        session_id=SESSION,
+    ) is True
+
+    assert store.get(first.challenge_id).status == "active"
+    assert store.get(second.challenge_id).status == "invalidated"
+    assert store.invalidate_challenge(
+        challenge_id=first.challenge_id,
+        owner_sub="another-owner",
+        session_id=SESSION,
+    ) is False

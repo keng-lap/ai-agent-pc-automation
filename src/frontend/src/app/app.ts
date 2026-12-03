@@ -28,6 +28,7 @@ import { GeminiSettingsComponent } from './gemini-settings';
 import { SetupListComponent } from './setup-list';
 import { WorkflowBuilderComponent } from './workflow-builder/workflow-builder';
 import { JobMonitorComponent } from './job-monitor/job-monitor';
+import { SoftwareUninstallComponent } from './software-uninstall/software-uninstall';
 import { RuntimeDiagnosticsState } from './runtime-diagnostics.state';
 
 type EntryKind = 'user' | 'agent' | 'error';
@@ -478,7 +479,7 @@ function writeStoredConversationId(conversationId: string): void {
 
 @Component({
   selector: 'app-root',
-  imports: [GeminiSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent],
+  imports: [GeminiSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent, SoftwareUninstallComponent],
   styleUrls: ['./app.css', './dry-run-flow.css', './software-discovery.css'],
   templateUrl: './app.html',
 })
@@ -492,7 +493,7 @@ export class App implements AfterViewChecked {
   @ViewChild('messageLog') private messageLog?: ElementRef<HTMLElement>;
 
   protected readonly title = 'AI Agent PC Automation';
-  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs'>('chat');
+  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall'>('chat');
   protected readonly language = signal<UiLanguage>(readStoredLanguage());
   protected readonly draft = signal('');
   protected readonly entries = signal<ChatEntry[]>([]);
@@ -889,7 +890,7 @@ export class App implements AfterViewChecked {
     return labels[state][this.language() === 'th' ? 0 : 1];
   }
 
-  protected setActiveView(view: 'chat' | 'workflow' | 'jobs'): void {
+  protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall'): void {
     this.persistChatSession();
     this.activeView.set(view);
   }
@@ -2030,11 +2031,11 @@ export class App implements AfterViewChecked {
     }
     const packageCount = data['packages'].length;
     const intent = String(response['intent']);
-    if (packageCount > 20) return false;
     if (intent === 'software.install' && packageCount !== 1) return false;
+    if (packageCount > 20) return false;
     if (intent === 'software.install_multiple' && (packageCount < 2 || packageCount > 20)) return false;
-    if (intent === 'environment.prepare' && data['environment'] === null) return false;
     if (intent === 'environment.prepare' && response['status'] === 'ready' && packageCount < 2) return false;
+    if (intent === 'environment.prepare' && data['environment'] === null) return false;
     if (intent === 'environment.inspect' && data['checks'].length < 1) return false;
     if (intent === 'software.remove' && packageCount !== 1) return false;
     if (['conversation.chat', 'system.help'].includes(intent)

@@ -262,6 +262,26 @@ class StepUpChallengeStore:
             self._replace(challenge, status="consumed")
             return True
 
+    def invalidate_challenge(
+        self, *, challenge_id: str, owner_sub: str, session_id: str
+    ) -> bool:
+        """Invalidate only the newly-created challenge after its persistence fails."""
+        if not self._valid_identity(owner_sub, session_id):
+            return False
+        if not isinstance(challenge_id, str) or not re.fullmatch(r"[0-9a-f]{32}", challenge_id):
+            return False
+        with self._lock:
+            challenge = self._challenges.get(challenge_id)
+            if (
+                challenge is None
+                or challenge.owner_sub != owner_sub
+                or challenge.session_id != session_id
+                or challenge.status != "active"
+            ):
+                return False
+            self._replace(challenge, status="invalidated")
+            return True
+
     def invalidate_plan(self, *, owner_sub: str, session_id: str, plan_id: str) -> int:
         """Invalidate every active step-up challenge bound to one exact plan."""
         if not self._valid_identity(owner_sub, session_id):
