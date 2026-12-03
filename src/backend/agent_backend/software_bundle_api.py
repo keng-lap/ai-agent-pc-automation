@@ -93,8 +93,18 @@ class BundleExecutionEventResponse(BaseModel):
     sequence: int
     item_id: str | None
     event_code: Literal["BUNDLE_APPROVED", "BUNDLE_STATE_CHANGED", "CHILD_STATE_CHANGED"]
-    previous_state: str | None
-    state: str
+    previous_state: Literal[
+        "AWAITING_APPROVAL", "APPROVED", "RUNNING", "PAUSED_REBOOT",
+        "SUCCEEDED", "COMPLETED_WITH_FAILURES", "COMPLETED_WITH_UNKNOWN",
+        "FAILED", "BLOCKED", "NOT_STARTED", "QUEUED", "CLAIMED",
+        "VERIFYING", "UNKNOWN", "REBOOT_REQUIRED", "BLOCKED_DEPENDENCY",
+    ] | None
+    state: Literal[
+        "AWAITING_APPROVAL", "APPROVED", "RUNNING", "PAUSED_REBOOT",
+        "SUCCEEDED", "COMPLETED_WITH_FAILURES", "COMPLETED_WITH_UNKNOWN",
+        "FAILED", "BLOCKED", "NOT_STARTED", "QUEUED", "CLAIMED",
+        "VERIFYING", "UNKNOWN", "REBOOT_REQUIRED", "BLOCKED_DEPENDENCY",
+    ]
     result_code: str | None
     occurred_at: str
 
@@ -543,6 +553,8 @@ def get_bundle_status(bundle_id: str, request: Request) -> BundleStatusResponse:
         execution_state = snapshot["state"]
         current_item_id = snapshot["current_item_id"]
         execution_items = {item["item_id"]: item for item in snapshot["items"]}
+        if set(execution_items) != {item.item_id for item in items}:
+            raise HTTPException(status_code=503, detail="Bundle execution item set is inconsistent.")
         items = tuple(
             item.model_copy(update={
                 "state": execution_items[item.item_id]["state"],
