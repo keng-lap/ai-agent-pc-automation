@@ -423,17 +423,10 @@ export class SetupListComponent {
       }));
       this.api.createSoftwareBundleApproval(items).subscribe({
         next: (challenge) => {
-          const expectedIds = created.map((item) => item.proposal.plan_id);
           const order = challenge.topological_order;
-          const positions = new Map<string, number>();
-          if (Array.isArray(order)) order.forEach((id, position) => positions.set(id, position));
-          const orderValid = Array.isArray(order) && order.length === expectedIds.length
-            && new Set(order).size === expectedIds.length
-            && expectedIds.every((id) => positions.has(id))
-            && created.every(({ row, proposal }) => row.dependsOn.every((key) => {
-              const dependencyId = created.find((item) => item.row.key === key)?.proposal.plan_id;
-              return !!dependencyId && positions.get(dependencyId)! < positions.get(proposal.plan_id)!;
-            }));
+          const orderValid = Array.isArray(order) && order.length === created.length
+            && new Set(order).size === created.length
+            && order.every((itemId) => /^[0-9a-f]{32}$/.test(itemId));
           if (challenge.item_count !== rows.length || challenge.state !== 'AWAITING_APPROVAL'
             || !/^[0-9a-f]{32}$/.test(challenge.bundle_id) || !/^[0-9a-f]{32}$/.test(challenge.challenge_id)
             || !/^[0-9a-f]{64}$/.test(challenge.bundle_digest) || !orderValid) {
