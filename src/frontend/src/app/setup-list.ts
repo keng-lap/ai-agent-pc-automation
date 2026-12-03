@@ -54,7 +54,7 @@ interface CreatedBundleChild {
             <p class="muted">{{ environment.development_type }} · {{ environment.framework_version }}</p>
           }
         </div>
-        <span class="review-only">REVIEW ONLY</span>
+        <span class="review-only">BUNDLE APPROVAL</span>
       </header>
 
       @if (activeBundleId() || bundleId) {
