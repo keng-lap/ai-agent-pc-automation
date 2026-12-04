@@ -220,6 +220,10 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                         owner_id=settings.master_google_sub
                     )
                 except (BundleError, ValueError, RuntimeError):
+                    unavailable_store = application.state.bundle_store
+                    if unavailable_store is not None:
+                        unavailable_store.close()
+                    application.state.bundle_store = None
                     logging.getLogger(__name__).error(
                         "Bundle settings storage is unavailable; bundle execution remains OFF."
                     )
