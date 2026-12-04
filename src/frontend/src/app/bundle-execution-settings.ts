@@ -196,7 +196,9 @@ export class BundleExecutionSettingsComponent {
         this.busy.set(false);
       },
       error: () => {
-        this.error.set(this.isThai() ? 'ยืนยันไม่สำเร็จ คำขออาจหมดอายุหรือสถานะเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่ก่อนลองอีกครั้ง' : 'Confirmation failed, expired, or the setting changed. Reload before trying again.');
+        this.challenge.set(null);
+        this.totpCode.set('');
+        this.error.set(this.isThai() ? 'ยืนยันไม่สำเร็จ คำขออาจหมดอายุหรือสถานะเปลี่ยนแล้ว กรุณาโหลดสถานะใหม่และขอรหัสยืนยันอีกครั้ง' : 'Confirmation failed, expired, or the setting changed. Reload the status and request a new challenge.');
         this.busy.set(false);
         this.load();
       },
