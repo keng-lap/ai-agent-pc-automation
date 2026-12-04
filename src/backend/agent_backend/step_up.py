@@ -282,6 +282,22 @@ class StepUpChallengeStore:
             self._replace(challenge, status="invalidated")
             return True
 
+    def invalidate_owner_session(self, *, owner_sub: str, session_id: str) -> int:
+        """Invalidate every active challenge for an owner/session after a security-state change."""
+        if not self._valid_identity(owner_sub, session_id):
+            return 0
+        invalidated = 0
+        with self._lock:
+            for challenge in tuple(self._challenges.values()):
+                if (
+                    challenge.owner_sub == owner_sub
+                    and challenge.session_id == session_id
+                    and challenge.status == "active"
+                ):
+                    self._replace(challenge, status="invalidated")
+                    invalidated += 1
+        return invalidated
+
     def invalidate_plan(self, *, owner_sub: str, session_id: str, plan_id: str) -> int:
         """Invalidate every active step-up challenge bound to one exact plan."""
         if not self._valid_identity(owner_sub, session_id):
