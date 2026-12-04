@@ -125,7 +125,7 @@ describe('SetupListComponent', () => {
     expect(api.createSoftwareBundleApproval).not.toHaveBeenCalled();
     expect(component.approvalChallenge()).toBeNull();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('สร้างคำขออนุมัติชุดไม่สำเร็จ');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('สร้าง Proposal สำหรับโปรแกรมไม่สำเร็จ');
   });
 
   it('unlocks the list only after the backend confirms that the challenge expired', () => {
