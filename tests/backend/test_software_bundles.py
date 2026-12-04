@@ -424,7 +424,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     )
     request = SimpleNamespace(
         state=SimpleNamespace(principal=principal, correlation_id="correlation"),
-        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, settings=SimpleNamespace(bundle_install_enabled=True), bundle_execution_available=True, bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True))),
+        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, bundle_install_enabled=True, bundle_execution_available=True, bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True))),
     )
     monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
     monkeypatch.setattr(api.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
@@ -459,6 +459,106 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     status = api.get_bundle_status(challenge.bundle_id, request)
     assert status.state == "APPROVED"
     assert len(status.items) == 2
+
+
+def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkeypatch) -> None:
+    from threading import RLock
+    from types import SimpleNamespace
+
+    from agent_backend import software_bundle_api as api
+
+    owner = "switch-owner"
+    session = "switch-session"
+
+    class StepUp:
+        def __init__(self):
+            self.created = []
+            self.verified = []
+
+        def create(self, **kwargs):
+            self.created.append(kwargs)
+            return SimpleNamespace(
+                challenge_id="c" * 32,
+                expires_at=(datetime.now(UTC) + timedelta(minutes=2)).timestamp(),
+            )
+
+        def verify_and_consume(self, **kwargs):
+            self.verified.append(kwargs)
+            assert kwargs["secret_loader"]() == "totp-secret"
+            return True
+
+        def invalidate_challenge(self, **_kwargs):
+            return True
+
+    class Store:
+        def __init__(self):
+            self.enabled = False
+
+        def get_execution_enabled(self, *, owner_id):
+            assert owner_id == owner
+            return self.enabled
+
+        def set_execution_enabled(self, *, owner_id, enabled, now):
+            assert owner_id == owner
+            self.enabled = enabled
+            return enabled
+
+    step_up = StepUp()
+    store = Store()
+    services = SimpleNamespace(
+        step_up=step_up,
+        secret_store=SimpleNamespace(load=lambda owner_sub: "totp-secret"),
+    )
+    app_state = SimpleNamespace(
+        auth_services=services,
+        bundle_install_enabled=False,
+        bundle_execution_available=True,
+        bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True),
+        bundle_execution_lock=RLock(),
+    )
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            principal=SimpleNamespace(owner_sub=owner, session_id=session),
+            correlation_id="switch-correlation",
+        ),
+        app=SimpleNamespace(state=app_state),
+    )
+    monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
+
+    challenge = api.create_bundle_execution_settings_challenge(
+        api.BundleExecutionSettingsChallengeRequest(enabled=True),
+        request,
+    )
+    assert challenge.enabled is True
+    assert challenge.expected_enabled is False
+    assert step_up.created[0]["plan_id"] == challenge.action_id
+    assert step_up.created[0]["action_digest"] == api._bundle_toggle_digest(
+        action_id=challenge.action_id,
+        enabled=True,
+        expected_enabled=False,
+        owner_id=owner,
+        session_id=session,
+    )
+
+    result = api.confirm_bundle_execution_settings(
+        api.BundleExecutionSettingsConfirmRequest(
+            action_id=challenge.action_id,
+            challenge_id=challenge.challenge_id,
+            enabled=True,
+            expected_enabled=False,
+            totp_code="123456",
+        ),
+        request,
+    )
+    assert result.enabled is True
+    assert result.available is True
+    assert store.enabled is True
+    assert app_state.bundle_install_enabled is True
+    assert step_up.verified[0]["action_digest"] == step_up.created[0]["action_digest"]
+
+    status = api.get_bundle_execution_settings(request)
+    assert status.enabled is True
+    assert status.available is True
 
 
 def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:
