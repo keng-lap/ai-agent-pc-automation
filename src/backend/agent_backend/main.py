@@ -298,7 +298,11 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
 
         # Keep the coordinator available while the user-controlled switch is OFF.
         # Its dispatch callback and the worker's claim gate both enforce the persisted state.
-        if application.state.bundle_store is not None and auth_services is not None and settings.master_google_sub:
+        if (
+            application.state.bundle_store is not None
+            and auth_services is not None
+            and settings.master_google_sub
+        ):
             try:
                 coordinator = BundleCoordinator(
                     bundle_store=application.state.bundle_store,
