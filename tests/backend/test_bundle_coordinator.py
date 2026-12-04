@@ -316,6 +316,7 @@ def test_coordinator_blocks_failed_dependencies_but_continues_independent_items(
         approval_store=approval,
         owner_id=owner,
         clock=lambda: now + timedelta(seconds=10),
+        execution_enabled=lambda: True,
     )
     assert coordinator.run_once() is True
     after_first = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
