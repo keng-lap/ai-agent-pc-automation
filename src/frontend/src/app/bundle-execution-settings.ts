@@ -12,7 +12,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
           <h2 id="bundle-execution-title">{{ isThai() ? 'ควบคุมการติดตั้งจริง' : 'Live installation control' }}</h2>
           <p class="description">{{ isThai() ? 'เปิดหรือหยุดการส่งรายการติดตั้งจาก Bundle ได้ที่นี่' : 'Control whether approved bundles may dispatch installation jobs.' }}</p>
         </div>
-        <span class="state" [class.state-on]="enabled() && available()" [class.state-unavailable]="!available()">
+        <span class="state" [class.state-on]="enabled() && available()" [class.state-unavailable]="!loading() && !available()">
           {{ loading() ? (isThai() ? 'กำลังโหลด' : 'Loading') : (!available() ? (enabled() ? (isThai() ? 'ON · ไม่พร้อม' : 'ON · Unavailable') : (isThai() ? 'ไม่พร้อมใช้งาน' : 'Unavailable')) : (enabled() ? 'ON' : 'OFF')) }}
         </span>
       </header>
@@ -20,13 +20,15 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
       <div class="control-row">
         <div class="control-copy">
           <strong>{{ isThai() ? 'อนุญาตให้ Bundle เริ่มติดตั้งจริง' : 'Allow live bundle installation' }}</strong>
-          <small>{{ !available()
-            ? (enabled()
-              ? (isThai() ? 'ตั้งค่าเปิดอยู่ แต่ Coordinator ยังไม่พร้อม ระบบจึงยังไม่ส่งรายการติดตั้ง' : 'The setting is ON, but the coordinator is unavailable; no items can dispatch.')
-              : (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.'))
-            : (enabled()
-              ? (isThai() ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้' : 'Approved bundles may dispatch installation items.')
-              : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.'))) }}</small>
+          <small>{{ loading()
+            ? (isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Reading status from the backend...')
+            : (!available()
+              ? (enabled()
+                ? (isThai() ? 'ตั้งค่าเปิดอยู่ แต่ Coordinator ยังไม่พร้อม ระบบจึงยังไม่ส่งรายการติดตั้ง' : 'The setting is ON, but the coordinator is unavailable; no items can dispatch.')
+                : (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.'))
+              : (enabled()
+                ? (isThai() ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้' : 'Approved bundles may dispatch installation items.')
+                : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.')) }}</small>>
         </div>
         <button
           type="button"
