@@ -161,3 +161,16 @@ Detailed engineering requirements are in `docs/SECURE-DEVELOPMENT-STANDARD.md`. 
 - AI-generated tests must assert independently grounded expected behavior; never weaken, delete, skip, or rewrite assertions merely to obtain a green result.
 - Treat test-runner/CI output as authoritative. Report exact commands and PASS / FAIL / PENDING / NOT VERIFIED; never infer a pass.
 - AI PR review or autonomous test-repair services that transmit repository data externally are not authorized by this workflow and require separate Product Owner approval.
+
+## Product Owner decision — Publisher Verification disabled (2026-12-04)
+
+The Product Owner explicitly decided that software installation must **not perform Publisher Verification**. This is a binding requirement for discovery, version selection, staging, evidence registration, proposal validation, and approval preparation:
+
+- Do not call publisher/developer release APIs to corroborate package versions, installer URLs, or hashes.
+- Do not compare the WinGet manifest Publisher field with the Authenticode signer subject or certificate organization.
+- Do not reject or block a candidate because Publisher Verification is missing, unavailable, mismatched, or not checked. Publisher metadata is informational only.
+- Use the exact pinned WinGet manifest for Package ID, version, architecture, scope, installer URL, and installer SHA-256.
+- Continue to require the downloaded file's SHA-256 to match the manifest and a valid Authenticode signature/certificate chain. Bind the observed certificate fingerprint as integrity evidence, but do not use it to verify Publisher identity.
+- Preserve HTTPS source/redirect restrictions, exact package/version binding, TOTP approval, fail-closed behavior, and all other existing execution controls.
+
+This decision supersedes earlier requirements that mandated Publisher Trust, publisher-source corroboration, or manifest-Publisher-to-signer identity matching for this install path. Do not reintroduce those checks without a new explicit Product Owner decision. See `docs/P6-609-PUBLISHER-VERIFICATION-DECISION.md`.
