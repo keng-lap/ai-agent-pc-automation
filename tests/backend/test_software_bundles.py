@@ -595,7 +595,7 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
             request,
         )
     assert error.value.status_code == 409
-    assert step_up.invalidated[0]["challenge_id"] == stale.challenge_id
+    assert step_up.invalidated[-1]["challenge_id"] == stale.challenge_id
     assert len(step_up.verified) == 1
 
 
