@@ -190,7 +190,14 @@ def _bundle_execution_enabled(request: Request) -> bool:
     enabled = bool(getattr(request.app.state, "bundle_install_enabled", False))
     available = bool(getattr(request.app.state, "bundle_execution_available", False))
     coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
-    return enabled and available and coordinator is not None and coordinator.is_alive()
+    principal = getattr(request.state, "principal", None)
+    if not enabled or not available or coordinator is None or not coordinator.is_alive() or principal is None:
+        return False
+    try:
+        persisted = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
+    except (BundleError, ValueError, RuntimeError, HTTPException):
+        return False
+    return persisted
 
 
 def _principal(request: Request):
