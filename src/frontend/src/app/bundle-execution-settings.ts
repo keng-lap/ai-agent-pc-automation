@@ -69,18 +69,6 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
     .switch[aria-checked=true] .switch-track{background:#285d50}
     .switch-thumb{width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s ease}
     .switch[aria-checked=true] .switch-thumb{transform:translateX(20px)}
-    .confirmation{margin-top:14px;padding:14px;border-left:3px solid #a77b36;background:var(--active,#f1f5f2)}
-    h3{margin:0;font-size:13px}
-    .confirmation p,.safety-note{font-size:11px;line-height:1.6;color:var(--muted,#66756e)}
-    .confirmation p{margin:6px 0 12px}
-    label{display:block;margin-bottom:6px;font-size:11px;font-weight:700}
-    input{box-sizing:border-box;width:100%;max-width:260px;padding:10px 11px;border:1px solid var(--line-strong,#cbd7d0);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:14px;letter-spacing:.12em}
-    .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-    .actions button{padding:9px 12px;border:1px solid transparent;border-radius:7px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
-    .primary{background:#285d50;color:#fff}
-    .secondary{border-color:var(--line,#dfe8e3)!important;background:var(--surface,#fff);color:var(--ink,#1d302d)}
-    .actions button:disabled{opacity:.5;cursor:not-allowed}
-    .expiry{display:block;margin-top:8px;color:var(--muted,#71817b);font-size:10px}
     .feedback{margin:10px 0 0;font-size:11px;line-height:1.5}
     .retry{margin-top:10px;padding:8px 11px;border:1px solid var(--line,#dfe8e3);border-radius:7px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .error{color:#b54747}
@@ -158,11 +146,6 @@ export class BundleExecutionSettingsComponent {
     this.error.set('');
     this.message.set('');
     this.load();
-  }
-
-  protected cancelToggle(): void {
-    if (this.busy()) return;
-    this.error.set('');
   }
 
   private load(): void {
