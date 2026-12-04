@@ -223,12 +223,26 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                     logging.getLogger(__name__).error(
                         "Bundle settings storage is unavailable; bundle execution remains OFF."
                     )
+            def is_bundle_execution_enabled() -> bool:
+                if (
+                    not application.state.bundle_install_enabled
+                    or application.state.bundle_store is None
+                    or not settings.master_google_sub
+                ):
+                    return False
+                try:
+                    return application.state.bundle_store.get_execution_enabled(
+                        owner_id=settings.master_google_sub
+                    )
+                except (BundleError, ValueError, RuntimeError):
+                    return False
+
             worker = SoftwareInstallWorker(
                 store,
                 work_root=Path(settings.job_store_path).parent / "winget-work",
                 stop_event=application.state.install_worker_stop,
                 bundle_install_enabled=True,
-                bundle_execution_enabled=lambda: bool(application.state.bundle_install_enabled),
+                bundle_execution_enabled=is_bundle_execution_enabled,
                 bundle_execution_lock=application.state.bundle_execution_lock,
             )
         except Exception:
@@ -308,7 +322,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                     bundle_store=application.state.bundle_store,
                     approval_store=store,
                     owner_id=settings.master_google_sub,
-                    execution_enabled=lambda: bool(application.state.bundle_install_enabled),
+                    execution_enabled=is_bundle_execution_enabled,
                     execution_lock=application.state.bundle_execution_lock,
                 )
                 coordinator_thread = threading.Thread(
