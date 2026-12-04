@@ -187,7 +187,7 @@ def test_legacy_environment_release_authorization_is_ignored(monkeypatch):
     assert not hasattr(settings, "real_install_release_authorization")
 
 
-def test_bundle_execution_defaults_on_with_complete_owner_authentication(monkeypatch):
+def test_bundle_execution_defaults_off_with_complete_owner_authentication(monkeypatch):
     monkeypatch.setenv("GOOGLE_OIDC_CLIENT_ID", "client-id")
     monkeypatch.setenv("GOOGLE_OIDC_CLIENT_SECRET", "client-secret")
     monkeypatch.setenv("MASTER_GOOGLE_SUB", "stable-google-sub")
@@ -197,10 +197,10 @@ def test_bundle_execution_defaults_on_with_complete_owner_authentication(monkeyp
     settings = load_settings(load_env_file=False)
 
     assert settings.auth_enabled is True
-    assert settings.bundle_install_enabled is True
+    assert settings.bundle_install_enabled is False
 
 
-def test_legacy_false_bundle_flag_does_not_disable_owner_approved_live_execution(monkeypatch):
+def test_legacy_false_bundle_flag_does_not_enable_live_execution(monkeypatch):
     monkeypatch.setenv("GOOGLE_OIDC_CLIENT_ID", "client-id")
     monkeypatch.setenv("GOOGLE_OIDC_CLIENT_SECRET", "client-secret")
     monkeypatch.setenv("MASTER_GOOGLE_SUB", "stable-google-sub")
@@ -209,7 +209,15 @@ def test_legacy_false_bundle_flag_does_not_disable_owner_approved_live_execution
 
     settings = load_settings(load_env_file=False)
 
-    assert settings.bundle_install_enabled is True
+    assert settings.bundle_install_enabled is False
+
+
+def test_legacy_true_bundle_flag_does_not_enable_live_execution(monkeypatch):
+    monkeypatch.setenv("BUNDLE_INSTALL_ENABLED", "true")
+
+    settings = load_settings(load_env_file=False)
+
+    assert settings.bundle_install_enabled is False
 
 
 def test_bundle_execution_is_unavailable_without_owner_authentication(monkeypatch):
