@@ -163,7 +163,9 @@
       </section>
     }
     <div class="workspace-grid">
-      <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
+      @if (authReady() && authEnabled() && authenticated()) {
+        <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
+      }
       <app-gemini-settings id="provider-settings"></app-gemini-settings>
 
     <section class="chat-card workspace-card" id="workspace" aria-labelledby="chat-title">
