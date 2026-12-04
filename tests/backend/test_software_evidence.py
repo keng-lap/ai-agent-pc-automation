@@ -122,7 +122,7 @@ def test_registry_still_rejects_invalid_authenticode_proof():
     with pytest.raises(EvidenceRejected, match="exact candidate and signer"):
         registry.register_staged_candidate(
             candidate=candidate(),
-            staged=staged(authenticode_valid=False),
+            staged=staged().model_copy(update={"authenticode_valid": False}),
         )
 
 
