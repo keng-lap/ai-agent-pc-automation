@@ -437,6 +437,26 @@ def test_reboot_required_install_holds_global_bundle_dispatch_slot(tmp_path: Pat
         )
 
 
+def test_disabled_bundle_execution_reconciles_but_does_not_dispatch(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    first, second = _binding(41, now), _binding(42, now)
+    bundle_store, approval_store, owner, bundle_id, _digest, _session_hash = _approved_bundle(
+        tmp_path / "disabled-switch.sqlite3",
+        (first, second),
+    )
+    coordinator = BundleCoordinator(
+        bundle_store=bundle_store,
+        approval_store=approval_store,
+        owner_id=owner,
+        execution_enabled=lambda: False,
+    )
+
+    assert coordinator.run_once() is False
+    snapshot = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
+    assert {item["state"] for item in snapshot["items"]} == {"NOT_STARTED"}
+    assert approval_store.list_install_jobs(owner_id=owner, limit=25) == []
+
+
 def test_temporary_job_status_store_failure_does_not_terminalize_bundle_child() -> None:
     class _BundleStore:
         def __init__(self):
