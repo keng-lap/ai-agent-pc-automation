@@ -152,6 +152,26 @@ class FakeChatApi {
   getAuthSession(): Observable<{ enabled: boolean; authenticated: boolean; authenticator_enrolled: boolean }> {
     return of(this.authSession);
   }
+  getBundleExecutionSettings(): Observable<{ enabled: boolean; available: boolean }> {
+    return of({ enabled: false, available: false });
+  }
+
+  createBundleExecutionSettingsChallenge(enabled: boolean): Observable<{
+    action_id: string; challenge_id: string; expires_at: number; enabled: boolean; expected_enabled: boolean;
+  }> {
+    return of({
+      action_id: 'a'.repeat(32),
+      challenge_id: 'b'.repeat(32),
+      expires_at: Date.now() / 1000 + 120,
+      enabled,
+      expected_enabled: !enabled,
+    });
+  }
+
+  confirmBundleExecutionSettings(): Observable<{ enabled: boolean; available: boolean }> {
+    return of({ enabled: false, available: false });
+  }
+
 
   getSoftwareInstallJobs(): Observable<{ jobs: []; checked_at: string }> {
     return of({ jobs: [], checked_at: '2026-11-28T00:00:00Z' });
