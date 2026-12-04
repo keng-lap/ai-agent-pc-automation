@@ -17,12 +17,14 @@ from .approval_reservation_store import (
     ApprovalReservationError,
     ApprovalReservationExpired,
     ApprovalReservationNotFound,
+    ApprovalReservationUnavailable,
     SQLiteApprovalReservationStore,
 )
 from .software_approval import InstallApprovalBinding
 from .software_bundles import (
     BundleError,
     BundleItemBinding,
+    BundleUnavailable,
     SQLiteBundleStore,
     canonical_bundle_digest,
     owner_digest,
@@ -147,6 +149,8 @@ class BundleCoordinator:
                 ):
                     return False
             return True
+        except BundleUnavailable:
+            raise
         except (BundleError, TypeError, ValueError, KeyError):
             return False
 
@@ -169,6 +173,10 @@ class BundleCoordinator:
             )
         except ApprovalReservationNotFound:
             state, result = "UNKNOWN", "INSTALL_JOB_MISSING"
+        except ApprovalReservationUnavailable:
+            # A temporary protected-store read failure is not a worker outcome.
+            # Leave the child active so the next poll can reconcile it.
+            raise
         except ApprovalReservationError:
             state, result = "UNKNOWN", "INSTALL_JOB_STATUS_UNAVAILABLE"
         else:
@@ -263,7 +271,6 @@ class BundleCoordinator:
                     owner_id=self._owner_id,
                     workflow_id="P6-612",
                     correlation_id=snapshot["bundle_id"],
-                    now=self._clock(),
                 )
             except ApprovalReservationBusy:
                 return False

@@ -212,6 +212,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                 store,
                 work_root=Path(settings.job_store_path).parent / "winget-work",
                 stop_event=application.state.install_worker_stop,
+                bundle_install_enabled=settings.bundle_install_enabled,
             )
         except Exception:
             logging.getLogger(__name__).exception("Local software install worker could not start.")
@@ -295,8 +296,8 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                     name="local-approved-bundle-coordinator",
                     daemon=True,
                 )
-                application.state.bundle_coordinator_thread = coordinator_thread
                 coordinator_thread.start()
+                application.state.bundle_coordinator_thread = coordinator_thread
                 application.state.bundle_execution_available = True
             except (BundleError, ValueError, RuntimeError):
                 logging.getLogger(__name__).error(

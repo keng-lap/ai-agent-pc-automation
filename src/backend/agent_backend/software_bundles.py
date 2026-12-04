@@ -313,6 +313,19 @@ class SQLiteBundleStore:
                     );
                     """
                 )
+                # Legacy pending approvals without separately persisted exact child
+                # bindings remain readable but cannot be confirmed or executed.
+                connection.execute(
+                    """
+                    UPDATE bundle_records
+                    SET state='EXPIRED', version=version+1
+                    WHERE state='AWAITING_APPROVAL'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM bundle_item_bindings b
+                          WHERE b.bundle_id=bundle_records.bundle_id
+                      )
+                    """
+                )
         except BundleError:
             raise
         except (OSError, sqlite3.Error):
@@ -656,6 +669,10 @@ class SQLiteBundleStore:
                 (row["bundle_id"],),
             ).fetchall()
         }
+        if not bindings:
+            # Legacy rows remain readable from their immutable original summary.
+            # They are never backfilled into executable binding rows.
+            return row["items_json"]
         try:
             for item in summaries:
                 item["binding_json"] = bindings[item["item_id"]]

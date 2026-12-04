@@ -463,3 +463,81 @@ def test_bundle_approval_api_fails_closed_when_coordinator_is_disabled() -> None
     with pytest.raises(HTTPException) as captured:
         api.create_bundle_approval(payload, request)
     assert captured.value.status_code == 409
+
+
+def test_legacy_status_rejects_dependency_order_that_places_dependent_first() -> None:
+    import json
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_backend.software_bundle_api import _legacy_status_items
+
+    prerequisite = _item(51)
+    dependent = _item(52, depends_on=(prerequisite.item_id,))
+    record = SimpleNamespace(
+        items_json=json.dumps([
+            prerequisite.model_dump(mode="json", exclude={"binding_json"}),
+            dependent.model_dump(mode="json", exclude={"binding_json"}),
+        ]),
+        topological_order_json=json.dumps([dependent.item_id, prerequisite.item_id]),
+    )
+
+    with pytest.raises(HTTPException) as captured:
+        _legacy_status_items(record)
+    assert captured.value.status_code == 503
+
+
+def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_challenge_expires(
+    tmp_path: Path,
+) -> None:
+    import json
+    import sqlite3
+
+    path = tmp_path / "legacy-bundle.sqlite3"
+    now = datetime.now(UTC)
+    items = (_item(41), _item(42))
+    order = validate_dependency_order(items)
+    bundle_id = "a" * 32
+    owner = "legacy-owner"
+    session_hash = session_digest("legacy-session")
+    expires = now + timedelta(minutes=2)
+    digest = canonical_bundle_digest(
+        bundle_id=bundle_id,
+        owner_hash=owner_digest(owner),
+        session_hash=session_hash,
+        created_at=now,
+        expires_at=expires,
+        items=items,
+        topological_order=order,
+    )
+    store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+    store.create_pending(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        session_hash=session_hash,
+        bundle_digest=digest,
+        challenge_id="c" * 32,
+        items=items,
+        topological_order=order,
+        created_at=now,
+        expires_at=expires,
+    )
+    store.close()
+    with sqlite3.connect(path) as connection:
+        connection.execute("DELETE FROM bundle_item_bindings WHERE bundle_id=?", (bundle_id,))
+
+    upgraded = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+    legacy = upgraded.get(bundle_id=bundle_id, owner_id=owner)
+    assert legacy.state == "EXPIRED"
+    legacy_items = json.loads(legacy.items_json)
+    assert tuple(item["item_id"] for item in legacy_items) == tuple(item.item_id for item in items)
+    assert all("binding_json" not in item for item in legacy_items)
+
+    from agent_backend.software_bundle_api import _legacy_status_items
+
+    legacy_status = _legacy_status_items(legacy)
+    assert legacy_status is not None
+    status_items, status_order = legacy_status
+    assert tuple(item.item_id for item in status_items) == tuple(item.item_id for item in items)
+    assert status_order == order
