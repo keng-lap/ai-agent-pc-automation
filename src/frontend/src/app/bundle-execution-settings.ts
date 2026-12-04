@@ -13,7 +13,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
           <p class="description">{{ isThai() ? 'เปิดหรือหยุดการส่งรายการติดตั้งจาก Bundle ได้ที่นี่' : 'Control whether approved bundles may dispatch installation jobs.' }}</p>
         </div>
         <span class="state" [class.state-on]="enabled() && available()" [class.state-unavailable]="!available()">
-          {{ !available() ? (enabled() ? (isThai() ? 'ON · ไม่พร้อม' : 'ON · Unavailable') : (isThai() ? 'ไม่พร้อมใช้งาน' : 'Unavailable')) : (enabled() ? 'ON' : 'OFF') }}
+          {{ loading() ? (isThai() ? 'กำลังโหลด' : 'Loading') : (!available() ? (enabled() ? (isThai() ? 'ON · ไม่พร้อม' : 'ON · Unavailable') : (isThai() ? 'ไม่พร้อมใช้งาน' : 'Unavailable')) : (enabled() ? 'ON' : 'OFF')) }}
         </span>
       </header>
 
@@ -26,7 +26,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
               : (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.'))
             : (enabled()
               ? (isThai() ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้' : 'Approved bundles may dispatch installation items.')
-              : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.')) }}</small>
+              : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.'))) }}</small>
         </div>
         <button
           type="button"
@@ -97,11 +97,11 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
     .control-copy{display:grid;gap:4px;min-width:0}
     .control-copy strong{font-size:13px}
     .control-copy small{color:var(--muted,#71817b);font-size:11px;line-height:1.5}
-    .switch{flex:none;border:0;padding:4px;background:transparent;cursor:pointer}
-    .switch:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #4d8c78;outline-offset:3px}
+    .switch{display:flex;flex:none;align-items:center;justify-content:center;min-width:56px;min-height:44px;border:0;padding:4px;background:transparent;cursor:pointer}
+    .switch:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #82a991;outline-offset:3px}
     .switch:disabled{opacity:.5;cursor:not-allowed}
     .switch-track{display:flex;align-items:center;width:46px;height:26px;padding:3px;border-radius:99px;background:#9aa7a1;transition:background .15s ease}
-    .switch[aria-checked=true] .switch-track{background:#286b53}
+    .switch[aria-checked=true] .switch-track{background:#285d50}
     .switch-thumb{width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s ease}
     .switch[aria-checked=true] .switch-thumb{transform:translateX(20px)}
     .confirmation{margin-top:14px;padding:14px;border-left:3px solid #a77b36;background:var(--active,#f1f5f2)}
