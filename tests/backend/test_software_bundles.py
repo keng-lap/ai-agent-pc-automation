@@ -469,6 +469,8 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
     from threading import RLock
     from types import SimpleNamespace
 
+    from fastapi import HTTPException
+
     from agent_backend import software_bundle_api as api
 
     owner = "switch-owner"
