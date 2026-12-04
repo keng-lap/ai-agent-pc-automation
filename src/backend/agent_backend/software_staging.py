@@ -184,7 +184,7 @@ class WindowsAuthenticodeVerifier:
 
 
 class InstallerStager:
-    """Download only backend-verified release assets into a bounded staging folder."""
+    """Stage exact WinGet manifest installers with hash and Authenticode integrity checks."""
 
     def __init__(self, *, http_get=None, signature_verifier=None, clock=None) -> None:
         self._http_get = http_get or requests.get
@@ -192,7 +192,8 @@ class InstallerStager:
         self._clock = clock or (lambda: datetime.now(UTC).isoformat())
 
     def stage(self, candidate: InstallerCandidate, *, staging_root: Path) -> StagedInstaller:
-        self._require_official_release_match(candidate)
+        if not isinstance(candidate, InstallerCandidate):
+            raise InstallerStageError("installer candidate must come from the backend discovery service")
         root = Path(staging_root)
         if not root.is_absolute() or root.is_symlink():
             raise InstallerStageError("staging directory must be an absolute, non-symlink path")
@@ -401,34 +402,3 @@ class InstallerStager:
                 raise InstallerStageError("official installer redirect target was not trusted")
             current_url = target_url
         raise InstallerStageError("official installer redirect limit was exceeded")
-
-    @staticmethod
-    def _require_official_release_match(candidate: InstallerCandidate) -> None:
-        if not isinstance(candidate, InstallerCandidate):
-            raise InstallerStageError("installer candidate must come from the backend discovery service")
-        if candidate.publisher_verification == "NOT_CHECKED":
-            if any((
-                candidate.official_version is not None,
-                candidate.official_release_url is not None,
-                candidate.official_asset_sha256 is not None,
-                candidate.official_asset_id is not None,
-            )):
-                raise InstallerStageError("unchecked publisher candidate contained unexpected vendor release claims")
-        elif candidate.publisher_verification == "VERIFIED":
-            if (
-                candidate.official_version != candidate.version
-                or not candidate.official_release_url
-                or candidate.official_asset_sha256 != candidate.installer_sha256.lower()
-            ):
-                raise InstallerStageError("verified vendor release did not match the exact manifest candidate")
-        else:
-            raise InstallerStageError("installer publisher source check did not pass")
-        parsed_url = urlsplit(candidate.installer_url)
-        if (
-            parsed_url.scheme != "https"
-            or parsed_url.hostname.casefold() != candidate.installer_domain.casefold()
-            or parsed_url.username
-            or parsed_url.password
-            or parsed_url.fragment
-        ):
-            raise InstallerStageError("installer URL is not an approved HTTPS URL")
