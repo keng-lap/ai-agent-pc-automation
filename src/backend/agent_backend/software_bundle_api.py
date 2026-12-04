@@ -171,7 +171,9 @@ class BundleStatusResponse(BaseModel):
     notice: Literal["STATUS_ONLY_NO_DISPATCH"] = "STATUS_ONLY_NO_DISPATCH"
 
 
-def _bundle_toggle_digest(*, action_id: str, enabled: bool, expected_enabled: bool, owner_id: str, session_id: str) -> str:
+def _bundle_toggle_digest(
+    *, action_id: str, enabled: bool, expected_enabled: bool, owner_id: str, session_id: str
+) -> str:
     payload = {
         "action": "software.install.bundle.execution.toggle",
         "action_id": action_id,
@@ -370,7 +372,10 @@ def get_bundle_execution_settings(request: Request) -> BundleExecutionSettingsRe
     try:
         enabled = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
     except (BundleError, ValueError):
-        raise HTTPException(status_code=503, detail="Bundle execution settings are unavailable.") from None
+        raise HTTPException(
+            status_code=503,
+            detail="Bundle execution settings are unavailable.",
+        ) from None
     coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
     available = bool(
         getattr(request.app.state, "bundle_execution_available", False)
@@ -397,7 +402,10 @@ def create_bundle_execution_settings_challenge(
         and coordinator.is_alive()
     )
     if payload.enabled and not available:
-        raise HTTPException(status_code=503, detail="Bundle execution is not available on this device.")
+        raise HTTPException(
+            status_code=503,
+            detail="Bundle execution is not available on this device.",
+        )
     services = _services(request)
     try:
         secret = services.secret_store.load(owner_sub=principal.owner_sub)
@@ -408,7 +416,10 @@ def create_bundle_execution_settings_challenge(
     try:
         current = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
         if current is payload.enabled:
-            raise HTTPException(status_code=409, detail="Bundle execution setting already has this value.")
+            raise HTTPException(
+                status_code=409,
+                detail="Bundle execution setting already has this value.",
+            )
         action_id = uuid.uuid4().hex
         digest = _bundle_toggle_digest(
             action_id=action_id,
@@ -427,7 +438,10 @@ def create_bundle_execution_settings_challenge(
     except HTTPException:
         raise
     except (BundleError, RuntimeError, ValueError):
-        raise HTTPException(status_code=503, detail="Bundle execution setting challenge is unavailable.") from None
+        raise HTTPException(
+            status_code=503,
+            detail="Bundle execution setting challenge is unavailable.",
+        ) from None
     return BundleExecutionSettingsChallengeResponse(
         action_id=action_id,
         challenge_id=challenge.challenge_id,
@@ -500,9 +514,15 @@ def confirm_bundle_execution_settings(
                     code=payload.totp_code,
                 )
             except AuthenticatorNotEnrolled:
-                raise HTTPException(status_code=403, detail="Authenticator enrollment required.") from None
+                raise HTTPException(
+                    status_code=403,
+                    detail="Authenticator enrollment required.",
+                ) from None
             except SecretStoreError:
-                raise HTTPException(status_code=503, detail="Authenticator storage unavailable.") from None
+                raise HTTPException(
+                    status_code=503,
+                    detail="Authenticator storage unavailable.",
+                ) from None
             if not accepted:
                 record_auth_audit_event(
                     event_type="auth.step_up",
