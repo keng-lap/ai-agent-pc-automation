@@ -34,6 +34,30 @@ F7 connects the existing Setup List review surface to the F4 bundle-wide approva
 - No auto-retry, auto-rollback, force-success, cancellation, or parallel install is added.
 - The separate A4 Independent Security Review is not performed or claimed as passed, consistent with the Product Owner's stated exclusion.
 
+## F7 threat-model delta — approval error and expiry recovery
+
+### Assets and trust boundary
+- The immutable bundle ID/digest, owner-scoped approval status, pending child proposal IDs, and browser lock state must remain consistent.
+- Browser state is untrusted presentation state. Only the authenticated backend status endpoint can establish whether a challenge is terminally expired.
+
+### Threats and controls
+| Threat | Required control |
+|---|---|
+| Proposal/challenge creation fails while no challenge panel exists, hiding the error | Render approval errors independently of challenge-panel visibility |
+| UI unlocks on a local timer or any rejected TOTP response while backend approval may still be pending/committed | Keep the list locked after confirmation errors until a backend status read is conclusive |
+| A stale or substituted status response unlocks a different bundle | Require exact bundle ID, digest, and item-count match before considering expiry |
+| Status read fails or reports any state other than EXPIRED | Fail closed; retain the same challenge and keep the list locked |
+| Expired child proposals remain pending | Best-effort revoke only the exact child proposal IDs retained for this challenge; never dispatch or retry |
+| Expiry recovery silently reuses an old review snapshot | Clear the challenge and invalidate the reviewed revision; require the user to review again |
+
+### Verification
+- Proposal failure is visible without a challenge panel.
+- A matching backend EXPIRED status unlocks the list and invalidates the previous review.
+- AWAITING_APPROVAL, mismatched status, or status-read failure leaves the list locked.
+- No status-reconciliation path invokes install dispatch, retries, or rollback.
+
+The separate A4 Independent Security Review remains NOT PERFORMED under the scoped Product Owner exception. This delta documents implementation controls and does not claim independent certification.
+
 ## Validation
 
 Frontend synthetic tests cover:
