@@ -160,6 +160,7 @@ class SoftwareInstallWorker:
         heartbeat_seconds: int = _HEARTBEAT_SECONDS,
         stop_event: threading.Event | None = None,
         bundle_install_enabled: bool = True,
+        bundle_execution_enabled: Callable[[], bool] | None = None,
     ) -> None:
         self._store = store
         self._work_root = Path(work_root)
@@ -176,6 +177,7 @@ class SoftwareInstallWorker:
         self._heartbeat_seconds = heartbeat_seconds
         self._stop_event = stop_event or threading.Event()
         self._bundle_install_enabled = bool(bundle_install_enabled)
+        self._bundle_execution_enabled = bundle_execution_enabled or (lambda: True)
 
     def run_once(self) -> InstallExecutionJob | None:
         """Claim and process one queue item; no item returns None."""
@@ -184,7 +186,7 @@ class SoftwareInstallWorker:
         job = self._store.claim_next_install(
             worker_id=self._worker_id,
             lease_seconds=self._lease_seconds,
-            allow_bundle_jobs=self._bundle_install_enabled,
+            allow_bundle_jobs=(self._bundle_install_enabled and self._bundle_execution_enabled()),
         )
         if job is None:
             return None
