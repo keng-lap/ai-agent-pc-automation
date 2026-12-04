@@ -161,6 +161,7 @@ interface CreatedBundleChild {
         <p class="review-note" role="status">{{ isThai() ? 'ตรวจทานแล้ว — ยังไม่มีการอนุมัติหรือเริ่มติดตั้ง' : 'Reviewed — no approval or installation has started.' }}</p>
         <button type="button" class="approve-bundle" (click)="createBundleApproval()" [disabled]="busy() || locked()">{{ isThai() ? 'อนุมัติทั้งชุดและเริ่มดำเนินการ' : 'Approve bundle and start execution' }}</button>
       }
+      @if (approvalError()) { <p class="error" role="alert">{{ approvalError() }}</p> }
       @if (approvalChallenge(); as challenge) {
         <section class="approval-panel" aria-label="Bundle approval">
           <strong>{{ isThai() ? 'ยืนยันการอนุมัติทั้งชุด' : 'Confirm bundle-wide approval' }}</strong>
@@ -168,7 +169,6 @@ interface CreatedBundleChild {
           <label>{{ isThai() ? 'รหัส TOTP (ครั้งเดียวสำหรับทั้งชุด)' : 'TOTP (one code for the entire bundle)' }}
             <input inputmode="numeric" autocomplete="one-time-code" maxlength="8" [value]="totpCode()" (input)="setTotpCode($any($event.target).value)" />
           </label>
-          @if (approvalError()) { <p class="error" role="alert">{{ approvalError() }}</p> }
           <button type="button" class="approve-bundle" (click)="confirmBundleApproval()" [disabled]="busy() || totpCode().length < 6">{{ isThai() ? 'ยืนยัน TOTP และเริ่มชุดงาน' : 'Confirm TOTP and start bundle' }}</button>
         </section>
       }
@@ -207,6 +207,7 @@ export class SetupListComponent {
   @Input() bundleId: string | null = null;
   @Input() environment: { name: string; purpose: string; development_type: string; framework_version: string } | null = null;
   private nextKey = 0;
+  private bundleChildPlanIds: string[] = [];
   protected readonly activeBundleId = signal<string | null>(null);
   protected readonly approvalChallenge = signal<BundleApprovalChallenge | null>(null);
   protected readonly totpCode = signal('');
@@ -436,6 +437,7 @@ export class SetupListComponent {
             return;
           }
           this.approvalChallenge.set(challenge);
+          this.bundleChildPlanIds = created.map(({ proposal }) => proposal.plan_id);
           this.approvalError.set('');
           this.totpCode.set('');
           this.busy.set(false);
@@ -505,7 +507,33 @@ export class SetupListComponent {
       },
       error: () => {
         this.busy.set(false);
-        this.approvalError.set(this.isThai() ? 'ยืนยัน TOTP ไม่สำเร็จ ตรวจสอบรหัสและสถานะชุดก่อนดำเนินการต่อ' : 'TOTP confirmation failed. Check the code and bundle status before continuing.');
+        this.api.getSoftwareBundleStatus(challenge.bundle_id).subscribe({
+          next: (status) => {
+            const matchesChallenge = status.bundle_id === challenge.bundle_id
+              && status.bundle_digest === challenge.bundle_digest
+              && Array.isArray(status.items) && status.items.length === challenge.item_count;
+            if (matchesChallenge && status.state === 'EXPIRED') {
+              for (const planId of this.bundleChildPlanIds) {
+                this.api.revokeSoftwareInstallProposal(planId).subscribe({ error: () => undefined });
+              }
+              this.bundleChildPlanIds = [];
+              this.approvalChallenge.set(null);
+              this.totpCode.set('');
+              this.revision.update((value) => value + 1);
+              this.reviewedRevision.set(-1);
+              this.approvalError.set(this.isThai()
+                ? 'คำขออนุมัติหมดอายุแล้ว รายการถูกปลดล็อก กรุณาตรวจทานใหม่ก่อนสร้าง Bundle อีกครั้ง'
+                : 'The approval challenge expired. The list is unlocked; review it again before creating a replacement bundle.');
+              return;
+            }
+            this.approvalError.set(this.isThai()
+              ? 'ยืนยัน TOTP ไม่สำเร็จ ตรวจสอบรหัสและสถานะชุดก่อนดำเนินการต่อ'
+              : 'TOTP confirmation failed. Check the code and bundle status before continuing.');
+          },
+          error: () => this.approvalError.set(this.isThai()
+            ? 'ยืนยัน TOTP ไม่สำเร็จ และตรวจสอบสถานะชุดไม่ได้ รายการยังถูกล็อกเพื่อป้องกันการทำซ้ำ'
+            : 'TOTP confirmation failed and bundle status could not be verified. The list remains locked to prevent duplicate execution.'),
+        });
       },
     });
   }
