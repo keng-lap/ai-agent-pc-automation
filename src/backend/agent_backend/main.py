@@ -279,8 +279,8 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
         application.state.install_worker_thread = thread
         thread.start()
 
-        # Bundle execution remains disabled by default. When explicitly enabled,
-        # the coordinator only queues one child at a time through this worker.
+        # Bundle execution is available when owner authentication is configured.
+        # The coordinator still dispatches one approved child at a time through this worker.
         if settings.bundle_install_enabled and settings.master_google_sub:
             try:
                 bundle_store = SQLiteBundleStore(settings.job_store_path)
