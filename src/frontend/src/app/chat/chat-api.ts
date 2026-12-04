@@ -249,6 +249,18 @@ export interface BundleStatusItem {
   result_code: string | null;
 }
 
+export interface BundleExecutionSettings {
+  enabled: boolean;
+  available: boolean;
+}
+
+export interface BundleExecutionSettingsChallenge {
+  action_id: string;
+  challenge_id: string;
+  expires_at: number;
+  enabled: boolean;
+}
+
 export interface BundleApprovalChallenge {
   bundle_id: string;
   challenge_id: string;
@@ -559,6 +571,29 @@ export class ChatApi {
   getSoftwareInstallJobStatus(reservationId: string): Observable<SoftwareInstallJobStatus> {
     return this.http.get<SoftwareInstallJobStatus>(
       `/api/software/install/jobs/${encodeURIComponent(reservationId)}`,
+    );
+  }
+
+  getBundleExecutionSettings(): Observable<BundleExecutionSettings> {
+    return this.http.get<BundleExecutionSettings>('/api/software/install/bundles/settings');
+  }
+
+  createBundleExecutionSettingsChallenge(enabled: boolean): Observable<BundleExecutionSettingsChallenge> {
+    return this.http.post<BundleExecutionSettingsChallenge>(
+      '/api/software/install/bundles/settings/challenge',
+      { enabled },
+    );
+  }
+
+  confirmBundleExecutionSettings(
+    actionId: string,
+    challengeId: string,
+    enabled: boolean,
+    totpCode: string,
+  ): Observable<BundleExecutionSettings> {
+    return this.http.post<BundleExecutionSettings>(
+      '/api/software/install/bundles/settings/confirm',
+      { action_id: actionId, challenge_id: challengeId, enabled, totp_code: totpCode },
     );
   }
 
