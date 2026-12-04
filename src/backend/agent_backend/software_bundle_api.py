@@ -139,6 +139,7 @@ class BundleExecutionSettingsChallengeResponse(BaseModel):
     challenge_id: str
     expires_at: float
     enabled: bool
+    expected_enabled: bool
 
 
 class BundleExecutionSettingsConfirmRequest(BaseModel):
@@ -147,6 +148,7 @@ class BundleExecutionSettingsConfirmRequest(BaseModel):
     action_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     challenge_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     enabled: bool
+    expected_enabled: bool
     totp_code: str = Field(pattern=r"^[0-9]{6,8}$")
 
 
@@ -169,11 +171,12 @@ class BundleStatusResponse(BaseModel):
     notice: Literal["STATUS_ONLY_NO_DISPATCH"] = "STATUS_ONLY_NO_DISPATCH"
 
 
-def _bundle_toggle_digest(*, action_id: str, enabled: bool, owner_id: str, session_id: str) -> str:
+def _bundle_toggle_digest(*, action_id: str, enabled: bool, expected_enabled: bool, owner_id: str, session_id: str) -> str:
     payload = {
         "action": "software.install.bundle.execution.toggle",
         "action_id": action_id,
         "enabled": enabled,
+        "expected_enabled": expected_enabled,
         "owner_digest": owner_digest(owner_id),
         "session_digest": session_digest(session_id),
     }
@@ -410,6 +413,7 @@ def create_bundle_execution_settings_challenge(
         digest = _bundle_toggle_digest(
             action_id=action_id,
             enabled=payload.enabled,
+            expected_enabled=current,
             owner_id=principal.owner_sub,
             session_id=principal.session_id,
         )
@@ -429,6 +433,7 @@ def create_bundle_execution_settings_challenge(
         challenge_id=challenge.challenge_id,
         expires_at=challenge.expires_at,
         enabled=payload.enabled,
+        expected_enabled=current,
     )
 
 
@@ -461,12 +466,26 @@ def confirm_bundle_execution_settings(
     digest = _bundle_toggle_digest(
         action_id=payload.action_id,
         enabled=payload.enabled,
+        expected_enabled=payload.expected_enabled,
         owner_id=principal.owner_sub,
         session_id=principal.session_id,
     )
     with _lock:
-        try:
-            accepted = services.step_up.verify_and_consume(
+        execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
+        with execution_lock:
+            try:
+                current = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
+            except (BundleError, ValueError):
+                raise HTTPException(status_code=503, detail="Bundle execution settings are unavailable.") from None
+            if current is not payload.expected_enabled or current is payload.enabled:
+                services.step_up.invalidate_challenge(
+                    challenge_id=payload.challenge_id,
+                    owner_sub=principal.owner_sub,
+                    session_id=principal.session_id,
+                )
+                raise HTTPException(status_code=409, detail="Bundle execution setting changed; reload before confirming.")
+            try:
+                accepted = services.step_up.verify_and_consume(
                 challenge_id=payload.challenge_id,
                 owner_sub=principal.owner_sub,
                 session_id=principal.session_id,
