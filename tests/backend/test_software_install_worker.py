@@ -63,10 +63,11 @@ class FakeStore:
         self.release_consumptions = []
         self.release_error = None
         self.claim_kwargs = []
+        self.is_bundle_job = False
 
     def claim_next_install(self, **kwargs):
         self.claim_kwargs.append(kwargs)
-        if not kwargs.get("allow_bundle_jobs", True):
+        if self.is_bundle_job and not kwargs.get("allow_bundle_jobs", True):
             return None
         return self.job
 
@@ -110,6 +111,7 @@ def test_worker_does_not_claim_jobs_after_shutdown_requested(tmp_path):
 def test_worker_does_not_claim_bundle_jobs_when_live_switch_is_off(tmp_path):
     binding = make_binding()
     store = FakeStore(binding)
+    store.is_bundle_job = True
     worker = worker_module.SoftwareInstallWorker(
         store,
         work_root=tmp_path / "work",
