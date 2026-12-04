@@ -192,3 +192,15 @@ For P6-612 only, this decision waives the independent A4 review prerequisites ot
 This exception does **not** authorize live installation during development, bypass existing publisher/release verification, weaken the existing single-package install path, or permit merging a PR without separate explicit Product Owner approval. Synthetic tests and mocked handlers only are permitted until the implementation is reviewed by the Product Owner and separately enabled.
 
 The exception is specific to P6-612 and does not waive independent review for any other capability or future material expansion of this scope.
+
+## P6-612 Live Execution Enablement — separate Product Owner approval
+
+**Decision date:** 2026-12-04  
+**Decision owner:** Product Owner
+
+The Product Owner separately authorizes real P6-612 bundle installation when the authenticated owner explicitly turns ON the in-app live-execution switch. This is the separate capability enablement approval required above; it does not derive from or expand the A4 review exception.
+
+The switch is OFF by default, persisted per owner, and changing it in either direction requires a fresh one-use TOTP step-up bound to the exact requested value, owner, and session. Each immutable bundle continues to require its own separate one-use TOTP approval and all existing package release/publisher verification. Turning OFF prevents new bundle dispatch and queued bundle-job claims; an already-claimed child is not force-cancelled. No environment-variable or PowerShell authorization step is used.
+
+This approval is limited to P6-612 Bundle Install. It does not enable other capabilities, bypass trust checks, grant elevation, or waive any existing execution safety control. See `docs/P6-612-LIVE-ENABLEMENT-DECISION.md`.
+
