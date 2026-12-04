@@ -155,7 +155,7 @@ Software installation must begin with source discovery and trust assessment, not
 
 ### Example: DBeaver Community
 
-For "install DBeaver", begin at the official DBeaver download/documentation site to distinguish Community from Enterprise and identify the current stable release. Then search WinGet for the exact package ID and inspect the current manifest. The known identifier DBeaver.DBeaver.Community is an example candidate only; revalidate its live manifest and current official release at request time. If the WinGet manifest or installer fails package identity, HTTPS origin, SHA-256, or Authenticode integrity checks, block the proposal. Do not perform Publisher Verification. Do not infer that a package is current merely because it exists in the catalog.
+For "install DBeaver", search WinGet for the exact package ID and inspect the pinned manifest. The known identifier DBeaver.DBeaver.Community is an example candidate only; revalidate the live manifest at request time. Use its exact package/version/architecture/scope, installer URL, and SHA-256. If package identity, HTTPS origin, SHA-256, or Authenticode integrity checks fail, block the proposal. Do not query DBeaver release APIs or perform Publisher Verification.
 
 ### Later implementation boundary
 
