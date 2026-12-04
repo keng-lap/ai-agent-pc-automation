@@ -129,24 +129,28 @@ def test_bundle_toggle_digest_binds_target_owner_and_session() -> None:
     base = _bundle_toggle_digest(
         action_id="a" * 32,
         enabled=True,
+        expected_enabled=False,
         owner_id="owner-a",
         session_id="session-a",
     )
     assert base != _bundle_toggle_digest(
         action_id="a" * 32,
         enabled=False,
+        expected_enabled=False,
         owner_id="owner-a",
         session_id="session-a",
     )
     assert base != _bundle_toggle_digest(
         action_id="a" * 32,
         enabled=True,
+        expected_enabled=False,
         owner_id="owner-b",
         session_id="session-a",
     )
     assert base != _bundle_toggle_digest(
         action_id="a" * 32,
         enabled=True,
+        expected_enabled=False,
         owner_id="owner-a",
         session_id="session-b",
     )
