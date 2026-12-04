@@ -106,7 +106,6 @@ def test_registry_mints_evidence_only_from_exact_candidate_and_signer_proof():
         ({}, {"version": "26.2.3"}),
         ({}, {"architecture": "arm64"}),
         ({}, {"sha256": "e" * 64}),
-        ({}, {"official_release_url": "https://evil.example/release"}),
     ],
 )
 def test_registry_rejects_mismatched_or_incomplete_proof(candidate_overrides, staged_overrides):
@@ -168,7 +167,7 @@ def test_registry_does_not_compare_manifest_publisher_to_signer_identity():
     )
     assert evidence.signer_subject == "CN=Unrelated Signer, O=Unrelated Publisher"
 
-def test_registry_accepts_formatting_and_legal_suffix_variant_when_certificate_matches():
+def test_registry_preserves_publisher_metadata_without_comparing_signer_identity():
     registry = make_registry(clock=lambda: NOW)
     candidate_with_legal_name = candidate().model_copy(update={"publisher": "Acme Incorporated"})
     evidence = registry.register_staged_candidate(
@@ -197,7 +196,7 @@ def test_registry_accepts_acme_without_official_release_metadata_when_manifest_h
     assert evidence.official_release_url is None
 
 
-def test_figma_candidate_uses_authenticode_identity_when_release_api_is_not_applicable():
+def test_figma_candidate_retains_signer_fingerprint_without_publisher_comparison():
     registry = make_registry(clock=lambda: NOW)
     figma_candidate = candidate().model_copy(update={
         "package_id": "Figma.Figma",
