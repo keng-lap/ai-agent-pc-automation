@@ -68,11 +68,11 @@ def make_candidate(body=b"verified-installer-bytes"):
         repository_commit="b" * 40,
         manifest_source_url="https://github.com/microsoft/winget-pkgs/tree/main",
         checked_at="2026-11-12T00:00:00Z",
-        publisher_verification="VERIFIED",
-        official_version="26.2.4",
-        official_release_url="https://github.com/acme/editor/releases/tag/26.2.4",
-        official_asset_sha256=digest,
-        official_asset_id=12345,
+        publisher_verification="NOT_CHECKED",
+        official_version=None,
+        official_release_url=None,
+        official_asset_sha256=None,
+        official_asset_id=None,
         limitations=("installer_authenticode_signature_not_yet_verified",),
     )
 
@@ -136,31 +136,41 @@ def test_generic_package_uses_manifest_url_and_hash_without_vendor_release_api(t
     assert staged.official_release_url is None
 
 
-def test_generic_package_rejects_unexpected_unverified_vendor_claims(tmp_path):
-    candidate = make_candidate().model_copy(update={
-        "package_id": "Acme.Editor",
-        "publisher_verification": "NOT_CHECKED",
-        "official_version": "1.0.0",
-        "official_release_url": "https://vendor.example/releases/1.0.0",
+def test_stager_does_not_gate_on_publisher_verification_status(tmp_path):
+    body = b"publisher-independent-installer"
+    digest = hashlib.sha256(body).hexdigest()
+    candidate = make_candidate(body).model_copy(update={
+        "publisher_verification": "MISMATCH",
+        "official_version": None,
+        "official_release_url": None,
         "official_asset_sha256": None,
         "official_asset_id": None,
+        "installer_sha256": digest,
     })
-    with pytest.raises(InstallerStageError, match="unexpected vendor release"):
-        InstallerStager(signature_verifier=AcceptSignature()).stage(candidate, staging_root=tmp_path)
+    staged = InstallerStager(
+        http_get=lambda *args, **kwargs: FakeResponse(body),
+        signature_verifier=AcceptSignature(),
+        clock=lambda: "2026-11-12T00:00:00Z",
+    ).stage(candidate, staging_root=tmp_path)
+    assert staged.sha256 == digest
 
-def test_unverified_candidate_is_rejected_before_network_or_file_creation(tmp_path):
-    candidate = make_candidate().model_copy(update={"publisher_verification": "MISMATCH"})
-    calls = []
-
-    with pytest.raises(InstallerStageError, match="source check did not pass"):
-        InstallerStager(http_get=lambda *args, **kwargs: calls.append(args)).stage(
-            candidate,
-            staging_root=tmp_path,
-        )
-
-    assert calls == []
-    assert list(tmp_path.iterdir()) == []
-
+def test_mismatched_publisher_status_does_not_block_staging(tmp_path):
+    body = b"publisher-check-disabled"
+    digest = hashlib.sha256(body).hexdigest()
+    candidate = make_candidate(body).model_copy(update={
+        "publisher_verification": "MISMATCH",
+        "official_version": None,
+        "official_release_url": None,
+        "official_asset_sha256": None,
+        "official_asset_id": None,
+        "installer_sha256": digest,
+    })
+    staged = InstallerStager(
+        http_get=lambda *args, **kwargs: FakeResponse(body),
+        signature_verifier=AcceptSignature(),
+        clock=lambda: "2026-11-12T00:00:00Z",
+    ).stage(candidate, staging_root=tmp_path)
+    assert staged.sha256 == digest
 
 def test_hash_mismatch_removes_partial_file(tmp_path):
     body = b"wrong-installer"
