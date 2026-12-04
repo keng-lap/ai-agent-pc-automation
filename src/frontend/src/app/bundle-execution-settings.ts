@@ -21,7 +21,9 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
         <div class="control-copy">
           <strong>{{ isThai() ? 'อนุญาตให้ Bundle เริ่มติดตั้งจริง' : 'Allow live bundle installation' }}</strong>
           <small>{{ !available()
-            ? (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.')
+            ? (enabled()
+              ? (isThai() ? 'ตั้งค่าเปิดอยู่ แต่ Coordinator ยังไม่พร้อม ระบบจึงยังไม่ส่งรายการติดตั้ง' : 'The setting is ON, but the coordinator is unavailable; no items can dispatch.')
+              : (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.'))
             : (enabled()
               ? (isThai() ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้' : 'Approved bundles may dispatch installation items.')
               : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.')) }}</small>
@@ -30,7 +32,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
           type="button"
           class="switch"
           role="switch"
-          [attr.aria-checked]="enabled() && available()"
+          [attr.aria-checked]="enabled()"
           [attr.aria-label]="isThai() ? 'เปิดหรือปิดการติดตั้งจริงของ Bundle' : 'Toggle live bundle installation'"
           [disabled]="loading() || busy() || (!available() && !enabled())"
           (click)="requestToggle()">
