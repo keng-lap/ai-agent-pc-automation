@@ -221,7 +221,6 @@ class SQLiteBundleStore:
         if close is not None:
             close()
 
-    @contextmanager
     def get_execution_enabled(self, *, owner_id: str) -> bool:
         """Read the persisted owner-scoped live bundle execution switch; default OFF."""
         if not isinstance(owner_id, str) or not 1 <= len(owner_id) <= 256:
@@ -260,6 +259,7 @@ class SQLiteBundleStore:
         except sqlite3.Error:
             raise BundleUnavailable("Bundle execution setting could not be persisted.") from None
 
+    @contextmanager
     def _connection(self, *, require_wal: bool = True) -> Iterator[sqlite3.Connection]:
         try:
             with self._secure_storage.protect_database(self.path) as lease:
