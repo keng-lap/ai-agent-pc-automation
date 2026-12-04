@@ -163,10 +163,12 @@
       </section>
     }
     <div class="workspace-grid">
-      @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
-        <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
-      }
-      <app-gemini-settings id="provider-settings"></app-gemini-settings>
+      <div class="settings-stack">
+        @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+          <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
+        }
+        <app-gemini-settings id="provider-settings"></app-gemini-settings>
+      </div>
 
     <section class="chat-card workspace-card" id="workspace" aria-labelledby="chat-title">
     <div class="chat-heading">
