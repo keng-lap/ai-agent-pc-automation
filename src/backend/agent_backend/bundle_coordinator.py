@@ -61,7 +61,7 @@ class BundleCoordinator:
         self._approval_store = approval_store
         self._owner_id = owner_id
         self._clock = clock or (lambda: datetime.now(UTC))
-        self._execution_enabled = execution_enabled or (lambda: True)
+        self._execution_enabled = execution_enabled or (lambda: False)
         self._execution_lock = execution_lock or threading.RLock()
         self._lock = threading.RLock()
 
