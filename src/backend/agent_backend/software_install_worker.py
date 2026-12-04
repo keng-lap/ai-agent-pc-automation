@@ -159,7 +159,7 @@ class SoftwareInstallWorker:
         lease_seconds: int = _LEASE_SECONDS,
         heartbeat_seconds: int = _HEARTBEAT_SECONDS,
         stop_event: threading.Event | None = None,
-        bundle_install_enabled: bool = True,
+        bundle_install_enabled: bool = False,
         bundle_execution_enabled: Callable[[], bool] | None = None,
         bundle_execution_lock: threading.RLock | None = None,
     ) -> None:
@@ -178,7 +178,7 @@ class SoftwareInstallWorker:
         self._heartbeat_seconds = heartbeat_seconds
         self._stop_event = stop_event or threading.Event()
         self._bundle_install_enabled = bool(bundle_install_enabled)
-        self._bundle_execution_enabled = bundle_execution_enabled or (lambda: True)
+        self._bundle_execution_enabled = bundle_execution_enabled or (lambda: False)
         self._bundle_execution_lock = bundle_execution_lock or threading.RLock()
 
     def run_once(self) -> InstallExecutionJob | None:
