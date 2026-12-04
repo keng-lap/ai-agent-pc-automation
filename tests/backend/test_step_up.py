@@ -238,6 +238,20 @@ def test_scope_change_invalidates_all_active_challenges_for_exact_plan():
     ) == 0
 
 
+def test_owner_session_state_change_invalidates_all_active_challenges():
+    store = build_store()
+    first = create(store)
+    second = create(store, plan_id="c" * 32)
+    other_session = create(store, session_id="another-session")
+    other_owner = create(store, owner_sub="another-owner")
+
+    assert store.invalidate_owner_session(owner_sub=OWNER, session_id=SESSION) == 2
+    assert store.get(first.challenge_id).status == "invalidated"
+    assert store.get(second.challenge_id).status == "invalidated"
+    assert store.get(other_session.challenge_id).status == "active"
+    assert store.get(other_owner.challenge_id).status == "active"
+
+
 def test_challenge_expiry_uses_monotonic_time_after_wall_clock_rollback():
     wall_time = [100000.0]
     monotonic_time = [500.0]
