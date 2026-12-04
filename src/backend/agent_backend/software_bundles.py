@@ -23,7 +23,7 @@ MIN_BUNDLE_ITEMS = 2
 MAX_BUNDLE_ITEMS = 20
 MAX_ACTIVE_BUNDLES = 64
 BUNDLE_APPROVAL_TTL = timedelta(minutes=2)
-BUNDLE_RETENTION = timedelta(days=7)
+MAX_STORED_BUNDLES = 512
 _DIGEST = r"^[0-9a-f]{64}$"
 _ID = r"^[0-9a-f]{32}$"
 
@@ -74,6 +74,7 @@ class BundleItemBinding(BaseModel):
     plan_digest: str = Field(pattern=_DIGEST)
     evidence_id: str = Field(pattern=_ID)
     approval_digest: str = Field(pattern=_DIGEST)
+    binding_json: str = Field(min_length=2, max_length=16384)
     package_source: Literal["winget"]
     package_id: str = Field(min_length=1, max_length=160)
     package_name: str = Field(min_length=1, max_length=200)
@@ -274,6 +275,42 @@ class SQLiteBundleStore:
                         bundle_id TEXT NOT NULL REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
                         PRIMARY KEY(owner_id, plan_id)
                     );
+                    CREATE TABLE IF NOT EXISTS bundle_item_bindings (
+                        bundle_id TEXT NOT NULL REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
+                        item_id TEXT NOT NULL CHECK(length(item_id)=32),
+                        binding_json TEXT NOT NULL CHECK(length(binding_json) BETWEEN 2 AND 16384),
+                        PRIMARY KEY(bundle_id, item_id)
+                    );
+                    CREATE TABLE IF NOT EXISTS bundle_execution_runs (
+                        bundle_id TEXT PRIMARY KEY REFERENCES bundle_records(bundle_id) ON DELETE CASCADE,
+                        owner_id TEXT NOT NULL,
+                        state TEXT NOT NULL CHECK(state IN (
+                            'APPROVED','RUNNING','PAUSED_REBOOT','SUCCEEDED',
+                            'COMPLETED_WITH_FAILURES','COMPLETED_WITH_UNKNOWN','FAILED','BLOCKED'
+                        )),
+                        current_item_id TEXT,
+                        version INTEGER NOT NULL DEFAULT 0 CHECK(version >= 0),
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS bundle_execution_items (
+                        bundle_id TEXT NOT NULL REFERENCES bundle_execution_runs(bundle_id) ON DELETE CASCADE,
+                        item_id TEXT NOT NULL CHECK(length(item_id)=32),
+                        ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 0 AND 19),
+                        plan_id TEXT NOT NULL CHECK(length(plan_id)=32),
+                        plan_digest TEXT NOT NULL CHECK(length(plan_digest)=64),
+                        action_digest TEXT NOT NULL CHECK(length(action_digest)=64),
+                        depends_on_json TEXT NOT NULL CHECK(length(depends_on_json) BETWEEN 2 AND 2048),
+                        state TEXT NOT NULL CHECK(state IN (
+                            'NOT_STARTED','QUEUED','CLAIMED','RUNNING','VERIFYING',
+                            'SUCCEEDED','FAILED','UNKNOWN','REBOOT_REQUIRED','BLOCKED_DEPENDENCY'
+                        )),
+                        reservation_id TEXT UNIQUE,
+                        result_code TEXT,
+                        version INTEGER NOT NULL DEFAULT 0 CHECK(version >= 0),
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY(bundle_id, item_id),
+                        UNIQUE(bundle_id, plan_id)
+                    );
                     """
                 )
         except BundleError:
@@ -281,18 +318,12 @@ class SQLiteBundleStore:
         except (OSError, sqlite3.Error):
             raise BundleUnavailable("Bundle database could not be initialized.") from None
 
-    def _prune_expired(self, connection: sqlite3.Connection, *, now: datetime) -> None:
+    def _expire_pending(self, connection: sqlite3.Connection, *, now: datetime) -> None:
         now_text = _utc(now)
-        retention_cutoff = _utc(now - BUNDLE_RETENTION)
         connection.execute(
             """UPDATE bundle_records SET state='EXPIRED',version=version+1
             WHERE state='AWAITING_APPROVAL' AND expires_at<=?""",
             (now_text,),
-        )
-        connection.execute(
-            """DELETE FROM bundle_records
-            WHERE state IN ('EXPIRED','REVOKED') AND created_at<=?""",
-            (retention_cutoff,),
         )
 
     def create_pending(
@@ -314,20 +345,31 @@ class SQLiteBundleStore:
             raise ValueError("invalid bundle digest")
         if not items or len(items) > MAX_BUNDLE_ITEMS:
             raise ValueError("invalid bundle items")
-        items_json = json.dumps([item.model_dump(mode="json") for item in items], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        items_json = json.dumps([item.model_dump(mode="json", exclude={"binding_json"}) for item in items], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         order_json = json.dumps(list(topological_order), separators=(",", ":"))
         if len(items_json) > 65536 or len(order_json) > 2048:
             raise ValueError("bundle payload exceeds storage bounds")
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
-                self._prune_expired(connection, now=self._clock())
+                self._expire_pending(connection, now=self._clock())
                 active = connection.execute(
-                    "SELECT COUNT(*) FROM bundle_records WHERE owner_id=? AND state IN ('AWAITING_APPROVAL','APPROVED')",
+                    """SELECT COUNT(*) FROM bundle_records b
+                    LEFT JOIN bundle_execution_runs r ON r.bundle_id=b.bundle_id
+                    WHERE b.owner_id=? AND (
+                        b.state='AWAITING_APPROVAL'
+                        OR (b.state='APPROVED' AND (r.state IS NULL OR r.state IN ('APPROVED','RUNNING','PAUSED_REBOOT')))
+                    )""",
                     (owner_id,),
                 ).fetchone()[0]
                 if active >= MAX_ACTIVE_BUNDLES:
                     raise BundleConflict("active bundle capacity reached")
+                stored_count = connection.execute(
+                    "SELECT COUNT(*) FROM bundle_records WHERE owner_id=?",
+                    (owner_id,),
+                ).fetchone()[0]
+                if stored_count >= MAX_STORED_BUNDLES:
+                    raise BundleConflict("bundle record capacity reached; retention policy must be configured")
                 for item in items:
                     existing = connection.execute(
                         "SELECT 1 FROM bundle_item_claims WHERE owner_id=? AND plan_id=?",
@@ -347,8 +389,13 @@ class SQLiteBundleStore:
                         "INSERT INTO bundle_item_claims(owner_id,plan_id,bundle_id) VALUES (?,?,?)",
                         (owner_id, item.plan_id, bundle_id),
                     )
+                    connection.execute(
+                        "INSERT INTO bundle_item_bindings(bundle_id,item_id,binding_json) VALUES (?,?,?)",
+                        (bundle_id, item.item_id, item.binding_json),
+                    )
                 connection.commit()
-                return self._record(connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone())
+                row = connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone()
+                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.IntegrityError:
@@ -367,7 +414,7 @@ class SQLiteBundleStore:
                 ).fetchone()
                 if row is None:
                     raise BundleNotFound("bundle not found")
-                return self._record(row)
+                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.Error:
@@ -414,19 +461,214 @@ class SQLiteBundleStore:
                 )
                 if cursor.rowcount != 1:
                     raise BundleConflict("bundle approval was concurrently consumed")
+                row = connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone()
+                items = json.loads(self._items_json(connection, row))
+                connection.execute(
+                    """INSERT INTO bundle_execution_runs(bundle_id,owner_id,state,updated_at)
+                    VALUES (?,?,'APPROVED',?)""",
+                    (bundle_id, owner_id, timestamp),
+                )
+                for ordinal, item in enumerate(items):
+                    connection.execute(
+                        """INSERT INTO bundle_execution_items(
+                            bundle_id,item_id,ordinal,plan_id,plan_digest,action_digest,
+                            depends_on_json,state,updated_at
+                        ) VALUES (?,?,?,?,?,?,?,'NOT_STARTED',?)""",
+                        (
+                            bundle_id, item["item_id"], ordinal, item["plan_id"],
+                            item["plan_digest"], item["approval_digest"],
+                            json.dumps(item["depends_on"], separators=(",", ":")), timestamp,
+                        ),
+                    )
                 connection.commit()
-                return self._record(connection.execute("SELECT * FROM bundle_records WHERE bundle_id=?", (bundle_id,)).fetchone())
+                return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
             raise
         except sqlite3.Error:
             raise BundleUnavailable("Bundle approval could not be committed.") from None
 
+    def list_active_execution_bundles(self, *, owner_id: str, limit: int = 64) -> tuple[str, ...]:
+        if type(limit) is not int or not 1 <= limit <= MAX_ACTIVE_BUNDLES:
+            raise ValueError("bundle query limit is invalid")
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """SELECT bundle_id FROM bundle_execution_runs
+                    WHERE owner_id=? AND state IN ('APPROVED','RUNNING')
+                    ORDER BY updated_at,bundle_id LIMIT ?""",
+                    (owner_id, limit),
+                ).fetchall()
+                return tuple(row["bundle_id"] for row in rows)
+        except sqlite3.Error:
+            raise BundleUnavailable("Active bundle runs could not be read.") from None
+
+    def get_execution_snapshot(self, *, bundle_id: str, owner_id: str) -> dict:
+        try:
+            with self._connection() as connection:
+                run = connection.execute(
+                    "SELECT * FROM bundle_execution_runs WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if run is None:
+                    raise BundleNotFound("bundle execution not found")
+                parent = connection.execute(
+                    "SELECT bundle_digest,session_digest,topological_order_json FROM bundle_records WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if parent is None:
+                    raise BundleNotFound("bundle not found")
+                items = connection.execute(
+                    """SELECT i.*,b.binding_json FROM bundle_execution_items i JOIN bundle_item_bindings b ON b.bundle_id=i.bundle_id AND b.item_id=i.item_id WHERE i.bundle_id=?
+                    ORDER BY i.ordinal,i.item_id""",
+                    (bundle_id,),
+                ).fetchall()
+                return {
+                    "bundle_id": bundle_id,
+                    "owner_id": owner_id,
+                    "bundle_digest": parent["bundle_digest"],
+                    "session_binding_digest": parent["session_digest"],
+                    "state": run["state"],
+                    "current_item_id": run["current_item_id"],
+                    "version": run["version"],
+                    "topological_order": tuple(json.loads(parent["topological_order_json"])),
+                    "items": tuple({
+                        "item_id": row["item_id"],
+                        "ordinal": row["ordinal"],
+                        "plan_id": row["plan_id"],
+                        "plan_digest": row["plan_digest"],
+                        "action_digest": row["action_digest"],
+                        "depends_on": tuple(json.loads(row["depends_on_json"])),
+                        "state": row["state"],
+                        "reservation_id": row["reservation_id"],
+                        "result_code": row["result_code"],
+                        "binding_json": row["binding_json"],
+                        "version": row["version"],
+                    } for row in items),
+                }
+        except BundleError:
+            raise
+        except (sqlite3.Error, ValueError, TypeError):
+            raise BundleUnavailable("Bundle execution state could not be read.") from None
+
+    def record_child_state(
+        self,
+        *,
+        bundle_id: str,
+        owner_id: str,
+        item_id: str,
+        state: str,
+        result_code: str | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        allowed = {
+            "QUEUED", "CLAIMED", "RUNNING", "VERIFYING", "SUCCEEDED",
+            "FAILED", "UNKNOWN", "REBOOT_REQUIRED", "BLOCKED_DEPENDENCY",
+        }
+        if state not in allowed:
+            raise ValueError("invalid bundle child state")
+        if result_code is not None and (
+            not isinstance(result_code, str) or not 1 <= len(result_code) <= 96
+            or not all(char.isalnum() or char in "_-" for char in result_code)
+        ):
+            raise ValueError("invalid bundle result code")
+        timestamp = _utc(now or self._clock())
+        terminal = {"SUCCEEDED", "FAILED", "UNKNOWN", "REBOOT_REQUIRED", "BLOCKED_DEPENDENCY"}
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT i.state FROM bundle_execution_items i JOIN bundle_execution_runs r ON r.bundle_id=i.bundle_id WHERE i.bundle_id=? AND i.item_id=? AND r.owner_id=?",
+                    (bundle_id, item_id, owner_id),
+                ).fetchone()
+                if row is None:
+                    raise BundleNotFound("bundle child not found")
+                if row["state"] in terminal:
+                    if row["state"] != state:
+                        raise BundleConflict("terminal bundle child outcome cannot be changed")
+                    connection.commit()
+                    return
+                connection.execute(
+                    """UPDATE bundle_execution_items SET state=?,result_code=?,version=version+1,updated_at=?
+                    WHERE bundle_id=? AND item_id=?""",
+                    (state, result_code, timestamp, bundle_id, item_id),
+                )
+                if state == "REBOOT_REQUIRED":
+                    connection.execute(
+                        """UPDATE bundle_execution_runs SET state='PAUSED_REBOOT',current_item_id=?,
+                        version=version+1,updated_at=? WHERE bundle_id=? AND state IN ('APPROVED','RUNNING')""",
+                        (item_id, timestamp, bundle_id),
+                    )
+                connection.commit()
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle child outcome could not be persisted.") from None
+
+    def mark_child_blocked(self, *, bundle_id: str, owner_id: str, item_id: str, now: datetime | None = None) -> None:
+        self.record_child_state(
+            bundle_id=bundle_id,
+            owner_id=owner_id,
+            item_id=item_id,
+            state="BLOCKED_DEPENDENCY",
+            result_code="DEPENDENCY_NOT_SUCCEEDED",
+            now=now,
+        )
+
+    def set_execution_state(
+        self,
+        *,
+        bundle_id: str,
+        owner_id: str,
+        state: str,
+        current_item_id: str | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        allowed = {
+            "APPROVED", "RUNNING", "PAUSED_REBOOT", "SUCCEEDED",
+            "COMPLETED_WITH_FAILURES", "COMPLETED_WITH_UNKNOWN", "FAILED", "BLOCKED",
+        }
+        if state not in allowed:
+            raise ValueError("invalid bundle aggregate state")
+        timestamp = _utc(now or self._clock())
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                cursor = connection.execute(
+                    """UPDATE bundle_execution_runs SET state=?,current_item_id=?,version=version+1,updated_at=?
+                    WHERE bundle_id=? AND owner_id=?""",
+                    (state, current_item_id, timestamp, bundle_id, owner_id),
+                )
+                if cursor.rowcount != 1:
+                    raise BundleNotFound("bundle execution not found")
+                connection.commit()
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle aggregate state could not be persisted.") from None
+
     @staticmethod
-    def _record(row: sqlite3.Row) -> BundleRecord:
+    def _items_json(connection: sqlite3.Connection, row: sqlite3.Row) -> str:
+        summaries = json.loads(row["items_json"])
+        bindings = {
+            value["item_id"]: value["binding_json"]
+            for value in connection.execute(
+                "SELECT item_id,binding_json FROM bundle_item_bindings WHERE bundle_id=?",
+                (row["bundle_id"],),
+            ).fetchall()
+        }
+        try:
+            for item in summaries:
+                item["binding_json"] = bindings[item["item_id"]]
+        except (KeyError, TypeError):
+            raise BundleUnavailable("Bundle child evidence binding is missing.") from None
+        return json.dumps(summaries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    @staticmethod
+    def _record(row: sqlite3.Row, *, items_json: str | None = None) -> BundleRecord:
         return BundleRecord(
             bundle_id=row["bundle_id"], owner_id=row["owner_id"],
             session_digest=row["session_digest"], bundle_digest=row["bundle_digest"],
-            challenge_id=row["challenge_id"], state=row["state"], items_json=row["items_json"],
+            challenge_id=row["challenge_id"], state=row["state"], items_json=items_json if items_json is not None else row["items_json"],
             topological_order_json=row["topological_order_json"], created_at=row["created_at"],
             expires_at=row["expires_at"], approved_at=row["approved_at"], version=row["version"],
         )

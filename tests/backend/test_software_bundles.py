@@ -26,6 +26,7 @@ def _item(number: int, *, depends_on: tuple[str, ...] = ()) -> BundleItemBinding
         plan_digest=f"{number:064x}",
         evidence_id=f"{number + 100:032x}",
         approval_digest=f"{number + 200:064x}",
+        binding_json="{}",
         package_source="winget",
         package_id=f"Vendor.Package{number}",
         package_name=f"Package {number}",
@@ -349,7 +350,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     )
     request = SimpleNamespace(
         state=SimpleNamespace(principal=principal, correlation_id="correlation"),
-        app=SimpleNamespace(state=SimpleNamespace(auth_services=services)),
+        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, settings=SimpleNamespace(bundle_install_enabled=True), bundle_execution_available=True, bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True))),
     )
     monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
     monkeypatch.setattr(api.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
@@ -375,7 +376,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
         request,
     )
     assert approved.state == "APPROVED"
-    assert approved.notice == "APPROVED_NOT_DISPATCHED"
+    assert approved.notice == "APPROVAL_ACCEPTED"
     assert len(step_up.verified) == 1
     assert step_up.verified[0]["plan_id"] == challenge.bundle_id
     assert step_up.verified[0]["action_digest"] == challenge.bundle_digest
@@ -435,3 +436,30 @@ def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:
     with pytest.raises(HTTPException) as captured:
         _validated_record_items(tampered, owner_id=owner)
     assert captured.value.status_code == 503
+
+
+def test_bundle_approval_api_fails_closed_when_coordinator_is_disabled() -> None:
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_backend import software_bundle_api as api
+    from agent_backend.software_bundles import BundleItemRequest
+
+    request = SimpleNamespace(
+        state=SimpleNamespace(principal=SimpleNamespace(owner_sub="owner", session_id="session")),
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                settings=SimpleNamespace(bundle_install_enabled=False),
+                bundle_execution_available=False,
+                bundle_coordinator_thread=None,
+            )
+        ),
+    )
+    payload = api.BundleCreateRequest(items=(
+        BundleItemRequest(plan_id="1" * 32),
+        BundleItemRequest(plan_id="2" * 32),
+    ))
+    with pytest.raises(HTTPException) as captured:
+        api.create_bundle_approval(payload, request)
+    assert captured.value.status_code == 409

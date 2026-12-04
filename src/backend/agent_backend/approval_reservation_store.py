@@ -7,6 +7,7 @@ separately contained Windows worker.
 
 from __future__ import annotations
 
+import json
 import secrets
 import sqlite3
 import threading
@@ -38,6 +39,10 @@ class ApprovalReservationExpired(ApprovalReservationError):
 
 class ApprovalReservationNotFound(ApprovalReservationError):
     """The requested approval or owner-scoped reservation does not exist."""
+
+
+class ApprovalReservationBusy(ApprovalReservationError):
+    """A different install job currently owns the single execution slot."""
 
 
 class ApprovalReservationUnavailable(ApprovalReservationError):
@@ -1160,3 +1165,191 @@ class SQLiteApprovalReservationStore:
             state=row["state"],
             created_at=row["created_at"],
         )
+
+    def reserve_bundle_child(
+        self,
+        *,
+        bundle_id: str,
+        bundle_digest: str,
+        item_id: str,
+        owner_id: str,
+        session_binding_digest: str,
+        workflow_id: str = "unknown",
+        correlation_id: str = "unknown",
+        now: datetime | None = None,
+    ) -> ReservationReceipt:
+        """Atomically reserve exactly one child under an already-approved bundle TOTP."""
+        _hex(bundle_id, _PLAN_ID_LENGTH, "bundle_id")
+        _hex(bundle_digest, _DIGEST_LENGTH, "bundle_digest")
+        _hex(item_id, _PLAN_ID_LENGTH, "item_id")
+        _identity(owner_id, "owner_id")
+        _hex(session_binding_digest, _DIGEST_LENGTH, "session_binding_digest")
+        session_id = f"bundle:{bundle_id}"
+        current_time = now or self._clock()
+        timestamp = _timestamp(current_time)
+        idempotency_key = f"bundle:{bundle_id}:{item_id}"
+        approval_id = uuid.uuid4().hex
+        reservation_id = str(uuid.uuid4())
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                parent = connection.execute(
+                    "SELECT * FROM bundle_records WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if (
+                    parent is None
+                    or parent["state"] != "APPROVED"
+                    or not secrets.compare_digest(parent["bundle_digest"], bundle_digest)
+                    or not secrets.compare_digest(parent["session_digest"], session_binding_digest)
+                ):
+                    raise ApprovalReservationConflict("bundle authorization is not valid for this owner/session")
+                run = connection.execute(
+                    "SELECT * FROM bundle_execution_runs WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if run is None or run["state"] not in {"APPROVED", "RUNNING"}:
+                    raise ApprovalReservationConflict("bundle execution is not dispatchable")
+                child = connection.execute(
+                    """SELECT * FROM bundle_execution_items
+                    WHERE bundle_id=? AND item_id=?""",
+                    (bundle_id, item_id),
+                ).fetchone()
+                if child is None:
+                    raise ApprovalReservationNotFound("bundle child not found")
+                if child["state"] != "NOT_STARTED" or child["reservation_id"] is not None:
+                    raise ApprovalReservationConflict("bundle child was already dispatched or resolved")
+                if child["item_id"] != child["plan_id"]:
+                    raise ApprovalReservationConflict("bundle child identity does not match its plan")
+                active_job = connection.execute(
+                    """SELECT 1 FROM install_execution_jobs WHERE owner_id=?
+                    AND state IN ('QUEUED','CLAIMED','STARTING','RUNNING','VERIFYING','REBOOT_REQUIRED') LIMIT 1""",
+                    (owner_id,),
+                ).fetchone()
+                if active_job is not None:
+                    raise ApprovalReservationBusy("another install job owns the execution slot")
+                evidence_row = connection.execute(
+                    """SELECT binding_json FROM bundle_item_bindings
+                    WHERE bundle_id=? AND item_id=?""",
+                    (bundle_id, item_id),
+                ).fetchone()
+                if evidence_row is None:
+                    raise ApprovalReservationNotFound("bundle child evidence not found")
+                try:
+                    binding = InstallApprovalBinding.model_validate_json(evidence_row["binding_json"])
+                    binding.ensure_fresh(now=current_time)
+                except (TypeError, ValueError):
+                    raise ApprovalReservationExpired("bundle child evidence is invalid or expired") from None
+                if (
+                    binding.plan_digest != child["plan_digest"]
+                    or binding.approval_digest != child["action_digest"]
+                ):
+                    raise ApprovalReservationConflict("bundle child evidence no longer matches its digest")
+                dependencies = json.loads(child["depends_on_json"])
+                for dependency_id in dependencies:
+                    dependency = connection.execute(
+                        """SELECT state FROM bundle_execution_items
+                        WHERE bundle_id=? AND item_id=?""",
+                        (bundle_id, dependency_id),
+                    ).fetchone()
+                    if dependency is None or dependency["state"] != "SUCCEEDED":
+                        raise ApprovalReservationConflict("bundle child dependencies are not independently successful")
+                prior = connection.execute(
+                    "SELECT * FROM job_reservations WHERE owner_id=? AND idempotency_key=?",
+                    (owner_id, idempotency_key),
+                ).fetchone()
+                if prior is not None:
+                    raise ApprovalReservationConflict("bundle child already has a durable reservation")
+                evidence_expires = _timestamp(binding.evidence.expires_at)
+                if evidence_expires <= timestamp:
+                    raise ApprovalReservationExpired("bundle child evidence has expired")
+                connection.execute(
+                    """INSERT INTO approval_records(
+                        approval_id,owner_id,session_id,plan_id,plan_digest,action_digest,
+                        evidence_expires_at,created_at,state
+                    ) VALUES (?,?,?,?,?,?,?,?,'ACTIVE')""",
+                    (
+                        approval_id, owner_id, session_id, child["plan_id"],
+                        child["plan_digest"], child["action_digest"], evidence_expires, timestamp,
+                    ),
+                )
+                connection.execute(
+                    """INSERT INTO approval_audit_events(approval_id,event_type,outcome,occurred_at)
+                    VALUES (?,'approval.created','success',?)""",
+                    (approval_id, timestamp),
+                )
+                connection.execute(
+                    """INSERT INTO job_reservations(
+                        reservation_id,approval_id,owner_id,session_id,plan_id,plan_digest,
+                        action_digest,idempotency_key,state,created_at
+                    ) VALUES (?,?,?,?,?,?,?,?, 'RESERVED',?)""",
+                    (
+                        reservation_id, approval_id, owner_id, session_id, child["plan_id"],
+                        child["plan_digest"], child["action_digest"], idempotency_key, timestamp,
+                    ),
+                )
+                connection.execute(
+                    """INSERT INTO install_execution_jobs(
+                        reservation_id,owner_id,action_digest,binding_json,state,plan_id,
+                        workflow_id,correlation_id,created_at,updated_at
+                    ) VALUES (?,?,?,?, 'QUEUED',?,?,?,?,?)""",
+                    (
+                        reservation_id, owner_id, child["action_digest"], evidence_row["binding_json"],
+                        child["plan_id"], workflow_id[:36], correlation_id[:36], timestamp, timestamp,
+                    ),
+                )
+                connection.execute(
+                    """INSERT INTO install_execution_events(reservation_id,state,occurred_at,outcome)
+                    VALUES (?,'QUEUED',?,'success')""",
+                    (reservation_id, timestamp),
+                )
+                release_expiry = min(
+                    binding.evidence.expires_at,
+                    current_time + timedelta(minutes=10),
+                )
+                if release_expiry <= current_time:
+                    raise ApprovalReservationExpired("bundle child release authorization has expired")
+                release_nonce = secrets.token_hex(32)
+                connection.execute(
+                    """INSERT INTO real_install_release_authorizations(
+                        nonce,task_id,owner_id,plan_id,package_id,package_version,
+                        action_digest,expires_at,created_at
+                    ) VALUES (?,'P6-609-C',?,?,?,?,?,?,?)""",
+                    (
+                        release_nonce, owner_id, child["plan_id"], binding.evidence.package_id,
+                        binding.evidence.version, child["action_digest"],
+                        _timestamp(release_expiry), timestamp,
+                    ),
+                )
+                connection.execute(
+                    "UPDATE approval_records SET state='RESERVED',version=version+1 WHERE approval_id=? AND state='ACTIVE'",
+                    (approval_id,),
+                )
+                connection.execute(
+                    """INSERT INTO approval_audit_events(approval_id,event_type,outcome,occurred_at)
+                    VALUES (?,'approval.reserved','success',?)""",
+                    (approval_id, timestamp),
+                )
+                cursor = connection.execute(
+                    """UPDATE bundle_execution_items SET state='QUEUED',reservation_id=?,
+                    version=version+1,updated_at=? WHERE bundle_id=? AND item_id=?
+                    AND state='NOT_STARTED' AND reservation_id IS NULL""",
+                    (reservation_id, timestamp, bundle_id, item_id),
+                )
+                if cursor.rowcount != 1:
+                    raise ApprovalReservationConflict("bundle child reservation raced with another coordinator")
+                connection.execute(
+                    """UPDATE bundle_execution_runs SET state='RUNNING',current_item_id=?,
+                    version=version+1,updated_at=? WHERE bundle_id=? AND state IN ('APPROVED','RUNNING')""",
+                    (item_id, timestamp, bundle_id),
+                )
+                row = connection.execute(
+                    "SELECT * FROM job_reservations WHERE reservation_id=?",
+                    (reservation_id,),
+                ).fetchone()
+                connection.commit()
+                return self._receipt(row)
+        except ApprovalReservationError:
+            raise
+        except (sqlite3.Error, ValueError, TypeError):
+            raise ApprovalReservationUnavailable("Bundle child reservation could not be persisted.") from None
