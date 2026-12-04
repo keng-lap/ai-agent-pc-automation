@@ -242,9 +242,15 @@ class SQLiteBundleStore:
         except sqlite3.Error:
             raise BundleUnavailable("Bundle execution setting could not be read.") from None
 
-    def set_execution_enabled(self, *, owner_id: str, enabled: bool, now: datetime | None = None) -> bool:
+    def set_execution_enabled(
+        self, *, owner_id: str, enabled: bool, now: datetime | None = None
+    ) -> bool:
         """Atomically persist the owner-scoped live bundle execution switch."""
-        if not isinstance(owner_id, str) or not 1 <= len(owner_id) <= 256 or type(enabled) is not bool:
+        if (
+            not isinstance(owner_id, str)
+            or not 1 <= len(owner_id) <= 256
+            or type(enabled) is not bool
+        ):
             raise ValueError("bundle settings value is invalid")
         timestamp = (now or self._clock()).astimezone(UTC).isoformat()
         try:
