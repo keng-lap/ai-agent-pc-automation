@@ -433,7 +433,6 @@ def test_bundle_execution_switch_changes_immediately_without_totp(monkeypatch) -
     from threading import RLock
     from types import SimpleNamespace
 
-    from fastapi import HTTPException
 
     from agent_backend import software_bundle_api as api
 
