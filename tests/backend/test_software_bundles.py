@@ -40,6 +40,45 @@ def _item(number: int, *, depends_on: tuple[str, ...] = ()) -> BundleItemBinding
     )
 
 
+def test_bundle_create_request_accepts_browser_json_arrays_and_keeps_strict_fields() -> None:
+    from pydantic import ValidationError
+
+    first_id = "1" * 32
+    second_id = "2" * 32
+    payload = BundleCreateRequest.model_validate({
+        "items": [
+            {"plan_id": first_id, "depends_on": []},
+            {"plan_id": second_id, "depends_on": [first_id]},
+        ],
+    })
+
+    assert tuple(item.plan_id for item in payload.items) == (first_id, second_id)
+    assert payload.items[0].depends_on == ()
+    assert payload.items[1].depends_on == (first_id,)
+
+    with pytest.raises(ValidationError):
+        BundleCreateRequest.model_validate({
+            "items": [
+                {"plan_id": 123, "depends_on": []},
+                {"plan_id": second_id, "depends_on": []},
+            ],
+        })
+    with pytest.raises(ValidationError):
+        BundleCreateRequest.model_validate({
+            "items": [
+                {"plan_id": first_id, "depends_on": [first_id, first_id]},
+                {"plan_id": second_id, "depends_on": []},
+            ],
+        })
+    with pytest.raises(ValidationError):
+        BundleCreateRequest.model_validate({
+            "items": [
+                {"plan_id": first_id, "depends_on": [], "unexpected": True},
+                {"plan_id": second_id, "depends_on": []},
+            ],
+        })
+
+
 def test_bundle_dependency_order_is_deterministic_and_dependency_first() -> None:
     first, second, third, fourth = (_item(index) for index in range(1, 5))
     items = (
