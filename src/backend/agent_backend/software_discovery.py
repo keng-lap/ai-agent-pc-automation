@@ -532,62 +532,8 @@ class WinGetManifestRepository:
             _fallback_manifest_url, fallback_documents = self._get_signed_manifest_documents(
                 normalized_id, fallback_version, diagnostic_callback, step_context
             )
-            default_locale = next(document for _name, _raw, document in fallback_documents
-                                  if document.get("ManifestType") == "defaultLocale")
-            publisher_url_value = default_locale.get("PublisherUrl")
-            publisher_url = (
-                publisher_url_value.strip()
-                if isinstance(publisher_url_value, str) and publisher_url_value.strip()
-                else None
-            )
-            release_source_url = self._publisher_release_source_url(publisher_url)
-            release_api_url = self._publisher_release_api_source_url(publisher_url)
-            release_started = time.perf_counter()
-            release_reason_code = None
-            detailed_listing = getattr(self._publisher_verifier, "list_versions_with_diagnostics", None)
-            if callable(detailed_listing):
-                official_versions, release_reason_code, detailed_source_url = detailed_listing(publisher_url)
-                release_source_url = detailed_source_url or release_source_url
-            else:
-                official_versions = self._publisher_verifier.list_versions(publisher_url)
-                if official_versions is None:
-                    release_reason_code = (
-                        "publisher_url_missing" if not publisher_url
-                        else "publisher_url_unsupported" if not release_source_url
-                        else "official_release_unavailable"
-                    )
-            self._report_diagnostic_step(
-                diagnostic_callback,
-                step="official_release_version_lookup",
-                source="official_developer_release",
-                status="SUCCESS" if official_versions else "FALLBACK",
-                started_at=release_started,
-                fields={
-                    **step_context,
-                    "candidate_name": _localized_value(default_locale, "PackageName"),
-                    "selected_version": fallback_version,
-                    "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
-                    "release_url": release_source_url,
-                    "source_url": release_api_url,
-                    "reason_code": release_reason_code,
-                    "version_source": (
-                        "official_developer_release"
-                        if official_versions
-                        else "signed_winget_catalog_fallback"
-                    ),
-                },
-            )
-            if official_versions:
-                # Official developer releases are the primary version source.
-                # A selected version still needs its exact WinGet manifest.
-                versions = tuple(official_versions[-MAX_AVAILABLE_VERSIONS:])
-                return DiscoveryResponse(
-                    status="VERSION_REQUIRED",
-                    package_id=normalized_id,
-                    available_versions=versions,
-                    manifest_versions=(fallback_version,),
-                    official_versions=versions,
-                )
+            # Publisher release APIs are intentionally not consulted. Version
+            # choices come only from the pinned WinGet catalog.
             versions = (fallback_version,)
             return DiscoveryResponse(
                 status="VERSION_REQUIRED",
@@ -893,77 +839,18 @@ class WinGetManifestRepository:
             manifest_hash.update(b"\0")
 
         source_url = manifest_source_url
-        # This is optional release-metadata corroboration only. Unsupported
-        # PublisherUrl formats remain NOT_CHECKED with a reason code; the
-        # pre-approval staging path separately requires hash, Authenticode,
-        # and signer-identity matching to the exact manifest Publisher.
+        # Publisher Verification is intentionally disabled by Product Owner
+        # decision. Use only the exact installer URL and SHA-256 from the pinned
+        # WinGet manifest; Authenticode is verified later during staging.
         publisher_url_value = default_locale_doc.get("PublisherUrl")
         publisher_url = (
             publisher_url_value.strip()
             if isinstance(publisher_url_value, str) and publisher_url_value.strip()
             else None
         )
-        release_started = time.perf_counter()
-        publisher_check = self._publisher_verifier.verify(
-            publisher_url=publisher_url,
-            version=version,
-            installer_url=installer_url,
-            installer_sha256=installer_hash.lower(),
-        )
-        self._report_diagnostic_step(
-            diagnostic_callback,
-            step="publisher_release_verification",
-            source="official_developer_release",
-            status=(
-                "SUCCESS" if publisher_check.status == "VERIFIED"
-                else "MISMATCH" if publisher_check.status == "MISMATCH"
-                else "FALLBACK"
-            ),
-            started_at=release_started,
-            fields={
-                **step_context,
-                "selected_version": version,
-                "manifest_url": source_url,
-                "release_url": publisher_check.official_release_url
-                or self._publisher_release_source_url(publisher_url),
-                "source_url": self._publisher_release_api_source_url(publisher_url, version),
-                "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
-                "reason_code": publisher_check.reason_code,
-                "installer_evidence_source": (
-                    "official_developer_release"
-                    if publisher_check.status == "VERIFIED"
-                    else "winget_manifest_fallback"
-                ),
-            },
-        )
-        # An unavailable optional vendor release endpoint is NOT_CHECKED with
-        # its reason preserved; signer identity is still required at staging.
-        if publisher_check.status == "UNAVAILABLE":
-            publisher_check = publisher_check.model_copy(update={"status": "NOT_CHECKED"})
-
         candidate_installer_url = installer_url
         candidate_installer_sha256 = installer_hash.lower()
-        if publisher_check.status == "VERIFIED":
-            if (
-                publisher_check.official_version != version
-                or publisher_check.official_installer_url != installer_url
-                or publisher_check.official_asset_sha256 != installer_hash.lower()
-            ):
-                raise DiscoveryUnavailable(
-                    "official release evidence did not prove the exact manifest installer",
-                    failure_code="official_release_manifest_mismatch",
-                )
-            candidate_installer_url = publisher_check.official_installer_url
-            candidate_installer_sha256 = publisher_check.official_asset_sha256
-            domain = _validate_installer_url(candidate_installer_url)
-
         limitations = ["installer_authenticode_signature_not_yet_verified"]
-        if publisher_check.status == "NOT_CHECKED":
-            limitations.append("publisher_official_source_not_yet_cross_checked")
-        elif publisher_check.status == "MISMATCH":
-            limitations.append("publisher_official_release_mismatch")
-        elif publisher_check.status == "UNAVAILABLE":
-            limitations.append("publisher_official_release_check_unavailable")
 
         candidate = InstallerCandidate(
             package_id=normalized_id,
@@ -986,20 +873,16 @@ class WinGetManifestRepository:
             manifest_source_url=source_url,
             checked_at=self._clock(),
             publisher_url=publisher_url,
-            publisher_verification=publisher_check.status,
-            publisher_check_reason_code=publisher_check.reason_code,
-            official_version=publisher_check.official_version,
-            official_release_url=publisher_check.official_release_url,
-            official_asset_sha256=publisher_check.official_asset_sha256,
-            official_asset_id=publisher_check.official_asset_id,
+            publisher_verification="NOT_CHECKED",
+            publisher_check_reason_code=None,
+            official_version=None,
+            official_release_url=None,
+            official_asset_sha256=None,
+            official_asset_id=None,
             limitations=tuple(limitations),
         )
-        response_status = {
-            "MISMATCH": "SOURCE_MISMATCH",
-            "UNAVAILABLE": "SOURCE_CHECK_UNAVAILABLE",
-        }.get(publisher_check.status, "CONDITIONAL")
         return DiscoveryResponse(
-            status=response_status,
+            status="CONDITIONAL",
             package_id=normalized_id,
             available_versions=versions[-MAX_AVAILABLE_VERSIONS:],
             candidate=candidate,
