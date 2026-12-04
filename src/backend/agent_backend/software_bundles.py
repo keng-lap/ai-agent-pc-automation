@@ -222,6 +222,44 @@ class SQLiteBundleStore:
             close()
 
     @contextmanager
+    def get_execution_enabled(self, *, owner_id: str) -> bool:
+        """Read the persisted owner-scoped live bundle execution switch; default OFF."""
+        if not isinstance(owner_id, str) or not 1 <= len(owner_id) <= 256:
+            raise ValueError("bundle settings owner is invalid")
+        try:
+            with self._lock, self._connection() as connection:
+                row = connection.execute(
+                    "SELECT enabled FROM bundle_runtime_settings WHERE owner_id=?",
+                    (owner_id,),
+                ).fetchone()
+                return bool(row["enabled"]) if row is not None else False
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle execution setting could not be read.") from None
+
+    def set_execution_enabled(self, *, owner_id: str, enabled: bool, now: datetime | None = None) -> bool:
+        """Atomically persist the owner-scoped live bundle execution switch."""
+        if not isinstance(owner_id, str) or not 1 <= len(owner_id) <= 256 or type(enabled) is not bool:
+            raise ValueError("bundle settings value is invalid")
+        timestamp = (now or self._clock()).astimezone(UTC).isoformat()
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    """INSERT INTO bundle_runtime_settings(owner_id,enabled,updated_at)
+                    VALUES (?,?,?)
+                    ON CONFLICT(owner_id) DO UPDATE SET
+                    enabled=excluded.enabled,updated_at=excluded.updated_at""",
+                    (owner_id, int(enabled), timestamp),
+                )
+                connection.commit()
+            return enabled
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle execution setting could not be persisted.") from None
+
     def _connection(self, *, require_wal: bool = True) -> Iterator[sqlite3.Connection]:
         try:
             with self._secure_storage.protect_database(self.path) as lease:
@@ -253,6 +291,11 @@ class SQLiteBundleStore:
                     raise BundleUnavailable("Bundle database could not enter WAL mode.")
                 connection.executescript(
                     """
+                    CREATE TABLE IF NOT EXISTS bundle_runtime_settings (
+                        owner_id TEXT PRIMARY KEY,
+                        enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+                        updated_at TEXT NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS bundle_records (
                         bundle_id TEXT PRIMARY KEY CHECK(length(bundle_id)=32),
                         owner_id TEXT NOT NULL,
