@@ -3,23 +3,20 @@
 This module reads the Microsoft-owned winget-pkgs repository from a pinned
 commit using fixed GitHub web/raw origins. It never invokes WinGet, downloads
 installers, or executes package code. A manifest match is only a CONDITIONAL
-candidate until the downloaded installer's SHA-256, Authenticode chain, and
-signer identity against the exact manifest Publisher are verified before
-proposal creation.
+candidate until the downloaded installer's SHA-256 and Authenticode chain are
+verified before proposal creation. Publisher identity is informational only.
 """
 
 from __future__ import annotations
 
 import hashlib
 import ipaddress
-import json
-import os
 import re
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from typing import Any, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 import requests
 import yaml
@@ -185,287 +182,6 @@ class InstallerCandidate(BaseModel):
     )
 
 
-class PublisherVerification(BaseModel):
-    """Result of comparing a manifest candidate with a vendor-controlled release."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    status: Literal["NOT_CHECKED", "VERIFIED", "MISMATCH", "UNAVAILABLE"]
-    official_version: str | None = None
-    official_release_url: str | None = None
-    official_installer_url: str | None = None
-    official_asset_sha256: str | None = None
-    official_asset_id: int | None = None
-    reason_code: Literal[
-        "publisher_url_missing",
-        "publisher_url_unsupported",
-        "official_release_unavailable",
-    ] | None = None
-
-
-class GitHubPublisherReleaseVerifier:
-    """Generic GitHub Releases adapter discovered from the manifest PublisherUrl.
-
-    No package IDs or publisher names are hard-coded. A release is corroborated
-    only when the exact selected version, release URL, installer URL and SHA-256
-    all match the publisher's release API response.
-    """
-
-    API_ORIGIN = "https://api.github.com"
-
-    def __init__(self, *, http_get=None) -> None:
-        self._http_get = http_get or requests.get
-
-    @staticmethod
-    def _repository_from_publisher_url(publisher_url: str | None) -> tuple[str, str] | None:
-        if not isinstance(publisher_url, str) or len(publisher_url) > 2048:
-            return None
-        try:
-            parsed = urlsplit(publisher_url)
-            port = parsed.port
-        except ValueError:
-            return None
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != "github.com"
-            or port not in (None, 443)
-            or parsed.username
-            or parsed.password
-            or parsed.query
-            or parsed.fragment
-        ):
-            return None
-        parts = [part for part in parsed.path.split("/") if part]
-        if len(parts) != 2 or any(
-            not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part)
-            or part in {".", ".."}
-            for part in parts
-        ):
-            return None
-        return parts[0], parts[1]
-
-    def list_versions(self, publisher_url: str | None) -> tuple[str, ...] | None:
-        """Return published stable tags from the repository named by PublisherUrl."""
-        versions, _reason_code, _source_url = self.list_versions_with_diagnostics(publisher_url)
-        return versions
-
-    def release_source_url(self, publisher_url: str | None, version: str | None = None) -> str | None:
-        """Return the public release page corresponding to a supported publisher URL."""
-        repository = self._repository_from_publisher_url(publisher_url)
-        if repository is None:
-            return None
-        owner, name = repository
-        if version is None:
-            return f"https://github.com/{owner}/{name}/releases"
-        if not VERSION_PATTERN.fullmatch(version):
-            return None
-        return f"https://github.com/{owner}/{name}/releases/tag/{quote(version, safe='._+!-')}"
-
-    def release_api_source_url(self, publisher_url: str | None, version: str | None = None) -> str | None:
-        repository = self._repository_from_publisher_url(publisher_url)
-        if repository is None:
-            return None
-        owner, name = repository
-        suffix = "/releases" if version is None else f"/releases/tags/{quote(version, safe='._+!-')}"
-        return f"{self.API_ORIGIN}/repos/{owner}/{name}{suffix}"
-
-    def list_versions_with_diagnostics(
-        self,
-        publisher_url: str | None,
-    ) -> tuple[tuple[str, ...] | None, str | None, str | None]:
-        """List stable tags and return a bounded reason/source for runtime diagnostics."""
-        repository = self._repository_from_publisher_url(publisher_url)
-        if repository is None:
-            reason_code = (
-                "publisher_url_missing"
-                if not isinstance(publisher_url, str) or not publisher_url.strip()
-                else "publisher_url_unsupported"
-            )
-            return None, reason_code, None
-        owner, name = repository
-        source_url = self.release_source_url(publisher_url)
-        response = None
-        try:
-            token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-            headers = {
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": USER_AGENT,
-            }
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-            response = self._http_get(
-                f"{self.API_ORIGIN}/repos/{owner}/{name}/releases?per_page=100",
-                headers=headers,
-                timeout=(3.05, 10),
-                allow_redirects=False,
-                stream=True,
-            )
-            if response.status_code != 200:
-                reason_code = (
-                    "official_release_rate_limited"
-                    if response.status_code == 429
-                    or (
-                        response.status_code == 403
-                        and (
-                            getattr(response, "headers", {}).get("X-RateLimit-Remaining") == "0"
-                            or getattr(response, "headers", {}).get("Retry-After") is not None
-                        )
-                    )
-                    else "official_release_forbidden"
-                    if response.status_code == 403
-                    else "official_release_unavailable"
-                )
-                return None, reason_code, source_url
-            chunks: list[bytes] = []
-            total = 0
-            for chunk in response.iter_content(chunk_size=65536):
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > MAX_RESPONSE_BYTES:
-                    return None, "official_release_unavailable", source_url
-                chunks.append(chunk)
-            releases = json.loads(b"".join(chunks))
-            if not isinstance(releases, list) or len(releases) > 100:
-                return None, "official_release_unavailable", source_url
-            versions = {
-                release["tag_name"]
-                for release in releases
-                if isinstance(release, dict)
-                and release.get("draft") is False
-                and release.get("prerelease") is False
-                and isinstance(release.get("tag_name"), str)
-                and VERSION_PATTERN.fullmatch(release["tag_name"])
-            }
-            if not versions:
-                return None, "official_release_no_stable_versions", source_url
-            return tuple(sorted(versions, key=_version_sort_key)), None, source_url
-        except (requests.RequestException, ValueError, TypeError, KeyError):
-            return None, "official_release_unavailable", source_url
-        finally:
-            if response is not None:
-                close = getattr(response, "close", None)
-                if callable(close):
-                    close()
-
-    def verify(
-        self,
-        *,
-        publisher_url: str | None,
-        version: str,
-        installer_url: str,
-        installer_sha256: str,
-    ) -> PublisherVerification:
-        repository = self._repository_from_publisher_url(publisher_url)
-        if repository is None:
-            reason_code = (
-                "publisher_url_missing"
-                if not isinstance(publisher_url, str) or not publisher_url.strip()
-                else "publisher_url_unsupported"
-            )
-            return PublisherVerification(status="NOT_CHECKED", reason_code=reason_code)
-        owner, name = repository
-        url = f"{self.API_ORIGIN}/repos/{owner}/{name}/releases/tags/{version}"
-        response = None
-        try:
-            token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-            headers = {
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": USER_AGENT,
-            }
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-            response = self._http_get(
-                url,
-                headers=headers,
-                timeout=(3.05, 10),
-                allow_redirects=False,
-                stream=True,
-            )
-            if response.status_code == 404:
-                return PublisherVerification(status="MISMATCH")
-            if response.status_code != 200:
-                return PublisherVerification(
-                    status="UNAVAILABLE",
-                    reason_code="official_release_unavailable",
-                )
-            chunks: list[bytes] = []
-            total = 0
-            for chunk in response.iter_content(chunk_size=65536):
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > MAX_RESPONSE_BYTES:
-                    return PublisherVerification(
-                        status="UNAVAILABLE",
-                        reason_code="official_release_unavailable",
-                    )
-                chunks.append(chunk)
-            release = json.loads(b"".join(chunks))
-            expected_release_url = f"https://github.com/{owner}/{name}/releases/tag/{version}"
-            if (
-                not isinstance(release, dict)
-                or release.get("tag_name") != version
-                or release.get("html_url") != expected_release_url
-            ):
-                return PublisherVerification(status="MISMATCH")
-            assets = release.get("assets")
-            if not isinstance(assets, list) or len(assets) > 100:
-                return PublisherVerification(
-                    status="UNAVAILABLE",
-                    reason_code="official_release_unavailable",
-                )
-            matches = [
-                asset for asset in assets
-                if isinstance(asset, dict)
-                and asset.get("browser_download_url") == installer_url
-            ]
-            if len(matches) != 1:
-                return PublisherVerification(status="MISMATCH")
-            asset = matches[0]
-            digest = asset.get("digest")
-            if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
-                return PublisherVerification(
-                    status="UNAVAILABLE",
-                    reason_code="official_release_unavailable",
-                )
-            official_sha256 = digest.split(":", 1)[1].lower()
-            asset_id = asset.get("id")
-            if type(asset_id) is not int or asset_id < 1:
-                return PublisherVerification(
-                    status="UNAVAILABLE",
-                    reason_code="official_release_unavailable",
-                )
-            if official_sha256 != installer_sha256.lower():
-                return PublisherVerification(
-                    status="MISMATCH",
-                    official_version=version,
-                    official_release_url=expected_release_url,
-                    official_asset_sha256=official_sha256,
-                    official_asset_id=asset_id,
-                )
-            return PublisherVerification(
-                status="VERIFIED",
-                official_version=version,
-                official_release_url=expected_release_url,
-                official_installer_url=installer_url,
-                official_asset_sha256=official_sha256,
-                official_asset_id=asset_id,
-            )
-        except (requests.RequestException, ValueError, TypeError, KeyError):
-            return PublisherVerification(
-                status="UNAVAILABLE",
-                reason_code="official_release_unavailable",
-            )
-        finally:
-            if response is not None:
-                close = getattr(response, "close", None)
-                if callable(close):
-                    close()
-
-
 class DiscoveryResponse(BaseModel):
     """A discovery result that cannot be mistaken for verified approval evidence."""
 
@@ -489,15 +205,11 @@ class WinGetManifestRepository:
         *,
         http_get=None,
         clock=None,
-        publisher_verifier=None,
         fallback_latest_version: Callable[[str], str | None] | None = None,
         signed_manifest_fallback: Callable[[str, str], tuple[str, dict[str, Any]]] | None = None,
     ) -> None:
         self._http_get = http_get or requests.get
         self._clock = clock or _utc_now_iso
-        self._publisher_verifier = publisher_verifier or GitHubPublisherReleaseVerifier(
-            http_get=self._http_get
-        )
         self._fallback_latest_version = fallback_latest_version
         self._signed_manifest_fallback = signed_manifest_fallback
 
@@ -529,65 +241,11 @@ class WinGetManifestRepository:
                 operation=lambda: self._get_fallback_latest_version(normalized_id),
                 fields=step_context,
             )
-            _fallback_manifest_url, fallback_documents = self._get_signed_manifest_documents(
+            _fallback_manifest_url, _fallback_documents = self._get_signed_manifest_documents(
                 normalized_id, fallback_version, diagnostic_callback, step_context
             )
-            default_locale = next(document for _name, _raw, document in fallback_documents
-                                  if document.get("ManifestType") == "defaultLocale")
-            publisher_url_value = default_locale.get("PublisherUrl")
-            publisher_url = (
-                publisher_url_value.strip()
-                if isinstance(publisher_url_value, str) and publisher_url_value.strip()
-                else None
-            )
-            release_source_url = self._publisher_release_source_url(publisher_url)
-            release_api_url = self._publisher_release_api_source_url(publisher_url)
-            release_started = time.perf_counter()
-            release_reason_code = None
-            detailed_listing = getattr(self._publisher_verifier, "list_versions_with_diagnostics", None)
-            if callable(detailed_listing):
-                official_versions, release_reason_code, detailed_source_url = detailed_listing(publisher_url)
-                release_source_url = detailed_source_url or release_source_url
-            else:
-                official_versions = self._publisher_verifier.list_versions(publisher_url)
-                if official_versions is None:
-                    release_reason_code = (
-                        "publisher_url_missing" if not publisher_url
-                        else "publisher_url_unsupported" if not release_source_url
-                        else "official_release_unavailable"
-                    )
-            self._report_diagnostic_step(
-                diagnostic_callback,
-                step="official_release_version_lookup",
-                source="official_developer_release",
-                status="SUCCESS" if official_versions else "FALLBACK",
-                started_at=release_started,
-                fields={
-                    **step_context,
-                    "candidate_name": _localized_value(default_locale, "PackageName"),
-                    "selected_version": fallback_version,
-                    "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
-                    "release_url": release_source_url,
-                    "source_url": release_api_url,
-                    "reason_code": release_reason_code,
-                    "version_source": (
-                        "official_developer_release"
-                        if official_versions
-                        else "signed_winget_catalog_fallback"
-                    ),
-                },
-            )
-            if official_versions:
-                # Official developer releases are the primary version source.
-                # A selected version still needs its exact WinGet manifest.
-                versions = tuple(official_versions[-MAX_AVAILABLE_VERSIONS:])
-                return DiscoveryResponse(
-                    status="VERSION_REQUIRED",
-                    package_id=normalized_id,
-                    available_versions=versions,
-                    manifest_versions=(fallback_version,),
-                    official_versions=versions,
-                )
+            # Publisher release APIs are intentionally not consulted. Version
+            # choices come only from the pinned WinGet catalog.
             versions = (fallback_version,)
             return DiscoveryResponse(
                 status="VERSION_REQUIRED",
@@ -893,77 +551,18 @@ class WinGetManifestRepository:
             manifest_hash.update(b"\0")
 
         source_url = manifest_source_url
-        # This is optional release-metadata corroboration only. Unsupported
-        # PublisherUrl formats remain NOT_CHECKED with a reason code; the
-        # pre-approval staging path separately requires hash, Authenticode,
-        # and signer-identity matching to the exact manifest Publisher.
+        # Publisher Verification is intentionally disabled by Product Owner
+        # decision. Use only the exact installer URL and SHA-256 from the pinned
+        # WinGet manifest; Authenticode is verified later during staging.
         publisher_url_value = default_locale_doc.get("PublisherUrl")
         publisher_url = (
             publisher_url_value.strip()
             if isinstance(publisher_url_value, str) and publisher_url_value.strip()
             else None
         )
-        release_started = time.perf_counter()
-        publisher_check = self._publisher_verifier.verify(
-            publisher_url=publisher_url,
-            version=version,
-            installer_url=installer_url,
-            installer_sha256=installer_hash.lower(),
-        )
-        self._report_diagnostic_step(
-            diagnostic_callback,
-            step="publisher_release_verification",
-            source="official_developer_release",
-            status=(
-                "SUCCESS" if publisher_check.status == "VERIFIED"
-                else "MISMATCH" if publisher_check.status == "MISMATCH"
-                else "FALLBACK"
-            ),
-            started_at=release_started,
-            fields={
-                **step_context,
-                "selected_version": version,
-                "manifest_url": source_url,
-                "release_url": publisher_check.official_release_url
-                or self._publisher_release_source_url(publisher_url),
-                "source_url": self._publisher_release_api_source_url(publisher_url, version),
-                "fallback_source": "microsoft-winget-source2+microsoft-winget-pkgs",
-                "reason_code": publisher_check.reason_code,
-                "installer_evidence_source": (
-                    "official_developer_release"
-                    if publisher_check.status == "VERIFIED"
-                    else "winget_manifest_fallback"
-                ),
-            },
-        )
-        # An unavailable optional vendor release endpoint is NOT_CHECKED with
-        # its reason preserved; signer identity is still required at staging.
-        if publisher_check.status == "UNAVAILABLE":
-            publisher_check = publisher_check.model_copy(update={"status": "NOT_CHECKED"})
-
         candidate_installer_url = installer_url
         candidate_installer_sha256 = installer_hash.lower()
-        if publisher_check.status == "VERIFIED":
-            if (
-                publisher_check.official_version != version
-                or publisher_check.official_installer_url != installer_url
-                or publisher_check.official_asset_sha256 != installer_hash.lower()
-            ):
-                raise DiscoveryUnavailable(
-                    "official release evidence did not prove the exact manifest installer",
-                    failure_code="official_release_manifest_mismatch",
-                )
-            candidate_installer_url = publisher_check.official_installer_url
-            candidate_installer_sha256 = publisher_check.official_asset_sha256
-            domain = _validate_installer_url(candidate_installer_url)
-
         limitations = ["installer_authenticode_signature_not_yet_verified"]
-        if publisher_check.status == "NOT_CHECKED":
-            limitations.append("publisher_official_source_not_yet_cross_checked")
-        elif publisher_check.status == "MISMATCH":
-            limitations.append("publisher_official_release_mismatch")
-        elif publisher_check.status == "UNAVAILABLE":
-            limitations.append("publisher_official_release_check_unavailable")
 
         candidate = InstallerCandidate(
             package_id=normalized_id,
@@ -986,20 +585,16 @@ class WinGetManifestRepository:
             manifest_source_url=source_url,
             checked_at=self._clock(),
             publisher_url=publisher_url,
-            publisher_verification=publisher_check.status,
-            publisher_check_reason_code=publisher_check.reason_code,
-            official_version=publisher_check.official_version,
-            official_release_url=publisher_check.official_release_url,
-            official_asset_sha256=publisher_check.official_asset_sha256,
-            official_asset_id=publisher_check.official_asset_id,
+            publisher_verification="NOT_CHECKED",
+            publisher_check_reason_code=None,
+            official_version=None,
+            official_release_url=None,
+            official_asset_sha256=None,
+            official_asset_id=None,
             limitations=tuple(limitations),
         )
-        response_status = {
-            "MISMATCH": "SOURCE_MISMATCH",
-            "UNAVAILABLE": "SOURCE_CHECK_UNAVAILABLE",
-        }.get(publisher_check.status, "CONDITIONAL")
         return DiscoveryResponse(
-            status=response_status,
+            status="CONDITIONAL",
             package_id=normalized_id,
             available_versions=versions[-MAX_AVAILABLE_VERSIONS:],
             candidate=candidate,
@@ -1012,22 +607,6 @@ class WinGetManifestRepository:
             f"{WINGET_COMMIT_WEB_ORIGIN}/{WINGET_REPOSITORY}/tree/"
             f"{commit_sha}/{manifest_root}/{version}"
         )
-
-    def _publisher_release_source_url(
-        self,
-        publisher_url: str | None,
-        version: str | None = None,
-    ) -> str | None:
-        source_url = getattr(self._publisher_verifier, "release_source_url", None)
-        return source_url(publisher_url, version) if callable(source_url) else None
-
-    def _publisher_release_api_source_url(
-        self,
-        publisher_url: str | None,
-        version: str | None = None,
-    ) -> str | None:
-        source_url = getattr(self._publisher_verifier, "release_api_source_url", None)
-        return source_url(publisher_url, version) if callable(source_url) else None
 
     @staticmethod
     def _report_diagnostic_step(

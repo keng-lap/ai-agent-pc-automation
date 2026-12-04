@@ -34,7 +34,6 @@ sys.path.insert(0, str(Path.cwd() / "src" / "backend"))
 from agent_backend.software_catalog import MicrosoftWinGetCatalogIndex
 from agent_backend.software_discovery import WinGetManifestRepository
 from agent_backend.software_evidence import SoftwareEvidenceRegistry
-from agent_backend.publisher_identity import publisher_matches_signer
 from agent_backend.software_staging import InstallerStager
 
 package_id, version, architecture = sys.argv[1:4]
@@ -49,15 +48,8 @@ discovery = WinGetManifestRepository(
 candidate = discovery.candidate
 if discovery.status != "CONDITIONAL" or candidate is None:
     raise SystemExit(f"Discovery did not produce a conditional candidate: {discovery.status}")
-if candidate.publisher_verification not in {"NOT_CHECKED", "VERIFIED"}:
-    raise SystemExit("Publisher source check was not eligible for Authenticode verification")
-if package_id == "Figma.Figma" and (
-    candidate.publisher_verification != "NOT_CHECKED"
-    or candidate.publisher_check_reason_code != "publisher_url_unsupported"
-):
-    raise SystemExit("Figma optional release check did not report the expected safe reason")
 
-with tempfile.TemporaryDirectory(prefix="aiagent-publisher-acceptance-") as temp_dir:
+with tempfile.TemporaryDirectory(prefix="aiagent-installer-integrity-acceptance-") as temp_dir:
     staging_root = Path(temp_dir) / "staging"
     staged = InstallerStager().stage(candidate, staging_root=staging_root)
     try:
@@ -66,29 +58,24 @@ with tempfile.TemporaryDirectory(prefix="aiagent-publisher-acceptance-") as temp
             staged=staged,
         )
         print(json.dumps({
-            "diagnostic": "INSTALLER_PUBLISHER_VERIFICATION",
+            "diagnostic": "INSTALLER_INTEGRITY_VERIFICATION",
             "package_id": candidate.package_id,
             "version": candidate.version,
-            "official_release_check_status": candidate.publisher_verification,
-            "official_release_check_reason_code": candidate.publisher_check_reason_code,
+            "publisher_verification": "NOT_PERFORMED_BY_POLICY",
             "manifest_sha256_verified": staged.sha256 == candidate.installer_sha256,
             "authenticode_chain_verified": staged.authenticode_valid,
-            "publisher_identity_matched": publisher_matches_signer(
-                candidate.publisher,
-                staged.signature_subject,
-            ),
             "signer_fingerprint_bound": (
                 evidence.signer_certificate_sha256 == staged.signature_sha256
             ),
-            "result": "PASS_PUBLISHER_VERIFICATION",
+            "result": "PASS_INSTALLER_INTEGRITY",
             "evidence_created": bool(evidence.evidence_id),
-            "note": "SHA-256, Authenticode, and signer-to-manifest Publisher checks passed before proposal evidence creation. No installer was executed and no software was installed.",
+            "note": "Exact WinGet manifest SHA-256, Authenticode signature validity, and certificate fingerprint binding passed. No Publisher Verification was performed. No installer was executed and no software was installed.",
         }, ensure_ascii=False))
     finally:
         Path(staged.file_path).unlink(missing_ok=True)
 '@
 
-$pythonScript = Join-Path $env:TEMP ('aiagent-publisher-acceptance-' + [Guid]::NewGuid().ToString('N') + '.py')
+$pythonScript = Join-Path $env:TEMP ('aiagent-installer-integrity-acceptance-' + [Guid]::NewGuid().ToString('N') + '.py')
 [System.IO.File]::WriteAllText($pythonScript, $pythonCode, [System.Text.UTF8Encoding]::new($false))
 
 Push-Location $repoRoot
@@ -97,11 +84,11 @@ try {
         Write-Host "Verifying $($check.PackageId) $($check.Version) ($($check.Architecture))..."
         & $python $pythonScript $check.PackageId $check.Version $check.Architecture
         if ($LASTEXITCODE -ne 0) {
-            throw "Publisher verification acceptance failed for $($check.PackageId)."
+            throw "Installer integrity acceptance failed for $($check.PackageId)."
         }
     }
     Write-Host ''
-    Write-Host 'PASS: real installer SHA-256, Authenticode, and signer identity checks passed.'
+    Write-Host 'PASS: WinGet manifest SHA-256, Authenticode signature, and certificate fingerprint integrity checks passed.'
     Write-Host 'No installer was executed. No software was installed.'
 }
 finally {

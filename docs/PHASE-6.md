@@ -4,14 +4,14 @@
 
 **Phase 6 planning AUTHORIZED by the Product Owner on 2026-11-09.**
 
-This phase-level authorization originally covered planning only. On 2026-11-21, the Product Owner separately authorized bounded implementation of one real local capability: `software.install` through WinGet, with exact Package ID/version binding, backend-pinned Publisher Trust, exact-action TOTP, a durable queue, a contained Windows worker, and post-install verification (P6-609-C / PR #170).
+This phase-level authorization originally covered planning only. On 2026-11-21, the Product Owner separately authorized bounded implementation of one real local capability: `software.install` through WinGet, with exact Package ID/version binding, pinned WinGet manifest SHA-256 and valid Authenticode integrity verification (without Publisher Verification), exact-action TOTP, a durable queue, a contained Windows worker, and post-install verification (P6-609-C / PR #170).
 
-This is **not** blanket authorization for other machine-changing capabilities, and it does not authorize a live package installation on the user's Windows machine. PR #171 was merged on 2026-11-23 and PR #170 on 2026-11-29. Those merges deliver the bounded implementation; they do not waive the package-specific release authorization, Publisher Trust, or target-Windows acceptance gates required before a live install.
+This is **not** blanket authorization for other machine-changing capabilities, and it does not authorize a live package installation on the user's Windows machine. PR #171 was merged on 2026-11-23 and PR #170 on 2026-11-29. Those merges deliver the bounded implementation; they do not waive the package-specific release authorization, exact manifest/hash and Authenticode integrity gates, or target-Windows acceptance gates required before a live install.
 
 For this capability, the Product Owner explicitly decided that no separate Independent A4 Security Review task is to be introduced. The accepted F-516-01 residual remains disclosed and is not represented as an A4 pass. The bounded P6-609-C implementation must still satisfy:
 1. Exact tool ID, package ID/version, architecture, user scope, and explicit exclusions.
 2. Backend-enforced exact-action TOTP, fail-closed behavior, replay/expiry protection, and durable queue reservation.
-3. Publisher Trust anchored to an independently inspected Authenticode certificate fingerprint; no client- or manifest-supplied trust.
+3. No Publisher Verification: do not call publisher release APIs or compare Manifest Publisher with Authenticode signer identity. Require exact WinGet manifest SHA-256 and a valid Authenticode signature/certificate chain; record the certificate fingerprint without treating it as Publisher identity proof.
 4. CI evidence and target-Windows acceptance, including exact post-install verification and safe handling of ambiguous outcomes.
 5. Separate explicit Product Owner approval before any live package installation; merging the implementation PRs is not live-execution authorization.
 
@@ -29,7 +29,7 @@ Introduce real Windows automation only through narrowly scoped, backend-owned ca
 - Never execute raw Gemini/model output, arbitrary shell, PowerShell, CMD, scripts, dynamic imports, command strings, or model-supplied handler names.
 - No general-purpose terminal, arbitrary command runner, unrestricted filesystem browser/editor, process manager, registry editor, or unrestricted administrator capability.
 - Unknown tools, malformed/extra parameters, policy uncertainty, missing authentication, missing user presence, stale/mismatched/replayed approval, handler drift, and audit/policy failure must fail closed.
-- `software.install` uses the bounded real WinGet path implemented by merged P6-609-C PRs #170 and #171. The legacy generic Dry Run approval path is blocked for `software.install`; live execution remains gated by exact package release authorization, Publisher Trust, and target-Windows acceptance. `software.remove` and all other machine-changing tools remain preview-only.
+- `software.install` uses the bounded real WinGet path implemented by merged P6-609-C PRs #170 and #171. The legacy generic Dry Run approval path is blocked for `software.install`; live execution remains gated by exact package release authorization, WinGet manifest integrity, valid Authenticode signature, and target-Windows acceptance. `software.remove` and all other machine-changing tools remain preview-only.
 - No new provider, provider tool/function calling, external data flow, credential type, or network destination without a separate approved decision.
 - Do not persist chat messages, chat history, Gemini prompts/responses, or unrestricted task transcripts. The Product Owner has explicitly approved persistence of minimal operational Job Definitions, Job Runs, lifecycle state, and bounded redacted logs for the Background Job System, subject to `docs/P6-601-BACKGROUND-JOB-ARCHITECTURE.md`, A4 review, local ACL/integrity, and retention controls. This is not permission for general task-history or conversation persistence.
 - Do not inspect or mutate the user's live PC during planning or tests. Use synthetic fixtures, isolated temporary test directories, mocks, and spy handlers.
@@ -128,34 +128,34 @@ Software installation must begin with source discovery and trust assessment, not
 | Priority / use | Source | Policy |
 |---|---|---|
 | Primary Windows package source | WinGet (winget source) | Search first for Windows desktop applications. A catalog hit is a candidate, not proof of safety or publisher endorsement. |
-| Vendor-of-record | Official publisher website, documentation, release page, or publisher-controlled repository | Establish product identity, supported versions, official distribution channels, and expected publisher. Cross-check package metadata against it. |
+| Product information (optional) | Official product website or documentation | May be consulted for descriptive context only. It is not used for Publisher Verification, release corroboration, or install eligibility. |
 | Secondary Windows source | Chocolatey Community Repository | Consider only when no suitable verified WinGet package exists or the publisher explicitly recommends it. Inspect package scripts and download origin; moderation is a signal, not a guarantee. |
 | Developer package source | npm Registry | Use for Node.js libraries and developer tools where appropriate. Verify exact package/scope, repository and publisher links, provenance/integrity, maintainers, dependency tree, and lifecycle scripts. Not a general desktop-app source. |
 | Other vendor channel | Microsoft Store or publisher-operated repository | Consider when the publisher identifies it as an official channel and its package identity can be verified. |
 
 ### Required discovery and verification workflow
 
-1. Resolve exact product, edition, publisher, platform, architecture, and requested version.
-2. Find the publisher's official product/download/documentation page first. Record product identity, publisher, supported Windows version, and distribution channels the publisher documents.
+1. Resolve exact product, edition, platform, architecture, and requested version. Publisher text from the manifest is informational metadata only.
+2. Do not query publisher/developer release APIs or require an official publisher download page. Use the pinned WinGet catalog and exact manifest as the installer source of truth.
 3. Search WinGet first for Windows applications. Record exact PackageIdentifier, source, manifest version, package URL, installer URL, installer type, architecture, scope, version, and SHA-256.
-4. Cross-check manifest publisher and installer domain against the publisher's official site. Prefer direct publisher-controlled HTTPS locations; flag redirects, mirrors, URL shorteners, aggregators, and unrelated domains.
-5. Verify installer hash and, where applicable, Authenticode signature: signer identity, certificate chain, validity, timestamp, and revocation/status where available. A valid signature proves signer/integrity context, not that software is harmless.
-6. Check package freshness against the publisher's current stable release. If the package-manager version lags, is unexpectedly newer, or differs from the official channel, disclose the discrepancy; do not silently substitute another edition/channel.
-7. If WinGet has no suitable verified package, evaluate Chocolatey only after reviewing nuspec, install/uninstall scripts, download URLs, checksums, moderation/verification status, and publisher linkage. A moderated community package is not equivalent to a vendor-signed installer.
+4. Do not compare the manifest Publisher field with a vendor website or signer identity. Enforce the existing HTTPS installer-host and redirect allowlist independently of Publisher metadata.
+5. Require the downloaded installer SHA-256 to match the exact WinGet manifest and require a valid Authenticode signature/certificate chain. Do not compare signer subject/organization with the manifest Publisher. A valid signature proves file integrity and signature validity, not that software is harmless.
+6. Use the selected version in the pinned WinGet manifest. Do not corroborate it against publisher release APIs or silently substitute another package/version.
+7. If WinGet has no suitable package, report NOT FOUND. Do not introduce another package source or Publisher Verification path without a separate approved decision.
 8. Use npm only for an explicitly requested Node.js package/tool. Check exact package name/scope, metadata, repository/homepage ownership, release provenance or attestations when available, integrity digest, maintainer history, dependency risks, and lifecycle scripts (preinstall/install/postinstall). Lifecycle scripts are executable code and must be disclosed and assessed.
-9. Produce a source-evidence report with links, checked-at time, exact version/package identity, publisher match, installer origin, hash/signature findings, freshness, caveats, and confidence. Mark unknown fields unknown; never fabricate evidence.
-10. If publisher identity, package identity, download origin, hash, signature, or version cannot be reconciled, mark the candidate BLOCKED. Do not fall back to an arbitrary URL or run a command to test it.
+9. Produce a source-evidence report with links, checked-at time, exact Package ID/version/architecture/scope, manifest source, installer origin, SHA-256 and Authenticode findings. Publisher text is informational only; do not report a publisher match. Mark unknown fields unknown.
+10. If package identity, download origin, SHA-256, Authenticode validity, or version cannot be reconciled, mark the candidate BLOCKED. Do not fall back to an arbitrary URL or run a command to test it.
 
 ### Trust decision outcomes
 
 - **VERIFIED CANDIDATE** — identity, origin, version, integrity, and signature checks are supported; may be presented for separate install approval.
 - **CONDITIONAL** — a bounded evidence gap remains; disclose it and request a Product Owner decision before any install proposal.
-- **BLOCKED** — material mismatch, suspicious origin, failed integrity/signature, unknown publisher, or insufficient evidence; no installation proposal.
+- **BLOCKED** — material package/source mismatch, suspicious origin, failed SHA-256 or Authenticode validation, or insufficient integrity evidence; no installation proposal. An unknown or mismatched Publisher value alone is not a blocking condition.
 - **NOT FOUND** — no suitable package in approved sources; report honestly rather than inventing a package ID.
 
 ### Example: DBeaver Community
 
-For "install DBeaver", begin at the official DBeaver download/documentation site to distinguish Community from Enterprise and identify the current stable release. Then search WinGet for the exact package ID and inspect the current manifest. The known identifier DBeaver.DBeaver.Community is an example candidate only; revalidate its live manifest and current official release at request time. If the WinGet package is stale or fails publisher/origin checks, disclose that and evaluate an official vendor channel or Chocolatey only if DBeaver itself documents that channel. Do not infer that a package is current merely because it exists in the catalog.
+For "install DBeaver", search WinGet for the exact package ID and inspect the pinned manifest. The known identifier DBeaver.DBeaver.Community is an example candidate only; revalidate the live manifest at request time. Use its exact package/version/architecture/scope, installer URL, and SHA-256. If package identity, HTTPS origin, SHA-256, or Authenticode integrity checks fail, block the proposal. Do not query DBeaver release APIs or perform Publisher Verification.
 
 ### Later implementation boundary
 
@@ -189,7 +189,7 @@ For P6-612 only, this decision waives the independent A4 review prerequisites ot
 - least-privilege local storage ACL/integrity, bounded retention and redacted diagnostics; no chat/prompt history;
 - negative tests, fault-injection/recovery tests, CI verification, existing install trust/release gates, and explicit Product Owner approval before any real machine-changing enablement.
 
-This exception does **not** authorize live installation during development, bypass existing publisher/release verification, weaken the existing single-package install path, or permit merging a PR without separate explicit Product Owner approval. Synthetic tests and mocked handlers only are permitted until the implementation is reviewed by the Product Owner and separately enabled.
+This exception does **not** authorize live installation during development, bypass exact manifest, SHA-256, or Authenticode integrity checks, weaken the existing single-package install path, or permit merging a PR without separate explicit Product Owner approval. Synthetic tests and mocked handlers only are permitted until the implementation is reviewed by the Product Owner and separately enabled.
 
 The exception is specific to P6-612 and does not waive independent review for any other capability or future material expansion of this scope.
 
@@ -200,7 +200,7 @@ The exception is specific to P6-612 and does not waive independent review for an
 
 The Product Owner separately authorizes real P6-612 bundle installation when the authenticated owner explicitly turns ON the in-app live-execution switch. This is the separate capability enablement approval required above; it does not derive from or expand the A4 review exception.
 
-The switch is OFF by default and persisted per owner. The authenticated owner can turn it ON or OFF immediately without a separate TOTP prompt; this only enables or pauses dispatch and does not approve any Bundle. Each immutable bundle continues to require its own separate one-use TOTP approval and all existing package release/publisher verification. Turning OFF prevents new bundle dispatch and queued bundle-job claims; an already-claimed child is not force-cancelled. No environment-variable or PowerShell authorization step is used.
+The switch is OFF by default and persisted per owner. The authenticated owner can turn it ON or OFF immediately without a separate TOTP prompt; this only enables or pauses dispatch and does not approve any Bundle. Each immutable bundle continues to require its own separate one-use TOTP approval and all existing exact-manifest, SHA-256, and Authenticode integrity checks. Turning OFF prevents new bundle dispatch and queued bundle-job claims; an already-claimed child is not force-cancelled. No environment-variable or PowerShell authorization step is used.
 
 This approval is limited to P6-612 Bundle Install. It does not enable other capabilities, bypass trust checks, grant elevation, or waive any existing execution safety control. See `docs/P6-612-LIVE-ENABLEMENT-DECISION.md`.
 

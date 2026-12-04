@@ -56,14 +56,12 @@ class InstallerStageError(RuntimeError):
         "installer source returned non-binary content": ("invalid_installer_content", "Installer source returned non-binary content."),
         "installer size did not match its declared content length": ("installer_size_mismatch", "Downloaded byte count did not match Content-Length."),
         "installer SHA-256 did not match the approved release digest": ("installer_manifest_hash_mismatch", "Downloaded SHA-256 did not match the WinGet manifest digest."),
-        "installer SHA-256 did not match the official release asset": ("installer_official_hash_mismatch", "Downloaded SHA-256 did not match the official release asset digest."),
         "Windows Authenticode signature verification failed": ("authenticode_verification_failed", "Windows Authenticode signature integrity verification failed."),
         "Windows Authenticode signer identity is unavailable": ("authenticode_signer_identity_unavailable", "Windows Authenticode did not provide a usable signer identity and certificate fingerprint."),
         "official installer source returned an unsuccessful response": ("installer_source_http_error", "Official installer source returned an unsuccessful HTTP status."),
         "official installer redirect chain was invalid": ("installer_redirect_invalid", "Official installer redirect chain was missing or exceeded its limit."),
         "official installer redirect target was not trusted": ("installer_redirect_untrusted", "Installer redirect target was outside the approved HTTPS host set."),
         "official installer redirect limit was exceeded": ("installer_redirect_limit_exceeded", "Installer redirect count exceeded the configured limit."),
-        "installer publisher source check did not pass": ("publisher_source_check_failed", "Publisher source verification did not pass."),
         "installer URL is not an approved HTTPS URL": ("installer_url_untrusted", "Installer URL failed the approved HTTPS origin check."),
     }
 
@@ -184,7 +182,7 @@ class WindowsAuthenticodeVerifier:
 
 
 class InstallerStager:
-    """Download only backend-verified release assets into a bounded staging folder."""
+    """Stage exact WinGet manifest installers with hash and Authenticode integrity checks."""
 
     def __init__(self, *, http_get=None, signature_verifier=None, clock=None) -> None:
         self._http_get = http_get or requests.get
@@ -192,7 +190,18 @@ class InstallerStager:
         self._clock = clock or (lambda: datetime.now(UTC).isoformat())
 
     def stage(self, candidate: InstallerCandidate, *, staging_root: Path) -> StagedInstaller:
-        self._require_official_release_match(candidate)
+        if not isinstance(candidate, InstallerCandidate):
+            raise InstallerStageError("installer candidate must come from the backend discovery service")
+        parsed_url = urlsplit(candidate.installer_url)
+        if (
+            parsed_url.scheme != "https"
+            or not parsed_url.hostname
+            or parsed_url.hostname.casefold() != candidate.installer_domain.casefold()
+            or parsed_url.username
+            or parsed_url.password
+            or parsed_url.fragment
+        ):
+            raise InstallerStageError("installer URL is not an approved HTTPS URL")
         root = Path(staging_root)
         if not root.is_absolute() or root.is_symlink():
             raise InstallerStageError("staging directory must be an absolute, non-symlink path")
@@ -203,7 +212,6 @@ class InstallerStager:
         except OSError:
             raise InstallerStageError("staging directory is unavailable") from None
 
-        parsed_url = urlsplit(candidate.installer_url)
         suffix = Path(parsed_url.path).suffix.lower()
         if suffix not in ALLOWED_INSTALLER_SUFFIXES:
             raise InstallerStageError("installer file type is not supported")
@@ -261,13 +269,7 @@ class InstallerStager:
             if total < 1 or (declared_length is not None and total != declared_length):
                 raise InstallerStageError("installer size did not match its declared content length")
             if actual_sha256 != candidate.installer_sha256.lower():
-                raise InstallerStageError("installer SHA-256 did not match the approved release digest")
-            if (
-                candidate.official_asset_sha256 is not None
-                and actual_sha256 != candidate.official_asset_sha256
-            ):
-                raise InstallerStageError("installer SHA-256 did not match the official release asset")
-
+                raise InstallerStageError("installer SHA-256 did not match the WinGet manifest digest")
             verify_with_diagnostics = getattr(self._signature_verifier, "verify_with_diagnostics", None)
             trust_hresult = None
             if callable(verify_with_diagnostics):
@@ -401,34 +403,3 @@ class InstallerStager:
                 raise InstallerStageError("official installer redirect target was not trusted")
             current_url = target_url
         raise InstallerStageError("official installer redirect limit was exceeded")
-
-    @staticmethod
-    def _require_official_release_match(candidate: InstallerCandidate) -> None:
-        if not isinstance(candidate, InstallerCandidate):
-            raise InstallerStageError("installer candidate must come from the backend discovery service")
-        if candidate.publisher_verification == "NOT_CHECKED":
-            if any((
-                candidate.official_version is not None,
-                candidate.official_release_url is not None,
-                candidate.official_asset_sha256 is not None,
-                candidate.official_asset_id is not None,
-            )):
-                raise InstallerStageError("unchecked publisher candidate contained unexpected vendor release claims")
-        elif candidate.publisher_verification == "VERIFIED":
-            if (
-                candidate.official_version != candidate.version
-                or not candidate.official_release_url
-                or candidate.official_asset_sha256 != candidate.installer_sha256.lower()
-            ):
-                raise InstallerStageError("verified vendor release did not match the exact manifest candidate")
-        else:
-            raise InstallerStageError("installer publisher source check did not pass")
-        parsed_url = urlsplit(candidate.installer_url)
-        if (
-            parsed_url.scheme != "https"
-            or parsed_url.hostname.casefold() != candidate.installer_domain.casefold()
-            or parsed_url.username
-            or parsed_url.password
-            or parsed_url.fragment
-        ):
-            raise InstallerStageError("installer URL is not an approved HTTPS URL")

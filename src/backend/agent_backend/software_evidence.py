@@ -10,7 +10,6 @@ from typing import ClassVar
 
 from pydantic import ValidationError
 
-from agent_backend.publisher_identity import publisher_matches_signer
 from agent_backend.software_approval import (
     InstallApprovalBinding,
     VerifiedPackageEvidence,
@@ -32,10 +31,6 @@ class EvidenceRejected(ValueError):
 
     _REASONS: ClassVar[dict[str, tuple[str, str]]] = {
         "candidate and staged proof must be backend model instances": ("invalid_evidence_input", "Candidate or staged proof was not created by the backend trust pipeline."),
-        "unchecked publisher candidate contained unexpected vendor release claims": ("unexpected_publisher_claims", "Unverified candidate contained unexpected official publisher claims."),
-        "verified vendor release did not match the exact manifest candidate": ("official_release_manifest_mismatch", "Official release evidence did not match the exact WinGet manifest candidate."),
-        "package publisher source check did not pass": ("publisher_source_check_failed", "Official publisher source verification did not pass."),
-        "Authenticode signer identity does not match manifest Publisher": ("publisher_identity_mismatch", "Authenticode signer identity did not match the exact WinGet manifest Publisher."),
         "staged installer does not prove the exact candidate and signer": ("staged_installer_evidence_mismatch", "Staged file hash, version, architecture, or Authenticode proof did not match the selected candidate."),
         "staged installer release origin does not match the candidate": ("official_release_origin_mismatch", "Staged installer release origin did not match the verified candidate."),
         "discovery or staging timestamp is invalid": ("invalid_evidence_timestamp", "Discovery or staging timestamp could not be parsed."),
@@ -80,23 +75,9 @@ class SoftwareEvidenceRegistry:
             raise EvidenceRejected("candidate and staged proof must be backend model instances")
         if candidate.status != "CONDITIONAL":
             raise EvidenceRejected("package discovery candidate is not conditional")
-        if candidate.publisher_verification == "NOT_CHECKED":
-            if any((
-                candidate.official_version is not None,
-                candidate.official_release_url is not None,
-                candidate.official_asset_sha256 is not None,
-                candidate.official_asset_id is not None,
-            )):
-                raise EvidenceRejected("unchecked publisher candidate contained unexpected vendor release claims")
-        elif candidate.publisher_verification == "VERIFIED":
-            if (
-                candidate.official_version != candidate.version
-                or not candidate.official_release_url
-                or candidate.official_asset_sha256 != candidate.installer_sha256
-            ):
-                raise EvidenceRejected("verified vendor release did not match the exact manifest candidate")
-        else:
-            raise EvidenceRejected("package publisher source check did not pass")
+        # Publisher identity and vendor-release verification are intentionally
+        # not part of the install trust policy. Exact WinGet manifest and staged
+        # installer integrity checks below remain mandatory.
         if (
             staged.package_id != candidate.package_id
             or staged.version != candidate.version
@@ -105,10 +86,6 @@ class SoftwareEvidenceRegistry:
             or staged.authenticode_valid is not True
         ):
             raise EvidenceRejected("staged installer does not prove the exact candidate and signer")
-        if not publisher_matches_signer(candidate.publisher, staged.signature_subject):
-            raise EvidenceRejected("Authenticode signer identity does not match manifest Publisher")
-        if staged.official_release_url != candidate.official_release_url:
-            raise EvidenceRejected("staged installer release origin does not match the candidate")
 
         try:
             verified_at = datetime.fromisoformat(staged.staged_at)
