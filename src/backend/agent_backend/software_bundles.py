@@ -50,6 +50,13 @@ class BundleItemRequest(BaseModel):
     plan_id: str = Field(pattern=_ID)
     depends_on: tuple[str, ...] = Field(default=(), max_length=19)
 
+    @field_validator("depends_on", mode="before")
+    @classmethod
+    def accept_json_dependency_arrays(cls, value):
+        # FastAPI validates decoded JSON as Python objects; strict tuple fields
+        # otherwise reject the JSON arrays sent by the browser.
+        return tuple(value) if isinstance(value, list) else value
+
     @field_validator("depends_on")
     @classmethod
     def unique_dependencies(cls, value: tuple[str, ...]) -> tuple[str, ...]:
@@ -62,6 +69,13 @@ class BundleCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     items: tuple[BundleItemRequest, ...] = Field(min_length=MIN_BUNDLE_ITEMS, max_length=MAX_BUNDLE_ITEMS)
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def accept_json_item_arrays(cls, value):
+        # Keep strict validation for every item field while accepting the JSON
+        # array representation produced by the frontend HTTP client.
+        return tuple(value) if isinstance(value, list) else value
 
 
 class BundleItemBinding(BaseModel):
