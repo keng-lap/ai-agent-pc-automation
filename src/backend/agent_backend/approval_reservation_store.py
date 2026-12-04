@@ -1374,10 +1374,23 @@ class SQLiteApprovalReservationStore:
                 if cursor.rowcount != 1:
                     raise ApprovalReservationConflict("bundle child reservation raced with another coordinator")
                 connection.execute(
+                    """INSERT INTO bundle_execution_events(
+                        bundle_id,owner_id,item_id,event_code,previous_state,state,occurred_at
+                    ) VALUES (?,?,?,'CHILD_STATE_CHANGED','NOT_STARTED','QUEUED',?)""",
+                    (bundle_id, owner_id, item_id, timestamp),
+                )
+                connection.execute(
                     """UPDATE bundle_execution_runs SET state='RUNNING',current_item_id=?,
                     version=version+1,updated_at=? WHERE bundle_id=? AND state IN ('APPROVED','RUNNING')""",
                     (item_id, timestamp, bundle_id),
                 )
+                if run["state"] == "APPROVED":
+                    connection.execute(
+                        """INSERT INTO bundle_execution_events(
+                            bundle_id,owner_id,event_code,previous_state,state,occurred_at
+                        ) VALUES (?,?,'BUNDLE_STATE_CHANGED','APPROVED','RUNNING',?)""",
+                        (bundle_id, owner_id, timestamp),
+                    )
                 row = connection.execute(
                     "SELECT * FROM job_reservations WHERE reservation_id=?",
                     (reservation_id,),

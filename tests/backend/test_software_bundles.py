@@ -10,6 +10,7 @@ from agent_backend.software_bundles import (
     BundleConflict,
     BundleItemBinding,
     BundleItemRequest,
+    BundleNotFound,
     SQLiteBundleStore,
     canonical_bundle_digest,
     owner_digest,
@@ -342,6 +343,20 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
             )
             return self.record
 
+        def get_execution_snapshot(self, **kwargs):
+            assert kwargs["bundle_id"] == self.record.bundle_id
+            assert kwargs["owner_id"] == owner
+            stored = json.loads(self.record.items_json)
+            return {
+                "state": "APPROVED",
+                "current_item_id": None,
+                "items": tuple({
+                    "item_id": item["item_id"],
+                    "state": "NOT_STARTED",
+                    "result_code": None,
+                } for item in stored),
+            }
+
     store = BundleStore()
     principal = SimpleNamespace(owner_sub=owner, session_id=session)
     services = SimpleNamespace(
@@ -541,3 +556,81 @@ def test_legacy_bundle_without_separate_bindings_remains_readable_and_pending_ch
     status_items, status_order = legacy_status
     assert tuple(item.item_id for item in status_items) == tuple(item.item_id for item in items)
     assert status_order == order
+
+
+
+def test_bundle_execution_events_are_owner_scoped_append_only_and_paginated(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "bundle-events.sqlite3"
+    now = datetime.now(UTC)
+    items = (_item(71), _item(72))
+    order = validate_dependency_order(items)
+    bundle_id = "b" * 32
+    owner = "events-owner"
+    session_hash = session_digest("events-session")
+    expires = now + timedelta(minutes=2)
+    digest = canonical_bundle_digest(
+        bundle_id=bundle_id,
+        owner_hash=owner_digest(owner),
+        session_hash=session_hash,
+        created_at=now,
+        expires_at=expires,
+        items=items,
+        topological_order=order,
+    )
+    store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+    store.create_pending(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        session_hash=session_hash,
+        bundle_digest=digest,
+        challenge_id="d" * 32,
+        items=items,
+        topological_order=order,
+        created_at=now,
+        expires_at=expires,
+    )
+    store.approve(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        session_hash=session_hash,
+        bundle_digest=digest,
+        challenge_id="d" * 32,
+        now=now + timedelta(seconds=1),
+    )
+    store.record_child_state(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        item_id=items[0].item_id,
+        state="QUEUED",
+        now=now + timedelta(seconds=2),
+    )
+    store.record_child_state(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        item_id=items[0].item_id,
+        state="RUNNING",
+        now=now + timedelta(seconds=3),
+    )
+    first_page = store.list_execution_events(
+        bundle_id=bundle_id, owner_id=owner, after_sequence=0, limit=2
+    )
+    second_page = store.list_execution_events(
+        bundle_id=bundle_id, owner_id=owner, after_sequence=first_page[-1]["sequence"], limit=2
+    )
+    assert [event["event_code"] for event in first_page] == [
+        "BUNDLE_APPROVED", "CHILD_STATE_CHANGED"
+    ]
+    assert second_page[0]["state"] == "RUNNING"
+    assert all("binding_json" not in event and "owner_id" not in event for event in first_page + second_page)
+
+    with pytest.raises(BundleNotFound):
+        store.list_execution_events(
+            bundle_id=bundle_id, owner_id="another-owner", after_sequence=0, limit=10
+        )
+    with pytest.raises(ValueError):
+        store.list_execution_events(bundle_id=bundle_id, owner_id=owner, after_sequence=-1)
+    with pytest.raises(ValueError):
+        store.list_execution_events(bundle_id=bundle_id, owner_id=owner, limit=102)
+    store.close()

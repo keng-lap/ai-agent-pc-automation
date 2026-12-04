@@ -311,6 +311,31 @@ class SQLiteBundleStore:
                         PRIMARY KEY(bundle_id, item_id),
                         UNIQUE(bundle_id, plan_id)
                     );
+                    CREATE TABLE IF NOT EXISTS bundle_execution_events (
+                        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                        bundle_id TEXT NOT NULL REFERENCES bundle_execution_runs(bundle_id) ON DELETE CASCADE,
+                        owner_id TEXT NOT NULL,
+                        item_id TEXT,
+                        event_code TEXT NOT NULL CHECK(event_code IN (
+                            'BUNDLE_APPROVED','BUNDLE_STATE_CHANGED','CHILD_STATE_CHANGED'
+                        )),
+                        previous_state TEXT,
+                        state TEXT NOT NULL,
+                        result_code TEXT,
+                        occurred_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_bundle_events_owner_sequence
+                        ON bundle_execution_events(bundle_id, owner_id, sequence);
+                    CREATE TRIGGER IF NOT EXISTS bundle_execution_events_no_update
+                    BEFORE UPDATE ON bundle_execution_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'bundle execution events are append-only');
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS bundle_execution_events_no_delete
+                    BEFORE DELETE ON bundle_execution_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'bundle execution events are append-only');
+                    END;
                     """
                 )
                 # Legacy pending approvals without separately persisted exact child
@@ -493,6 +518,12 @@ class SQLiteBundleStore:
                             json.dumps(item["depends_on"], separators=(",", ":")), timestamp,
                         ),
                     )
+                connection.execute(
+                    """INSERT INTO bundle_execution_events(
+                        bundle_id,owner_id,event_code,previous_state,state,occurred_at
+                    ) VALUES (?,?,'BUNDLE_APPROVED','AWAITING_APPROVAL','APPROVED',?)""",
+                    (bundle_id, owner_id, timestamp),
+                )
                 connection.commit()
                 return self._record(row, items_json=self._items_json(connection, row))
         except BundleError:
@@ -563,6 +594,42 @@ class SQLiteBundleStore:
         except (sqlite3.Error, ValueError, TypeError):
             raise BundleUnavailable("Bundle execution state could not be read.") from None
 
+    def list_execution_events(
+        self, *, bundle_id: str, owner_id: str, after_sequence: int = 0, limit: int = 50
+    ) -> tuple[dict, ...]:
+        if type(after_sequence) is not int or after_sequence < 0:
+            raise ValueError("event cursor is invalid")
+        if type(limit) is not int or not 1 <= limit <= 101:
+            raise ValueError("event limit is invalid")
+        try:
+            with self._connection() as connection:
+                exists = connection.execute(
+                    "SELECT 1 FROM bundle_records WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if exists is None:
+                    raise BundleNotFound("bundle not found")
+                rows = connection.execute(
+                    """SELECT sequence,item_id,event_code,previous_state,state,result_code,occurred_at
+                    FROM bundle_execution_events
+                    WHERE bundle_id=? AND owner_id=? AND sequence>?
+                    ORDER BY sequence LIMIT ?""",
+                    (bundle_id, owner_id, after_sequence, limit),
+                ).fetchall()
+                return tuple({
+                    "sequence": row["sequence"],
+                    "item_id": row["item_id"],
+                    "event_code": row["event_code"],
+                    "previous_state": row["previous_state"],
+                    "state": row["state"],
+                    "result_code": row["result_code"],
+                    "occurred_at": row["occurred_at"],
+                } for row in rows)
+        except BundleError:
+            raise
+        except sqlite3.Error:
+            raise BundleUnavailable("Bundle execution events could not be read.") from None
+
     def record_child_state(
         self,
         *,
@@ -590,14 +657,17 @@ class SQLiteBundleStore:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
-                    "SELECT i.state FROM bundle_execution_items i JOIN bundle_execution_runs r ON r.bundle_id=i.bundle_id WHERE i.bundle_id=? AND i.item_id=? AND r.owner_id=?",
+                    "SELECT i.state,i.result_code FROM bundle_execution_items i JOIN bundle_execution_runs r ON r.bundle_id=i.bundle_id WHERE i.bundle_id=? AND i.item_id=? AND r.owner_id=?",
                     (bundle_id, item_id, owner_id),
                 ).fetchone()
                 if row is None:
                     raise BundleNotFound("bundle child not found")
                 if row["state"] in terminal:
-                    if row["state"] != state:
+                    if row["state"] != state or row["result_code"] != result_code:
                         raise BundleConflict("terminal bundle child outcome cannot be changed")
+                    connection.commit()
+                    return
+                if row["state"] == state and row["result_code"] == result_code:
                     connection.commit()
                     return
                 connection.execute(
@@ -605,12 +675,31 @@ class SQLiteBundleStore:
                     WHERE bundle_id=? AND item_id=?""",
                     (state, result_code, timestamp, bundle_id, item_id),
                 )
+                connection.execute(
+                    """INSERT INTO bundle_execution_events(
+                        bundle_id,owner_id,item_id,event_code,previous_state,state,result_code,occurred_at
+                    ) VALUES (?,?,?,'CHILD_STATE_CHANGED',?,?,?,?)""",
+                    (bundle_id, owner_id, item_id, row["state"], state, result_code, timestamp),
+                )
                 if state == "REBOOT_REQUIRED":
-                    connection.execute(
-                        """UPDATE bundle_execution_runs SET state='PAUSED_REBOOT',current_item_id=?,
-                        version=version+1,updated_at=? WHERE bundle_id=? AND state IN ('APPROVED','RUNNING')""",
-                        (item_id, timestamp, bundle_id),
-                    )
+                    run = connection.execute(
+                        "SELECT state FROM bundle_execution_runs WHERE bundle_id=? AND owner_id=?",
+                        (bundle_id, owner_id),
+                    ).fetchone()
+                    if run is None:
+                        raise BundleNotFound("bundle execution not found")
+                    if run["state"] != "PAUSED_REBOOT":
+                        connection.execute(
+                            """UPDATE bundle_execution_runs SET state='PAUSED_REBOOT',current_item_id=?,
+                            version=version+1,updated_at=? WHERE bundle_id=? AND owner_id=?""",
+                            (item_id, timestamp, bundle_id, owner_id),
+                        )
+                        connection.execute(
+                            """INSERT INTO bundle_execution_events(
+                                bundle_id,owner_id,event_code,previous_state,state,occurred_at
+                            ) VALUES (?,?,'BUNDLE_STATE_CHANGED',?,'PAUSED_REBOOT',?)""",
+                            (bundle_id, owner_id, run["state"], timestamp),
+                        )
                 connection.commit()
         except BundleError:
             raise
@@ -646,13 +735,24 @@ class SQLiteBundleStore:
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
-                cursor = connection.execute(
-                    """UPDATE bundle_execution_runs SET state=?,current_item_id=?,version=version+1,updated_at=?
-                    WHERE bundle_id=? AND owner_id=?""",
-                    (state, current_item_id, timestamp, bundle_id, owner_id),
-                )
-                if cursor.rowcount != 1:
+                current = connection.execute(
+                    "SELECT state FROM bundle_execution_runs WHERE bundle_id=? AND owner_id=?",
+                    (bundle_id, owner_id),
+                ).fetchone()
+                if current is None:
                     raise BundleNotFound("bundle execution not found")
+                if current["state"] != state:
+                    connection.execute(
+                        """UPDATE bundle_execution_runs SET state=?,current_item_id=?,version=version+1,updated_at=?
+                        WHERE bundle_id=? AND owner_id=?""",
+                        (state, current_item_id, timestamp, bundle_id, owner_id),
+                    )
+                    connection.execute(
+                        """INSERT INTO bundle_execution_events(
+                            bundle_id,owner_id,event_code,previous_state,state,occurred_at
+                        ) VALUES (?,?,'BUNDLE_STATE_CHANGED',?,?,?)""",
+                        (bundle_id, owner_id, current["state"], state, timestamp),
+                    )
                 connection.commit()
         except BundleError:
             raise

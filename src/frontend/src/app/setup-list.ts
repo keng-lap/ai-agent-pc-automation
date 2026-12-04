@@ -1,4 +1,5 @@
 import { Component, Input, inject, signal } from '@angular/core';
+import { BundleMonitorComponent } from './bundle-monitor/bundle-monitor';
 import {
   ChatApi,
   SecondaryDiscoveryCandidate,
@@ -33,6 +34,7 @@ interface SetupRow {
 @Component({
   selector: 'app-setup-list',
   standalone: true,
+  imports: [BundleMonitorComponent],
   template: `
     <section class="setup" aria-label="Setup List">
       <header class="setup-head">
@@ -46,6 +48,10 @@ interface SetupRow {
         </div>
         <span class="review-only">REVIEW ONLY</span>
       </header>
+
+      @if (bundleId) {
+        <app-bundle-monitor [bundleId]="bundleId" [language]="language" />
+      }
 
       <div class="rows">
         @for (row of rows(); track row.key) {
@@ -164,6 +170,7 @@ interface SetupRow {
 export class SetupListComponent {
   private readonly api = inject(ChatApi);
   @Input() language: UiLanguage = 'th';
+  @Input() bundleId: string | null = null;
   @Input() environment: { name: string; purpose: string; development_type: string; framework_version: string } | null = null;
   private nextKey = 0;
   @Input({ required: true }) set proposals(value: SetupProposal[]) {
