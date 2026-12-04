@@ -62,7 +62,7 @@ The project is developed incrementally. Each phase has a defined scope, safety b
 | 3 | Complete — closeout approved |
 | 4 | Complete — Product Owner closeout approved 2026-11-02 |
 | 5 | **Complete — Product Owner closeout approved 2026-11-09.** F-516-01 targeted A4 follow-up remains an accepted residual verification gap; P5-515 retains 2 Partial items. P5-517 and P5-518 merged. |
-| 6 | P6-612 live bundle execution authorized only behind the OFF-by-default in-app TOTP-gated switch; other PC-changing capabilities remain unauthorized |
+| 6 | P6-612 live bundle execution authorized only behind the OFF-by-default in-app switch (no switch-level TOTP); other PC-changing capabilities remain unauthorized |
 | 7 | Not Started |
 | 8 | Not Started |
 | 9 | Not Started |
