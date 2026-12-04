@@ -502,6 +502,10 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
             self.invalidated.append(kwargs)
             return True
 
+        def invalidate_owner_session(self, **kwargs):
+            self.invalidated.append({"owner_session": kwargs})
+            return 1
+
     class Store:
         def __init__(self):
             self.enabled = False
