@@ -28,7 +28,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
                 : (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.'))
               : (enabled()
                 ? (isThai() ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้' : 'Approved bundles may dispatch installation items.')
-                : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.')) }}</small>>
+                : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.')) }}</small>
         </div>
         <button
           type="button"
