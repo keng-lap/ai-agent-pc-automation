@@ -8,6 +8,7 @@ import pytest
 
 from agent_backend.software_bundles import (
     BundleConflict,
+    BundleCreateRequest,
     BundleItemBinding,
     BundleItemRequest,
     BundleNotFound,
