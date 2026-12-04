@@ -184,3 +184,28 @@ def test_legacy_environment_release_authorization_is_ignored(monkeypatch):
 
     assert not hasattr(settings, "real_install_enabled")
     assert not hasattr(settings, "real_install_release_authorization")
+
+
+def test_bundle_execution_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("BUNDLE_INSTALL_ENABLED", raising=False)
+    settings = load_settings(load_env_file=False)
+    assert settings.bundle_install_enabled is False
+
+
+@pytest.mark.parametrize("value", ["yes", "1", "enabled", ""])
+def test_bundle_execution_flag_rejects_ambiguous_values(monkeypatch, value):
+    monkeypatch.setenv("BUNDLE_INSTALL_ENABLED", value)
+    with pytest.raises(ConfigError, match="BUNDLE_INSTALL_ENABLED must be true or false"):
+        load_settings(load_env_file=False)
+
+
+def test_bundle_execution_flag_requires_google_authentication(monkeypatch):
+    monkeypatch.setenv("BUNDLE_INSTALL_ENABLED", "true")
+    monkeypatch.delenv("GOOGLE_OIDC_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_OIDC_CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("MASTER_GOOGLE_SUB", raising=False)
+    monkeypatch.delenv("APP_SESSION_TTL_SECONDS", raising=False)
+    monkeypatch.delenv("GOOGLE_OIDC_REDIRECT_URI", raising=False)
+    monkeypatch.delenv("AUTHENTICATOR_SECRET_PATH", raising=False)
+    with pytest.raises(ConfigError, match="requires complete Google authentication"):
+        load_settings(load_env_file=False)

@@ -228,6 +228,77 @@ export interface SoftwareInstallJobStatus {
   lease_expires_at: string | null;
 }
 
+export type BundleChildExecutionState =
+  | 'NOT_STARTED' | 'QUEUED' | 'CLAIMED' | 'RUNNING' | 'VERIFYING'
+  | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN' | 'REBOOT_REQUIRED' | 'BLOCKED_DEPENDENCY';
+
+export type BundleExecutionState =
+  | 'APPROVED' | 'RUNNING' | 'PAUSED_REBOOT' | 'SUCCEEDED'
+  | 'COMPLETED_WITH_FAILURES' | 'COMPLETED_WITH_UNKNOWN' | 'FAILED' | 'BLOCKED';
+
+export interface BundleStatusItem {
+  item_id: string;
+  package_source: 'winget';
+  package_id: string;
+  package_name: string;
+  version: string;
+  architecture: 'x86' | 'x64' | 'arm64';
+  scope: 'user' | 'machine';
+  depends_on: string[];
+  state: BundleChildExecutionState;
+  result_code: string | null;
+}
+
+export interface BundleApprovalChallenge {
+  bundle_id: string;
+  challenge_id: string;
+  bundle_digest: string;
+  expires_at: string;
+  state: 'AWAITING_APPROVAL';
+  item_count: number;
+  topological_order: string[];
+}
+
+export interface BundleApprovalResult {
+  bundle_id: string;
+  bundle_digest: string;
+  state: 'APPROVED';
+  approved_at: string;
+  item_count: number;
+  notice: 'APPROVAL_ACCEPTED';
+}
+
+export interface BundleStatusResponse {
+  bundle_id: string;
+  bundle_digest: string;
+  state: 'AWAITING_APPROVAL' | 'APPROVED' | 'EXPIRED' | 'REVOKED';
+  execution_state: BundleExecutionState | null;
+  current_item_id: string | null;
+  created_at: string;
+  expires_at: string;
+  approved_at: string | null;
+  items: BundleStatusItem[];
+  topological_order: string[];
+  notice: 'STATUS_ONLY_NO_DISPATCH';
+}
+
+export interface BundleExecutionEvent {
+  sequence: number;
+  item_id: string | null;
+  event_code: 'BUNDLE_APPROVED' | 'BUNDLE_STATE_CHANGED' | 'CHILD_STATE_CHANGED';
+  previous_state: string | null;
+  state: string;
+  result_code: string | null;
+  occurred_at: string;
+}
+
+export interface BundleExecutionEventsResponse {
+  bundle_id: string;
+  events: BundleExecutionEvent[];
+  next_after_sequence: number;
+  has_more: boolean;
+}
+
 export interface SoftwareApprovalResult {
   plan_id: string;
   approved: true;
@@ -488,6 +559,43 @@ export class ChatApi {
   getSoftwareInstallJobStatus(reservationId: string): Observable<SoftwareInstallJobStatus> {
     return this.http.get<SoftwareInstallJobStatus>(
       `/api/software/install/jobs/${encodeURIComponent(reservationId)}`,
+    );
+  }
+
+  createSoftwareBundleApproval(
+    items: Array<{ plan_id: string; depends_on: string[] }>,
+  ): Observable<BundleApprovalChallenge> {
+    return this.http.post<BundleApprovalChallenge>(
+      '/api/software/install/bundles/approval',
+      { items },
+    );
+  }
+
+  confirmSoftwareBundleApproval(
+    bundleId: string,
+    challengeId: string,
+    totpCode: string,
+  ): Observable<BundleApprovalResult> {
+    return this.http.post<BundleApprovalResult>(
+      `/api/software/install/bundles/${encodeURIComponent(bundleId)}/confirm`,
+      { challenge_id: challengeId, totp_code: totpCode },
+    );
+  }
+
+  getSoftwareBundleStatus(bundleId: string): Observable<BundleStatusResponse> {
+    return this.http.get<BundleStatusResponse>(
+      `/api/software/install/bundles/${encodeURIComponent(bundleId)}`,
+    );
+  }
+
+  getSoftwareBundleEvents(
+    bundleId: string,
+    afterSequence = 0,
+    limit = 50,
+  ): Observable<BundleExecutionEventsResponse> {
+    return this.http.get<BundleExecutionEventsResponse>(
+      `/api/software/install/bundles/${encodeURIComponent(bundleId)}/events`,
+      { params: { after_sequence: afterSequence, limit } },
     );
   }
 

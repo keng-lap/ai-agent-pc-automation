@@ -252,7 +252,9 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/jobs",
         "/api/jobs/{job_id}",
         "/api/software/install/readiness",
-            "/api/software/uninstall/inventory",
+        "/api/software/install/bundles/{bundle_id}",
+        "/api/software/install/bundles/{bundle_id}/events",
+        "/api/software/uninstall/inventory",
         "/api/software/uninstall/jobs",
         "/api/software/uninstall/proposals/{plan_id}/job",
         "/api/software/install/jobs/{reservation_id}",
@@ -275,6 +277,9 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/settings/gemini/test"]) == {"post"}
     assert set(paths["/api/plans"]) == {"post"}
     assert set(paths["/api/software/uninstall/proposals"]) == {"post"}
+    assert set(paths["/api/software/install/bundles/approval"]) == {"post"}
+    assert set(paths["/api/software/install/bundles/{bundle_id}/confirm"]) == {"post"}
+    assert set(paths["/api/software/install/bundles/{bundle_id}"]) == {"get"}
     assert set(paths["/api/software/uninstall/proposals/{plan_id}/approval"]) == {"post"}
     assert set(paths["/api/software/uninstall/proposals/{plan_id}/approval/confirm"]) == {"post"}
     assert set(paths["/api/software/uninstall/proposals/{plan_id}/job"]) == {"get"}

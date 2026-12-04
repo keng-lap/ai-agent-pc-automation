@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .approval_reservation_store import SQLiteApprovalReservationStore
 from .auth_api import build_auth_services, require_session
 from .auth_api import router as auth_router
+from .bundle_coordinator import BundleCoordinator
 from .chat import router as chat_router
 from .config import load_settings
 from .diagnostics_api import router as diagnostics_router
@@ -39,6 +40,8 @@ from .runtime_privilege import enforce_backend_not_elevated
 from .secondary_discovery_api import router as secondary_discovery_router
 from .security import LocalWebSecurityMiddleware
 from .software_approval_api import router as software_approval_router
+from .software_bundle_api import router as software_bundle_router
+from .software_bundles import BundleError, SQLiteBundleStore
 from .software_discovery_api import router as software_discovery_router
 from .software_install_api import router as software_install_router
 from .software_install_worker import SoftwareInstallWorker
@@ -108,6 +111,11 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.state.job_store_lock = threading.Lock()
     application.state.approval_reservation_store = None
     application.state.approval_reservation_store_lock = threading.Lock()
+    application.state.bundle_store = None
+    application.state.bundle_store_lock = threading.Lock()
+    application.state.bundle_coordinator_stop = threading.Event()
+    application.state.bundle_coordinator_thread = None
+    application.state.bundle_execution_available = False
 
     @application.middleware("http")
     async def runtime_diagnostics_middleware(request: Request, call_next):
@@ -167,6 +175,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.include_router(software_install_router, dependencies=[Depends(require_session)])
     application.include_router(software_uninstall_router, dependencies=[Depends(require_session)])
     application.include_router(software_approval_router, dependencies=[Depends(require_session)])
+    application.include_router(software_bundle_router, dependencies=[Depends(require_session)])
     application.include_router(jobs_router)
 
     application.state.install_worker_stop = threading.Event()
@@ -203,6 +212,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                 store,
                 work_root=Path(settings.job_store_path).parent / "winget-work",
                 stop_event=application.state.install_worker_stop,
+                bundle_install_enabled=settings.bundle_install_enabled,
             )
         except Exception:
             logging.getLogger(__name__).exception("Local software install worker could not start.")
@@ -269,8 +279,37 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
         application.state.install_worker_thread = thread
         thread.start()
 
+        # Bundle execution remains disabled by default. When explicitly enabled,
+        # the coordinator only queues one child at a time through this worker.
+        if settings.bundle_install_enabled and settings.master_google_sub:
+            try:
+                bundle_store = SQLiteBundleStore(settings.job_store_path)
+                application.state.bundle_store = bundle_store
+                coordinator = BundleCoordinator(
+                    bundle_store=bundle_store,
+                    approval_store=store,
+                    owner_id=settings.master_google_sub,
+                )
+                coordinator_thread = threading.Thread(
+                    target=coordinator.run_forever,
+                    args=(application.state.bundle_coordinator_stop,),
+                    name="local-approved-bundle-coordinator",
+                    daemon=True,
+                )
+                coordinator_thread.start()
+                application.state.bundle_coordinator_thread = coordinator_thread
+                application.state.bundle_execution_available = True
+            except (BundleError, ValueError, RuntimeError):
+                logging.getLogger(__name__).error(
+                    "Bundle coordinator could not start; bundle execution remains disabled."
+                )
+
     @application.on_event("shutdown")
     def stop_local_install_worker() -> None:
+        application.state.bundle_coordinator_stop.set()
+        coordinator_thread = application.state.bundle_coordinator_thread
+        if coordinator_thread is not None:
+            coordinator_thread.join()
         application.state.install_worker_stop.set()
         application.state.uninstall_worker_stop.set()
         uninstall_thread = application.state.uninstall_worker_thread
@@ -281,6 +320,9 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
             # Shutdown is not complete until the worker has observed the stop
             # signal and the contained WinGet process has exited.
             thread.join()
+        bundle_store = application.state.bundle_store
+        if bundle_store is not None:
+            bundle_store.close()
         close_store()
 
     return application

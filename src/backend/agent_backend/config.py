@@ -76,6 +76,7 @@ class Settings:
     app_session_ttl_seconds: int | None = None
     authenticator_secret_path: Path | None = None
     job_store_path: Path | None = None
+    bundle_install_enabled: bool = False
 
     @property
     def auth_enabled(self) -> bool:
@@ -194,6 +195,13 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
             "authenticator_secret_path": secret_path,
         }
 
+    bundle_enabled_raw = os.environ.get("BUNDLE_INSTALL_ENABLED", "false").strip().lower()
+    if bundle_enabled_raw not in {"true", "false"}:
+        raise ConfigError("BUNDLE_INSTALL_ENABLED must be true or false.")
+    bundle_install_enabled = bundle_enabled_raw == "true"
+    if bundle_install_enabled and not auth_configured:
+        raise ConfigError("BUNDLE_INSTALL_ENABLED requires complete Google authentication and TOTP configuration.")
+
     return Settings(
         app_env=os.environ.get("APP_ENV", "development").strip(),
         backend_host=host,
@@ -204,5 +212,6 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
         job_store_path=Path(
             os.environ.get("JOB_STORE_PATH", str(default_state_directory().with_name(default_state_directory().name + "-Jobs") / "jobs.sqlite3"))
         ).expanduser(),
+        bundle_install_enabled=bundle_install_enabled,
         **auth_settings,
     )

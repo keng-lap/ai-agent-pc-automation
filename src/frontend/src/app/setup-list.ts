@@ -1,10 +1,13 @@
 import { Component, Input, inject, signal } from '@angular/core';
+import { BundleMonitorComponent } from './bundle-monitor/bundle-monitor';
 import {
   ChatApi,
   SecondaryDiscoveryCandidate,
   SoftwareDiscoveryCandidate,
   SoftwareDiscoveryResponse,
   SoftwareMultiSourceSearchResponse,
+  SoftwareInstallProposalResponse,
+  BundleApprovalChallenge,
   UiLanguage,
 } from './chat/chat-api';
 
@@ -28,11 +31,18 @@ interface SetupRow {
   scope: 'user' | 'machine';
   result?: SoftwareDiscoveryResponse;
   error?: string;
+  dependsOn: number[];
+}
+
+interface CreatedBundleChild {
+  row: SetupRow;
+  proposal: SoftwareInstallProposalResponse;
 }
 
 @Component({
   selector: 'app-setup-list',
   standalone: true,
+  imports: [BundleMonitorComponent],
   template: `
     <section class="setup" aria-label="Setup List">
       <header class="setup-head">
@@ -44,8 +54,12 @@ interface SetupRow {
             <p class="muted">{{ environment.development_type }} · {{ environment.framework_version }}</p>
           }
         </div>
-        <span class="review-only">REVIEW ONLY</span>
+        <span class="review-only">BUNDLE APPROVAL</span>
       </header>
+
+      @if (activeBundleId() || approvalChallenge() || bundleId) {
+        <app-bundle-monitor [bundleId]="activeBundleId() || approvalChallenge()?.bundle_id || bundleId" [language]="language" />
+      }
 
       <div class="rows">
         @for (row of rows(); track row.key) {
@@ -57,12 +71,20 @@ interface SetupRow {
             <p class="muted">{{ row.proposal.purpose }}</p>
             <p class="hint">{{ isThai() ? 'ข้อเสนอจาก Gemini (ยังไม่ใช่ข้อมูลที่เชื่อถือได้)' : 'Gemini suggestion (untrusted proposal)' }} · {{ row.proposal.suggested_source }} / {{ row.proposal.suggested_method }}</p>
 
+            @if (row.status !== 'EXCLUDED' && dependencyOptions(row.key).length) {
+              <fieldset class="dependencies" [disabled]="locked() || busy()">
+                <legend>{{ isThai() ? 'รายการที่ต้องติดตั้งให้สำเร็จก่อน' : 'Install only after these items succeed' }}</legend>
+                @for (dependency of dependencyOptions(row.key); track dependency.key) {
+                  <label><input type="checkbox" [checked]="row.dependsOn.includes(dependency.key)" (change)="setDependency(row.key, dependency.key, $any($event.target).checked)" /> {{ dependency.proposal.name }}</label>
+                }
+              </fieldset>
+            }
             @if (row.status === 'EXCLUDED') {
               <p class="muted">{{ isThai() ? 'รายการนี้ถูกแยกออกจากชุดเตรียมเครื่อง' : 'This item is excluded from the setup list.' }}</p>
-              <button type="button" class="secondary" (click)="restore(row.key)">{{ isThai() ? 'นำกลับเข้ารายการ' : 'Restore item' }}</button>
+              <button type="button" class="secondary" [disabled]="busy() || locked()" (click)="restore(row.key)">{{ isThai() ? 'นำกลับเข้ารายการ' : 'Restore item' }}</button>
             } @else {
             @if (row.status === 'PROPOSED' || row.status === 'BLOCKED') {
-              <button type="button" class="secondary" [disabled]="busy()" (click)="discover(row.key)">{{ isThai() ? 'ค้นหาแหล่งโปรแกรม' : 'Discover package' }}</button>
+              <button type="button" class="secondary" [disabled]="busy() || locked()" (click)="discover(row.key)">{{ isThai() ? 'ค้นหาแหล่งโปรแกรม' : 'Discover package' }}</button>
             }
             @if (row.error) { <p class="error" role="alert">{{ row.error }}</p> }
 
@@ -72,7 +94,7 @@ interface SetupRow {
                   <strong>{{ isThai() ? 'เลือก Candidate จาก Backend' : 'Select a backend candidate' }}</strong>
                   @for (candidate of search.candidates; track $index) {
                     @if (candidate.source === 'microsoft-winget-source2') {
-                      <button type="button" class="candidate" [disabled]="busy()" (click)="selectCandidate(row.key, candidate)">
+                      <button type="button" class="candidate" [disabled]="busy() || locked()" (click)="selectCandidate(row.key, candidate)">
                         <span><strong>{{ candidate.name }}</strong><small>{{ candidate.package_id }} · WinGet · {{ candidate.latest_version }}</small></span><span>เลือก</span>
                       </button>
                     } @else {
@@ -91,23 +113,23 @@ interface SetupRow {
             @if (row.status === 'VERSION_REQUIRED' || row.status === 'RESOLVED') {
               <div class="selectors">
                 <label>{{ isThai() ? 'เวอร์ชัน' : 'Version' }}
-                  <select [value]="row.selectedVersion" (change)="setVersion(row.key, $any($event.target).value)">
+                  <select [disabled]="locked()" [value]="row.selectedVersion" (change)="setVersion(row.key, $any($event.target).value)">
                     <option value="">{{ isThai() ? 'เลือกเวอร์ชัน' : 'Select a version' }}</option>
                     @for (version of row.versions; track version) { <option [value]="version">{{ version }}</option> }
                   </select>
                 </label>
                 <label>{{ isThai() ? 'สถาปัตยกรรม' : 'Architecture' }}
-                  <select [value]="row.architecture" (change)="setArchitecture(row.key, $any($event.target).value)">
+                  <select [disabled]="locked()" [value]="row.architecture" (change)="setArchitecture(row.key, $any($event.target).value)">
                     <option value="x64">x64</option><option value="x86">x86</option><option value="arm64">ARM64</option>
                   </select>
                 </label>
                 <label>{{ isThai() ? 'ขอบเขต' : 'Scope' }}
-                  <select [value]="row.scope" (change)="setScope(row.key, $any($event.target).value)">
+                  <select [disabled]="locked()" [value]="row.scope" (change)="setScope(row.key, $any($event.target).value)">
                     <option value="user">{{ isThai() ? 'ผู้ใช้ปัจจุบัน' : 'Current user' }}</option>
                     <option value="machine">{{ isThai() ? 'ทั้งเครื่อง' : 'Machine-wide' }}</option>
                   </select>
                 </label>
-                <button type="button" [disabled]="busy() || !row.selectedVersion" (click)="verifyVersion(row.key)">{{ isThai() ? 'ตรวจสอบเวอร์ชันนี้' : 'Resolve this version' }}</button>
+                <button type="button" [disabled]="busy() || locked() || !row.selectedVersion" (click)="verifyVersion(row.key)">{{ isThai() ? 'ตรวจสอบเวอร์ชันนี้' : 'Resolve this version' }}</button>
               </div>
             }
 
@@ -119,7 +141,7 @@ interface SetupRow {
                 <span>{{ isThai() ? 'สถานะ' : 'Status' }}: {{ candidate.status }} · {{ candidate.limitations.join(', ') || (isThai() ? 'ไม่มีข้อจำกัดที่รายงาน' : 'No reported limitations') }}</span>
               </div>
             }
-            <button type="button" class="remove" (click)="remove(row.key)">{{ isThai() ? 'แยกรายการนี้ออก' : 'Exclude from setup' }}</button>
+            <button type="button" class="remove" [disabled]="busy() || locked()" (click)="remove(row.key)">{{ isThai() ? 'แยกรายการนี้ออก' : 'Exclude from setup' }}</button>
             }
           </article>
         }
@@ -127,15 +149,31 @@ interface SetupRow {
 
       <div class="add-row">
         <label for="setup-add">{{ isThai() ? 'เพิ่มรายการเอง' : 'Add a package suggestion' }}</label>
-        <div><input id="setup-add" maxlength="256" [value]="newName()" (input)="newName.set($any($event.target).value)" [placeholder]="isThai() ? 'ชื่อโปรแกรม' : 'Package name'" />
-          <button type="button" class="secondary" [disabled]="rows().length >= 20 || !newName().trim()" (click)="add()">{{ isThai() ? 'เพิ่ม' : 'Add' }}</button></div>
+        <div><input id="setup-add" maxlength="256" [disabled]="busy() || locked()" [value]="newName()" (input)="newName.set($any($event.target).value)" [placeholder]="isThai() ? 'ชื่อโปรแกรม' : 'Package name'" />
+          <button type="button" class="secondary" [disabled]="busy() || locked() || rows().length >= 20 || !newName().trim()" (click)="add()">{{ isThai() ? 'เพิ่ม' : 'Add' }}</button></div>
       </div>
       <footer class="review-footer">
-        <span class="muted">{{ isThai() ? 'การแก้ไขรายการจะยกเลิกสถานะการตรวจทานเดิม' : 'Any list edit invalidates the previous review.' }}</span>
-        <button type="button" (click)="reviewedRevision.set(revision())" [disabled]="rows().length === 0 || busy()">{{ isThai() ? 'ตรวจทานรายการนี้' : 'Review this list' }}</button>
+        <span class="muted">{{ isThai() ? 'ต้องตรวจสอบเวอร์ชันของทุกรายการก่อนสร้าง Bundle' : 'Resolve every included item before creating a bundle.' }}</span>
+        <button type="button" (click)="reviewList()" [disabled]="busy() || locked() || activeRows().length < 2">{{ isThai() ? 'ตรวจทานรายการนี้' : 'Review this list' }}</button>
       </footer>
-      @if (reviewedRevision() === revision()) {
-        <p class="review-note" role="status">{{ isThai() ? 'ตรวจทานรายการแล้ว — ไม่มีการอนุมัติหรือเริ่มติดตั้ง' : 'List reviewed — no approval or installation has been initiated.' }}</p>
+      @if (listError()) { <p class="error" role="alert">{{ listError() }}</p> }
+      @if (reviewedRevision() === revision() && !approvalChallenge() && !activeBundleId()) {
+        <p class="review-note" role="status">{{ isThai() ? 'ตรวจทานแล้ว — ยังไม่มีการอนุมัติหรือเริ่มติดตั้ง' : 'Reviewed — no approval or installation has started.' }}</p>
+        <button type="button" class="approve-bundle" (click)="createBundleApproval()" [disabled]="busy() || locked()">{{ isThai() ? 'อนุมัติทั้งชุดและเริ่มดำเนินการ' : 'Approve bundle and start execution' }}</button>
+      }
+      @if (approvalError()) { <p class="error" role="alert">{{ approvalError() }}</p> }
+      @if (approvalChallenge(); as challenge) {
+        <section class="approval-panel" aria-label="Bundle approval">
+          <strong>{{ isThai() ? 'ยืนยันการอนุมัติทั้งชุด' : 'Confirm bundle-wide approval' }}</strong>
+          <p>{{ isThai() ? 'รายการในชุด' : 'Programs in this bundle' }}: {{ challenge.item_count }} · {{ isThai() ? 'Digest' : 'Digest' }}: {{ challenge.bundle_digest.slice(0, 16) }}…</p>
+          <label>{{ isThai() ? 'รหัส TOTP (ครั้งเดียวสำหรับทั้งชุด)' : 'TOTP (one code for the entire bundle)' }}
+            <input inputmode="numeric" autocomplete="one-time-code" maxlength="8" [value]="totpCode()" (input)="setTotpCode($any($event.target).value)" />
+          </label>
+          <button type="button" class="approve-bundle" (click)="confirmBundleApproval()" [disabled]="busy() || totpCode().length < 6">{{ isThai() ? 'ยืนยัน TOTP และเริ่มชุดงาน' : 'Confirm TOTP and start bundle' }}</button>
+        </section>
+      }
+      @if (activeBundleId()) {
+        <p class="review-note" role="status">{{ isThai() ? 'อนุมัติชุดแล้ว — กำลังติดตามผลจาก Backend' : 'Bundle approved — monitoring backend execution.' }}</p>
       }
     </section>
   `,
@@ -157,6 +195,8 @@ interface SetupRow {
     .remove{margin-top:10px;background:transparent;color:var(--muted);padding:4px 0}.error{color:#b54747;font-size:10px}
     .add-row{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.add-row>div{display:flex;gap:7px;margin-top:5px}.add-row input{flex:1}
     .review-footer{align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.review-footer .muted{max-width:65%}.review-note{font-size:11px;color:#28634b}
+    .dependencies{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0 0;padding:8px;border:1px solid var(--line);border-radius:8px}.dependencies legend{font-size:9px;color:var(--muted);padding:0 4px}.dependencies label{display:flex;align-items:center;gap:4px;font-size:9px}.dependencies input{width:auto}
+    .approval-panel{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}.approval-panel strong{font-size:12px}.approval-panel p{margin:0;font-size:10px;color:var(--muted);overflow-wrap:anywhere}.approval-panel label{display:grid;gap:5px;font-size:10px;font-weight:700}.approve-bundle{width:100%;margin-top:8px}
     @media(max-width:560px){.selectors{grid-template-columns:1fr}.selectors button{grid-column:auto}.setup-head{flex-direction:column}.review-footer{align-items:flex-start;flex-direction:column}.review-footer .muted{max-width:none}}
     @media(prefers-color-scheme:dark){.review-only{border-color:#496a58;color:#bfe0cb;background:#2a4437}}
   `],
@@ -164,9 +204,17 @@ interface SetupRow {
 export class SetupListComponent {
   private readonly api = inject(ChatApi);
   @Input() language: UiLanguage = 'th';
+  @Input() bundleId: string | null = null;
   @Input() environment: { name: string; purpose: string; development_type: string; framework_version: string } | null = null;
   private nextKey = 0;
+  private bundleChildPlanIds: string[] = [];
+  protected readonly activeBundleId = signal<string | null>(null);
+  protected readonly approvalChallenge = signal<BundleApprovalChallenge | null>(null);
+  protected readonly totpCode = signal('');
+  protected readonly approvalError = signal('');
+  protected readonly listError = signal('');
   @Input({ required: true }) set proposals(value: SetupProposal[]) {
+    if (this.locked()) return;
     const bounded = Array.isArray(value) ? value.slice(0, 20) : [];
     this.rows.set(bounded.map((proposal) => this.newRow(proposal)));
     this.revision.update((current) => current + 1);
@@ -178,6 +226,68 @@ export class SetupListComponent {
   protected readonly busy = signal(false);
   protected readonly newName = signal('');
   protected isThai(): boolean { return this.language === 'th'; }
+  protected activeRows(): SetupRow[] { return this.rows().filter((row) => row.status !== 'EXCLUDED'); }
+  protected locked(): boolean { return !!this.approvalChallenge() || !!this.activeBundleId(); }
+  protected dependencyOptions(key: number): SetupRow[] {
+    return this.activeRows().filter((row) => row.key !== key && row.status === 'RESOLVED');
+  }
+  protected setTotpCode(value: string): void { this.totpCode.set(value.replace(/\D/g, '').slice(0, 8)); }
+  protected setDependency(key: number, dependencyKey: number, checked: boolean): void {
+    if (this.busy() || this.locked()) return;
+    const row = this.rows().find((item) => item.key === key);
+    const dependency = this.rows().find((item) => item.key === dependencyKey);
+    if (!row || !dependency || dependency.status !== 'RESOLVED') return;
+    const next = checked
+      ? [...row.dependsOn.filter((id) => id !== dependencyKey), dependencyKey]
+      : row.dependsOn.filter((id) => id !== dependencyKey);
+    if (checked && this.dependsTransitivelyOn(dependencyKey, key, new Set())) {
+      this.listError.set(this.isThai() ? 'Dependency นี้จะทำให้เกิดวงจร' : 'This dependency would create a cycle.');
+      return;
+    }
+    this.patch(key, { dependsOn: next });
+    this.invalidateReview();
+    this.listError.set('');
+  }
+  private dependencyGraphHasCycle(rows: SetupRow[]): boolean {
+    const byKey = new Map(rows.map((row) => [row.key, row]));
+    const visiting = new Set<number>();
+    const visited = new Set<number>();
+    const visit = (key: number): boolean => {
+      if (visiting.has(key)) return true;
+      if (visited.has(key)) return false;
+      visiting.add(key);
+      const row = byKey.get(key);
+      if (row?.dependsOn.some((dependency) => visit(dependency))) return true;
+      visiting.delete(key);
+      visited.add(key);
+      return false;
+    };
+    return rows.some((row) => visit(row.key));
+  }
+  private dependsTransitivelyOn(from: number, target: number, visited: Set<number>): boolean {
+    if (from === target) return true;
+    if (visited.has(from)) return false;
+    visited.add(from);
+    const row = this.rows().find((item) => item.key === from);
+    return !!row?.dependsOn.some((id) => this.dependsTransitivelyOn(id, target, visited));
+  }
+  protected reviewList(): void {
+    const rows = this.activeRows();
+    if (rows.length < 2 || rows.some((row) => row.status !== 'RESOLVED')) {
+      this.listError.set(this.isThai() ? 'ต้องตรวจสอบเวอร์ชันของทุกรายการ และมีอย่างน้อย 2 รายการ' : 'Resolve every item and include at least two programs.');
+      return;
+    }
+    if (rows.some((row) => row.dependsOn.some((id) => !rows.some((candidate) => candidate.key === id)))) {
+      this.listError.set(this.isThai() ? 'Dependency อ้างถึงรายการที่ไม่ได้อยู่ในชุด' : 'A dependency points outside the bundle.');
+      return;
+    }
+    if (this.dependencyGraphHasCycle(rows)) {
+      this.listError.set(this.isThai() ? 'Dependency มีวงจร กรุณาแก้ไขก่อนอนุมัติ' : 'The dependency graph contains a cycle.');
+      return;
+    }
+    this.listError.set('');
+    this.reviewedRevision.set(this.revision());
+  }
   protected statusLabel(status: SetupRow['status']): string {
     const labels = this.isThai()
       ? { PROPOSED: 'รอค้นหา', SEARCHING: 'กำลังค้นหา', NEEDS_SELECTION: 'รอเลือก Candidate', LOADING_VERSIONS: 'กำลังโหลดเวอร์ชัน', VERSION_REQUIRED: 'เลือกเวอร์ชัน', VERIFYING: 'กำลังตรวจสอบ', RESOLVED: 'ได้ข้อมูลจาก Backend', BLOCKED: 'ถูกระงับ', EXCLUDED: 'แยกออก' }
@@ -185,11 +295,11 @@ export class SetupListComponent {
     return labels[status];
   }
   private newRow(proposal: SetupProposal): SetupRow {
-    return { key: ++this.nextKey, proposal, status: 'PROPOSED', secondaryCandidates: [], versions: [], selectedVersion: '', architecture: 'x64', scope: 'user' };
+    return { key: ++this.nextKey, proposal, status: 'PROPOSED', secondaryCandidates: [], versions: [], selectedVersion: '', architecture: 'x64', scope: 'user', dependsOn: [] };
   }
   protected discover(key: number): void {
     const row = this.rows().find((item) => item.key === key);
-    if (!row || this.busy() || row.status === 'SEARCHING') return;
+    if (!row || this.busy() || this.locked() || row.status === 'SEARCHING') return;
     this.invalidateReview();
     this.patch(key, { status: 'SEARCHING', error: undefined, search: undefined, selectedCandidate: undefined, result: undefined });
     this.busy.set(true);
@@ -226,7 +336,7 @@ export class SetupListComponent {
   protected selectCandidate(key: number, candidate: Extract<SoftwareDiscoveryCandidate, { source: 'microsoft-winget-source2' }>): void {
     const row = this.rows().find((item) => item.key === key);
     const trustedCandidate = row?.search?.candidates.find((item) => item.source === 'microsoft-winget-source2' && item.package_id === candidate.package_id);
-    if (!row || this.busy() || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
+    if (!row || this.busy() || this.locked() || !trustedCandidate || trustedCandidate.source !== 'microsoft-winget-source2') return;
     this.invalidateReview();
     this.patch(key, { status: 'LOADING_VERSIONS', selectedCandidate: trustedCandidate, versions: [], selectedVersion: '', result: undefined, error: undefined });
     this.busy.set(true);
@@ -254,12 +364,12 @@ export class SetupListComponent {
         && typeof result.candidate.architecture === 'string' && typeof result.candidate.scope === 'string'
         && Array.isArray(result.candidate.limitations)));
   }
-  protected setVersion(key: number, version: string): void { this.invalidateReview(); this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
-  protected setArchitecture(key: number, value: string): void { if (['x86', 'x64', 'arm64'].includes(value)) { this.invalidateReview(); this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); } }
-  protected setScope(key: number, value: string): void { if (value === 'user' || value === 'machine') { this.invalidateReview(); this.patch(key, { scope: value, result: undefined, status: 'VERSION_REQUIRED' }); } }
+  protected setVersion(key: number, version: string): void { if (this.locked() || this.busy()) return; this.invalidateReview(); this.patch(key, { selectedVersion: version, result: undefined, status: 'VERSION_REQUIRED' }); }
+  protected setArchitecture(key: number, value: string): void { if (!this.locked() && !this.busy() && ['x86', 'x64', 'arm64'].includes(value)) { this.invalidateReview(); this.patch(key, { architecture: value as SetupRow['architecture'], result: undefined, status: 'VERSION_REQUIRED' }); } }
+  protected setScope(key: number, value: string): void { if (!this.locked() && !this.busy() && (value === 'user' || value === 'machine')) { this.invalidateReview(); this.patch(key, { scope: value, result: undefined, status: 'VERSION_REQUIRED' }); } }
   protected verifyVersion(key: number): void {
     const row = this.rows().find((item) => item.key === key);
-    if (!row?.selectedCandidate || !row.selectedVersion || this.busy()) return;
+    if (!row?.selectedCandidate || !row.selectedVersion || this.busy() || this.locked()) return;
     this.invalidateReview();
     this.patch(key, { status: 'VERIFYING', result: undefined, error: undefined });
     this.busy.set(true);
@@ -277,15 +387,161 @@ export class SetupListComponent {
       error: () => { this.busy.set(false); this.patch(key, { status: 'BLOCKED', error: this.isThai() ? 'ตรวจสอบเวอร์ชันไม่สำเร็จ' : 'Version resolution failed.' }); },
     });
   }
-  protected remove(key: number): void { this.patch(key, { status: 'EXCLUDED', search: undefined, selectedCandidate: undefined, result: undefined, error: undefined }); this.invalidateReview(); }
-  protected restore(key: number): void { this.patch(key, { status: 'PROPOSED' }); this.invalidateReview(); }
+  protected remove(key: number): void {
+    if (this.locked() || this.busy()) return;
+    this.patch(key, { status: 'EXCLUDED', search: undefined, selectedCandidate: undefined, result: undefined, error: undefined, dependsOn: [] });
+    this.rows.update((rows) => rows.map((row) => ({ ...row, dependsOn: row.dependsOn.filter((id) => id !== key) })));
+    this.invalidateReview();
+  }
+  protected restore(key: number): void { if (this.locked() || this.busy()) return; this.patch(key, { status: 'PROPOSED', dependsOn: [] }); this.invalidateReview(); }
   protected add(): void {
+    if (this.locked() || this.busy()) return;
     const name = this.newName().trim();
     if (!name || name.length > 256 || this.rows().length >= 20) return;
     this.rows.update((rows) => [...rows, this.newRow({ name, version: 'latest', purpose: '', suggested_source: 'User supplied', suggested_method: 'Backend discovery required' })]);
     this.newName.set('');
     this.invalidateReview();
   }
+  protected createBundleApproval(): void {
+    if (this.busy() || this.locked() || this.reviewedRevision() !== this.revision()) return;
+    const rows = this.activeRows();
+    if (rows.length < 2 || rows.some((row) => row.status !== 'RESOLVED' || !row.result?.candidate)) {
+      this.listError.set(this.isThai() ? 'รายการเปลี่ยนไป กรุณาตรวจทานใหม่' : 'The list changed. Review it again.');
+      this.reviewedRevision.set(-1);
+      return;
+    }
+    this.busy.set(true);
+    this.listError.set('');
+    this.approvalError.set('');
+    this.createChildProposals(rows, 0, []);
+  }
+  private createChildProposals(rows: SetupRow[], index: number, created: CreatedBundleChild[]): void {
+    if (index >= rows.length) {
+      const ids = new Map(created.map((item) => [item.row.key, item.proposal.plan_id]));
+      const items = created.map(({ row, proposal }) => ({
+        plan_id: proposal.plan_id,
+        depends_on: row.dependsOn.map((key) => ids.get(key)).filter((id): id is string => !!id),
+      }));
+      this.api.createSoftwareBundleApproval(items).subscribe({
+        next: (challenge) => {
+          const order = challenge.topological_order;
+          const orderValid = Array.isArray(order) && order.length === created.length
+            && new Set(order).size === created.length
+            && order.every((itemId) => /^[0-9a-f]{32}$/.test(itemId));
+          if (challenge.item_count !== rows.length || challenge.state !== 'AWAITING_APPROVAL'
+            || !/^[0-9a-f]{32}$/.test(challenge.bundle_id) || !/^[0-9a-f]{32}$/.test(challenge.challenge_id)
+            || !/^[0-9a-f]{64}$/.test(challenge.bundle_digest) || !orderValid) {
+            this.revokeCreated(created);
+            this.busy.set(false);
+            this.approvalError.set(this.isThai() ? 'Backend ส่งข้อมูลอนุมัติชุดไม่ถูกต้อง' : 'Backend returned an invalid bundle challenge.');
+            return;
+          }
+          this.approvalChallenge.set(challenge);
+          this.bundleChildPlanIds = created.map(({ proposal }) => proposal.plan_id);
+          this.approvalError.set('');
+          this.totpCode.set('');
+          this.busy.set(false);
+        },
+        error: () => {
+          this.revokeCreated(created);
+          this.busy.set(false);
+          this.approvalError.set(this.isThai() ? 'สร้างคำขออนุมัติชุดไม่สำเร็จ ไม่มีการติดตั้งเริ่มขึ้น' : 'Bundle approval could not be created. No installation was started.');
+        },
+      });
+      return;
+    }
+    const row = rows[index];
+    const candidate = row.result?.candidate;
+    if (!candidate) {
+      this.revokeCreated(created);
+      this.busy.set(false);
+      this.approvalError.set(this.isThai() ? 'ข้อมูล Candidate ไม่ครบถ้วน' : 'Resolved package evidence is incomplete.');
+      return;
+    }
+    this.api.createSoftwareInstallProposal(
+      candidate.package_id, candidate.version, candidate.architecture, candidate.scope,
+    ).subscribe({
+      next: (proposal) => {
+        if (proposal.package_id !== candidate.package_id || proposal.package_name !== candidate.package_name
+          || proposal.publisher !== candidate.publisher || proposal.version !== candidate.version
+          || proposal.architecture !== candidate.architecture || proposal.scope !== candidate.scope
+          || !/^[0-9a-f]{32}$/.test(proposal.plan_id) || !/^[0-9a-f]{32}$/.test(proposal.evidence_id)) {
+          this.revokeCreated([...created, { row, proposal }]);
+          this.busy.set(false);
+          this.approvalError.set(this.isThai() ? 'Proposal จาก Backend ไม่ตรงกับรายการที่เลือก' : 'Backend proposal does not match the selected package.');
+          return;
+        }
+        this.createChildProposals(rows, index + 1, [...created, { row, proposal }]);
+      },
+      error: () => {
+        this.revokeCreated(created);
+        this.busy.set(false);
+        this.approvalError.set(this.isThai() ? 'สร้าง Proposal สำหรับโปรแกรมไม่สำเร็จ ไม่มีการติดตั้งเริ่มขึ้น' : 'A package proposal could not be created. No installation was started.');
+      },
+    });
+  }
+  private revokeCreated(created: CreatedBundleChild[]): void {
+    for (const item of created) {
+      this.api.revokeSoftwareInstallProposal(item.proposal.plan_id).subscribe({ error: () => undefined });
+    }
+  }
+  protected confirmBundleApproval(): void {
+    const challenge = this.approvalChallenge();
+    const code = this.totpCode();
+    if (!challenge || this.busy() || !/^[0-9]{6,8}$/.test(code)) return;
+    this.busy.set(true);
+    this.approvalError.set('');
+    this.totpCode.set('');
+    this.api.confirmSoftwareBundleApproval(challenge.bundle_id, challenge.challenge_id, code).subscribe({
+      next: (result) => {
+        if (result.bundle_id !== challenge.bundle_id || result.bundle_digest !== challenge.bundle_digest
+          || result.state !== 'APPROVED' || result.item_count !== challenge.item_count) {
+          this.busy.set(false);
+          this.approvalError.set(this.isThai() ? 'ผลยืนยันไม่ตรงกับ Bundle ที่อนุมัติ' : 'Approval result does not match this bundle.');
+          return;
+        }
+        this.activeBundleId.set(result.bundle_id);
+        this.approvalChallenge.set(null);
+        this.totpCode.set('');
+        this.busy.set(false);
+      },
+      error: () => {
+        this.busy.set(false);
+        this.api.getSoftwareBundleStatus(challenge.bundle_id).subscribe({
+          next: (status) => {
+            const matchesChallenge = status.bundle_id === challenge.bundle_id
+              && status.bundle_digest === challenge.bundle_digest
+              && Array.isArray(status.items) && status.items.length === challenge.item_count;
+            if (matchesChallenge && status.state === 'EXPIRED') {
+              for (const planId of this.bundleChildPlanIds) {
+                this.api.revokeSoftwareInstallProposal(planId).subscribe({ error: () => undefined });
+              }
+              this.bundleChildPlanIds = [];
+              this.approvalChallenge.set(null);
+              this.totpCode.set('');
+              this.revision.update((value) => value + 1);
+              this.reviewedRevision.set(-1);
+              this.approvalError.set(this.isThai()
+                ? 'คำขออนุมัติหมดอายุแล้ว รายการถูกปลดล็อก กรุณาตรวจทานใหม่ก่อนสร้าง Bundle อีกครั้ง'
+                : 'The approval challenge expired. The list is unlocked; review it again before creating a replacement bundle.');
+              return;
+            }
+            this.approvalError.set(this.isThai()
+              ? 'ยืนยัน TOTP ไม่สำเร็จ ตรวจสอบรหัสและสถานะชุดก่อนดำเนินการต่อ'
+              : 'TOTP confirmation failed. Check the code and bundle status before continuing.');
+          },
+          error: () => this.approvalError.set(this.isThai()
+            ? 'ยืนยัน TOTP ไม่สำเร็จ และตรวจสอบสถานะชุดไม่ได้ รายการยังถูกล็อกเพื่อป้องกันการทำซ้ำ'
+            : 'TOTP confirmation failed and bundle status could not be verified. The list remains locked to prevent duplicate execution.'),
+        });
+      },
+    });
+  }
   private patch(key: number, changes: Partial<SetupRow>): void { this.rows.update((rows) => rows.map((row) => row.key === key ? { ...row, ...changes } : row)); }
-  private invalidateReview(): void { this.revision.update((value) => value + 1); this.reviewedRevision.set(-1); }
+  private invalidateReview(): void {
+    if (this.locked()) return;
+    this.revision.update((value) => value + 1);
+    this.reviewedRevision.set(-1);
+    this.listError.set('');
+  }
 }
