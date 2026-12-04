@@ -106,7 +106,7 @@ export class BundleExecutionSettingsComponent {
     if (this.loading()) {
       return this.isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Reading status from the backend...';
     }
-    if (this.busy() && !this.challenge()) {
+    if (this.busy()) {
       return this.isThai() ? 'กำลังบันทึกการตั้งค่า...' : 'Saving setting...';
     }
     if (!this.available()) {
