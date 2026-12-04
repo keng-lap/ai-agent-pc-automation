@@ -374,7 +374,6 @@ def create_software_install_proposal(
         fields={
             "duration_ms": round((datetime.now(UTC) - started).total_seconds() * 1000, 2),
             "publisher_verification": "NOT_PERFORMED_BY_POLICY",
-            "publisher_check_reason_code": candidate.publisher_check_reason_code,
             "plan_id": plan.plan_id,
             "package_id": evidence.package_id,
             "version": evidence.version,
