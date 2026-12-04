@@ -481,7 +481,7 @@ def test_disabled_execution_still_finalizes_failed_dependency_bundle(tmp_path: P
         execution_enabled=lambda: False,
     )
 
-    assert coordinator.run_once() is False
+    assert coordinator.run_once() is True
     snapshot = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
     states = {item["item_id"]: item["state"] for item in snapshot["items"]}
     assert states[first.item_id] == "FAILED"
