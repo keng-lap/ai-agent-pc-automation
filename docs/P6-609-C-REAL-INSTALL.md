@@ -14,10 +14,8 @@ flows remain unchanged.
    from the WinGet catalog. The backend reads and validates the exact manifest.
 3. On Windows, the proposal endpoint stages the exact manifest-declared installer
    temporarily, verifies its SHA-256, validates Authenticode, and checks that
-   the signer identity matches the Publisher in the exact WinGet manifest.
-4. For DBeaver Community, the backend additionally checks the official GitHub
-   release metadata and official asset SHA-256. This is an extra control, not a
-   user-managed certificate pin.
+   the Authenticode signature and certificate chain are valid. Publisher identity is not compared.
+4. Publisher/developer release APIs are not queried. The pinned WinGet manifest is the sole source for the exact installer URL and expected SHA-256.
 5. The backend creates a separate immutable `SoftwareInstallPlan`. It is not a
    `DryRunPlan` and does not authorize execution by itself.
 6. The user reviews the exact package/version and evidence, then completes a
@@ -34,10 +32,10 @@ flows remain unchanged.
 
 ## API surface
 
-- `GET /api/software/install/readiness` — non-secret platform, publisher, and
+- `GET /api/software/install/readiness` — non-secret platform and
   bounded real-install release authorization readiness.
 - `POST /api/software/install/proposals` — backend discovery, staging,
-  SHA-256/Authenticode/publisher verification, evidence registration, and
+  SHA-256/Authenticode integrity verification without Publisher Verification, evidence registration, and
   immutable install proposal creation.
 - `POST /api/plans/{plan_id}/software-approval` — create an exact-action TOTP
   challenge for the evidence bound to that proposal.
@@ -68,54 +66,32 @@ software removal.
   as confirmed absence. Successful but unparseable inventory output remains
   ambiguous and cannot trigger an install or report success.
 
-## Publisher trust
+## Installer integrity — Publisher Verification disabled (2026-12-04)
 
-- Windows Authenticode chain validation is the platform trust decision.
-- The backend requires the signer Organization (O), or Common Name (CN) only
-  when O is absent, to match the Publisher in the independently fetched exact
-  WinGet manifest after conservative formatting/legal-suffix normalization.
-  A conflicting O is never bypassed by a CN match.
-- The signer subject and certificate DER SHA-256 fingerprint are bound into
-  immutable approval evidence. The fingerprint is evidence for substitution
-  resistance and audit; it is not a per-package trust pin.
-- No `AI_AGENT_DBEAVER_SIGNER_SHA256` setting, manual fingerprint copy, or
-  trust-on-first-use step is required.
-- DBeaver retains an additional SHA-256 cross-check against its official GitHub
-  release metadata. The WinGet community manifest remains package metadata and
-  must not be described as Microsoft endorsement of the software.
-- If the signature chain, signer identity, manifest Publisher, or hash cannot
-  be verified unambiguously, the proposal fails closed.
+The Product Owner explicitly decided that this install path must not perform Publisher Verification:
+
+- Do not call publisher/developer release APIs to corroborate versions, URLs, or hashes.
+- Do not compare the WinGet manifest Publisher field with the Authenticode signer subject or certificate organization.
+- Publisher metadata is informational only. Missing, unavailable, or mismatched Publisher data does not block an install proposal.
+- Continue to require the exact pinned WinGet manifest Package ID, version, architecture, scope, installer URL, and SHA-256.
+- Continue to enforce HTTPS host/redirect restrictions, exact SHA-256 matching, and a valid Authenticode signature/certificate chain.
+- Bind the observed certificate fingerprint into immutable evidence, but do not use it to verify Publisher identity.
+
+See `docs/P6-609-PUBLISHER-VERIFICATION-DECISION.md` for the binding Product Owner decision.
 
 ## Windows inspection-only command
 
-After updating the branch and running `scripts/setup.ps1`, the following
-command inspects the latest official DBeaver Community Windows x64 release:
+Run the installer-integrity acceptance workflow on Windows:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\acceptance\P6-609-C\inspect_dbeaver_signer.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\acceptance\\P6-609-C\\verify_installer_integrity.ps1
 ```
 
-It downloads the official release asset to a temporary directory, checks the
-official SHA-256 digest and Authenticode signature, and prints the signer
-subject and certificate fingerprint for diagnostics. It does **not** execute
-or install DBeaver, does not configure an environment variable, and deletes
-the temporary files.
-
-The separate generic publisher acceptance command is:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\acceptance\P6-609-C\verify_generic_publishers.ps1
-```
-
-It checks GitHub Desktop and Discord against their exact WinGet manifest
-versions, downloads to temporary directories, validates SHA-256 and
-Authenticode publisher identity, and deletes the files. It does **not** execute
-either installer or install software. This check has passed on a GitHub-hosted
-Windows runner; it is not a substitute for target-machine end-to-end testing.
+It downloads the exact WinGet manifest installers to temporary directories, checks SHA-256 and Authenticode signature validity, and confirms the certificate fingerprint is bound into immutable evidence. It does not perform Publisher Verification, execute an installer, or install software.
 
 ## Current acceptance gates
 
-- Generic publisher verification has passed on a GitHub-hosted Windows runner
+- Installer integrity verification has passed on a GitHub-hosted Windows runner
   for GitHub Desktop and Discord. No installer was executed.
 - The target Windows machine still needs end-to-end acceptance of DBeaver
   proposal creation, TOTP confirmation, durable queue insertion, contained
