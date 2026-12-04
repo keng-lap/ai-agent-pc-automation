@@ -1,6 +1,6 @@
 # P6-612-F3 — Bundle Persistence and Restart-Recovery Design
 
-- **Status:** Design/review packet only; no schema or runtime persistence change.
+- **Status:** Design baseline; bounded P6-612 F4–F7 implementation is authorized under the scoped Product Owner review exception. This document remains a design record, not independent review evidence.
 - **Parent:** P6-612-F2 model/DAG specification branch `docs/P6-612-F2-bundle-model-dag-spec`
 - **Scope:** Define the minimum local parent/child operational records, atomic transaction boundaries, retention, integrity, and crash-recovery behavior for independent review.
 - **Non-goals:** No database migration, table/column creation, code, queue, worker, approval API, UI, or live PC operation.
@@ -133,7 +133,7 @@ No restart recovery path may infer success from elapsed time, process exit code 
 
 ## 5. ACL, integrity, backup, retention, and deletion review
 
-Before runtime schema changes, the independent reviewer must inspect and explicitly disposition:
+The Product Owner's scoped exception waives the separate independent review of this P6-612 storage delta. The following items remain mandatory engineering requirements and must be covered by implementation evidence and synthetic fault-injection tests (they are not represented as independently reviewed):
 
 - Exact SQLite file location, owner, restrictive Windows DACL, inheritance, reparse-point handling, and handle-based access.
 - Whether backup, temporary, WAL/SHM, journal, and exported files inherit equally restrictive ACLs.
@@ -163,26 +163,18 @@ No retention period is invented here. Use the currently approved operational Job
 
 All tests must use isolated temporary databases, synthetic data, injected failures, and fake workers. No live Windows machine or package manager is used.
 
-## 7. Independent review disposition record — required before schema implementation
+## 7. Product Owner review exception and accepted residual
 
-Reviewer must record:
-- Reviewer identity/role and confirmation that they did not author the implementation under review.
-- Exact commit and changed-file list.
-- Schema diagram and migration plan.
-- ACL/integrity/retention/backup/deletion findings.
-- Transaction and crash-recovery findings.
-- Severity, evidence, affected fields/paths, fixes, and regression tests.
-- Explicit PASS / FAIL / BLOCKED / NOT VERIFIED for every item above.
-- Explicit decision whether the P6-601 storage gate is satisfied for this bundle-schema delta.
+The Product Owner explicitly declined a separate Independent Security Review / A4 review for P6-612 Bundle Install. The decision and its bounded scope are recorded in `docs/PHASE-6.md` and `docs/decisions/P6-612-PRODUCT-OWNER-REVIEW-EXCEPTION.md`. This also waives the P6-601 independent storage-review task for this P6-612 schema delta only.
 
-The implementer cannot self-approve this review. This document is not a review pass.
+This is accepted residual risk, not an independent review, security certification, or A4 PASS. The implementer must not self-certify the waived review. The ACL, integrity, retention, atomicity, and crash-recovery controls above remain required and must be tested with synthetic fault injection.
 
 ## 8. Release gates
 
 - P6-612-E and F1 policy/contracts merged in order.
 - F2 model/digest/DAG specification accepted.
-- Independent security review completed by a separate reviewer.
-- P6-601 storage review explicitly approves the exact bundle schema/ACL/integrity/retention/recovery delta.
+- Scoped Product Owner review exception remains recorded and limited to P6-612; no independent review is claimed.
+- Synthetic tests provide evidence for the exact bundle schema/ACL/integrity/retention/recovery controls; no live enablement follows from those tests.
 - Separate Product Owner authorization for runtime implementation and later capability enablement.
 - No live install until all package-specific release authorization, Publisher Trust, Windows acceptance, and enablement gates are satisfied.
 
