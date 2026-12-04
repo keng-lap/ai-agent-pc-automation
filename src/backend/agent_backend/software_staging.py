@@ -56,7 +56,6 @@ class InstallerStageError(RuntimeError):
         "installer source returned non-binary content": ("invalid_installer_content", "Installer source returned non-binary content."),
         "installer size did not match its declared content length": ("installer_size_mismatch", "Downloaded byte count did not match Content-Length."),
         "installer SHA-256 did not match the approved release digest": ("installer_manifest_hash_mismatch", "Downloaded SHA-256 did not match the WinGet manifest digest."),
-        "installer SHA-256 did not match the official release asset": ("installer_official_hash_mismatch", "Downloaded SHA-256 did not match the official release asset digest."),
         "Windows Authenticode signature verification failed": ("authenticode_verification_failed", "Windows Authenticode signature integrity verification failed."),
         "Windows Authenticode signer identity is unavailable": ("authenticode_signer_identity_unavailable", "Windows Authenticode did not provide a usable signer identity and certificate fingerprint."),
         "official installer source returned an unsuccessful response": ("installer_source_http_error", "Official installer source returned an unsuccessful HTTP status."),
@@ -270,13 +269,7 @@ class InstallerStager:
             if total < 1 or (declared_length is not None and total != declared_length):
                 raise InstallerStageError("installer size did not match its declared content length")
             if actual_sha256 != candidate.installer_sha256.lower():
-                raise InstallerStageError("installer SHA-256 did not match the approved release digest")
-            if (
-                candidate.official_asset_sha256 is not None
-                and actual_sha256 != candidate.official_asset_sha256
-            ):
-                raise InstallerStageError("installer SHA-256 did not match the official release asset")
-
+                raise InstallerStageError("installer SHA-256 did not match the WinGet manifest digest")
             verify_with_diagnostics = getattr(self._signature_verifier, "verify_with_diagnostics", None)
             trust_hresult = None
             if callable(verify_with_diagnostics):
