@@ -117,6 +117,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.state.bundle_coordinator_thread = None
     application.state.bundle_execution_available = False
     application.state.bundle_install_enabled = False
+    application.state.bundle_execution_lock = threading.RLock()
 
     @application.middleware("http")
     async def runtime_diagnostics_middleware(request: Request, call_next):
@@ -228,6 +229,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                 stop_event=application.state.install_worker_stop,
                 bundle_install_enabled=True,
                 bundle_execution_enabled=lambda: bool(application.state.bundle_install_enabled),
+                bundle_execution_lock=application.state.bundle_execution_lock,
             )
         except Exception:
             logging.getLogger(__name__).exception("Local software install worker could not start.")
@@ -303,6 +305,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                     approval_store=store,
                     owner_id=settings.master_google_sub,
                     execution_enabled=lambda: bool(application.state.bundle_install_enabled),
+                    execution_lock=application.state.bundle_execution_lock,
                 )
                 coordinator_thread = threading.Thread(
                     target=coordinator.run_forever,
