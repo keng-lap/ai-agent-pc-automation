@@ -478,6 +478,7 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
         def __init__(self):
             self.created = []
             self.verified = []
+            self.invalidated = []
 
         def create(self, **kwargs):
             self.created.append(kwargs)
@@ -491,7 +492,8 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
             assert kwargs["secret_loader"]() == "totp-secret"
             return True
 
-        def invalidate_challenge(self, **_kwargs):
+        def invalidate_challenge(self, **kwargs):
+            self.invalidated.append(kwargs)
             return True
 
     class Store:
@@ -563,6 +565,27 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
     status = api.get_bundle_execution_settings(request)
     assert status.enabled is True
     assert status.available is True
+
+    stale = api.create_bundle_execution_settings_challenge(
+        api.BundleExecutionSettingsChallengeRequest(enabled=False),
+        request,
+    )
+    assert stale.expected_enabled is True
+    store.enabled = False
+    with pytest.raises(HTTPException) as error:
+        api.confirm_bundle_execution_settings(
+            api.BundleExecutionSettingsConfirmRequest(
+                action_id=stale.action_id,
+                challenge_id=stale.challenge_id,
+                enabled=False,
+                expected_enabled=True,
+                totp_code="654321",
+            ),
+            request,
+        )
+    assert error.value.status_code == 409
+    assert step_up.invalidated[0]["challenge_id"] == stale.challenge_id
+    assert len(step_up.verified) == 1
 
 
 def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:
