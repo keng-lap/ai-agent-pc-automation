@@ -190,14 +190,6 @@ def create_software_install_proposal(
         or candidate.version != payload.version
         or candidate.architecture != payload.architecture
         or candidate.scope != payload.scope
-        or candidate.publisher_verification not in {"NOT_CHECKED", "VERIFIED"}
-        or (
-            candidate.publisher_verification == "VERIFIED"
-            and (
-                candidate.official_version != candidate.version
-                or candidate.official_asset_sha256 != candidate.installer_sha256
-            )
-        )
         or (
             candidate.installer_type == "exe"
             and not candidate.installer_silent_switch
@@ -217,16 +209,6 @@ def create_software_install_proposal(
             ):
                 if actual != expected:
                     mismatch_fields.append(field_name)
-            if candidate.publisher_verification not in {"NOT_CHECKED", "VERIFIED"}:
-                mismatch_fields.append("official_release_evidence")
-            if (
-                candidate.publisher_verification == "VERIFIED"
-                and (
-                    candidate.official_version != candidate.version
-                    or candidate.official_asset_sha256 != candidate.installer_sha256
-                )
-            ):
-                mismatch_fields.append("official_release_version_or_sha256")
             if (
                 candidate.installer_type == "exe"
                 and not candidate.installer_silent_switch
@@ -312,7 +294,7 @@ def create_software_install_proposal(
             fields={
                 "manifest_sha256_verified": True,
                 "authenticode_chain_verified": True,
-                "publisher_identity_matched": True,
+                "publisher_identity_check": "NOT_PERFORMED_BY_POLICY",
                 "signer_fingerprint_bound": True,
             },
         )
@@ -391,7 +373,7 @@ def create_software_install_proposal(
         correlation=correlation,
         fields={
             "duration_ms": round((datetime.now(UTC) - started).total_seconds() * 1000, 2),
-            "official_release_check_status": candidate.publisher_verification,
+            "publisher_verification": "NOT_PERFORMED_BY_POLICY",
             "publisher_check_reason_code": candidate.publisher_check_reason_code,
             "plan_id": plan.plan_id,
             "package_id": evidence.package_id,
