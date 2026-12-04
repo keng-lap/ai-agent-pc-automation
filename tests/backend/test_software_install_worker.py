@@ -62,8 +62,13 @@ class FakeStore:
         self.transitions = []
         self.release_consumptions = []
         self.release_error = None
+        self.claim_kwargs = []
+        self.is_bundle_job = False
 
-    def claim_next_install(self, **_kwargs):
+    def claim_next_install(self, **kwargs):
+        self.claim_kwargs.append(kwargs)
+        if self.is_bundle_job and not kwargs.get("allow_bundle_jobs", True):
+            return None
         return self.job
 
     def transition_install(self, reservation_id, **kwargs):
@@ -100,6 +105,23 @@ def test_worker_does_not_claim_jobs_after_shutdown_requested(tmp_path):
 
     assert worker.run_once() is None
     assert store.job.state == "CLAIMED"
+    assert store.transitions == []
+
+
+def test_worker_does_not_claim_bundle_jobs_when_live_switch_is_off(tmp_path):
+    binding = make_binding()
+    store = FakeStore(binding)
+    store.is_bundle_job = True
+    worker = worker_module.SoftwareInstallWorker(
+        store,
+        work_root=tmp_path / "work",
+        worker_id="worker-switch-off",
+        bundle_install_enabled=True,
+        bundle_execution_enabled=lambda: False,
+    )
+
+    assert worker.run_once() is None
+    assert store.claim_kwargs[0]["allow_bundle_jobs"] is False
     assert store.transitions == []
 
 

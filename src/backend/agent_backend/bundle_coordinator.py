@@ -10,6 +10,7 @@ import json
 import logging
 import secrets
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from .approval_reservation_store import (
@@ -51,6 +52,8 @@ class BundleCoordinator:
         approval_store: SQLiteApprovalReservationStore,
         owner_id: str,
         clock=None,
+        execution_enabled: Callable[[], bool] | None = None,
+        execution_lock: threading.RLock | None = None,
     ) -> None:
         if not isinstance(owner_id, str) or not owner_id:
             raise ValueError("bundle coordinator owner is required")
@@ -58,6 +61,8 @@ class BundleCoordinator:
         self._approval_store = approval_store
         self._owner_id = owner_id
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._execution_enabled = execution_enabled or (lambda: False)
+        self._execution_lock = execution_lock or threading.RLock()
         self._lock = threading.RLock()
 
     def run_once(self) -> bool:
@@ -95,16 +100,20 @@ class BundleCoordinator:
             if any(job.get("state") in _ACTIVE_JOB_STATES for job in jobs):
                 return False
 
-            for bundle_id in bundle_ids:
-                snapshot = self._bundle_store.get_execution_snapshot(
-                    bundle_id=bundle_id,
-                    owner_id=self._owner_id,
-                )
-                if snapshot["state"] not in {"APPROVED", "RUNNING"}:
-                    continue
-                if self._dispatch_next(snapshot):
-                    return True
-            return False
+            # Serialize the switch check with worker claims and settings writes.
+            # A child already claimed before OFF is not force-cancelled.
+            with self._execution_lock:
+                allow_dispatch = self._execution_enabled()
+                for bundle_id in bundle_ids:
+                    snapshot = self._bundle_store.get_execution_snapshot(
+                        bundle_id=bundle_id,
+                        owner_id=self._owner_id,
+                    )
+                    if snapshot["state"] not in {"APPROVED", "RUNNING"}:
+                        continue
+                    if self._dispatch_next(snapshot, allow_dispatch=allow_dispatch):
+                        return True
+                return False
 
     def _verify_bundle_snapshot(self, snapshot: dict) -> bool:
         try:
@@ -201,7 +210,7 @@ class BundleCoordinator:
             now=self._clock(),
         )
 
-    def _dispatch_next(self, snapshot: dict) -> bool:
+    def _dispatch_next(self, snapshot: dict, *, allow_dispatch: bool = True) -> bool:
         states = {item["item_id"]: item["state"] for item in snapshot["items"]}
         items = {item["item_id"]: item for item in snapshot["items"]}
         for item_id in snapshot["topological_order"]:
@@ -262,6 +271,8 @@ class BundleCoordinator:
                     state="BLOCKED",
                 )
                 return False
+            if not allow_dispatch:
+                continue
             try:
                 self._approval_store.reserve_bundle_child(
                     bundle_id=snapshot["bundle_id"],
@@ -308,7 +319,7 @@ class BundleCoordinator:
                 return False
             return True
 
-        terminal = [item["state"] for item in snapshot["items"]]
+        terminal = list(states.values())
         if not terminal or any(state not in _TERMINAL_CHILD_STATES for state in terminal):
             return False
         if "UNKNOWN" in terminal:

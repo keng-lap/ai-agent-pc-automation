@@ -195,12 +195,9 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
             "authenticator_secret_path": secret_path,
         }
 
-    bundle_enabled_raw = os.environ.get("BUNDLE_INSTALL_ENABLED", "false").strip().lower()
-    if bundle_enabled_raw not in {"true", "false"}:
-        raise ConfigError("BUNDLE_INSTALL_ENABLED must be true or false.")
-    bundle_install_enabled = bundle_enabled_raw == "true"
-    if bundle_install_enabled and not auth_configured:
-        raise ConfigError("BUNDLE_INSTALL_ENABLED requires complete Google authentication and TOTP configuration.")
+    # Live bundle execution is an explicit, persisted in-app setting. It is OFF
+    # by default; changing it requires an owner/session-bound one-use TOTP step-up.
+    bundle_install_enabled = False
 
     return Settings(
         app_env=os.environ.get("APP_ENV", "development").strip(),

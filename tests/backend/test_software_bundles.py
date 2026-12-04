@@ -123,6 +123,65 @@ class _SecureStorage:
         yield _Lease()
 
 
+def test_bundle_execution_setting_defaults_off_and_persists_per_owner(tmp_path: Path) -> None:
+    path = tmp_path / "bundle-settings.sqlite3"
+    store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+
+    assert store.get_execution_enabled(owner_id="owner-a") is False
+    assert store.get_execution_enabled(owner_id="owner-b") is False
+
+    assert store.set_execution_enabled(owner_id="owner-a", enabled=True) is True
+    assert store.get_execution_enabled(owner_id="owner-a") is True
+    assert store.get_execution_enabled(owner_id="owner-b") is False
+
+    store.close()
+    reopened = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+    assert reopened.get_execution_enabled(owner_id="owner-a") is True
+    assert reopened.set_execution_enabled(owner_id="owner-a", enabled=False) is False
+    assert reopened.get_execution_enabled(owner_id="owner-a") is False
+    reopened.close()
+
+
+def test_bundle_toggle_digest_binds_target_owner_and_session() -> None:
+    from agent_backend.software_bundle_api import _bundle_toggle_digest
+
+    base = _bundle_toggle_digest(
+        action_id="a" * 32,
+        enabled=True,
+        expected_enabled=False,
+        owner_id="owner-a",
+        session_id="session-a",
+    )
+    assert base != _bundle_toggle_digest(
+        action_id="a" * 32,
+        enabled=False,
+        expected_enabled=False,
+        owner_id="owner-a",
+        session_id="session-a",
+    )
+    assert base != _bundle_toggle_digest(
+        action_id="a" * 32,
+        enabled=True,
+        expected_enabled=True,
+        owner_id="owner-a",
+        session_id="session-a",
+    )
+    assert base != _bundle_toggle_digest(
+        action_id="a" * 32,
+        enabled=True,
+        expected_enabled=False,
+        owner_id="owner-b",
+        session_id="session-a",
+    )
+    assert base != _bundle_toggle_digest(
+        action_id="a" * 32,
+        enabled=True,
+        expected_enabled=False,
+        owner_id="owner-a",
+        session_id="session-b",
+    )
+
+
 def test_bundle_store_persists_one_use_approval(tmp_path: Path) -> None:
     path = tmp_path / "operations.sqlite3"
     store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
@@ -297,6 +356,10 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
             self.invalidated.append(kwargs)
             return True
 
+        def invalidate_owner_session(self, **kwargs):
+            self.invalidated.append({"owner_session": kwargs})
+            return 1
+
         def verify_and_consume(self, **kwargs):
             self.verified.append(kwargs)
             assert kwargs["secret_loader"]() == "totp-secret"
@@ -327,6 +390,10 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
                 version=0,
             )
             return self.record
+
+        def get_execution_enabled(self, *, owner_id):
+            assert owner_id == owner
+            return True
 
         def get(self, **kwargs):
             assert kwargs["owner_id"] == owner
@@ -365,7 +432,7 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     )
     request = SimpleNamespace(
         state=SimpleNamespace(principal=principal, correlation_id="correlation"),
-        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, settings=SimpleNamespace(bundle_install_enabled=True), bundle_execution_available=True, bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True))),
+        app=SimpleNamespace(state=SimpleNamespace(auth_services=services, bundle_install_enabled=True, bundle_execution_available=True, bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True))),
     )
     monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
     monkeypatch.setattr(api.software_install_plan_store, "get", lambda plan_id, **_kwargs: plans[plan_id])
@@ -400,6 +467,136 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
     status = api.get_bundle_status(challenge.bundle_id, request)
     assert status.state == "APPROVED"
     assert len(status.items) == 2
+
+
+def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkeypatch) -> None:
+    from threading import RLock
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from agent_backend import software_bundle_api as api
+
+    owner = "switch-owner"
+    session = "switch-session"
+
+    class StepUp:
+        def __init__(self):
+            self.created = []
+            self.verified = []
+            self.invalidated = []
+
+        def create(self, **kwargs):
+            self.created.append(kwargs)
+            return SimpleNamespace(
+                challenge_id="c" * 32,
+                expires_at=(datetime.now(UTC) + timedelta(minutes=2)).timestamp(),
+            )
+
+        def verify_and_consume(self, **kwargs):
+            self.verified.append(kwargs)
+            assert kwargs["secret_loader"]() == "totp-secret"
+            return True
+
+        def invalidate_challenge(self, **kwargs):
+            self.invalidated.append(kwargs)
+            return True
+
+        def invalidate_owner_session(self, **kwargs):
+            self.invalidated.append({"owner_session": kwargs})
+            return 1
+
+    class Store:
+        def __init__(self):
+            self.enabled = False
+
+        def get_execution_enabled(self, *, owner_id):
+            assert owner_id == owner
+            return self.enabled
+
+        def set_execution_enabled(self, *, owner_id, enabled, now):
+            assert owner_id == owner
+            self.enabled = enabled
+            return enabled
+
+    step_up = StepUp()
+    store = Store()
+    services = SimpleNamespace(
+        step_up=step_up,
+        secret_store=SimpleNamespace(load=lambda owner_sub: "totp-secret"),
+    )
+    app_state = SimpleNamespace(
+        auth_services=services,
+        bundle_install_enabled=False,
+        bundle_execution_available=True,
+        bundle_coordinator_thread=SimpleNamespace(is_alive=lambda: True),
+        bundle_execution_lock=RLock(),
+    )
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            principal=SimpleNamespace(owner_sub=owner, session_id=session),
+            correlation_id="switch-correlation",
+        ),
+        app=SimpleNamespace(state=app_state),
+    )
+    monkeypatch.setattr(api, "_bundle_store", lambda _request: store)
+
+    challenge = api.create_bundle_execution_settings_challenge(
+        api.BundleExecutionSettingsChallengeRequest(enabled=True),
+        request,
+    )
+    assert challenge.enabled is True
+    assert challenge.expected_enabled is False
+    assert step_up.created[0]["plan_id"] == challenge.action_id
+    assert step_up.created[0]["action_digest"] == api._bundle_toggle_digest(
+        action_id=challenge.action_id,
+        enabled=True,
+        expected_enabled=False,
+        owner_id=owner,
+        session_id=session,
+    )
+
+    result = api.confirm_bundle_execution_settings(
+        api.BundleExecutionSettingsConfirmRequest(
+            action_id=challenge.action_id,
+            challenge_id=challenge.challenge_id,
+            enabled=True,
+            expected_enabled=False,
+            totp_code="123456",
+        ),
+        request,
+    )
+    assert result.enabled is True
+    assert result.available is True
+    assert store.enabled is True
+    assert app_state.bundle_install_enabled is True
+    assert step_up.verified[0]["action_digest"] == step_up.created[0]["action_digest"]
+    assert step_up.invalidated[-1] == {"owner_session": {"owner_sub": owner, "session_id": session}}
+
+    status = api.get_bundle_execution_settings(request)
+    assert status.enabled is True
+    assert status.available is True
+
+    stale = api.create_bundle_execution_settings_challenge(
+        api.BundleExecutionSettingsChallengeRequest(enabled=False),
+        request,
+    )
+    assert stale.expected_enabled is True
+    store.enabled = False
+    with pytest.raises(HTTPException) as error:
+        api.confirm_bundle_execution_settings(
+            api.BundleExecutionSettingsConfirmRequest(
+                action_id=stale.action_id,
+                challenge_id=stale.challenge_id,
+                enabled=False,
+                expected_enabled=True,
+                totp_code="654321",
+            ),
+            request,
+        )
+    assert error.value.status_code == 409
+    assert step_up.invalidated[-1]["challenge_id"] == stale.challenge_id
+    assert len(step_up.verified) == 1
 
 
 def test_persisted_bundle_tampering_fails_closed_before_approval() -> None:

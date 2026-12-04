@@ -44,7 +44,7 @@ main.app-frame{--ink:#1d302d;--muted:#73827d;--line:#dfe8e3;--line-strong:#cbd9d
 .main-column{min-width:0;padding:30px clamp(22px,4vw,58px) 22px}.content-stage{width:min(100%,1420px);margin:0 auto}
 main.app-frame .topbar{max-width:1420px;margin:0 auto 28px;padding-bottom:20px;border-bottom:1px solid var(--line)}
 .workspace-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(275px,.8fr);align-items:start;gap:20px}
-app-gemini-settings{grid-column:2;grid-row:1;position:sticky;top:22px}.workspace-card{grid-column:1;grid-row:1;min-width:0}
+.settings-stack{grid-column:2;grid-row:1;display:grid;align-content:start;gap:14px;position:sticky;top:22px}.workspace-card{grid-column:1;grid-row:1;min-width:0}app-gemini-settings{margin-bottom:0}
 main.app-frame .brand .brand-mark{width:38px;height:38px;border-radius:11px;background:#285d50;box-shadow:none}
 main.app-frame h1{color:var(--ink);font-size:clamp(17px,2vw,21px);letter-spacing:-.035em}
 main.app-frame .language-switch button.active{color:#214c40;background:#e6f0ea}
@@ -75,7 +75,7 @@ main.app-frame{display:flex;flex-direction:column}.side-rail{position:static;hei
 .rail-rule,.rail-caption,.rail-bottom{display:none}.rail-nav{display:flex;gap:7px;margin-top:12px}.rail-link{min-height:36px;padding-inline:9px;font-size:11px}
 .rail-safety{display:grid;grid-template-columns:18px minmax(0,1fr);gap:3px 8px;margin-top:10px;padding:9px 11px}
 .safety-symbol{grid-column:1;grid-row:1/span 3;align-self:start}.rail-safety strong,.rail-safety p,.safety-mode{grid-column:2}.rail-safety p{font-size:10px}
-.main-column{padding:19px 18px 20px}.workspace-grid{grid-template-columns:minmax(0,1fr);gap:14px}.workspace-card{grid-column:1;grid-row:1}app-gemini-settings{position:static;grid-column:1;grid-row:2}
+.main-column{padding:19px 18px 20px}.workspace-grid{grid-template-columns:minmax(0,1fr);gap:14px}.workspace-card{grid-column:1;grid-row:1}.settings-stack{position:static;grid-column:1;grid-row:2}
 }
 @media(max-width:600px){.main-column{padding:16px 11px 18px}main.app-frame .topbar{margin-bottom:17px;padding-bottom:14px}main.app-frame .brand{gap:9px}main.app-frame .brand .brand-mark{width:33px;height:33px;border-radius:9px}main.app-frame h1{font-size:15px}
 main.app-frame .language-switch button{min-width:37px;padding:6px 8px}.side-rail{padding-inline:13px}.rail-brand-copy strong{font-size:11px}.rail-nav{overflow-x:auto}.rail-link{white-space:nowrap}

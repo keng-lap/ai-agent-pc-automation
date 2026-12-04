@@ -116,6 +116,8 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.state.bundle_coordinator_stop = threading.Event()
     application.state.bundle_coordinator_thread = None
     application.state.bundle_execution_available = False
+    application.state.bundle_install_enabled = False
+    application.state.bundle_execution_lock = threading.RLock()
 
     @application.middleware("http")
     async def runtime_diagnostics_middleware(request: Request, call_next):
@@ -208,11 +210,41 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                         store = SQLiteApprovalReservationStore(settings.job_store_path)
                         application.state.approval_reservation_store = store
             store.reconcile_expired_install_leases()
+            # Bundle settings are loaded independently so a bundle-store fault
+            # cannot disable the existing single-package install worker.
+            if auth_services is not None and settings.master_google_sub:
+                try:
+                    bundle_store = SQLiteBundleStore(settings.job_store_path)
+                    application.state.bundle_store = bundle_store
+                    application.state.bundle_install_enabled = bundle_store.get_execution_enabled(
+                        owner_id=settings.master_google_sub
+                    )
+                except (BundleError, ValueError, RuntimeError):
+                    application.state.bundle_store = None
+                    logging.getLogger(__name__).error(
+                        "Bundle settings storage is unavailable; bundle execution remains OFF."
+                    )
+            def is_bundle_execution_enabled() -> bool:
+                if (
+                    not application.state.bundle_install_enabled
+                    or application.state.bundle_store is None
+                    or not settings.master_google_sub
+                ):
+                    return False
+                try:
+                    return application.state.bundle_store.get_execution_enabled(
+                        owner_id=settings.master_google_sub
+                    )
+                except (BundleError, ValueError, RuntimeError):
+                    return False
+
             worker = SoftwareInstallWorker(
                 store,
                 work_root=Path(settings.job_store_path).parent / "winget-work",
                 stop_event=application.state.install_worker_stop,
-                bundle_install_enabled=settings.bundle_install_enabled,
+                bundle_install_enabled=True,
+                bundle_execution_enabled=is_bundle_execution_enabled,
+                bundle_execution_lock=application.state.bundle_execution_lock,
             )
         except Exception:
             logging.getLogger(__name__).exception("Local software install worker could not start.")
@@ -279,16 +311,20 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
         application.state.install_worker_thread = thread
         thread.start()
 
-        # Bundle execution remains disabled by default. When explicitly enabled,
-        # the coordinator only queues one child at a time through this worker.
-        if settings.bundle_install_enabled and settings.master_google_sub:
+        # Keep the coordinator available while the user-controlled switch is OFF.
+        # Its dispatch callback and the worker's claim gate both enforce the persisted state.
+        if (
+            application.state.bundle_store is not None
+            and auth_services is not None
+            and settings.master_google_sub
+        ):
             try:
-                bundle_store = SQLiteBundleStore(settings.job_store_path)
-                application.state.bundle_store = bundle_store
                 coordinator = BundleCoordinator(
-                    bundle_store=bundle_store,
+                    bundle_store=application.state.bundle_store,
                     approval_store=store,
                     owner_id=settings.master_google_sub,
+                    execution_enabled=is_bundle_execution_enabled,
+                    execution_lock=application.state.bundle_execution_lock,
                 )
                 coordinator_thread = threading.Thread(
                     target=coordinator.run_forever,
@@ -301,7 +337,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                 application.state.bundle_execution_available = True
             except (BundleError, ValueError, RuntimeError):
                 logging.getLogger(__name__).error(
-                    "Bundle coordinator could not start; bundle execution remains disabled."
+                    "Bundle coordinator could not start; bundle execution remains unavailable."
                 )
 
     @application.on_event("shutdown")

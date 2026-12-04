@@ -37,9 +37,15 @@ Implementation proposal on the stacked F5 branch. It reuses the existing backend
 
 ## Execution enablement
 
-`BUNDLE_INSTALL_ENABLED` defaults to `false`. The coordinator starts only on Windows when Google authentication/TOTP is configured and the Product Owner has separately enabled this capability. The API rejects bundle approval unless the flag is enabled and the coordinator thread is alive. The flag does not replace per-bundle TOTP. The install worker also refuses to claim bundle-origin queue rows while this flag is false; already queued bundle work cannot drain after disablement.
+The owner-scoped live-execution setting is persisted in the protected local bundle SQLite store and is **OFF by default**. The legacy `BUNDLE_INSTALL_ENABLED` environment variable is ignored; no `.env` or PowerShell authorization step is required.
 
-The current Product Owner decision waives only the separate independent A4 review for P6-612; it does not authorize live enablement. Until a separate enablement decision is made, bundle execution remains disabled.
+The coordinator starts on Windows when owner authentication is configured, even while the switch is OFF, so the application can expose an available control. Before reserving a new child, the coordinator reads the persisted switch. The worker independently re-reads the persisted switch before claiming a queued bundle job. Both checks are serialized with setting changes under one process lock; storage errors fail closed.
+
+Changing the switch in either direction requires a fresh one-use TOTP step-up bound to the exact target value, prior setting, owner, and current session. This is separate from the one-use TOTP approval for each immutable bundle. Bundle approval and confirmation are rejected unless the persisted switch is ON and the coordinator is available.
+
+Turning OFF prevents new child dispatch and queued bundle-job claims. A child already claimed by the worker is not force-cancelled and completes under the existing bounded execution/verification contract. Turning ON again allows eligible pending work to continue; FAILED and UNKNOWN items are not retried, dependent items remain blocked, and no rollback is performed.
+
+The Product Owner separately authorized live P6-612 execution only behind this in-app control (see `docs/P6-612-LIVE-ENABLEMENT-DECISION.md`). The scoped A4 review exception remains a risk acceptance, not an independent review or certification.
 
 ## Synthetic tests
 

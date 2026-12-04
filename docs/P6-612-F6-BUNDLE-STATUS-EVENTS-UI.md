@@ -48,7 +48,7 @@ Synthetic backend tests cover append-only event history, owner scoping, bounded 
 
 ## Gates and limitations
 
-- `BUNDLE_INSTALL_ENABLED` remains false by default.
+- The owner-scoped in-app live-execution setting is persisted and OFF by default. The read-only monitor does not change that setting or dispatch work; enabling/disabling is handled by the separate TOTP-gated application control.
 - F6 does not change bundle approval/TOTP semantics or F5 dispatch.
 - F6 does not claim the independent A4 review was performed.
 - Live acceptance remains gated on the separately controlled enablement decision and end-to-end test phase.
