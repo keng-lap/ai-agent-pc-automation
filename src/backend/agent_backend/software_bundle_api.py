@@ -474,7 +474,8 @@ def confirm_bundle_execution_settings(
         execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
         with execution_lock:
             try:
-                current = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
+                store = _bundle_store(request)
+                current = store.get_execution_enabled(owner_id=principal.owner_sub)
             except (BundleError, ValueError):
                 raise HTTPException(status_code=503, detail="Bundle execution settings are unavailable.") from None
             if current is not payload.expected_enabled or current is payload.enabled:
@@ -483,37 +484,48 @@ def confirm_bundle_execution_settings(
                     owner_sub=principal.owner_sub,
                     session_id=principal.session_id,
                 )
-                raise HTTPException(status_code=409, detail="Bundle execution setting changed; reload before confirming.")
+                raise HTTPException(
+                    status_code=409,
+                    detail="Bundle execution setting changed; reload before confirming.",
+                )
             try:
                 accepted = services.step_up.verify_and_consume(
-                challenge_id=payload.challenge_id,
-                owner_sub=principal.owner_sub,
-                session_id=principal.session_id,
-                plan_id=payload.action_id,
-                action_digest=digest,
-                risk_class="high",
-                secret_loader=load_current_secret,
-                code=payload.totp_code,
-            )
-        except AuthenticatorNotEnrolled:
-            raise HTTPException(status_code=403, detail="Authenticator enrollment required.") from None
-        except SecretStoreError:
-            raise HTTPException(status_code=503, detail="Authenticator storage unavailable.") from None
-        if not accepted:
-            record_auth_audit_event(event_type="auth.step_up", outcome="denied", reason="invalid_bundle_setting_change")
-            raise HTTPException(status_code=403, detail="Step-up verification failed or challenge expired.")
-        try:
-            execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
-            with execution_lock:
-                _bundle_store(request).set_execution_enabled(
+                    challenge_id=payload.challenge_id,
+                    owner_sub=principal.owner_sub,
+                    session_id=principal.session_id,
+                    plan_id=payload.action_id,
+                    action_digest=digest,
+                    risk_class="high",
+                    secret_loader=load_current_secret,
+                    code=payload.totp_code,
+                )
+            except AuthenticatorNotEnrolled:
+                raise HTTPException(status_code=403, detail="Authenticator enrollment required.") from None
+            except SecretStoreError:
+                raise HTTPException(status_code=503, detail="Authenticator storage unavailable.") from None
+            if not accepted:
+                record_auth_audit_event(
+                    event_type="auth.step_up",
+                    outcome="denied",
+                    reason="invalid_bundle_setting_change",
+                )
+                raise HTTPException(
+                    status_code=403,
+                    detail="Step-up verification failed or challenge expired.",
+                )
+            try:
+                store.set_execution_enabled(
                     owner_id=principal.owner_sub,
                     enabled=payload.enabled,
                     now=datetime.now(UTC),
                 )
-                request.app.state.bundle_install_enabled = payload.enabled
-        except (BundleError, ValueError):
-            # The TOTP is consumed; never retry a write with an uncertain outcome.
-            raise HTTPException(status_code=503, detail="Setting result is uncertain; reload bundle settings before proceeding.") from None
+            except (BundleError, ValueError):
+                # The TOTP is consumed; never retry a write with an uncertain outcome.
+                raise HTTPException(
+                    status_code=503,
+                    detail="Setting result is uncertain; reload bundle settings before proceeding.",
+                ) from None
+            request.app.state.bundle_install_enabled = payload.enabled
 
     record_auth_audit_event(event_type="auth.step_up", outcome="success")
     emit_event(
