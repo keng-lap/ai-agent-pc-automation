@@ -30,7 +30,7 @@ F7 connects the existing Setup List review surface to the F4 bundle-wide approva
 - Backend re-resolves exact child plans/evidence and computes the canonical digest.
 - Existing single-program install and uninstall flows are unchanged.
 - Backend/worker remain non-elevated; no UAC helper or new process launcher is added.
-- `BUNDLE_INSTALL_ENABLED=false` remains the default. F7 does not enable live bundle installation or authorize real PC changes.
+- The persisted in-app live-execution switch is OFF by default. Bundle approval is unavailable while it is OFF; turning it ON/OFF requires a separate owner/session-bound one-use TOTP step-up. Each immutable bundle still requires its own single TOTP approval. F7 itself does not turn the switch ON.
 - No auto-retry, auto-rollback, force-success, cancellation, or parallel install is added.
 - The separate A4 Independent Security Review is not performed or claimed as passed, consistent with the Product Owner's stated exclusion.
 
