@@ -272,7 +272,7 @@ class BundleCoordinator:
                 )
                 return False
             if not allow_dispatch:
-                return False
+                continue
             try:
                 self._approval_store.reserve_bundle_child(
                     bundle_id=snapshot["bundle_id"],
