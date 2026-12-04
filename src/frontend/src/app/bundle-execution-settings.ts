@@ -68,6 +68,11 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
         </div>
       }
 
+      @if (!loading() && !available() && !enabled()) {
+        <button type="button" class="secondary retry" [disabled]="busy()" (click)="retryLoad()">
+          {{ isThai() ? 'ลองอ่านสถานะอีกครั้ง' : 'Retry status check' }}
+        </button>
+      }
       @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
       @if (message()) { <p class="feedback" role="status" aria-live="polite">{{ message() }}</p> }
       <p class="safety-note">
@@ -111,6 +116,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
     .actions button:disabled{opacity:.5;cursor:not-allowed}
     .expiry{display:block;margin-top:8px;color:var(--muted,#71817b);font-size:10px}
     .feedback{margin:10px 0 0;font-size:11px;line-height:1.5}
+    .retry{margin-top:10px;padding:8px 11px;border:1px solid var(--line,#dfe8e3);border-radius:7px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .error{color:#b54747}
     .safety-note{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line,#dfe8e3)}
     @media(max-width:520px){.execution-settings{padding:15px}.heading{gap:8px}.control-copy strong{font-size:12px}}
@@ -206,6 +212,13 @@ export class BundleExecutionSettingsComponent {
         this.load();
       },
     });
+  }
+
+  protected retryLoad(): void {
+    if (this.loading() || this.busy()) return;
+    this.error.set('');
+    this.message.set('');
+    this.load();
   }
 
   protected cancelToggle(): void {
