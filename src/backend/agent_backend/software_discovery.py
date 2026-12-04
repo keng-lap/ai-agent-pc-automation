@@ -3,9 +3,8 @@
 This module reads the Microsoft-owned winget-pkgs repository from a pinned
 commit using fixed GitHub web/raw origins. It never invokes WinGet, downloads
 installers, or executes package code. A manifest match is only a CONDITIONAL
-candidate until the downloaded installer's SHA-256, Authenticode chain, and
-signer identity against the exact manifest Publisher are verified before
-proposal creation.
+candidate until the downloaded installer's SHA-256 and Authenticode chain are
+verified before proposal creation. Publisher identity is informational only.
 """
 
 from __future__ import annotations
