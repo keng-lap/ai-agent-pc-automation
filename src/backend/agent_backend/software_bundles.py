@@ -231,7 +231,12 @@ class SQLiteBundleStore:
                     "SELECT enabled FROM bundle_runtime_settings WHERE owner_id=?",
                     (owner_id,),
                 ).fetchone()
-                return bool(row["enabled"]) if row is not None else False
+                if row is None:
+                    return False
+                value = row["enabled"]
+                if type(value) is not int or value not in (0, 1):
+                    raise BundleUnavailable("Bundle execution setting is invalid.")
+                return value == 1
         except BundleError:
             raise
         except sqlite3.Error:
