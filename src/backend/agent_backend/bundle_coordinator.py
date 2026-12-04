@@ -53,6 +53,7 @@ class BundleCoordinator:
         owner_id: str,
         clock=None,
         execution_enabled: Callable[[], bool] | None = None,
+        execution_lock: threading.RLock | None = None,
     ) -> None:
         if not isinstance(owner_id, str) or not owner_id:
             raise ValueError("bundle coordinator owner is required")
@@ -61,6 +62,7 @@ class BundleCoordinator:
         self._owner_id = owner_id
         self._clock = clock or (lambda: datetime.now(UTC))
         self._execution_enabled = execution_enabled or (lambda: True)
+        self._execution_lock = execution_lock or threading.RLock()
         self._lock = threading.RLock()
 
     def run_once(self) -> bool:
@@ -98,21 +100,21 @@ class BundleCoordinator:
             if any(job.get("state") in _ACTIVE_JOB_STATES for job in jobs):
                 return False
 
-            # Turning the in-app switch OFF pauses new child dispatch. Existing
-            # claimed work is reconciled above and is never force-cancelled.
-            if not self._execution_enabled():
+            # Serialize the switch check with worker claims and settings writes.
+            # A child already claimed before OFF is not force-cancelled.
+            with self._execution_lock:
+                if not self._execution_enabled():
+                    return False
+                for bundle_id in bundle_ids:
+                    snapshot = self._bundle_store.get_execution_snapshot(
+                        bundle_id=bundle_id,
+                        owner_id=self._owner_id,
+                    )
+                    if snapshot["state"] not in {"APPROVED", "RUNNING"}:
+                        continue
+                    if self._dispatch_next(snapshot):
+                        return True
                 return False
-
-            for bundle_id in bundle_ids:
-                snapshot = self._bundle_store.get_execution_snapshot(
-                    bundle_id=bundle_id,
-                    owner_id=self._owner_id,
-                )
-                if snapshot["state"] not in {"APPROVED", "RUNNING"}:
-                    continue
-                if self._dispatch_next(snapshot):
-                    return True
-            return False
 
     def _verify_bundle_snapshot(self, snapshot: dict) -> bool:
         try:
