@@ -182,7 +182,6 @@ def _bundle_toggle_digest(*, action_id: str, enabled: bool, owner_id: str, sessi
 
 
 def _bundle_execution_enabled(request: Request) -> bool:
-    settings = getattr(request.app.state, "settings", None)
     enabled = bool(getattr(request.app.state, "bundle_install_enabled", False))
     available = bool(getattr(request.app.state, "bundle_execution_available", False))
     coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
@@ -485,15 +484,17 @@ def confirm_bundle_execution_settings(
             record_auth_audit_event(event_type="auth.step_up", outcome="denied", reason="invalid_bundle_setting_change")
             raise HTTPException(status_code=403, detail="Step-up verification failed or challenge expired.")
         try:
-            _bundle_store(request).set_execution_enabled(
-                owner_id=principal.owner_sub,
-                enabled=payload.enabled,
-                now=datetime.now(UTC),
-            )
+            execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
+            with execution_lock:
+                _bundle_store(request).set_execution_enabled(
+                    owner_id=principal.owner_sub,
+                    enabled=payload.enabled,
+                    now=datetime.now(UTC),
+                )
+                request.app.state.bundle_install_enabled = payload.enabled
         except (BundleError, ValueError):
             # The TOTP is consumed; never retry a write with an uncertain outcome.
             raise HTTPException(status_code=503, detail="Setting result is uncertain; reload bundle settings before proceeding.") from None
-        request.app.state.bundle_install_enabled = payload.enabled
 
     record_auth_audit_event(event_type="auth.step_up", outcome="success")
     emit_event(
