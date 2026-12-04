@@ -259,6 +259,7 @@ export interface BundleExecutionSettingsChallenge {
   challenge_id: string;
   expires_at: number;
   enabled: boolean;
+  expected_enabled: boolean;
 }
 
 export interface BundleApprovalChallenge {
@@ -589,11 +590,12 @@ export class ChatApi {
     actionId: string,
     challengeId: string,
     enabled: boolean,
+    expectedEnabled: boolean,
     totpCode: string,
   ): Observable<BundleExecutionSettings> {
     return this.http.post<BundleExecutionSettings>(
       '/api/software/install/bundles/settings/confirm',
-      { action_id: actionId, challenge_id: challengeId, enabled, totp_code: totpCode },
+      { action_id: actionId, challenge_id: challengeId, enabled, expected_enabled: expectedEnabled, totp_code: totpCode },
     );
   }
 
