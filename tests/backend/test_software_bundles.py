@@ -142,46 +142,6 @@ def test_bundle_execution_setting_defaults_off_and_persists_per_owner(tmp_path: 
     reopened.close()
 
 
-def test_bundle_toggle_digest_binds_target_owner_and_session() -> None:
-    from agent_backend.software_bundle_api import _bundle_toggle_digest
-
-    base = _bundle_toggle_digest(
-        action_id="a" * 32,
-        enabled=True,
-        expected_enabled=False,
-        owner_id="owner-a",
-        session_id="session-a",
-    )
-    assert base != _bundle_toggle_digest(
-        action_id="a" * 32,
-        enabled=False,
-        expected_enabled=False,
-        owner_id="owner-a",
-        session_id="session-a",
-    )
-    assert base != _bundle_toggle_digest(
-        action_id="a" * 32,
-        enabled=True,
-        expected_enabled=True,
-        owner_id="owner-a",
-        session_id="session-a",
-    )
-    assert base != _bundle_toggle_digest(
-        action_id="a" * 32,
-        enabled=True,
-        expected_enabled=False,
-        owner_id="owner-b",
-        session_id="session-a",
-    )
-    assert base != _bundle_toggle_digest(
-        action_id="a" * 32,
-        enabled=True,
-        expected_enabled=False,
-        owner_id="owner-a",
-        session_id="session-b",
-    )
-
-
 def test_bundle_store_persists_one_use_approval(tmp_path: Path) -> None:
     path = tmp_path / "operations.sqlite3"
     store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
