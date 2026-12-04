@@ -529,7 +529,7 @@ class WinGetManifestRepository:
                 operation=lambda: self._get_fallback_latest_version(normalized_id),
                 fields=step_context,
             )
-            _fallback_manifest_url, fallback_documents = self._get_signed_manifest_documents(
+            _fallback_manifest_url, _fallback_documents = self._get_signed_manifest_documents(
                 normalized_id, fallback_version, diagnostic_callback, step_context
             )
             # Publisher release APIs are intentionally not consulted. Version
