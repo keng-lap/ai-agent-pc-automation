@@ -492,6 +492,10 @@ def test_official_release_rate_limit_is_irrelevant_when_publisher_checks_are_dis
     assert result.official_versions is None
     assert release_calls == []
 
+@pytest.mark.parametrize(
+    ("status_code", "failure_code"),
+    [(429, "winget_source_rate_limited"), (503, "upstream_http_error")],
+)
 def test_manifest_raw_source_failure_is_bounded_and_fails_closed(status_code, failure_code):
     calls = []
 
@@ -545,17 +549,14 @@ def test_discovery_reports_safe_scope_choices_without_implicitly_selecting_machi
     assert result.candidate is None
     assert result.available_scopes == ("machine",)
 
-def test_version_listing_uses_one_numeric_order_and_limit_for_every_package():
+def test_version_listing_uses_only_the_pinned_winget_catalog():
     source = FakeSource(publisher_url="https://github.com/acme/editor")
-    versions = [f"{major}.0.0" for major in range(1, 26)]
-    versions.extend(["26.0.0", "26.1.0", "26.2.5", "26.2.6-beta", "CN"])
+    release_calls = []
 
     def release_list(url, **kwargs):
-        if url.endswith("/releases?per_page=100"):
-            return FakeResponse([
-                {"tag_name": value, "draft": False, "prerelease": False}
-                for value in versions
-            ])
+        if "/releases" in url:
+            release_calls.append(url)
+            return FakeResponse([{"tag_name": "99.0.0", "draft": False, "prerelease": False}])
         return source.get(url, **kwargs)
 
     result = WinGetManifestRepository(
@@ -564,15 +565,10 @@ def test_version_listing_uses_one_numeric_order_and_limit_for_every_package():
     ).discover(package_id=PACKAGE_ID, version=None, architecture="x64")
 
     assert result.status == "VERSION_REQUIRED"
-    assert len(result.available_versions) == 20
-    assert result.available_versions[0] == "10.0.0"
-    assert result.available_versions[-1] == "26.2.6-beta"
-    assert "CN" not in result.available_versions
-    assert result.official_versions == result.available_versions
+    assert result.available_versions == (VERSION,)
     assert result.manifest_versions == (VERSION,)
-
-
-
+    assert result.official_versions is None
+    assert release_calls == []
 def test_discovery_accepts_manifest_filenames_containing_plus_signs():
     plus_package_id = PACKAGE_ID.replace("Acme", "Acme++")
 
