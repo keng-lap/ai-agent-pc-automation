@@ -39,6 +39,7 @@ from .runtime_privilege import enforce_backend_not_elevated
 from .secondary_discovery_api import router as secondary_discovery_router
 from .security import LocalWebSecurityMiddleware
 from .software_approval_api import router as software_approval_router
+from .software_bundle_api import router as software_bundle_router
 from .software_discovery_api import router as software_discovery_router
 from .software_install_api import router as software_install_router
 from .software_install_worker import SoftwareInstallWorker
@@ -108,6 +109,8 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.state.job_store_lock = threading.Lock()
     application.state.approval_reservation_store = None
     application.state.approval_reservation_store_lock = threading.Lock()
+    application.state.bundle_store = None
+    application.state.bundle_store_lock = threading.Lock()
 
     @application.middleware("http")
     async def runtime_diagnostics_middleware(request: Request, call_next):
@@ -167,6 +170,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.include_router(software_install_router, dependencies=[Depends(require_session)])
     application.include_router(software_uninstall_router, dependencies=[Depends(require_session)])
     application.include_router(software_approval_router, dependencies=[Depends(require_session)])
+    application.include_router(software_bundle_router, dependencies=[Depends(require_session)])
     application.include_router(jobs_router)
 
     application.state.install_worker_stop = threading.Event()
@@ -281,6 +285,9 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
             # Shutdown is not complete until the worker has observed the stop
             # signal and the contained WinGet process has exited.
             thread.join()
+        bundle_store = application.state.bundle_store
+        if bundle_store is not None:
+            bundle_store.close()
         close_store()
 
     return application
