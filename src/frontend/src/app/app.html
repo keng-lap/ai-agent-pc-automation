@@ -163,7 +163,7 @@
       </section>
     }
     <div class="workspace-grid">
-      @if (authReady() && authEnabled() && authenticated()) {
+      @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
         <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
       }
       <app-gemini-settings id="provider-settings"></app-gemini-settings>
