@@ -458,6 +458,38 @@ def test_disabled_bundle_execution_reconciles_but_does_not_dispatch(tmp_path: Pa
     assert approval_store.list_install_jobs(owner_id=owner, limit=25) == []
 
 
+def test_disabled_execution_still_finalizes_failed_dependency_bundle(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    first = _binding(51, now)
+    second = _binding(52, now).model_copy(update={"depends_on": (first.item_id,)})
+    bundle_store, approval_store, owner, bundle_id, _digest, _session_hash = _approved_bundle(
+        tmp_path / "disabled-finalize.sqlite3",
+        (first, second),
+    )
+    bundle_store.record_child_state(
+        bundle_id=bundle_id,
+        owner_id=owner,
+        item_id=first.item_id,
+        state="FAILED",
+        result_code="INSTALL_FAILED",
+        now=now + timedelta(seconds=2),
+    )
+    coordinator = BundleCoordinator(
+        bundle_store=bundle_store,
+        approval_store=approval_store,
+        owner_id=owner,
+        execution_enabled=lambda: False,
+    )
+
+    assert coordinator.run_once() is False
+    snapshot = bundle_store.get_execution_snapshot(bundle_id=bundle_id, owner_id=owner)
+    states = {item["item_id"]: item["state"] for item in snapshot["items"]}
+    assert states[first.item_id] == "FAILED"
+    assert states[second.item_id] == "BLOCKED_DEPENDENCY"
+    assert snapshot["state"] == "FAILED"
+    assert approval_store.list_install_jobs(owner_id=owner, limit=25) == []
+
+
 def test_temporary_job_status_store_failure_does_not_terminalize_bundle_child() -> None:
     class _BundleStore:
         def __init__(self):
