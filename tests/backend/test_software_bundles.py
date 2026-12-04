@@ -123,6 +123,25 @@ class _SecureStorage:
         yield _Lease()
 
 
+def test_bundle_execution_setting_defaults_off_and_persists_per_owner(tmp_path: Path) -> None:
+    path = tmp_path / "bundle-settings.sqlite3"
+    store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+
+    assert store.get_execution_enabled(owner_id="owner-a") is False
+    assert store.get_execution_enabled(owner_id="owner-b") is False
+
+    assert store.set_execution_enabled(owner_id="owner-a", enabled=True) is True
+    assert store.get_execution_enabled(owner_id="owner-a") is True
+    assert store.get_execution_enabled(owner_id="owner-b") is False
+
+    store.close()
+    reopened = SQLiteBundleStore(path, secure_storage=_SecureStorage())
+    assert reopened.get_execution_enabled(owner_id="owner-a") is True
+    assert reopened.set_execution_enabled(owner_id="owner-a", enabled=False) is False
+    assert reopened.get_execution_enabled(owner_id="owner-a") is False
+    reopened.close()
+
+
 def test_bundle_store_persists_one_use_approval(tmp_path: Path) -> None:
     path = tmp_path / "operations.sqlite3"
     store = SQLiteBundleStore(path, secure_storage=_SecureStorage())
