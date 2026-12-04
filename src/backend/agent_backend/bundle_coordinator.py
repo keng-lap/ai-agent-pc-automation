@@ -10,6 +10,7 @@ import json
 import logging
 import secrets
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from .approval_reservation_store import (
@@ -51,6 +52,7 @@ class BundleCoordinator:
         approval_store: SQLiteApprovalReservationStore,
         owner_id: str,
         clock=None,
+        execution_enabled: Callable[[], bool] | None = None,
     ) -> None:
         if not isinstance(owner_id, str) or not owner_id:
             raise ValueError("bundle coordinator owner is required")
@@ -58,6 +60,7 @@ class BundleCoordinator:
         self._approval_store = approval_store
         self._owner_id = owner_id
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._execution_enabled = execution_enabled or (lambda: True)
         self._lock = threading.RLock()
 
     def run_once(self) -> bool:
@@ -93,6 +96,11 @@ class BundleCoordinator:
             # queue item is still active. The existing worker remains single-consumer.
             jobs = self._approval_store.list_install_jobs(owner_id=self._owner_id, limit=25)
             if any(job.get("state") in _ACTIVE_JOB_STATES for job in jobs):
+                return False
+
+            # Turning the in-app switch OFF pauses new child dispatch. Existing
+            # claimed work is reconciled above and is never force-cancelled.
+            if not self._execution_enabled():
                 return False
 
             for bundle_id in bundle_ids:
