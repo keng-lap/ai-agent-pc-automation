@@ -125,7 +125,6 @@ def test_discovery_reads_source_and_returns_conditional_candidate_only():
     assert result.candidate.publisher_verification == "NOT_CHECKED"
     assert result.candidate.official_version is None
     assert result.candidate.official_asset_id is None
-    assert "publisher_official_source_not_yet_cross_checked" in result.candidate.limitations
     assert "installer_authenticode_signature_not_yet_verified" in result.candidate.limitations
     assert all(call[1]["allow_redirects"] is False for call in source.calls)
     assert all("winget.exe" not in call[0] for call in source.calls)
@@ -198,25 +197,17 @@ def test_figma_candidate_does_not_perform_publisher_url_verification():
     assert result.candidate.publisher_check_reason_code is None
     assert not any("api.github.com" in call[0] for call in source.calls)
 
-def test_unavailable_optional_release_check_has_safe_reason_code():
+def test_unavailable_publisher_release_endpoint_is_never_requested():
     source = FakeSource(publisher_url="https://github.com/acme/editor")
-    original_get = source.get
-
-    def unavailable_release(url, **kwargs):
-        if request_path(url) == "repos/acme/editor/releases/tags/" + VERSION:
-            return FakeResponse({}, status_code=503)
-        return original_get(url, **kwargs)
-
-    result = WinGetManifestRepository(http_get=unavailable_release).discover(
+    result = WinGetManifestRepository(http_get=source.get).discover(
         package_id=PACKAGE_ID,
         version=VERSION,
         architecture="x64",
     )
-
     assert result.status == "CONDITIONAL"
     assert result.candidate is not None
-    assert result.candidate.publisher_verification == "NOT_CHECKED"
-    assert result.candidate.publisher_check_reason_code == "official_release_unavailable"
+    assert result.candidate.publisher_check_reason_code is None
+    assert not any("api.github.com/repos/acme/editor/releases" in call[0] for call in source.calls)
 
 
 @pytest.mark.parametrize("manifest_type", ["nullsoft", "inno", "burn"])
