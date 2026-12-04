@@ -25,6 +25,7 @@ import {
   UiLanguage,
 } from './chat/chat-api';
 import { GeminiSettingsComponent } from './gemini-settings';
+import { BundleExecutionSettingsComponent } from './bundle-execution-settings';
 import { SetupListComponent } from './setup-list';
 import { WorkflowBuilderComponent } from './workflow-builder/workflow-builder';
 import { JobMonitorComponent } from './job-monitor/job-monitor';
@@ -479,7 +480,7 @@ function writeStoredConversationId(conversationId: string): void {
 
 @Component({
   selector: 'app-root',
-  imports: [GeminiSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent, SoftwareUninstallComponent],
+  imports: [GeminiSettingsComponent, BundleExecutionSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent, SoftwareUninstallComponent],
   styleUrls: ['./app.css', './dry-run-flow.css', './software-discovery.css'],
   templateUrl: './app.html',
 })
