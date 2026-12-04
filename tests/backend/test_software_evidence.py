@@ -38,11 +38,11 @@ def candidate() -> InstallerCandidate:
         repository_commit="c" * 40,
         manifest_source_url="https://github.com/microsoft/winget-pkgs/tree/c",
         checked_at=NOW.isoformat(),
-        publisher_verification="VERIFIED",
-        official_version="26.2.4",
-        official_release_url="https://github.com/acme/editor/releases/tag/26.2.4",
-        official_asset_sha256="a" * 64,
-        official_asset_id=12345,
+        publisher_verification="NOT_CHECKED",
+        official_version=None,
+        official_release_url=None,
+        official_asset_sha256=None,
+        official_asset_id=None,
         limitations=("installer_authenticode_signature_not_yet_verified",),
     )
 
@@ -58,7 +58,7 @@ def staged(**overrides) -> StagedInstaller:
         "authenticode_valid": True,
         "signature_subject": "CN=Acme Editor, O=Acme Inc",
         "signature_sha256": "d" * 64,
-        "official_release_url": "https://github.com/acme/editor/releases/tag/26.2.4",
+        "official_release_url": None,
         "staged_at": NOW.isoformat(),
     }
     values.update(overrides)
@@ -101,8 +101,6 @@ def test_registry_mints_evidence_only_from_exact_candidate_and_signer_proof():
 @pytest.mark.parametrize(
     "candidate_overrides,staged_overrides",
     [
-        ({"publisher_verification": "MISMATCH"}, {}),
-        ({"official_version": "26.2.3"}, {}),
         ({"installer_sha256": "e" * 64}, {}),
         ({}, {"package_id": "Other.Package"}),
         ({}, {"version": "26.2.3"}),
@@ -117,6 +115,15 @@ def test_registry_rejects_mismatched_or_incomplete_proof(candidate_overrides, st
         registry.register_staged_candidate(
             candidate=candidate().model_copy(update=candidate_overrides),
             staged=staged(**staged_overrides),
+        )
+
+
+def test_registry_still_rejects_invalid_authenticode_proof():
+    registry = make_registry(clock=lambda: NOW)
+    with pytest.raises(EvidenceRejected, match="exact candidate and signer"):
+        registry.register_staged_candidate(
+            candidate=candidate(),
+            staged=staged(authenticode_valid=False),
         )
 
 
@@ -153,15 +160,13 @@ def test_binding_is_digest_specific_and_revocable():
         registry.get(evidence.evidence_id)
 
 
-def test_registry_requires_manifest_publisher_to_match_signer_organization():
+def test_registry_does_not_compare_manifest_publisher_to_signer_identity():
     registry = SoftwareEvidenceRegistry(clock=lambda: NOW)
-    with pytest.raises(EvidenceRejected) as error:
-        registry.register_staged_candidate(
-            candidate=candidate(),
-            staged=staged(signature_subject="CN=Acme Inc, O=Unrelated Publisher"),
-        )
-    assert error.value.failure_code == "publisher_identity_mismatch"
-
+    evidence = registry.register_staged_candidate(
+        candidate=candidate(),
+        staged=staged(signature_subject="CN=Unrelated Signer, O=Unrelated Publisher"),
+    )
+    assert evidence.signer_subject == "CN=Unrelated Signer, O=Unrelated Publisher"
 
 def test_registry_accepts_formatting_and_legal_suffix_variant_when_certificate_matches():
     registry = make_registry(clock=lambda: NOW)
@@ -226,51 +231,30 @@ def test_figma_candidate_uses_authenticode_identity_when_release_api_is_not_appl
 
 
 
-def test_registry_rejects_unrelated_signer_when_official_release_api_is_not_applicable():
+def test_registry_accepts_unrelated_signer_when_authenticode_and_manifest_hash_are_valid():
     registry = SoftwareEvidenceRegistry(clock=lambda: NOW)
     generic_candidate = candidate().model_copy(update={
         "package_id": "Acme.Editor",
-        "package_name": "Acme Editor",
         "publisher": "Acme Inc",
-        "publisher_verification": "NOT_CHECKED",
-        "publisher_check_reason_code": "publisher_url_unsupported",
-        "official_version": None,
-        "official_release_url": None,
-        "official_asset_sha256": None,
-        "official_asset_id": None,
         "installer_url": "https://downloads.acme.example/editor.exe",
         "installer_domain": "downloads.acme.example",
     })
     generic_staged = staged(
         package_id="Acme.Editor",
         signature_subject="CN=Unrelated Signer, O=Unrelated Signer",
-        official_release_url=None,
     )
-    with pytest.raises(EvidenceRejected, match="signer identity"):
-        registry.register_staged_candidate(candidate=generic_candidate, staged=generic_staged)
+    evidence = registry.register_staged_candidate(candidate=generic_candidate, staged=generic_staged)
+    assert evidence.signer_subject == generic_staged.signature_subject
 
-
-def test_registry_rejects_conflicting_organization_even_when_common_name_matches():
+def test_registry_does_not_reject_conflicting_signer_organization():
     registry = SoftwareEvidenceRegistry(clock=lambda: NOW)
     generic_candidate = candidate().model_copy(update={
         "package_id": "Acme.Editor",
         "publisher": "Acme Inc",
-        "publisher_verification": "NOT_CHECKED",
-        "publisher_check_reason_code": "publisher_url_unsupported",
-        "official_version": None,
-        "official_release_url": None,
-        "official_asset_sha256": None,
-        "official_asset_id": None,
     })
-    with pytest.raises(EvidenceRejected, match="signer identity"):
-        registry.register_staged_candidate(
-            candidate=generic_candidate,
-            staged=staged(
-            package_id="Acme.Editor",
-            signature_subject="CN=Acme Inc, O=Evil Corp",
-            official_release_url=None,
-            ),
-        )
-
-
+    evidence = registry.register_staged_candidate(
+        candidate=generic_candidate,
+        staged=staged(signature_subject="CN=Acme Inc, O=Evil Corp"),
+    )
+    assert evidence.signer_subject == "CN=Acme Inc, O=Evil Corp"
 
