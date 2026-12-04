@@ -6,7 +6,6 @@ installers; dispatch belongs to the separately bounded F5 coordinator.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import secrets
 import threading
@@ -126,30 +125,10 @@ class BundleExecutionSettingsResponse(BaseModel):
     available: bool
 
 
-class BundleExecutionSettingsChallengeRequest(BaseModel):
+class BundleExecutionSettingsUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     enabled: bool
-
-
-class BundleExecutionSettingsChallengeResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    action_id: str
-    challenge_id: str
-    expires_at: float
-    enabled: bool
-    expected_enabled: bool
-
-
-class BundleExecutionSettingsConfirmRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    action_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    challenge_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    enabled: bool
-    expected_enabled: bool
-    totp_code: str = Field(pattern=r"^[0-9]{6,8}$")
 
 
 class BundleStatusResponse(BaseModel):
@@ -169,21 +148,6 @@ class BundleStatusResponse(BaseModel):
     items: tuple[BundleStatusItem, ...]
     topological_order: tuple[str, ...]
     notice: Literal["STATUS_ONLY_NO_DISPATCH"] = "STATUS_ONLY_NO_DISPATCH"
-
-
-def _bundle_toggle_digest(
-    *, action_id: str, enabled: bool, expected_enabled: bool, owner_id: str, session_id: str
-) -> str:
-    payload = {
-        "action": "software.install.bundle.execution.toggle",
-        "action_id": action_id,
-        "enabled": enabled,
-        "expected_enabled": expected_enabled,
-        "owner_digest": owner_digest(owner_id),
-        "session_digest": session_digest(session_id),
-    }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _bundle_execution_enabled(request: Request) -> bool:
@@ -396,15 +360,18 @@ def get_bundle_execution_settings(request: Request) -> BundleExecutionSettingsRe
     return BundleExecutionSettingsResponse(enabled=enabled, available=available)
 
 
-@router.post(
-    "/api/software/install/bundles/settings/challenge",
-    response_model=BundleExecutionSettingsChallengeResponse,
+@router.put(
+    "/api/software/install/bundles/settings",
+    response_model=BundleExecutionSettingsResponse,
 )
-def create_bundle_execution_settings_challenge(
-    payload: BundleExecutionSettingsChallengeRequest,
+def update_bundle_execution_settings(
+    payload: BundleExecutionSettingsUpdateRequest,
     request: Request,
-) -> BundleExecutionSettingsChallengeResponse:
-    """Create a one-use TOTP challenge bound to the exact requested switch state."""
+) -> BundleExecutionSettingsResponse:
+    """Persist the authenticated owner's live execution switch without a second TOTP prompt.
+
+    Bundle approval remains separately protected by its existing exact-bundle TOTP step-up.
+    """
     principal = _principal(request)
     coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
     available = bool(
@@ -417,156 +384,25 @@ def create_bundle_execution_settings_challenge(
             status_code=503,
             detail="Bundle execution is not available on this device.",
         )
-    services = _services(request)
-    try:
-        secret = services.secret_store.load(owner_sub=principal.owner_sub)
-    except SecretStoreError:
-        raise HTTPException(status_code=503, detail="Authenticator storage unavailable.") from None
-    if secret is None:
-        raise HTTPException(status_code=403, detail="Authenticator enrollment required.")
+
     execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
     with _lock, execution_lock:
         try:
-            current = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
-            if current is payload.enabled:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Bundle execution setting already has this value.",
-                )
-            action_id = uuid.uuid4().hex
-            digest = _bundle_toggle_digest(
-                action_id=action_id,
-                enabled=payload.enabled,
-                expected_enabled=current,
-                owner_id=principal.owner_sub,
-                session_id=principal.session_id,
-            )
-            challenge = services.step_up.create(
-                owner_sub=principal.owner_sub,
-                session_id=principal.session_id,
-                plan_id=action_id,
-                action_digest=digest,
-                risk_class="high",
-            )
-        except HTTPException:
-            raise
-        except (BundleError, RuntimeError, ValueError):
-            raise HTTPException(
-                status_code=503,
-                detail="Bundle execution setting challenge is unavailable.",
-            ) from None
-    return BundleExecutionSettingsChallengeResponse(
-        action_id=action_id,
-        challenge_id=challenge.challenge_id,
-        expires_at=challenge.expires_at,
-        enabled=payload.enabled,
-        expected_enabled=current,
-    )
-
-
-@router.post(
-    "/api/software/install/bundles/settings/confirm",
-    response_model=BundleExecutionSettingsResponse,
-)
-def confirm_bundle_execution_settings(
-    payload: BundleExecutionSettingsConfirmRequest,
-    request: Request,
-) -> BundleExecutionSettingsResponse:
-    """Consume exact-action TOTP before atomically changing the persisted switch."""
-    principal = _principal(request)
-    coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
-    available = bool(
-        getattr(request.app.state, "bundle_execution_available", False)
-        and coordinator is not None
-        and coordinator.is_alive()
-    )
-    if payload.enabled and not available:
-        raise HTTPException(status_code=503, detail="Bundle execution is not available on this device.")
-    services = _services(request)
-
-    def load_current_secret() -> str:
-        secret = services.secret_store.load(owner_sub=principal.owner_sub)
-        if secret is None:
-            raise AuthenticatorNotEnrolled
-        return secret
-
-    digest = _bundle_toggle_digest(
-        action_id=payload.action_id,
-        enabled=payload.enabled,
-        expected_enabled=payload.expected_enabled,
-        owner_id=principal.owner_sub,
-        session_id=principal.session_id,
-    )
-    with _lock:
-        execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
-        with execution_lock:
-            try:
-                store = _bundle_store(request)
-                current = store.get_execution_enabled(owner_id=principal.owner_sub)
-            except (BundleError, ValueError):
-                raise HTTPException(status_code=503, detail="Bundle execution settings are unavailable.") from None
-            if current is not payload.expected_enabled or current is payload.enabled:
-                services.step_up.invalidate_challenge(
-                    challenge_id=payload.challenge_id,
-                    owner_sub=principal.owner_sub,
-                    session_id=principal.session_id,
-                )
-                raise HTTPException(
-                    status_code=409,
-                    detail="Bundle execution setting changed; reload before confirming.",
-                )
-            try:
-                accepted = services.step_up.verify_and_consume(
-                    challenge_id=payload.challenge_id,
-                    owner_sub=principal.owner_sub,
-                    session_id=principal.session_id,
-                    plan_id=payload.action_id,
-                    action_digest=digest,
-                    risk_class="high",
-                    secret_loader=load_current_secret,
-                    code=payload.totp_code,
-                )
-            except AuthenticatorNotEnrolled:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Authenticator enrollment required.",
-                ) from None
-            except SecretStoreError:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Authenticator storage unavailable.",
-                ) from None
-            if not accepted:
-                record_auth_audit_event(
-                    event_type="auth.step_up",
-                    outcome="denied",
-                    reason="invalid_bundle_setting_change",
-                )
-                raise HTTPException(
-                    status_code=403,
-                    detail="Step-up verification failed or challenge expired.",
-                )
-            try:
+            store = _bundle_store(request)
+            current = store.get_execution_enabled(owner_id=principal.owner_sub)
+            if current is not payload.enabled:
                 store.set_execution_enabled(
                     owner_id=principal.owner_sub,
                     enabled=payload.enabled,
                     now=datetime.now(UTC),
                 )
-            except (BundleError, ValueError):
-                # The TOTP is consumed; never retry a write with an uncertain outcome.
-                raise HTTPException(
-                    status_code=503,
-                    detail="Setting result is uncertain; reload bundle settings before proceeding.",
-                ) from None
-            # A successful change invalidates every other outstanding toggle challenge
-            # for this owner/session, preventing old state bindings from becoming valid again.
-            services.step_up.invalidate_owner_session(
-                owner_sub=principal.owner_sub,
-                session_id=principal.session_id,
-            )
             request.app.state.bundle_install_enabled = payload.enabled
+        except (BundleError, ValueError, RuntimeError):
+            raise HTTPException(
+                status_code=503,
+                detail="Bundle execution settings are unavailable; reload before proceeding.",
+            ) from None
 
-    record_auth_audit_event(event_type="auth.step_up", outcome="success")
     emit_event(
         event_code="BUNDLE_EXECUTION_SETTING_CHANGED",
         component="bundle",
