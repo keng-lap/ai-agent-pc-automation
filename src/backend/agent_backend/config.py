@@ -76,7 +76,7 @@ class Settings:
     app_session_ttl_seconds: int | None = None
     authenticator_secret_path: Path | None = None
     job_store_path: Path | None = None
-    bundle_install_enabled: bool = True
+    bundle_install_enabled: bool = False
 
     @property
     def auth_enabled(self) -> bool:
@@ -195,10 +195,9 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
             "authenticator_secret_path": secret_path,
         }
 
-    # P6-612 live execution is enabled automatically when complete owner authentication is configured.
-    # Existing BUNDLE_INSTALL_ENABLED values in .env are intentionally ignored; exact bundle TOTP,
-    # release/publisher checks, and the non-elevated worker remain mandatory.
-    bundle_install_enabled = auth_configured
+    # Live bundle execution is an explicit, persisted in-app setting. It is OFF
+    # by default; changing it requires an owner/session-bound one-use TOTP step-up.
+    bundle_install_enabled = False
 
     return Settings(
         app_env=os.environ.get("APP_ENV", "development").strip(),
