@@ -18,6 +18,17 @@ describe('ChatApi multi-source discovery', () => {
 
   afterEach(() => http.verify());
 
+  it('updates the live bundle switch directly without a TOTP challenge request', () => {
+    api.setBundleExecutionSettings(true).subscribe((result) => {
+      expect(result).toEqual({ enabled: true, available: true });
+    });
+
+    const request = http.expectOne('/api/software/install/bundles/settings');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ enabled: true });
+    request.flush({ enabled: true, available: true });
+  });
+
   it('posts the query and explicit Node.js intent to search-all', () => {
     api.searchSoftwareAcrossSources('  express  ', true).subscribe();
 

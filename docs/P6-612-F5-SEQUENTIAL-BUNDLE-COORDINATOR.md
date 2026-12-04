@@ -41,7 +41,7 @@ The owner-scoped live-execution setting is persisted in the protected local bund
 
 The coordinator starts on Windows when owner authentication is configured, even while the switch is OFF, so the application can expose an available control. Before reserving a new child, the coordinator reads the persisted switch. The worker independently re-reads the persisted switch before claiming a queued bundle job. Both checks are serialized with setting changes under one process lock; storage errors fail closed.
 
-Changing the switch in either direction requires a fresh one-use TOTP step-up bound to the exact target value, prior setting, owner, and current session. This is separate from the one-use TOTP approval for each immutable bundle. Bundle approval and confirmation are rejected unless the persisted switch is ON and the coordinator is available.
+The authenticated owner can change the switch immediately in either direction without a separate TOTP prompt. This switch only gates new dispatch; it does not approve a bundle. Each immutable bundle still requires its own one-use TOTP approval. Bundle approval and confirmation are rejected unless the persisted switch is ON and the coordinator is available.
 
 Turning OFF prevents new child dispatch and queued bundle-job claims. A child already claimed by the worker is not force-cancelled and completes under the existing bounded execution/verification contract. Turning ON again allows eligible pending work to continue; FAILED and UNKNOWN items are not retried, dependent items remain blocked, and no rollback is performed.
 

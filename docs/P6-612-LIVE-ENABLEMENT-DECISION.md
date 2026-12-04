@@ -6,11 +6,11 @@
 
 The Product Owner separately authorizes real P6-612 bundle installation only when the authenticated owner explicitly turns ON the in-app control. This is the separate capability enablement approval required by `docs/PHASE-6.md`; it is not implied by the A4 review exception. The setting is **OFF by default** and is persisted in the protected local bundle database, scoped to the authenticated owner. No `.env` edit or manual PowerShell authorization step is required.
 
-Changing the setting requires a fresh, one-use TOTP step-up challenge bound to the exact requested value, owner, and current session. This setting-change TOTP is separate from the one-use TOTP approval required for each immutable bundle. When the switch is ON, only bundles that have passed their existing exact bundle approval and per-child release/publisher verification may dispatch.
+The authenticated owner can change the in-app switch immediately without a separate TOTP prompt. This switch only controls whether new Bundle work may dispatch; it does not approve a Bundle. Each immutable Bundle still requires its own one-use TOTP approval bound to its exact digest, owner, and session. When the switch is ON, only bundles that have passed their existing exact bundle approval and per-child release/publisher verification may dispatch.
 
 When the switch is turned OFF, the coordinator stops dispatching new bundle children and the install worker refuses to claim queued bundle jobs. A child already claimed by the worker is not force-cancelled; it completes under its existing bounded execution and verification contract. Turning the switch ON again resumes eligible approved work without retrying FAILED or UNKNOWN items.
 
-The legacy `BUNDLE_INSTALL_ENABLED` environment variable is ignored. The backend remains authoritative: frontend visibility or disabled controls are not an authorization boundary. If protected settings storage, authentication, TOTP, or the coordinator is unavailable, enabling fails closed.
+The legacy `BUNDLE_INSTALL_ENABLED` environment variable is ignored. The backend remains authoritative: frontend visibility or disabled controls are not an authorization boundary. If protected settings storage, authentication, or the coordinator is unavailable, enabling fails closed. TOTP remains mandatory for each Bundle approval.
 
 The following controls remain mandatory:
 

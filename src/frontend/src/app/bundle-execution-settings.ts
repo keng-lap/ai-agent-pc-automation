@@ -1,5 +1,5 @@
 import { Component, Input, inject, signal } from '@angular/core';
-import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiLanguage } from './chat/chat-api';
+import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
 
 @Component({
   selector: 'app-bundle-execution-settings',
@@ -34,40 +34,6 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
         </button>
       </div>
 
-      @if (challenge(); as pending) {
-        <div class="confirmation" aria-labelledby="bundle-toggle-confirm-title">
-          <h3 id="bundle-toggle-confirm-title">
-            {{ pending.enabled
-              ? (isThai() ? 'ยืนยันเปิดการติดตั้งจริง' : 'Confirm live installation')
-              : (isThai() ? 'ยืนยันปิดการติดตั้งจริง' : 'Confirm turning live installation off') }}
-          </h3>
-          <p>{{ pending.enabled
-            ? (isThai() ? 'เมื่อเปิดแล้ว Bundle ที่ผ่านการอนุมัติและตรวจสอบครบจะเริ่มติดตั้งตามลำดับ' : 'Verified and approved bundles may begin sequential installation.')
-            : (isThai() ? 'ระบบจะหยุดส่งรายการใหม่ รายการที่เริ่มทำงานแล้วจะไม่ถูกยกเลิกกลางคัน' : 'No new bundle item will be dispatched. An item already in progress will not be force-cancelled.') }}</p>
-          <label for="bundle-toggle-totp">{{ isThai() ? 'รหัส Authenticator (TOTP)' : 'Authenticator code (TOTP)' }}</label>
-          <input
-            id="bundle-toggle-totp"
-            type="text"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            maxlength="8"
-            [value]="totpCode()"
-            [disabled]="busy()"
-            (input)="setTotp($any($event.target).value)"
-            [placeholder]="isThai() ? 'กรอกรหัส 6 หลัก' : 'Enter your 6-digit code'"
-          />
-          <div class="actions">
-            <button type="button" class="primary" [disabled]="busy() || !validTotp()" (click)="confirmToggle()">
-              {{ busy() ? (isThai() ? 'กำลังยืนยัน...' : 'Confirming...') : (isThai() ? 'ยืนยันด้วย TOTP' : 'Confirm with TOTP') }}
-            </button>
-            <button type="button" class="secondary" [disabled]="busy()" (click)="cancelToggle()">
-              {{ isThai() ? 'ยกเลิก' : 'Cancel' }}
-            </button>
-          </div>
-          <small class="expiry">{{ isThai() ? 'คำขอยืนยันหมดอายุภายใน 2 นาที' : 'This confirmation expires in 2 minutes.' }}</small>
-        </div>
-      }
-
       @if (!loading() && !available() && !enabled()) {
         <button type="button" class="secondary retry" [disabled]="busy()" (click)="retryLoad()">
           {{ isThai() ? 'ลองอ่านสถานะอีกครั้ง' : 'Retry status check' }}
@@ -77,8 +43,8 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
       @if (message()) { <p class="feedback" role="status" aria-live="polite">{{ message() }}</p> }
       <p class="safety-note">
         {{ isThai()
-          ? 'การเปลี่ยนสวิตช์ต้องยืนยัน TOTP ทุกครั้ง และแต่ละ Bundle ยังต้องอนุมัติด้วย TOTP แยกต่างหาก พร้อมตรวจสอบ Publisher/Release ตามเดิม'
-          : 'Every switch change requires TOTP. Each bundle still requires its own TOTP approval and existing publisher/release verification.' }}
+          ? 'กดเปิดหรือปิดได้ทันที แต่ละ Bundle ยังต้องอนุมัติด้วย TOTP แยกต่างหาก พร้อมตรวจสอบ Publisher/Release ตามเดิม'
+          : 'The switch changes immediately. Each bundle still requires its own TOTP approval and existing publisher/release verification.' }}
       </p>
     </section>
   `,
@@ -103,18 +69,6 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
     .switch[aria-checked=true] .switch-track{background:#285d50}
     .switch-thumb{width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s ease}
     .switch[aria-checked=true] .switch-thumb{transform:translateX(20px)}
-    .confirmation{margin-top:14px;padding:14px;border-left:3px solid #a77b36;background:var(--active,#f1f5f2)}
-    h3{margin:0;font-size:13px}
-    .confirmation p,.safety-note{font-size:11px;line-height:1.6;color:var(--muted,#66756e)}
-    .confirmation p{margin:6px 0 12px}
-    label{display:block;margin-bottom:6px;font-size:11px;font-weight:700}
-    input{box-sizing:border-box;width:100%;max-width:260px;padding:10px 11px;border:1px solid var(--line-strong,#cbd7d0);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:14px;letter-spacing:.12em}
-    .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-    .actions button{padding:9px 12px;border:1px solid transparent;border-radius:7px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
-    .primary{background:#285d50;color:#fff}
-    .secondary{border-color:var(--line,#dfe8e3)!important;background:var(--surface,#fff);color:var(--ink,#1d302d)}
-    .actions button:disabled{opacity:.5;cursor:not-allowed}
-    .expiry{display:block;margin-top:8px;color:var(--muted,#71817b);font-size:10px}
     .feedback{margin:10px 0 0;font-size:11px;line-height:1.5}
     .retry{margin-top:10px;padding:8px 11px;border:1px solid var(--line,#dfe8e3);border-radius:7px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .error{color:#b54747}
@@ -131,8 +85,6 @@ export class BundleExecutionSettingsComponent {
   protected readonly available = signal(false);
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
-  protected readonly challenge = signal<BundleExecutionSettingsChallenge | null>(null);
-  protected readonly totpCode = signal('');
   protected readonly error = signal('');
   protected readonly message = signal('');
 
@@ -142,8 +94,8 @@ export class BundleExecutionSettingsComponent {
     if (this.loading()) {
       return this.isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Reading status from the backend...';
     }
-    if (this.busy() && !this.challenge()) {
-      return this.isThai() ? 'กำลังสร้างคำขอยืนยัน...' : 'Preparing the confirmation...';
+    if (this.busy()) {
+      return this.isThai() ? 'กำลังบันทึกการตั้งค่า...' : 'Saving setting...';
     }
     if (!this.available()) {
       if (this.enabled()) {
@@ -163,8 +115,6 @@ export class BundleExecutionSettingsComponent {
   }
 
   protected isThai(): boolean { return this.language === 'th'; }
-  protected validTotp(): boolean { return /^[0-9]{6,8}$/.test(this.totpCode()); }
-
   protected requestToggle(): void {
     if (this.busy() || this.loading()) return;
     const target = !this.enabled();
@@ -172,42 +122,19 @@ export class BundleExecutionSettingsComponent {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
-    this.api.createBundleExecutionSettingsChallenge(target).subscribe({
-      next: (result) => {
-        this.challenge.set(result);
-        this.totpCode.set('');
-        this.busy.set(false);
-      },
-      error: () => {
-        this.error.set(this.isThai() ? 'สร้างคำขอยืนยันไม่ได้ กรุณาตรวจสอบการเข้าสู่ระบบและ Authenticator' : 'Could not create the confirmation. Check sign-in and authenticator status.');
-        this.busy.set(false);
-        this.load();
-      },
-    });
-  }
-
-  protected setTotp(value: string): void { this.totpCode.set(value.replace(/[^0-9]/g, '').slice(0, 8)); }
-
-  protected confirmToggle(): void {
-    const pending = this.challenge();
-    if (!pending || this.busy() || !this.validTotp()) return;
-    this.busy.set(true);
-    this.error.set('');
-    this.api.confirmBundleExecutionSettings(pending.action_id, pending.challenge_id, pending.enabled, pending.expected_enabled, this.totpCode()).subscribe({
+    this.api.setBundleExecutionSettings(target).subscribe({
       next: (result) => {
         this.enabled.set(result.enabled);
         this.available.set(result.available);
-        this.challenge.set(null);
-        this.totpCode.set('');
         this.message.set(this.isThai()
           ? (result.enabled ? 'เปิดการติดตั้งจริงแล้ว' : 'ปิดการติดตั้งจริงแล้ว')
           : (result.enabled ? 'Live installation enabled.' : 'Live installation disabled.'));
         this.busy.set(false);
       },
       error: () => {
-        this.challenge.set(null);
-        this.totpCode.set('');
-        this.error.set(this.isThai() ? 'ยืนยันไม่สำเร็จ คำขออาจหมดอายุหรือสถานะเปลี่ยนแล้ว กรุณาโหลดสถานะใหม่และขอรหัสยืนยันอีกครั้ง' : 'Confirmation failed, expired, or the setting changed. Reload the status and request a new challenge.');
+        this.error.set(this.isThai()
+          ? 'บันทึกการตั้งค่าไม่สำเร็จ ระบบจะไม่เปลี่ยนสถานะจนกว่าจะตรวจสอบจาก Backend ได้'
+          : 'Could not save the setting. The switch remains unchanged until the backend confirms it.');
         this.busy.set(false);
         this.load();
       },
@@ -219,13 +146,6 @@ export class BundleExecutionSettingsComponent {
     this.error.set('');
     this.message.set('');
     this.load();
-  }
-
-  protected cancelToggle(): void {
-    if (this.busy()) return;
-    this.challenge.set(null);
-    this.totpCode.set('');
-    this.error.set('');
   }
 
   private load(): void {

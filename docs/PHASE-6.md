@@ -200,7 +200,7 @@ The exception is specific to P6-612 and does not waive independent review for an
 
 The Product Owner separately authorizes real P6-612 bundle installation when the authenticated owner explicitly turns ON the in-app live-execution switch. This is the separate capability enablement approval required above; it does not derive from or expand the A4 review exception.
 
-The switch is OFF by default, persisted per owner, and changing it in either direction requires a fresh one-use TOTP step-up bound to the exact requested value, owner, and session. Each immutable bundle continues to require its own separate one-use TOTP approval and all existing package release/publisher verification. Turning OFF prevents new bundle dispatch and queued bundle-job claims; an already-claimed child is not force-cancelled. No environment-variable or PowerShell authorization step is used.
+The switch is OFF by default and persisted per owner. The authenticated owner can turn it ON or OFF immediately without a separate TOTP prompt; this only enables or pauses dispatch and does not approve any Bundle. Each immutable bundle continues to require its own separate one-use TOTP approval and all existing package release/publisher verification. Turning OFF prevents new bundle dispatch and queued bundle-job claims; an already-claimed child is not force-cancelled. No environment-variable or PowerShell authorization step is used.
 
 This approval is limited to P6-612 Bundle Install. It does not enable other capabilities, bypass trust checks, grant elevation, or waive any existing execution safety control. See `docs/P6-612-LIVE-ENABLEMENT-DECISION.md`.
 
