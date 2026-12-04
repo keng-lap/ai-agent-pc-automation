@@ -356,6 +356,10 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
             self.invalidated.append(kwargs)
             return True
 
+        def invalidate_owner_session(self, **kwargs):
+            self.invalidated.append({"owner_session": kwargs})
+            return 1
+
         def verify_and_consume(self, **kwargs):
             self.verified.append(kwargs)
             assert kwargs["secret_loader"]() == "totp-secret"
@@ -563,6 +567,7 @@ def test_bundle_execution_switch_requires_exact_totp_and_persists_setting(monkey
     assert store.enabled is True
     assert app_state.bundle_install_enabled is True
     assert step_up.verified[0]["action_digest"] == step_up.created[0]["action_digest"]
+    assert step_up.invalidated[-1] == {"owner_session": {"owner_sub": owner, "session_id": session}}
 
     status = api.get_bundle_execution_settings(request)
     assert status.enabled is True
