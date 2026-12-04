@@ -76,7 +76,7 @@ Use the Node and Python versions pinned in the workflow (currently Node 24 and P
   and
   `python -m pytest tests/backend/test_software_catalog_windows.py -q`.
 - `windows-process-containment.yml`: install `src/backend[dev]`; run `python -m ruff check --select F src/backend/agent_backend tests/backend`; run the workflow's listed pytest files, PowerShell AST parsing, Ruff, `py_compile`, and acceptance-script CLI smoke checks. Read this workflow and execute its current commands exactly when it applies.
-- `windows-publisher-trust.yml`: create a Python virtual environment, install `src/backend[dev]`, and run `scripts/acceptance/P6-609-C/verify_generic_publishers.ps1` in Windows PowerShell.
+- `windows-installer-integrity.yml`: create a Python virtual environment, install `src/backend[dev]`, and run `scripts/acceptance/P6-609-C/verify_installer_integrity.ps1` in Windows PowerShell. This verifies manifest SHA-256 and Authenticode integrity only; it must not perform Publisher Verification.
 - `windows-real-install-frontend.yml`: in `src/frontend`, run `npm ci`, `npm test -- --watch=false`, and `npm run build`.
 - `windows-winget-adapter.yml`: install `src/backend[dev]` and run
   `python -m pytest tests/backend/test_winget_adapter.py tests/backend/test_winget_execution.py -q`.
