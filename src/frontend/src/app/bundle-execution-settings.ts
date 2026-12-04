@@ -136,6 +136,9 @@ export class BundleExecutionSettingsComponent {
     if (this.loading()) {
       return this.isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Reading status from the backend...';
     }
+    if (this.busy() && !this.challenge()) {
+      return this.isThai() ? 'กำลังสร้างคำขอยืนยัน...' : 'Preparing the confirmation...';
+    }
     if (!this.available()) {
       if (this.enabled()) {
         return this.isThai()
