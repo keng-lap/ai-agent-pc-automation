@@ -13,7 +13,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
           <p class="description">{{ isThai() ? 'เปิดหรือหยุดการส่งรายการติดตั้งจาก Bundle ได้ที่นี่' : 'Control whether approved bundles may dispatch installation jobs.' }}</p>
         </div>
         <span class="state" [class.state-on]="enabled() && available()" [class.state-unavailable]="!available()">
-          {{ !available() ? (isThai() ? 'ไม่พร้อมใช้งาน' : 'Unavailable') : (enabled() ? 'ON' : 'OFF') }}
+          {{ !available() ? (enabled() ? (isThai() ? 'ON · ไม่พร้อม' : 'ON · Unavailable') : (isThai() ? 'ไม่พร้อมใช้งาน' : 'Unavailable')) : (enabled() ? 'ON' : 'OFF') }}
         </span>
       </header>
 
@@ -32,7 +32,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
           role="switch"
           [attr.aria-checked]="enabled() && available()"
           [attr.aria-label]="isThai() ? 'เปิดหรือปิดการติดตั้งจริงของ Bundle' : 'Toggle live bundle installation'"
-          [disabled]="loading() || busy() || !available()"
+          [disabled]="loading() || busy() || (!available() && !enabled())"
           (click)="requestToggle()">
           <span class="switch-track"><span class="switch-thumb"></span></span>
         </button>
@@ -140,8 +140,9 @@ export class BundleExecutionSettingsComponent {
   protected validTotp(): boolean { return /^[0-9]{6,8}$/.test(this.totpCode()); }
 
   protected requestToggle(): void {
-    if (this.busy() || this.loading() || !this.available()) return;
+    if (this.busy() || this.loading()) return;
     const target = !this.enabled();
+    if (target && !this.available()) return;
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
@@ -166,7 +167,7 @@ export class BundleExecutionSettingsComponent {
     if (!pending || this.busy() || !this.validTotp()) return;
     this.busy.set(true);
     this.error.set('');
-    this.api.confirmBundleExecutionSettings(pending.action_id, pending.challenge_id, pending.enabled, this.totpCode()).subscribe({
+    this.api.confirmBundleExecutionSettings(pending.action_id, pending.challenge_id, pending.enabled, pending.expected_enabled, this.totpCode()).subscribe({
       next: (result) => {
         this.enabled.set(result.enabled);
         this.available.set(result.available);
@@ -178,7 +179,7 @@ export class BundleExecutionSettingsComponent {
         this.busy.set(false);
       },
       error: () => {
-        this.error.set(this.isThai() ? 'ยืนยันไม่สำเร็จหรือคำขอหมดอายุ กรุณาโหลดสถานะใหม่ก่อนลองอีกครั้ง' : 'Confirmation failed or expired. Reload the status before trying again.');
+        this.error.set(this.isThai() ? 'ยืนยันไม่สำเร็จ คำขออาจหมดอายุหรือสถานะเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่ก่อนลองอีกครั้ง' : 'Confirmation failed, expired, or the setting changed. Reload before trying again.');
         this.busy.set(false);
         this.load();
       },
