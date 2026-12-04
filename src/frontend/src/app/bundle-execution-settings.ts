@@ -20,15 +20,7 @@ import { ChatApi, BundleExecutionSettings, BundleExecutionSettingsChallenge, UiL
       <div class="control-row">
         <div class="control-copy">
           <strong>{{ isThai() ? 'อนุญาตให้ Bundle เริ่มติดตั้งจริง' : 'Allow live bundle installation' }}</strong>
-          <small>{{ loading()
-            ? (isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Reading status from the backend...')
-            : (!available()
-              ? (enabled()
-                ? (isThai() ? 'ตั้งค่าเปิดอยู่ แต่ Coordinator ยังไม่พร้อม ระบบจึงยังไม่ส่งรายการติดตั้ง' : 'The setting is ON, but the coordinator is unavailable; no items can dispatch.')
-                : (isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.'))
-              : (enabled()
-                ? (isThai() ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้' : 'Approved bundles may dispatch installation items.')
-                : (isThai() ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle' : 'Bundle items will not be dispatched.')) }}</small>
+          <small>{{ controlDescription() }}</small>
         </div>
         <button
           type="button"
@@ -139,6 +131,27 @@ export class BundleExecutionSettingsComponent {
   protected readonly message = signal('');
 
   constructor() { this.load(); }
+
+  protected controlDescription(): string {
+    if (this.loading()) {
+      return this.isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Reading status from the backend...';
+    }
+    if (!this.available()) {
+      if (this.enabled()) {
+        return this.isThai()
+          ? 'ตั้งค่าเปิดอยู่ แต่ Coordinator ยังไม่พร้อม ระบบจึงยังไม่ส่งรายการติดตั้ง'
+          : 'The setting is ON, but the coordinator is unavailable; no items can dispatch.';
+      }
+      return this.isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.';
+    }
+    return this.enabled()
+      ? (this.isThai()
+        ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้'
+        : 'Approved bundles may dispatch installation items.')
+      : (this.isThai()
+        ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle'
+        : 'Bundle items will not be dispatched.');
+  }
 
   protected isThai(): boolean { return this.language === 'th'; }
   protected validTotp(): boolean { return /^[0-9]{6,8}$/.test(this.totpCode()); }
