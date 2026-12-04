@@ -377,17 +377,16 @@ def get_bundle_execution_settings(request: Request) -> BundleExecutionSettingsRe
     """Read the persisted owner-scoped live execution switch."""
     principal = _principal(request)
     execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
-    with _lock:
-        with execution_lock:
-            try:
-                enabled = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
-            except (BundleError, ValueError):
-                raise HTTPException(
-                    status_code=503,
-                    detail="Bundle execution settings are unavailable.",
-                ) from None
-            # Reconcile the cached runtime gate only after a successful protected read.
-            request.app.state.bundle_install_enabled = enabled
+    with _lock, execution_lock:
+        try:
+            enabled = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
+        except (BundleError, ValueError):
+            raise HTTPException(
+                status_code=503,
+                detail="Bundle execution settings are unavailable.",
+            ) from None
+        # Reconcile the cached runtime gate only after a successful protected read.
+        request.app.state.bundle_install_enabled = enabled
     coordinator = getattr(request.app.state, "bundle_coordinator_thread", None)
     available = bool(
         getattr(request.app.state, "bundle_execution_available", False)
@@ -426,37 +425,36 @@ def create_bundle_execution_settings_challenge(
     if secret is None:
         raise HTTPException(status_code=403, detail="Authenticator enrollment required.")
     execution_lock = getattr(request.app.state, "bundle_execution_lock", _lock)
-    with _lock:
-        with execution_lock:
-            try:
-                current = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
-                if current is payload.enabled:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="Bundle execution setting already has this value.",
-                    )
-                action_id = uuid.uuid4().hex
-                digest = _bundle_toggle_digest(
-                    action_id=action_id,
-                    enabled=payload.enabled,
-                    expected_enabled=current,
-                    owner_id=principal.owner_sub,
-                    session_id=principal.session_id,
-                )
-                challenge = services.step_up.create(
-                    owner_sub=principal.owner_sub,
-                    session_id=principal.session_id,
-                    plan_id=action_id,
-                    action_digest=digest,
-                    risk_class="high",
-                )
-            except HTTPException:
-                raise
-            except (BundleError, RuntimeError, ValueError):
+    with _lock, execution_lock:
+        try:
+            current = _bundle_store(request).get_execution_enabled(owner_id=principal.owner_sub)
+            if current is payload.enabled:
                 raise HTTPException(
-                    status_code=503,
-                    detail="Bundle execution setting challenge is unavailable.",
-                ) from None
+                    status_code=409,
+                    detail="Bundle execution setting already has this value.",
+                )
+            action_id = uuid.uuid4().hex
+            digest = _bundle_toggle_digest(
+                action_id=action_id,
+                enabled=payload.enabled,
+                expected_enabled=current,
+                owner_id=principal.owner_sub,
+                session_id=principal.session_id,
+            )
+            challenge = services.step_up.create(
+                owner_sub=principal.owner_sub,
+                session_id=principal.session_id,
+                plan_id=action_id,
+                action_digest=digest,
+                risk_class="high",
+            )
+        except HTTPException:
+            raise
+        except (BundleError, RuntimeError, ValueError):
+            raise HTTPException(
+                status_code=503,
+                detail="Bundle execution setting challenge is unavailable.",
+            ) from None
     return BundleExecutionSettingsChallengeResponse(
         action_id=action_id,
         challenge_id=challenge.challenge_id,
