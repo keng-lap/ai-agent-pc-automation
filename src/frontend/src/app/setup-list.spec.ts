@@ -124,6 +124,37 @@ describe('SetupListComponent', () => {
     expect(api.revokeSoftwareInstallProposal).toHaveBeenCalledWith('1'.repeat(32));
     expect(api.createSoftwareBundleApproval).not.toHaveBeenCalled();
     expect(component.approvalChallenge()).toBeNull();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('สร้างคำขออนุมัติชุดไม่สำเร็จ');
+  });
+
+  it('unlocks the list only after the backend confirms that the challenge expired', () => {
+    const component = fixture.componentInstance as any;
+    const resolvedRow = (key: number, name: string) => ({
+      key, proposal: { ...proposal, name }, status: 'RESOLVED', secondaryCandidates: [],
+      versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user',
+      result: resolvedResponse, dependsOn: [],
+    });
+    component.rows.set([resolvedRow(1, 'DBeaver'), resolvedRow(2, 'VS Code')]);
+    component.reviewList();
+    component.createBundleApproval();
+    component.setTotpCode('123456');
+    api.confirmSoftwareBundleApproval.mockReturnValueOnce(throwError(() => new Error('expired challenge')));
+    api.getSoftwareBundleStatus.mockReturnValueOnce(of({
+      bundle_id: '3'.repeat(32), bundle_digest: 'd'.repeat(64), state: 'EXPIRED',
+      execution_state: null, current_item_id: null, created_at: '2026-12-03T00:00:00Z',
+      expires_at: '2026-12-03T01:00:00Z', approved_at: null, items: [{}, {}],
+      topological_order: [], notice: 'STATUS_ONLY_NO_DISPATCH',
+    }));
+
+    component.confirmBundleApproval();
+
+    expect(api.getSoftwareBundleStatus).toHaveBeenCalledWith('3'.repeat(32));
+    expect(component.approvalChallenge()).toBeNull();
+    expect(component.locked()).toBe(false);
+    expect(component.reviewedRevision()).toBe(-1);
+    expect(api.revokeSoftwareInstallProposal).toHaveBeenCalledWith('1'.repeat(32));
+    expect(api.revokeSoftwareInstallProposal).toHaveBeenCalledWith('2'.repeat(32));
   });
 
   it('creates one immutable bundle challenge and confirms one TOTP for all resolved programs', () => {
