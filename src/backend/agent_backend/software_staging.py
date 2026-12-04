@@ -193,6 +193,16 @@ class InstallerStager:
     def stage(self, candidate: InstallerCandidate, *, staging_root: Path) -> StagedInstaller:
         if not isinstance(candidate, InstallerCandidate):
             raise InstallerStageError("installer candidate must come from the backend discovery service")
+        parsed_url = urlsplit(candidate.installer_url)
+        if (
+            parsed_url.scheme != "https"
+            or not parsed_url.hostname
+            or parsed_url.hostname.casefold() != candidate.installer_domain.casefold()
+            or parsed_url.username
+            or parsed_url.password
+            or parsed_url.fragment
+        ):
+            raise InstallerStageError("installer URL is not an approved HTTPS URL")
         root = Path(staging_root)
         if not root.is_absolute() or root.is_symlink():
             raise InstallerStageError("staging directory must be an absolute, non-symlink path")
@@ -203,7 +213,6 @@ class InstallerStager:
         except OSError:
             raise InstallerStageError("staging directory is unavailable") from None
 
-        parsed_url = urlsplit(candidate.installer_url)
         suffix = Path(parsed_url.path).suffix.lower()
         if suffix not in ALLOWED_INSTALLER_SUFFIXES:
             raise InstallerStageError("installer file type is not supported")
