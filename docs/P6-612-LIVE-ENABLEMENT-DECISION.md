@@ -4,7 +4,7 @@
 **Decision owner:** Product Owner  
 **Scope:** P6-612 Bundle Install (F4–F7) only.
 
-The Product Owner wants live bundle installation to be controlled directly from the application. The setting is **OFF by default** and is persisted in the protected local bundle database, scoped to the authenticated owner. No `.env` edit or manual PowerShell authorization step is required.
+The Product Owner separately authorizes real P6-612 bundle installation only when the authenticated owner explicitly turns ON the in-app control. This is the separate capability enablement approval required by `docs/PHASE-6.md`; it is not implied by the A4 review exception. The setting is **OFF by default** and is persisted in the protected local bundle database, scoped to the authenticated owner. No `.env` edit or manual PowerShell authorization step is required.
 
 Changing the setting requires a fresh, one-use TOTP step-up challenge bound to the exact requested value, owner, and current session. This setting-change TOTP is separate from the one-use TOTP approval required for each immutable bundle. When the switch is ON, only bundles that have passed their existing exact bundle approval and per-child release/publisher verification may dispatch.
 
