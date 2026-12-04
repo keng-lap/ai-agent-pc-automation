@@ -387,6 +387,10 @@ def test_bundle_api_uses_one_digest_bound_totp_and_does_not_dispatch(monkeypatch
             )
             return self.record
 
+        def get_execution_enabled(self, *, owner_id):
+            assert owner_id == owner
+            return True
+
         def get(self, **kwargs):
             assert kwargs["owner_id"] == owner
             assert self.record is not None
