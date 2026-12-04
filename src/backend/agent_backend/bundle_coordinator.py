@@ -103,8 +103,7 @@ class BundleCoordinator:
             # Serialize the switch check with worker claims and settings writes.
             # A child already claimed before OFF is not force-cancelled.
             with self._execution_lock:
-                if not self._execution_enabled():
-                    return False
+                allow_dispatch = self._execution_enabled()
                 for bundle_id in bundle_ids:
                     snapshot = self._bundle_store.get_execution_snapshot(
                         bundle_id=bundle_id,
@@ -112,7 +111,7 @@ class BundleCoordinator:
                     )
                     if snapshot["state"] not in {"APPROVED", "RUNNING"}:
                         continue
-                    if self._dispatch_next(snapshot):
+                    if self._dispatch_next(snapshot, allow_dispatch=allow_dispatch):
                         return True
                 return False
 
@@ -211,7 +210,7 @@ class BundleCoordinator:
             now=self._clock(),
         )
 
-    def _dispatch_next(self, snapshot: dict) -> bool:
+    def _dispatch_next(self, snapshot: dict, *, allow_dispatch: bool = True) -> bool:
         states = {item["item_id"]: item["state"] for item in snapshot["items"]}
         items = {item["item_id"]: item for item in snapshot["items"]}
         for item_id in snapshot["topological_order"]:
@@ -272,6 +271,8 @@ class BundleCoordinator:
                     state="BLOCKED",
                 )
                 return False
+            if not allow_dispatch:
+                return False
             try:
                 self._approval_store.reserve_bundle_child(
                     bundle_id=snapshot["bundle_id"],
@@ -318,7 +319,7 @@ class BundleCoordinator:
                 return False
             return True
 
-        terminal = [item["state"] for item in snapshot["items"]]
+        terminal = list(states.values())
         if not terminal or any(state not in _TERMINAL_CHILD_STATES for state in terminal):
             return False
         if "UNKNOWN" in terminal:
