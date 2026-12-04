@@ -279,8 +279,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/plans"]) == {"post"}
     assert set(paths["/api/software/uninstall/proposals"]) == {"post"}
     assert set(paths["/api/software/install/bundles/approval"]) == {"post"}
-    assert set(paths["/api/software/install/bundles/settings/challenge"]) == {"post"}
-    assert set(paths["/api/software/install/bundles/settings/confirm"]) == {"post"}
+    assert set(paths["/api/software/install/bundles/settings"]) == {"get", "put"}
     assert set(paths["/api/software/install/bundles/{bundle_id}/confirm"]) == {"post"}
     assert set(paths["/api/software/install/bundles/{bundle_id}"]) == {"get"}
     assert set(paths["/api/software/uninstall/proposals/{plan_id}/approval"]) == {"post"}
