@@ -1,6 +1,6 @@
 # P6-612-D — Bundle Job Monitor Contract
 
-- **Status:** Draft design proposal; read-only UI/API contract, not runtime authorization
+- **Status:** Reconciled design contract proposal; read-only UI/API contract, not runtime authorization
 - **Parent:** P6-612-A accepted 2026-12-03
 - **Predecessor:** P6-612-B Setup List & Plan Review (PR #178, Draft/unmerged)
 - **Orchestration dependency:** P6-612-C (PR #179, Draft/unmerged; no runtime orchestration authorized by that document)
@@ -30,7 +30,7 @@ P6-612-C proposes backend-owned bundle summary and event resources. P6-612-D con
 - Each row shows environment/bundle name, opaque Bundle ID (copyable only if existing UI conventions allow), aggregate state, included item count, verified successes, blocked/not-started count, creation/update times, and last status-check time.
 - Selecting a bundle opens a detail view with an aggregate summary, dependency-ordered child list, and event timeline.
 - Included and excluded items are visually distinct. Excluded items do not count toward completion, but remain visible as excluded.
-- Child rows show display name, canonical package ID, exact version, source, architecture, scope, dependency state, approval state, child job state, normalized result code, and timestamps only when the backend supplies them.
+- Child rows show display name, canonical package ID, exact version, source, architecture, scope, dependency state, bundle-authorization membership/dispatch eligibility, child job state, normalized result code, and timestamps only when the backend supplies them.
 - Do not display reservation secrets, TOTP, approval tokens, raw installer output, raw command lines, local paths, or certificate/private key material.
 
 ### Truthful aggregate progress
@@ -38,15 +38,17 @@ P6-612-C proposes backend-owned bundle summary and event resources. P6-612-D con
 The UI may show counts such as `3 of 5 included items verified`; it MUST NOT manufacture a percentage or time estimate. The aggregate state is supplied by the backend and must be consistent with child states.
 
 - `REVIEW_REQUIRED`: bundle is not execution-ready.
-- `READY`: at least one item is eligible for its separate approval flow; nothing is implied approved.
-- `AWAITING_APPROVAL`: a specific child is awaiting its own approval.
+- `AWAITING_BUNDLE_APPROVAL`: the immutable bundle revision is ready for its single TOTP approval; no child is authorized yet.
+- `APPROVED`: one valid one-use authorization is bound to the exact bundle digest; no child is implied queued or running.
 - `QUEUED`: one child has a durable queue record.
 - `RUNNING`: one child is claimed/running/verifying.
 - `PAUSED_REBOOT`: a child needs restart and post-restart verification.
-- `PARTIAL`: one or more included children succeeded but the bundle stopped before all included children succeeded.
-- `SUCCEEDED`: every included child is independently verified SUCCEEDED.
-- `FAILED`: definitive child failure stopped progression.
-- `UNKNOWN`: durable state or a child's outcome cannot be established.
+- `COMPLETED_WITH_FAILURES`: all eligible independent work is complete; one or more children definitively failed or were blocked by dependency, with no unresolved UNKNOWN.
+- `COMPLETED_WITH_UNKNOWN`: eligible independent work is complete and at least one child remains UNKNOWN; this takes precedence over failure.
+- `SUCCEEDED`: every included executable child is independently verified SUCCEEDED.
+- `FAILED`: no included executable child succeeded and all attempted children failed definitively, with no UNKNOWN.
+- `PAUSED_REBOOT`: a child requires reboot and post-reboot verification.
+- `UNKNOWN`: bundle/child state cannot be established safely; no new child dispatch may occur until reconciled.
 - `BLOCKED`: validation, policy, evidence, dependency, or storage precondition prevents progression.
 - `CANCELLED`: only when the backend confirms cancellation before any child started.
 
@@ -56,7 +58,7 @@ The frontend must validate enum values and cross-field consistency. Unknown valu
 
 Readiness, approval, queue, execution, and outcome are separate. Display them as separate labels or a compact state breakdown; never collapse READY into approved or QUEUED into running.
 
-Allowed child lifecycle values follow P6-612-C: PROPOSED, RESOLVING, READY, BLOCKED, EXCLUDED, AWAITING_APPROVAL, QUEUED, CLAIMED, RUNNING, VERIFYING, REBOOT_REQUIRED, SUCCEEDED, FAILED, UNKNOWN, BLOCKED_BY_DEPENDENCY.
+Allowed child lifecycle values follow P6-612-C: PROPOSED, RESOLVING, READY, BLOCKED, EXCLUDED, QUEUED, CLAIMED, RUNNING, VERIFYING, REBOOT_REQUIRED, SUCCEEDED, FAILED, UNKNOWN, BLOCKED_DEPENDENCY. Bundle approval is shown at parent level; child approval display is a derived authorization-membership/dispatch state, not a separate TOTP.
 
 ### Event timeline
 
@@ -123,9 +125,9 @@ The event response includes a bounded event array, stable sequence, and opaque n
 - [ ] Bundle list is bounded, owner-scoped, and sorted deterministically.
 - [ ] Parent summary and child rows display backend state without client-derived outcomes.
 - [ ] Excluded children are visible but excluded from success counts.
-- [ ] Dependency order and BLOCKED_BY_DEPENDENCY are clear.
-- [ ] Partial success is distinct from FAILED and SUCCEEDED.
-- [ ] UNKNOWN and REBOOT_REQUIRED explain the required safe next step without offering retry/resume.
+- [ ] Dependency order and BLOCKED_DEPENDENCY are clear.
+- [ ] COMPLETED_WITH_FAILURES and COMPLETED_WITH_UNKNOWN are distinct; UNKNOWN takes precedence when both unknown and failure outcomes exist.
+- [ ] FAILED/UNKNOWN block dependent descendants but do not hide independent continuation; REBOOT_REQUIRED pauses the bundle. The UI explains safe next steps without offering retry/resume.
 - [ ] Timeline ordering, pagination, deduplication, and bounded redacted fields are validated.
 - [ ] Polling is non-overlapping, bounded, selection-safe, and stale-aware.
 - [ ] Read-only API tests prove zero calls to proposal, approval, reservation, worker, or mutation handlers.
@@ -137,6 +139,6 @@ The event response includes a bounded event array, stable sequence, and opaque n
 
 ## 9. Explicit exclusions
 
-No install/approval action, no batch approval, no worker orchestration, no schema migration, no new persistence, no new package source, no active cancellation, no retry, no resume, no rollback, no scheduling, no notifications, no cloud/LAN access, no raw logs, and no live PC testing.
+No install/approval action controls, no worker orchestration, no schema migration, no new persistence, no new package source, no active cancellation, no retry, no resume, no rollback, no scheduling, no notifications, no cloud/LAN access, no raw logs, and no live PC testing.
 
 P6-612-D is a read-only operational experience over backend-authoritative P6-612-C state. It does not make P6-612-C runtime authorization effective.

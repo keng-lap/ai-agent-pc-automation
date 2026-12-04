@@ -1,13 +1,13 @@
 # P6-612-C — Multi-Program Bundle Orchestration Contract
 
-- **Status:** Draft design proposal; not runtime authorization
+- **Status:** Reconciled design contract proposal; runtime capability and execution remain separately gated
 - **Parent contract:** P6-612-A, Product Owner accepted 2026-12-03
 - **Predecessor:** P6-612-B Setup List & Plan Review (PR #178; CI passed on `92809beae98e5639afc1502ad3e97109d276aa28`; PR remains Draft and unmerged)
 - **Branch:** `docs/P6-612-C-bundle-orchestration-contract`
 - **Base:** P6-612-B branch `feat/P6-612-B-setup-list-plan-review`
 - **Existing install capability:** P6-609-C / PR #170 and hardening PR #171 are merged; they do not authorize a multi-program bundle capability or a live install by themselves.
-- **Scope:** Backend-owned orchestration contract for a bounded bundle of individually resolved and individually approved WinGet install items.
-- **No-go:** Runtime implementation, batch/blanket approval, automatic install on bundle creation, parallel dispatch, new package sources, arbitrary command execution, automatic retry/rollback, or live PC testing.
+- **Scope:** Backend-owned orchestration contract for a bounded bundle of individually resolved WinGet items covered by one exact immutable bundle approval.
+- **No-go:** Runtime implementation before independent security/storage gates, automatic install on bundle creation, parallel dispatch, new package sources, arbitrary command execution, automatic retry/rollback, or live PC testing.
 
 ## 1. Purpose
 
@@ -35,14 +35,13 @@ The bundle must not become a new installer, a second approval system, or a way t
 - Backend validation of package identity, exact version, architecture, scope, source, Publisher Trust evidence, and readiness for every included item.
 - A bounded dependency DAG, with backend validation and deterministic topological order.
 - One child item at a time, in dependency order.
-- Independent per-item proposal, evidence verification, exact-action TOTP, one-use durable reservation, fixed worker dispatch, and post-install verification.
+- One bundle-wide exact-digest TOTP approval followed by per-child membership/evidence/release revalidation, one-use durable child reservation, fixed worker dispatch, and post-install verification.
 - Durable parent/child lifecycle aggregation and safe restart reconciliation.
 - Owner-bound read-only bundle status.
 
 ### Explicitly out of scope
 
-- A single TOTP or approval covering the entire bundle.
-- Auto-approval, approval inheritance, or pre-queueing all child installs.
+- Approval inheritance outside the exact immutable bundle digest, reusable bearer authorization, or pre-queueing all child installs.
 - Parallel installs or increasing the existing worker's concurrency.
 - Scoop, npm, Chocolatey, CDN, arbitrary URLs, third-party sources, or any new source adapter.
 - Arbitrary shell, PowerShell, CMD, BAT, scripts, dynamic imports, eval, model-selected handlers, or user/model-selected executable paths.
@@ -109,33 +108,40 @@ This is not a proposed client payload or a current API schema. All IDs, digests,
 - Backend computes deterministic topological order. Stable tie-break: original backend-assigned item sequence, not Gemini order.
 - Only READY WinGet items may enter execution. A blocked, unresolved, secondary-source, or excluded item cannot be queued.
 
-## 5. Approval and dispatch protocol
+## 5. Bundle approval and dispatch protocol
 
-### Per-item exact authorization
+### One approval for the exact immutable bundle
 
-For every included child:
+1. The backend reconstructs the bundle exclusively from backend-resolved child plans and current discovery/evidence. Gemini output and browser state remain suggestions, never authority.
+2. The backend canonicalizes and hashes the exact bundle revision: owner/session, included/excluded set, item IDs, package/source/version/architecture/scope, publisher and release evidence references/digests/expiry, dependency edges, deterministic execution order, and execution policy.
+3. The backend creates one expiring, one-use TOTP challenge bound to that digest and owner/session. Confirmation consumes the challenge atomically and creates a backend-only bundle authorization. The authorization secret is never returned to the browser.
+4. Any edit to an included item, dependency, version, source, architecture, scope, trust/release evidence, or execution policy creates a new revision and invalidates the prior review digest and any unconsumed authorization.
+5. Existing single-item `software.install` approval semantics remain unchanged. Bundle authorization is a distinct capability and cannot be implemented by synthesizing a one-package plan or weakening the existing endpoint.
 
-1. Backend creates or revalidates one exact `software.install` proposal using the existing P6-609-C discovery and evidence path.
-2. Backend binds the child to its bundle ID, immutable bundle revision digest, item ID, exact plan digest, package ID, version, source, architecture, scope, installer evidence, and publisher evidence.
-3. User reviews that exact child action and completes the existing exact-action TOTP step-up for that item.
-4. Only a successful confirmation may create one durable reservation and one child install job.
-5. The existing fixed WinGet worker performs the action and independently verifies the exact package/version.
-6. The orchestrator observes the terminal child outcome. Only SUCCEEDED unlocks dependent items.
+### Per-child dispatch gate
 
-A user action labelled “Run next item” may begin the approval flow for one eligible item; it MUST NOT approve or queue the remaining bundle. TOTP is required separately for each child.
+Before each child dispatch, the backend MUST:
+- prove the bundle authorization is valid, unexpired, unrevoked, and bound to the authenticated owner/session;
+- prove the child's immutable digest is a member of the approved bundle digest;
+- revalidate current P6-609-C package-specific release authorization, Publisher Trust, exact package/version/source/architecture/scope, evidence freshness, and every install precondition;
+- prove every dependency is independently verified SUCCEEDED;
+- atomically create exactly one child reservation/job bound to bundle authorization, item digest, and idempotency key;
+- prevent duplicate reservation or dispatch for that child.
 
-### No pre-queueing
+The child still executes only through the existing fixed WinGet worker and its post-install verification. No child is pre-queued. Exactly one child may be active per bundle.
 
-The backend MUST NOT create reservations for every item at bundle start. The next child may become approval-eligible only after all of its dependencies are verified SUCCEEDED and no earlier child is active. This prevents the existing worker from claiming multiple queued jobs out of dependency order.
+### Continue-on-independent-outcome policy
 
-### Fail-stop default
+- Process one child at a time in deterministic topological order; never parallelize.
+- SUCCEEDED (independently verified): record evidence and make eligible dependents available.
+- FAILED: record definitive failure, mark dependent descendants `BLOCKED_DEPENDENCY`, then continue with the next independent eligible item.
+- UNKNOWN: record UNKNOWN, never retry, mark dependent descendants `BLOCKED_DEPENDENCY`, then continue with the next independent eligible item only if bundle authorization, storage, audit, policy, and remaining evidence are still provably valid.
+- BLOCKED/precondition failure: do not dispatch; block dependents and continue independent eligible branches.
+- REBOOT_REQUIRED: pause the entire bundle until post-reboot verification resolves that child; do not dispatch another child while paused.
+- CANCELLED: no retry; block dependents; continue independent children only if cancellation is confirmed pre-dispatch and bundle authorization remains valid.
+- Any bundle-level authorization, policy, evidence, storage, or audit uncertainty stops all not-yet-started dispatches and marks them BLOCKED/UNKNOWN as appropriate.
 
-- The bundle executes serially, one child at a time.
-- A definitive FAILED child stops further automatic progression. Independent and dependent items remain NOT_STARTED/BLOCKED until the user reviews a new plan or explicitly resumes under a separately approved policy.
-- An UNKNOWN child stops the bundle. It cannot be retried or bypassed.
-- REBOOT_REQUIRED pauses progression until restart and exact post-condition verification establish SUCCEEDED.
-- A child that succeeds remains succeeded even if a later child fails. No automatic rollback or uninstall is attempted.
-- Bundle SUCCEEDED requires every included item to be independently verified SUCCEEDED. Excluded items are not included in that success calculation and remain visible.
+No automatic retry, rollback, uninstall, or elevation is permitted. A failed/unknown child never becomes success by timeout, process exit code, or frontend inference.
 
 ## 6. Digest, mutation, and approval invalidation
 
@@ -145,7 +151,7 @@ The immutable bundle review digest MUST bind:
 - source, exact resolved version, architecture, scope, and evidence digests;
 - publisher verification status and evidence expiry;
 - dependency edges and computed topological order;
-- the exact execution policy and serial fail-stop behavior.
+- the exact execution policy: serial dispatch, continue independent branches after FAILED/UNKNOWN, block dependents unless independently verified SUCCEEDED, and pause on REBOOT_REQUIRED.
 
 Any edit to an included item, dependency, source, version, architecture, scope, evidence, or execution policy creates a new revision and digest. All unconsumed approvals and child plans for the old revision are revoked/invalidated. A child already durably queued or started cannot be rewritten; the old bundle is frozen and its actual outcome must be reconciled. The user must create a new bundle revision for remaining work.
 
@@ -176,32 +182,37 @@ No new table, field, ACL, retention, or recovery behavior may be runtime-enabled
 
 - DRAFT — being assembled; no immutable review digest.
 - REVIEW_REQUIRED — all included items resolved and ready for exact review.
-- AWAITING_ITEM_APPROVAL — one eligible child is presented for its own approval.
+- AWAITING_BUNDLE_APPROVAL — exact immutable bundle revision awaits one TOTP challenge.
+- APPROVED — one valid one-use authorization is bound to the exact bundle digest; no child is implied queued.
 - RUNNING — one child is claimed/running/verifying.
 - PAUSED_REBOOT — a child requires reboot and final verification.
-- PARTIAL — one or more children succeeded but the bundle stopped before all included items succeeded.
-- SUCCEEDED — every included child is independently verified SUCCEEDED.
-- FAILED — a child failed definitively and fail-stop policy stopped progression.
-- UNKNOWN — a child's outcome or durable state cannot be established.
-- BLOCKED — validation, policy, evidence, dependency, or storage precondition failed.
+- SUCCEEDED — every included executable child is independently verified SUCCEEDED.
+- COMPLETED_WITH_FAILURES — eligible independent processing is complete; at least one child FAILED or BLOCKED_DEPENDENCY and no child remains UNKNOWN.
+- COMPLETED_WITH_UNKNOWN — eligible independent processing is complete and at least one child remains UNKNOWN; this takes precedence over COMPLETED_WITH_FAILURES.
+- FAILED — no included executable child succeeded and all attempted children failed definitively, with no UNKNOWN.
+- BLOCKED — validation, policy, evidence, authorization, storage, or audit precondition prevents further safe dispatch.
 - CANCELLED — only a not-yet-started bundle was cancelled. Active child cancellation is not exposed by this phase.
 
 ### Child states
 
-PROPOSED, RESOLVING, READY, BLOCKED, EXCLUDED, AWAITING_APPROVAL, QUEUED, CLAIMED, RUNNING, VERIFYING, REBOOT_REQUIRED, SUCCEEDED, FAILED, UNKNOWN, BLOCKED_BY_DEPENDENCY.
+PROPOSED, RESOLVING, READY, BLOCKED, EXCLUDED, QUEUED, CLAIMED, RUNNING, VERIFYING, REBOOT_REQUIRED, SUCCEEDED, FAILED, UNKNOWN, BLOCKED_DEPENDENCY.
 
-Readiness, approval, queue state, and execution outcome remain distinct dimensions. READY is not approved; approved is not executed; a process exit code is not verified success.
+Bundle approval is a parent-level state. Child dispatch eligibility is derived from exact bundle authorization membership and current per-child evidence checks; there is no separate child TOTP.
+
+Readiness, bundle approval, queue state, and execution outcome remain distinct dimensions. READY is not approved; APPROVED is not queued; queued is not running; a process exit code is not verified success.
 
 ## 9. API surface — design proposal, not current routes
 
 - `POST /api/software/install/bundles` — validate and persist a backend-owned immutable bundle revision; no approval or dispatch.
 - `GET /api/software/install/bundles/{bundle_id}` — owner-bound read-only summary.
-- `POST /api/software/install/bundles/{bundle_id}/items/{item_id}/proposal` — create/revalidate one exact child proposal; no queue.
-- Existing `POST /api/plans/{plan_id}/software-approval` and `/confirm` remain the only exact per-item approval mechanism, extended only with backend-resolved bundle context.
-- `POST /api/software/install/bundles/{bundle_id}/items/{item_id}/advance` — optional local orchestration command that can expose the next eligible item for review; it must never bypass per-item approval.
+- `POST /api/software/install/bundles/{bundle_id}/approval` — create one expiring TOTP challenge bound to the exact immutable bundle digest.
+- `POST /api/software/install/bundles/{bundle_id}/approval/confirm` — consume that one challenge and create one backend-only bundle authorization; no child is pre-queued.
+- `POST /api/software/install/bundles/{bundle_id}/advance` — atomically dispatch at most the next eligible child after membership, evidence, dependency, and idempotency checks; never bypasses the fixed worker.
 - `GET /api/software/install/bundles/{bundle_id}/events` — bounded owner-bound lifecycle events, read-only.
 
-Every route must enforce the existing loopback, Host/Origin, local token, Google OAuth/session, and authenticator requirements. Unknown or cross-owner IDs return non-enumerable not-found behavior. No client-supplied ID is used as a filesystem path or handler selector.
+Existing single-item `POST /api/plans/{plan_id}/software-approval` and `/confirm` remain unchanged for single-item installs. Bundle endpoints must not route through a synthetic one-package approval or weaken the existing contract.
+
+Every route must enforce existing loopback, Host/Origin, local-token, Google OAuth/session, and authenticator requirements. Unknown or cross-owner IDs return non-enumerable not-found behavior. No client-supplied ID is used as a filesystem path or handler selector.
 
 ## 10. Compatibility and explicit non-goals
 
@@ -217,18 +228,21 @@ Every route must enforce the existing loopback, Host/Origin, local token, Google
 - [ ] Bundle/item IDs are generated and validated by the backend.
 - [ ] 0/1/2/20/21 item boundary tests; malformed and unknown fields fail closed.
 - [ ] Dependency tests cover valid DAG, missing/self/duplicate/cyclic edges, excluded dependencies, and deterministic order.
-- [ ] Bundle digest changes on every security-relevant field or dependency mutation.
-- [ ] Per-item exact-action TOTP is required; no bundle-wide approval exists.
-- [ ] Denied, stale, expired, replayed, mismatched, or cross-owner requests cause zero worker calls.
-- [ ] Double submit and concurrent approval create at most one reservation/job per child.
-- [ ] Only one eligible child is queued; worker cannot run dependent children early.
-- [ ] Failed/UNKNOWN/reboot-required outcomes stop progression correctly.
-- [ ] Parent success requires all included children independently verified SUCCEEDED.
+- [ ] Bundle digest changes on every security-relevant field, dependency, owner/session, and execution-policy mutation.
+- [ ] Exactly one bundle-wide TOTP challenge is bound to the immutable digest; one-use owner/session binding and replay protection are enforced.
+- [ ] Every child is revalidated against bundle membership, exact P6-609-C release authorization, Publisher Trust, and current evidence before dispatch.
+- [ ] Denied, stale, expired, replayed, mismatched, cross-owner, or changed-digest requests cause zero worker calls.
+- [ ] Double submit and concurrent confirmation create at most one bundle authorization and one child reservation per item.
+- [ ] Only one child is dispatched at a time; worker cannot run dependent children early.
+- [ ] FAILED/UNKNOWN block dependent descendants while independent eligible items continue; UNKNOWN is never retried.
+- [ ] REBOOT_REQUIRED pauses the bundle until post-reboot verification.
+- [ ] Parent aggregate state is backend-derived and accurately distinguishes all-success, definitive failures, UNKNOWN, BLOCKED, and reboot pause.
 - [ ] Crash injection at every transaction boundary proves atomicity or safe UNKNOWN reconciliation.
 - [ ] No automatic retry or rollback; no active cancellation unless separately designed and authorized.
 - [ ] No secrets, prompts, raw provider JSON, TOTP, tokens, or raw installer output in logs.
 - [ ] Existing single-install tests and exact approval behavior remain unchanged.
 - [ ] Required local checks and all applicable CI workflows pass on the exact HEAD.
+- [ ] Independent security review and P6-601 storage review are complete before runtime implementation/enablement as required by PHASE-6.
 - [ ] Separate Product Owner approval explicitly authorizes bounded runtime implementation and later enablement; phase continuation alone is insufficient.
 
 ## 12. Deferred stages
