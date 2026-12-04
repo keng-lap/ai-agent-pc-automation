@@ -161,6 +161,7 @@ class SoftwareInstallWorker:
         stop_event: threading.Event | None = None,
         bundle_install_enabled: bool = True,
         bundle_execution_enabled: Callable[[], bool] | None = None,
+        bundle_execution_lock: threading.RLock | None = None,
     ) -> None:
         self._store = store
         self._work_root = Path(work_root)
@@ -178,16 +179,19 @@ class SoftwareInstallWorker:
         self._stop_event = stop_event or threading.Event()
         self._bundle_install_enabled = bool(bundle_install_enabled)
         self._bundle_execution_enabled = bundle_execution_enabled or (lambda: True)
+        self._bundle_execution_lock = bundle_execution_lock or threading.RLock()
 
     def run_once(self) -> InstallExecutionJob | None:
         """Claim and process one queue item; no item returns None."""
         if self._stop_event.is_set():
             return None
-        job = self._store.claim_next_install(
-            worker_id=self._worker_id,
-            lease_seconds=self._lease_seconds,
-            allow_bundle_jobs=(self._bundle_install_enabled and self._bundle_execution_enabled()),
-        )
+        with self._bundle_execution_lock:
+            allow_bundle_jobs = self._bundle_install_enabled and self._bundle_execution_enabled()
+            job = self._store.claim_next_install(
+                worker_id=self._worker_id,
+                lease_seconds=self._lease_seconds,
+                allow_bundle_jobs=allow_bundle_jobs,
+            )
         if job is None:
             return None
         return self._process(job)
