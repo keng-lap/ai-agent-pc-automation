@@ -209,13 +209,19 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
                         store = SQLiteApprovalReservationStore(settings.job_store_path)
                         application.state.approval_reservation_store = store
             store.reconcile_expired_install_leases()
-            # The switch is persisted in the protected bundle database and defaults OFF.
-            if settings.master_google_sub:
-                bundle_store = SQLiteBundleStore(settings.job_store_path)
-                application.state.bundle_store = bundle_store
-                application.state.bundle_install_enabled = bundle_store.get_execution_enabled(
-                    owner_id=settings.master_google_sub
-                )
+            # Bundle settings are loaded independently so a bundle-store fault
+            # cannot disable the existing single-package install worker.
+            if auth_services is not None and settings.master_google_sub:
+                try:
+                    bundle_store = SQLiteBundleStore(settings.job_store_path)
+                    application.state.bundle_store = bundle_store
+                    application.state.bundle_install_enabled = bundle_store.get_execution_enabled(
+                        owner_id=settings.master_google_sub
+                    )
+                except (BundleError, ValueError, RuntimeError):
+                    logging.getLogger(__name__).error(
+                        "Bundle settings storage is unavailable; bundle execution remains OFF."
+                    )
             worker = SoftwareInstallWorker(
                 store,
                 work_root=Path(settings.job_store_path).parent / "winget-work",
@@ -290,7 +296,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
 
         # Keep the coordinator available while the user-controlled switch is OFF.
         # Its dispatch callback and the worker's claim gate both enforce the persisted state.
-        if application.state.bundle_store is not None and settings.master_google_sub:
+        if application.state.bundle_store is not None and auth_services is not None and settings.master_google_sub:
             try:
                 coordinator = BundleCoordinator(
                     bundle_store=application.state.bundle_store,
