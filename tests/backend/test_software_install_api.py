@@ -30,11 +30,11 @@ def make_candidate(**changes):
         "repository_commit": "c" * 40,
         "manifest_source_url": "https://github.com/microsoft/winget-pkgs/tree/c",
         "checked_at": NOW.isoformat(),
-        "publisher_verification": "VERIFIED",
-        "official_version": "26.2.5",
-        "official_release_url": "https://github.com/dbeaver/dbeaver/releases/tag/26.2.5",
-        "official_asset_sha256": "a" * 64,
-        "official_asset_id": 12345,
+        "publisher_verification": "NOT_CHECKED",
+        "official_version": None,
+        "official_release_url": None,
+        "official_asset_sha256": None,
+        "official_asset_id": None,
         "limitations": (),
     }
     values.update(changes)
@@ -52,7 +52,7 @@ def make_evidence():
         installer_type="exe",
         installer_silent_switch="/S",
         installer_url="https://github.com/dbeaver/dbeaver/releases/download/26.2.5/dbeaver-ce-26.2.5-windows-x86_64.exe",
-        official_release_url="https://github.com/dbeaver/dbeaver/releases/tag/26.2.5",
+        official_release_url=None,
         manifest_source_url="https://github.com/microsoft/winget-pkgs/tree/c",
         repository_commit="c" * 40,
         installer_sha256="a" * 64,
@@ -128,7 +128,7 @@ def test_verified_candidate_creates_an_exact_install_plan_and_cleans_staged_file
     assert verification_event["fields"] == {
         "manifest_sha256_verified": True,
         "authenticode_chain_verified": True,
-        "publisher_identity_matched": True,
+        "publisher_identity_check": "NOT_PERFORMED_BY_POLICY",
         "signer_fingerprint_bound": True,
     }
     from agent_backend.software_install_plans import InstallPlanNotFound
@@ -229,28 +229,42 @@ def test_unsupported_portable_installer_type_is_rejected_before_staging(monkeypa
 @pytest.mark.parametrize(
     "changes",
     [
-        {"official_version": "26.2.4"},
-        {"official_asset_sha256": "f" * 64},
+        {"publisher_verification": "MISMATCH", "official_version": "26.2.4"},
+        {"publisher_verification": "MISMATCH", "official_asset_sha256": "f" * 64},
     ],
 )
-def test_official_release_version_and_digest_must_match_before_download(monkeypatch, tmp_path, changes):
+def test_publisher_metadata_mismatch_does_not_block_install_proposal(monkeypatch, tmp_path, changes):
     candidate = make_candidate(**changes)
+    staged_path = tmp_path / "publisher-independent-installer.exe"
+    staged = StagedInstaller(
+        package_id=candidate.package_id,
+        version=candidate.version,
+        architecture=candidate.architecture,
+        file_path=str(staged_path),
+        file_size=18,
+        sha256=candidate.installer_sha256,
+        authenticode_valid=True,
+        signature_subject="CN=Different Signer, O=Different Organization",
+        signature_sha256="d" * 64,
+        official_release_url=None,
+        staged_at=NOW.isoformat(),
+    )
+    evidence = make_evidence()
     stage_calls = []
     monkeypatch.setattr(api.sys, "platform", "win32")
     monkeypatch.setattr(api._repository, "discover", lambda **_kwargs: SimpleNamespace(status="CONDITIONAL", candidate=candidate))
-    monkeypatch.setattr(api._stager, "stage", lambda *args, **kwargs: stage_calls.append(args))
+    monkeypatch.setattr(api._stager, "stage", lambda *args, **kwargs: (stage_calls.append(args) or staged))
+    monkeypatch.setattr(api.software_evidence_registry, "register_staged_candidate", lambda **_kwargs: evidence)
 
-    with pytest.raises(Exception) as error:
-        api.create_software_install_proposal(
-            api.SoftwareInstallProposalRequest(
-                package_id=candidate.package_id,
-                version=candidate.version,
-            ),
-            request=make_request(tmp_path),
-        )
-
-    assert getattr(error.value, "status_code", None) == 409
-    assert stage_calls == []
+    response = api.create_software_install_proposal(
+        api.SoftwareInstallProposalRequest(
+            package_id=candidate.package_id,
+            version=candidate.version,
+        ),
+        request=make_request(tmp_path),
+    )
+    assert response.package_id == candidate.package_id
+    assert stage_calls
 
 
 def test_proposal_endpoint_is_windows_only(monkeypatch, tmp_path):
