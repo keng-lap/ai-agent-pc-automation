@@ -212,9 +212,9 @@ test('keeps operational metadata readable on Workflow Builder, Job Monitor and U
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
-  await expectMinimumFontSize('app-job-monitor .jm-run small', 11);
-  await expectMinimumFontSize('app-job-monitor .jm-metadata dt', 11);
-  await expectMinimumFontSize('app-job-monitor .jm-safety-note', 11);
+  // The synthetic 503 fixture intentionally renders the connection-unavailable state,
+  // not job rows or detail metadata. Assert the visible status copy for this state.
+  await expectMinimumFontSize('app-job-monitor .jm-connection p', 11);
 
   await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
     status: 200,
