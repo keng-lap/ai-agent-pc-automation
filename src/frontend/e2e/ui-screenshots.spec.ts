@@ -162,3 +162,72 @@ test('keeps essential Workflow Builder and Job Monitor text comfortably readable
   await expectMinimumFontSize('app-job-monitor .jm-stats small', 11);
   await expectMinimumFontSize('app-job-monitor .jm-connection p', 11);
 });
+
+
+test('keeps operational status readable and primary actions usable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const expectNoHorizontalOverflow = async () => {
+    const widths = await page.evaluate(() => ({
+      content: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    }));
+    expect(widths.content).toBeLessThanOrEqual(widths.viewport);
+  };
+  const expectMinimumFont = async (selector: string, minimum: number) => {
+    const element = page.locator(selector).first();
+    await expect(element).toBeVisible();
+    const size = await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(size).toBeGreaterThanOrEqual(minimum);
+  };
+  const expectMinimumHeight = async (locator: ReturnType<typeof page.locator>, minimum: number) => {
+    const height = await locator.evaluate((node) => node.getBoundingClientRect().height);
+    expect(height).toBeGreaterThanOrEqual(minimum);
+  };
+
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      candidates: [{
+        candidate_id: 'ui-review-mobile-205',
+        display_name: 'Sample Development Tool',
+        package_id: 'Example.SampleTool',
+        installed_version: '1.2.3',
+        publisher: null,
+        source: 'winget',
+        scope: 'user',
+        uninstall_capable: true,
+        evidence_status: 'CONDITIONAL',
+        limitations: ['Synthetic UI review fixture'],
+      }],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic UI review fixture; no machine inventory is queried.'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+  await expectMinimumFont('app-job-monitor .jm-connection p', 12);
+  await expectMinimumHeight(page.locator('app-job-monitor .jm-refresh'), 44);
+  await expectNoHorizontalOverflow();
+
+  await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
+  await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
+  await expectMinimumFont('app-software-uninstall .uninstall-footnote', 11);
+  await expectMinimumFont('app-software-uninstall .uninstall-next p', 12);
+  await expectMinimumHeight(page.getByRole('button', { name: /ตรวจสอบและสร้างแผนถอน/ }), 44);
+  await expectNoHorizontalOverflow();
+});
