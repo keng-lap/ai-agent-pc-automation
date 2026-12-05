@@ -96,7 +96,7 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   await page.goto('/');
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
-  await expect(page.getByText('Sample Development Tool')).toBeVisible();
+  await expect(page.getByRole('option', { name: /Sample Development Tool/ })).toBeAttached();
   await expect(page.getByRole('button', { name: /ตรวจสอบและสร้างแผนถอน/ })).toBeVisible();
 
   await page.screenshot({
