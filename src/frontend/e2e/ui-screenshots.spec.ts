@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/settings/gemini', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ configured: false, model: 'ui-review-fixture' }),
+    body: JSON.stringify({ configured: false, model: 'gemini-3.1-flash-lite' }),
   }));
 });
 
@@ -48,20 +48,21 @@ test('captures the workflow builder with its synthetic prototype canvas', async 
 
 test('captures the job monitor empty and unavailable states without real job data', async ({ page }) => {
   await page.route('**/api/jobs**', (route) => route.fulfill({
-    status: 200,
+    status: 503,
     contentType: 'application/json',
-    body: JSON.stringify({ jobs: [], checked_at: '2026-12-01T00:00:00.000Z' }),
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
   await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
-    status: 200,
+    status: 503,
     contentType: 'application/json',
-    body: JSON.stringify({ jobs: [], checked_at: '2026-12-01T00:00:00.000Z' }),
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
-  await expect(page.getByText('ไม่มีรายการในหมวดนี้')).toBeVisible();
+  await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
+  await expect(page.getByText('อ่านประวัติงานติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
 
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-th-1440x900.png`,
