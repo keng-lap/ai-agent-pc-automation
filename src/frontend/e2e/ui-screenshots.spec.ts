@@ -162,3 +162,26 @@ test('keeps essential Workflow Builder and Job Monitor text comfortably readable
   await expectMinimumFontSize('app-job-monitor .jm-stats small', 11);
   await expectMinimumFontSize('app-job-monitor .jm-connection p', 11);
 });
+
+
+test('keeps primary dashboard labels and helper text readable and focus visible', async ({ page }) => {
+  await page.goto('/');
+  const minimumFontSize = async (selector: string, minimum: number) => {
+    const element = page.locator(selector).first();
+    await expect(element).toBeVisible();
+    const size = await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(size).toBeGreaterThanOrEqual(minimum);
+  };
+  await minimumFontSize('.rail-link', 14);
+  await minimumFontSize('.rail-safety p', 12);
+  await minimumFontSize('.content-stage .status-pill', 12);
+  await minimumFontSize('.content-stage .composer-footer', 12);
+
+  const focus = page.getByRole('button', { name: /เริ่มแชตใหม่/ });
+  if (await focus.count()) {
+    await focus.focus();
+    await expect(focus).toBeFocused();
+    const outlineWidth = await focus.evaluate((node) => getComputedStyle(node).outlineWidth);
+    expect(Number.parseFloat(outlineWidth)).toBeGreaterThanOrEqual(2);
+  }
+});
