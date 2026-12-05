@@ -20,7 +20,7 @@
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
         ถอนโปรแกรม
       </button>
-      <a class="rail-link" href="#provider-settings" [class.active]="activeView() === 'chat'" (click)="setActiveView('chat')">
+      <a class="rail-link" href="#provider-settings" [class.active]="activeView() === 'settings'" [attr.aria-current]="activeView() === 'settings' ? 'page' : null" (click)="setActiveView('settings')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#193b35"/><circle cx="15" cy="12" r="2" fill="#193b35"/><circle cx="8" cy="18" r="2" fill="#193b35"/></svg>
         ตั้งค่า Gemini
       </a>
@@ -123,7 +123,7 @@
     @if (activeView() === 'uninstall') {
       <app-software-uninstall [language]="language()"></app-software-uninstall>
     }
-    <div [hidden]="activeView() !== 'chat'">
+    <div [hidden]="activeView() !== 'chat' && activeView() !== 'settings'">
     @if (authEnabled() && !authenticated()) {
     <section class="chat-card auth-card" aria-labelledby="auth-title">
       <p class="eyebrow">MASTER USER</p>
