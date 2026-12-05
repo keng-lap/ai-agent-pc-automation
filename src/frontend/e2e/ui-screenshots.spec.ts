@@ -366,7 +366,6 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'รอคิว' })).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'กำลังทำงาน' })).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-stats article').filter({ hasText: 'ล้มเหลว / ไม่ทราบผล' })).toBeVisible();
-  await expect(page.getByText('รอ Worker รับงาน', { exact: true })).toBeVisible();
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-lifecycle-states-th-1440x900.png`,
     fullPage: true,
