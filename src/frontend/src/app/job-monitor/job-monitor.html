@@ -65,6 +65,38 @@
               <p>{{ installNextStep(job.state) }}</p>
             </aside>
           }
+          @if (job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED' || job.state === 'SUCCEEDED') {
+            <button type="button" class="jm-reconcile-button"
+              [disabled]="reconciliationFor(job.reservation_id)?.status === 'loading'"
+              (click)="reconcileInstalledState(job)">
+              {{ reconciliationFor(job.reservation_id)?.status === 'loading'
+                ? (isThai() ? 'กำลังตรวจสอบ...' : 'Checking...')
+                : (isThai() ? 'ตรวจสอบรายการ WinGet' : 'Check WinGet inventory') }}
+            </button>
+            @if (reconciliationFor(job.reservation_id); as reconciliation) {
+              <div class="jm-reconciliation-result"
+                [class.jm-reconciliation-result--found]="reconciliation.status === 'found'"
+                [class.jm-reconciliation-result--warning]="reconciliation.status === 'not-listed' || reconciliation.status === 'ambiguous'"
+                role="status" aria-live="polite">
+                @if (reconciliation.status === 'loading') {
+                  <p>{{ isThai() ? 'กำลังอ่านรายการโปรแกรมแบบอ่านอย่างเดียว...' : 'Reading the installed-software inventory (read-only)...' }}</p>
+                } @else if (reconciliation.status === 'found') {
+                  <strong>{{ isThai() ? 'พบ Package ID ในรายการ WinGet' : 'Package ID found in WinGet inventory' }}</strong>
+                  <p>{{ job.package_id }} · {{ isThai() ? 'เวอร์ชัน' : 'Version' }}: {{ reconciliation.version || (isThai() ? 'ไม่ระบุ' : 'Not reported') }}</p>
+                  <small>{{ isThai() ? 'เป็นหลักฐานว่าพบรายการใน WinGet export เท่านั้น ไม่ได้ยืนยันว่า Job สำเร็จ' : 'This confirms an inventory record only; it does not prove that the job succeeded.' }}</small>
+                } @else if (reconciliation.status === 'not-listed') {
+                  <strong>{{ isThai() ? 'ไม่พบรายการที่ตรงกันใน WinGet export' : 'No matching WinGet export entry found' }}</strong>
+                  <p>{{ isThai() ? 'รายการ WinGet อาจไม่ครอบคลุมทุกแอป จึงยังสรุปไม่ได้ว่าโปรแกรมไม่ได้ติดตั้ง' : 'WinGet export may omit installed applications; absence does not prove the application is not installed.' }}</p>
+                } @else if (reconciliation.status === 'ambiguous') {
+                  <strong>{{ isThai() ? 'พบหลายรายการที่ตรงกัน' : 'Multiple matching inventory entries' }}</strong>
+                  <p>{{ isThai() ? 'พบ ' + reconciliation.matchCount + ' รายการ จึงยังสรุปสถานะให้โดยอัตโนมัติไม่ได้' : reconciliation.matchCount + ' entries matched; the state cannot be reconciled automatically.' }}</p>
+                } @else {
+                  <strong>{{ isThai() ? 'อ่านรายการ WinGet ไม่สำเร็จ' : 'WinGet inventory unavailable' }}</strong>
+                  <p>{{ isThai() ? 'ไม่มีการเปลี่ยนแปลงโปรแกรม ลองตรวจสอบอีกครั้งภายหลัง' : 'No software was changed. Try the read-only check again later.' }}</p>
+                }
+              </div>
+            }
+          }
           <ol class="jm-install-events">
             @for (event of job.events; track event.sequence) {
               <li>
