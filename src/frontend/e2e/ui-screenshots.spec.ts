@@ -268,6 +268,11 @@ test('keeps Job Monitor and Uninstall usable on a narrow mobile viewport', async
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
   await expectNoHorizontalOverflow();
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 
   await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
     status: 200,
@@ -296,4 +301,9 @@ test('keeps Job Monitor and Uninstall usable on a narrow mobile viewport', async
   await expect(page.getByRole('option', { name: /Sample Development Tool/ })).toBeAttached();
   await expect(page.getByRole('button', { name: /ตรวจสอบและสร้างแผนถอน/ })).toBeVisible();
   await expectNoHorizontalOverflow();
+  await page.screenshot({
+    path: `${screenshotDirectory}/software-uninstall-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 });
