@@ -419,3 +419,10 @@ app-software-uninstall .uninstall-button{min-height:44px}
   app-software-uninstall .uninstall-package__top{align-items:flex-start;flex-wrap:wrap}
   app-software-uninstall .uninstall-facts{gap:8px}
 }
+
+
+/* UI quality follow-up — consistent keyboard focus across native controls */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #527f68;
+  outline-offset: 3px;
+}
