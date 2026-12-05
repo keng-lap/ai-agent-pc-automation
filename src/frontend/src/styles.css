@@ -441,3 +441,70 @@ app-job-monitor .jm-next-step {
 @media (prefers-color-scheme: dark) {
   app-job-monitor .jm-next-step { color: #b9d9c5; }
 }
+
+
+/* UI quality follow-up — AA contrast for operational helper and metadata text */
+app-job-monitor .jm-head p,
+app-job-monitor .jm-head span,
+app-job-monitor .jm-list>header small,
+app-job-monitor .jm-run small,
+app-job-monitor .jm-stats small,
+app-job-monitor .jm-install-history header span,
+app-job-monitor .jm-install-meta,
+app-job-monitor .jm-install-events time,
+app-job-monitor .jm-install-events small,
+app-job-monitor .jm-detail header small,
+app-job-monitor .jm-progress small,
+app-job-monitor .jm-metadata dt,
+app-job-monitor>footer,
+app-software-uninstall .uninstall-page__intro,
+app-software-uninstall .uninstall-step,
+app-software-uninstall .uninstall-count,
+app-software-uninstall .uninstall-source,
+app-software-uninstall .uninstall-field-label,
+app-software-uninstall .uninstall-package__name span,
+app-software-uninstall .uninstall-facts dt,
+app-software-uninstall .uninstall-footnote,
+app-software-uninstall .uninstall-inline-note,
+app-software-uninstall .uninstall-next p,
+app-software-uninstall .uninstall-approval>p,
+app-software-uninstall .uninstall-review__label,
+app-software-uninstall .uninstall-job code,
+app-software-uninstall .uninstall-job__detail,
+app-software-uninstall .uninstall-state p,
+app-software-uninstall .uninstall-busy {
+  color: #5f7068;
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-head p,
+  app-job-monitor .jm-head span,
+  app-job-monitor .jm-list>header small,
+  app-job-monitor .jm-run small,
+  app-job-monitor .jm-stats small,
+  app-job-monitor .jm-install-history header span,
+  app-job-monitor .jm-install-meta,
+  app-job-monitor .jm-install-events time,
+  app-job-monitor .jm-install-events small,
+  app-job-monitor .jm-detail header small,
+  app-job-monitor .jm-progress small,
+  app-job-monitor .jm-metadata dt,
+  app-job-monitor>footer,
+  app-software-uninstall .uninstall-page__intro,
+  app-software-uninstall .uninstall-step,
+  app-software-uninstall .uninstall-count,
+  app-software-uninstall .uninstall-source,
+  app-software-uninstall .uninstall-field-label,
+  app-software-uninstall .uninstall-package__name span,
+  app-software-uninstall .uninstall-facts dt,
+  app-software-uninstall .uninstall-footnote,
+  app-software-uninstall .uninstall-inline-note,
+  app-software-uninstall .uninstall-next p,
+  app-software-uninstall .uninstall-approval>p,
+  app-software-uninstall .uninstall-review__label,
+  app-software-uninstall .uninstall-job code,
+  app-software-uninstall .uninstall-job__detail,
+  app-software-uninstall .uninstall-state p,
+  app-software-uninstall .uninstall-busy {
+    color: #b9c9c0;
+  }
+}
