@@ -1,0 +1,119 @@
+import { expect, test } from '@playwright/test';
+
+const screenshotDirectory = 'test-results/ui-review';
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/api/auth/session', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: false,
+      authenticated: false,
+      authenticator_enrolled: false,
+    }),
+  }));
+  await page.route('**/api/settings/gemini', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ configured: false, model: 'ui-review-fixture' }),
+  }));
+});
+
+test('captures the Thai dashboard for visual review', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/dashboard-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('captures the workflow builder with its synthetic prototype canvas', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();
+  await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toBeVisible();
+  await expect(page.getByText('PROTOTYPE · NO EXECUTION')).toBeVisible();
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/workflow-builder-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('captures the job monitor empty and unavailable states without real job data', async ({ page }) => {
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ jobs: [], checked_at: '2026-12-01T00:00:00.000Z' }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ jobs: [], checked_at: '2026-12-01T00:00:00.000Z' }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+  await expect(page.getByText('ไม่มีรายการในหมวดนี้')).toBeVisible();
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('captures the uninstall inventory using a synthetic read-only fixture', async ({ page }) => {
+  await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      candidates: [{
+        candidate_id: 'ui-review-candidate-001',
+        display_name: 'Sample Development Tool',
+        package_id: 'Example.SampleTool',
+        installed_version: '1.2.3',
+        publisher: null,
+        source: 'winget',
+        scope: 'user',
+        uninstall_capable: true,
+        evidence_status: 'CONDITIONAL',
+        limitations: ['Synthetic UI review fixture'],
+      }],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic UI review fixture; no machine inventory is queried.'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
+  await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
+  await expect(page.getByText('Sample Development Tool')).toBeVisible();
+  await expect(page.getByRole('button', { name: /ตรวจสอบและสร้างแผนถอน/ })).toBeVisible();
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/software-uninstall-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('captures the dashboard at a narrow mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/dashboard-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
