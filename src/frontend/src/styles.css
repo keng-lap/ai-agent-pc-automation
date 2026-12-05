@@ -424,3 +424,64 @@ main.app-frame :where(button,a,input,textarea,select,[tabindex]):focus-visible {
 @media(max-width:820px) {
   main.app-frame .rail-link { min-height: 44px; font-size: 14px; }
 }
+
+
+/* UI Polish 204 follow-up — readable operational metadata across core screens */
+main.app-frame {
+  --muted: #52665d;
+}
+app-workflow-builder .builder-eyebrow,
+app-workflow-builder .panel-heading small,
+app-workflow-builder .job-identity small,
+app-workflow-builder .safety-note p,
+app-workflow-builder .node-port-label,
+app-workflow-builder .canvas-footer,
+app-workflow-builder .property-info p,
+app-workflow-builder .property-muted,
+app-workflow-builder .properties-empty p {
+  font-size: 11px;
+  line-height: 1.6;
+}
+app-workflow-builder .draft-pill,
+app-workflow-builder .prototype-pill,
+app-workflow-builder .canvas-state,
+app-workflow-builder .canvas-tools span,
+app-workflow-builder .canvas-tools .fit-button {
+  font-size: 11px;
+}
+app-job-monitor .jm-head p,
+app-job-monitor .jm-head > b,
+app-job-monitor .jm-list > header small,
+app-job-monitor .jm-run small,
+app-job-monitor .status,
+app-job-monitor .jm-detail header small,
+app-job-monitor .jm-metadata dt,
+app-job-monitor .jm-metadata dd,
+app-job-monitor .jm-safety-note,
+app-job-monitor .jm-install-history header span,
+app-job-monitor .jm-install-history header small,
+app-job-monitor .jm-install-history header > b,
+app-job-monitor .jm-install-item .status,
+app-job-monitor .jm-install-meta,
+app-job-monitor .jm-install-events li {
+  font-size: 11px;
+  line-height: 1.6;
+}
+app-job-monitor .jm-install-events code {
+  font-size: 10px;
+}
+app-software-uninstall .uninstall-source,
+app-software-uninstall .uninstall-footnote,
+app-software-uninstall .uninstall-inline-note,
+app-software-uninstall .uninstall-next p,
+app-software-uninstall .uninstall-approval > p,
+app-software-uninstall .uninstall-job code,
+app-software-uninstall .uninstall-job__detail,
+app-software-uninstall .uninstall-state p,
+app-software-uninstall .uninstall-busy {
+  font-size: 11px;
+  line-height: 1.65;
+}
+@media(prefers-color-scheme:dark) {
+  main.app-frame { --muted: #c2d2c9; }
+}
