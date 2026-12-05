@@ -188,7 +188,8 @@ export class JobMonitorComponent implements OnInit {
         result = { status: 'unavailable', version: null, matchCount: 0 };
       } else {
         const matches = inventory.candidates.filter((candidate) =>
-          candidate.package_id.trim().toLowerCase() === job.package_id.trim().toLowerCase(),
+          typeof candidate.package_id === 'string'
+          && candidate.package_id.trim().toLowerCase() === job.package_id.trim().toLowerCase(),
         );
         if (matches.length === 1) {
           result = {
