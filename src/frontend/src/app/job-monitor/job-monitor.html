@@ -14,6 +14,7 @@
     <div class="jm-connection" role="status">
       <strong>{{ isThai() ? 'ยังเชื่อมต่อ Job Status API ไม่ได้' : 'Job Status API is not available yet' }}</strong>
       <p>{{ isThai() ? 'หน้าจอนี้จะไม่แสดงข้อมูลตัวอย่างหรือสร้างสถานะขึ้นเอง เมื่อ Backend เปิด API แล้ว ระบบจะดึงสถานะจริงให้อัตโนมัติ' : 'No sample or invented job data is shown. Live status will appear automatically when the backend API is available.' }}</p>
+      <p class="jm-next-step">{{ isThai() ? 'ขั้นตอนถัดไป: กด “รีเฟรช” เพื่อลองเชื่อมต่ออีกครั้ง หรือตรวจสอบ Backend' : 'Next step: select “Refresh” to retry, or check the backend service.' }}</p>
     </div>
   }
 
