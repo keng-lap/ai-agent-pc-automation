@@ -287,6 +287,11 @@ test('keeps keyboard focus visible on primary navigation and form controls', asy
   }));
   expect(navigationFocus.outlineStyle).not.toBe('none');
   expect(navigationFocus.outlineWidth).toBeGreaterThanOrEqual(2);
+  await page.screenshot({
+    path: `${screenshotDirectory}/keyboard-focus-navigation-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 });
 
 
@@ -479,6 +484,37 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     fullPage: true,
     animations: 'disabled',
   });
+  await page.setViewportSize({ width: 320, height: 800 });
+  const narrowDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(narrowDimensions.content).toBeLessThanOrEqual(narrowDimensions.viewport);
+  const refreshTargetHeights = await page.locator('app-job-monitor .jm-refresh').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+  expect(refreshTargetHeights.length).toBeGreaterThanOrEqual(2);
+  expect(refreshTargetHeights.every((height) => height >= 44)).toBe(true);
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-320x800.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  const warningContrast = await page.locator('app-job-monitor .jm-next-action--warning p').first().evaluate((node) => {
+    const luminance = (color: string) => {
+      const values = color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
+      if (!values || values.length !== 3) throw new Error(`Unable to parse color: ${color}`);
+      const channel = (value: number) => {
+        const normalized = value / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+      };
+      return values.map(channel).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+    };
+    const foreground = getComputedStyle(node).color;
+    const background = getComputedStyle(node.parentElement as HTMLElement).backgroundColor;
+    const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (light + 0.05) / (dark + 0.05);
+  });
+  expect(warningContrast).toBeGreaterThanOrEqual(4.5);
 });
 
 test('keeps navigation and page layouts usable at 320px, tablet, and desktop widths', async ({ page }) => {
