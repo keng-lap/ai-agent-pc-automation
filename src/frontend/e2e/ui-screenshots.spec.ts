@@ -553,7 +553,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
   });
 
   const reconcileTargetHeights = await page.locator('app-job-monitor .jm-reconcile-button').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
-  expect(reconcileTargetHeights.length).toBe(2);
+  expect(reconcileTargetHeights.length).toBe(4);
   expect(reconcileTargetHeights.every((height) => height >= 44)).toBe(true);
   const warningContrast = await page.locator('app-job-monitor .jm-next-action--warning p').first().evaluate((node) => {
     const luminance = (color: string) => {
