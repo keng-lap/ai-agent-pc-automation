@@ -363,10 +363,9 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await expect(page.getByText('รอคิว', { exact: true })).toBeVisible();
-  await expect(page.getByText('กำลังทำงาน', { exact: true })).toBeVisible();
-  await expect(page.getByText('ล้มเหลว', { exact: true })).toBeVisible();
-  await expect(page.getByText('ไม่ทราบผล', { exact: true })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'รอคิว' })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'กำลังทำงาน' })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-stats article').filter({ hasText: 'ล้มเหลว / ไม่ทราบผล' })).toBeVisible();
   await expect(page.getByText('รอ Worker รับงาน', { exact: true })).toBeVisible();
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-lifecycle-states-th-1440x900.png`,
@@ -375,6 +374,9 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
   });
 
   await page.getByRole('button', { name: /ประวัติการทำงาน/ }).click();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'ล้มเหลว' })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'ไม่ทราบผล' })).toBeVisible();
+  await page.locator('app-job-monitor .jm-run').filter({ hasText: 'ui-unknown-004' }).click();
   await expect(page.getByText('SYNTHETIC_UNKNOWN')).toBeVisible();
   await expect(page.getByText(/ไม่ทราบผลแน่ชัด/)).toBeVisible();
 });
