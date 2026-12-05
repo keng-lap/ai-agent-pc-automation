@@ -30,7 +30,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible 
 
 
 /* Application shell: Local Control Room */
-main.app-frame{--ink:#1d302d;--muted:#73827d;--line:#dfe8e3;--line-strong:#cbd9d2;--surface:#fff;--surface-raised:#f5f8f6;--active:#e8f1ec;--error-surface:#fff5f2;display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;color:var(--ink)}
+main.app-frame{--ink:#1d302d;--muted:#58665f;--line:#dfe8e3;--line-strong:#cbd9d2;--surface:#fff;--surface-raised:#f5f8f6;--active:#e8f1ec;--error-surface:#fff5f2;display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;color:var(--ink)}
 .side-rail{position:sticky;top:0;display:flex;flex-direction:column;height:100vh;min-height:100vh;padding:28px 19px 20px;color:#edf5f0;background:#193b35}
 .rail-brand{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none}.rail-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #ffffff36;border-radius:13px;color:#183a34;background:#c8e0d3;font-size:21px;font-weight:800}
 .rail-brand-copy{display:grid;gap:3px}.rail-brand-copy strong{font-size:12px;letter-spacing:.08em}.rail-brand-copy small{color:#a8c2b6;font-size:9px;letter-spacing:.13em}
@@ -570,4 +570,17 @@ app-software-uninstall .uninstall-next__icon svg {
 @media (prefers-color-scheme: dark) {
   .rail-link.active::before { background: #b8e3c5; }
   app-software-uninstall .uninstall-icon--info { color: #b9d9c5; }
+}
+
+
+/* F8 accessibility: measured helper-text contrast and consistent keyboard focus. */
+:root {
+  --focus-ring: #477b65;
+}
+:where(button, a, input, textarea, select, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --focus-ring: #a5d2b8; }
 }
