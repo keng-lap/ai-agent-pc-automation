@@ -324,8 +324,8 @@ test('keeps operational helper text at WCAG AA normal-text contrast', async ({ p
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
-  await expect(page.locator('app-job-monitor .jm-connection p')).toBeVisible();
-  expect(await contrastRatio('app-job-monitor .jm-connection p')).toBeGreaterThanOrEqual(4.5);
+  await expect(page.locator('app-job-monitor .jm-connection > p:not(.jm-next-step)')).toBeVisible();
+  expect(await contrastRatio('app-job-monitor .jm-connection > p:not(.jm-next-step)')).toBeGreaterThanOrEqual(4.5);
 
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.locator('app-software-uninstall .uninstall-page__intro')).toBeVisible();
