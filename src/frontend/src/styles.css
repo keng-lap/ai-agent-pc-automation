@@ -485,3 +485,9 @@ app-software-uninstall .uninstall-busy {
 @media(prefers-color-scheme:dark) {
   main.app-frame { --muted: #c2d2c9; }
 }
+
+/* Keep the unavailable-state explanation readable in the synthetic UI review fixture. */
+app-job-monitor .jm-connection p {
+  font-size: 11px;
+  line-height: 1.65;
+}
