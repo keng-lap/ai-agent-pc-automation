@@ -399,7 +399,22 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'ไม่ทราบผล' })).toBeVisible();
   await page.locator('app-job-monitor .jm-run').filter({ hasText: 'ui-unknown-004' }).click();
   await expect(page.getByText('SYNTHETIC_UNKNOWN')).toBeVisible();
-  await expect(page.getByText('ไม่สามารถยืนยันผลการทำงานได้')).toBeVisible();
+  await expect(page.getByText('ขั้นตอนถัดไป')).toBeVisible();
+  await expect(page.getByText('ตรวจสอบสถานะจริงแบบอ่านอย่างเดียวก่อน ห้ามส่งคำสั่งเดิมซ้ำจนกว่าจะยืนยันผลได้')).toBeVisible();
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-unknown-next-action-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await page.locator('app-job-monitor .jm-run').filter({ hasText: 'ui-failed-003' }).click();
+  await expect(page.getByText('SYNTHETIC_FAILURE')).toBeVisible();
+  await expect(page.getByText('ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างคำขอใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ')).toBeVisible();
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-failed-next-action-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 });
 
 test('keeps navigation and page layouts usable at 320px, tablet, and desktop widths', async ({ page }) => {
