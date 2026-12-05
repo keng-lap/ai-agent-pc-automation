@@ -376,3 +376,51 @@ app-job-monitor .jm-install-events code{font-size:9px}
   app-job-monitor .jm-detail>header{align-items:flex-start;flex-direction:column}
   app-job-monitor .jm-install-item>header{flex-wrap:wrap}
 }
+
+
+/* UI Polish 204 — accessibility/readability baseline */
+:root {
+  --ui-text-muted: #52665d;
+  --ui-focus-ring: #236b50;
+}
+main.app-frame .rail-caption,
+main.app-frame .rail-brand-copy small,
+main.app-frame .rail-bottom,
+main.app-frame .rail-safety p,
+main.app-frame .rail-live-dot + span,
+main.app-frame .content-stage .status-pill,
+main.app-frame .page-footer,
+main.app-frame .content-stage .composer-footer,
+main.app-frame .content-stage .empty-state p,
+main.app-frame .content-stage .mock-note {
+  font-size: max(12px, 1em);
+}
+main.app-frame .rail-link { font-size: 14px; }
+main.app-frame .rail-caption,
+main.app-frame .rail-brand-copy small,
+main.app-frame .rail-bottom,
+main.app-frame .rail-safety p { color: #d0e0d8; }
+main.app-frame .content-stage .status-pill,
+main.app-frame .page-footer,
+main.app-frame .content-stage .composer-footer,
+main.app-frame .content-stage .empty-state p { color: #52665d; }
+main.app-frame :where(button,a,input,textarea,select,[tabindex]):focus-visible {
+  outline: 3px solid var(--ui-focus-ring);
+  outline-offset: 3px;
+}
+@media(prefers-color-scheme:dark) {
+  main.app-frame .rail-caption,
+  main.app-frame .rail-brand-copy small,
+  main.app-frame .rail-bottom,
+  main.app-frame .rail-safety p { color: #d0e0d8; }
+  main.app-frame .content-stage .status-pill,
+  main.app-frame .page-footer,
+  main.app-frame .content-stage .composer-footer,
+  main.app-frame .content-stage .empty-state p { color: #c2d2c9; }
+  main.app-frame :where(button,a,input,textarea,select,[tabindex]):focus-visible {
+    outline-color: #a4dfba;
+  }
+}
+@media(max-width:820px) {
+  main.app-frame .rail-link { min-height: 44px; font-size: 14px; }
+}
