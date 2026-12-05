@@ -495,7 +495,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
   await expect(page.getByText('Example Failed')).toBeVisible();
   await expect(page.getByText('ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างแผนใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ')).toBeVisible();
   await expect(page.getByText('Example Unknown')).toBeVisible();
-  await expect(page.getByText('กดรีเฟรชเพื่ออ่านสถานะล่าสุด แล้วตรวจสอบรายการโปรแกรมแบบอ่านอย่างเดียว ห้ามส่งคำสั่งติดตั้งซ้ำจนกว่าจะยืนยันผลได้')).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-install-item').filter({ hasText: 'Example Unknown' }).getByText('กดรีเฟรชเพื่ออ่านสถานะล่าสุด แล้วตรวจสอบรายการโปรแกรมแบบอ่านอย่างเดียว ห้ามส่งคำสั่งติดตั้งซ้ำจนกว่าจะยืนยันผลได้')).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-install-item button')).toHaveCount(4);
   const unknownCard = page.locator('app-job-monitor .jm-install-item').filter({ hasText: 'Example Unknown' });
   await unknownCard.getByRole('button', { name: 'ตรวจสอบรายการ WinGet' }).click();
