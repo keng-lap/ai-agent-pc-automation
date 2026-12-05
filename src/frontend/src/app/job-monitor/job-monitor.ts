@@ -178,6 +178,22 @@ export class JobMonitorComponent implements OnInit {
     return (this.isThai() ? th : en)[state];
   }
 
+  protected jobNextStep(state: JobState): string {
+    const th: Partial<Record<JobState, string>> = {
+      SUCCEEDED: 'ตรวจสอบผลลัพธ์และเวอร์ชันที่ติดตั้งให้ตรงกับรายการที่อนุมัติ',
+      FAILED: 'ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างคำขอใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ',
+      CANCELLED: 'ยืนยันว่า Process ที่เกี่ยวข้องหยุดทำงานแล้ว ก่อนสร้างคำขอใหม่',
+      UNKNOWN: 'ตรวจสอบสถานะจริงแบบอ่านอย่างเดียวก่อน ห้ามส่งคำสั่งเดิมซ้ำจนกว่าจะยืนยันผลได้',
+    };
+    const en: Partial<Record<JobState, string>> = {
+      SUCCEEDED: 'Verify the result and installed version against the approved request.',
+      FAILED: 'Review the result code and recent events, then verify the installed state before creating a new request. This job will not be retried automatically.',
+      CANCELLED: 'Confirm that related processes have stopped before creating a new request.',
+      UNKNOWN: 'Reconcile the actual state using read-only checks. Do not resubmit the same command until its outcome is confirmed.',
+    };
+    return (this.isThai() ? th : en)[state] ?? '';
+  }
+
   protected stateClass(state: JobState): string {
     return state.toLowerCase();
   }
