@@ -1,7 +1,7 @@
 import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, exhaustMap, filter, finalize, of, switchMap, tap, timer } from 'rxjs';
-import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, SoftwareUninstallInventory, UiLanguage } from '../chat/chat-api';
+import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, UiLanguage } from '../chat/chat-api';
 
 type InstalledInventoryReconciliation = {
   status: 'loading' | 'found' | 'not-listed' | 'ambiguous' | 'unavailable';
