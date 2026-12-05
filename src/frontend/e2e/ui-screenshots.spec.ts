@@ -223,6 +223,11 @@ test('keeps operational status readable and primary actions usable on mobile', a
   await expectMinimumFont('app-job-monitor .jm-connection p', 12);
   await expectMinimumHeight(page.locator('app-job-monitor .jm-refresh'), 44);
   await expectNoHorizontalOverflow();
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
