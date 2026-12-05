@@ -452,6 +452,8 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
         jobs: [
           { reservation_id: 'ui-install-failed-001', plan_id: 'ui-plan-failed', package_id: 'Example.Failed', package_name: 'Example Failed', version: '1.0.0', state: 'FAILED', attempts: 1, version_number: 1, result_code: 'SYNTHETIC_FAILURE', lease_expires_at: null, created_at: timestamp, updated_at: timestamp, events: [{ sequence: 1, state: 'FAILED', occurred_at: timestamp, outcome: 'denied', result_code: 'SYNTHETIC_FAILURE' }] },
           { reservation_id: 'ui-install-unknown-002', plan_id: 'ui-plan-unknown', package_id: 'Example.Unknown', package_name: 'Example Unknown', version: '2.0.0', state: 'UNKNOWN', attempts: 1, version_number: 1, result_code: 'SYNTHETIC_UNKNOWN', lease_expires_at: null, created_at: timestamp, updated_at: timestamp, events: [{ sequence: 1, state: 'UNKNOWN', occurred_at: timestamp, outcome: 'denied', result_code: 'SYNTHETIC_UNKNOWN' }] },
+          { reservation_id: 'ui-install-ambiguous-003', plan_id: 'ui-plan-ambiguous', package_id: 'Example.Duplicate', package_name: 'Example Duplicate', version: '3.0.0', state: 'SUCCEEDED', attempts: 1, version_number: 1, result_code: null, lease_expires_at: null, created_at: timestamp, updated_at: timestamp, events: [{ sequence: 1, state: 'SUCCEEDED', occurred_at: timestamp, outcome: 'completed', result_code: null }] },
+          { reservation_id: 'ui-install-unavailable-004', plan_id: 'ui-plan-unavailable', package_id: 'Example.Unavailable', package_name: 'Example Unavailable', version: '4.0.0', state: 'UNKNOWN', attempts: 1, version_number: 1, result_code: 'SYNTHETIC_UNAVAILABLE', lease_expires_at: null, created_at: timestamp, updated_at: timestamp, events: [{ sequence: 1, state: 'UNKNOWN', occurred_at: timestamp, outcome: 'denied', result_code: 'SYNTHETIC_UNAVAILABLE' }] },
         ],
       }),
     });
@@ -465,12 +467,17 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
       return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ detail: 'Read-only endpoint' }) });
     }
     inventoryReadRequests += 1;
+    if (inventoryReadRequests === 4) {
+      return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic inventory unavailable' }) });
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         candidates: [
           { candidate_id: 'ui-candidate-unknown', display_name: 'Example Unknown', package_id: 'example.unknown', installed_version: '2.0.0', publisher: 'SYNTHETIC_PRIVATE_PUBLISHER', source: 'winget', scope: null, uninstall_capable: true, evidence_status: 'CONDITIONAL', limitations: [] },
+          { candidate_id: 'ui-candidate-duplicate-a', display_name: 'Example Duplicate A', package_id: 'Example.Duplicate', installed_version: '3.0.0', publisher: 'SYNTHETIC_PRIVATE_PUBLISHER', source: 'winget', scope: null, uninstall_capable: true, evidence_status: 'CONDITIONAL', limitations: [] },
+          { candidate_id: 'ui-candidate-duplicate-b', display_name: 'Example Duplicate B', package_id: 'Example.Duplicate', installed_version: '3.0.1', publisher: 'SYNTHETIC_PRIVATE_PUBLISHER', source: 'winget', scope: null, uninstall_capable: true, evidence_status: 'CONDITIONAL', limitations: [] },
         ],
         read_only: true,
         completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
@@ -489,18 +496,26 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
   await expect(page.getByText('ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างแผนใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ')).toBeVisible();
   await expect(page.getByText('Example Unknown')).toBeVisible();
   await expect(page.getByText('กดรีเฟรชเพื่ออ่านสถานะล่าสุด แล้วตรวจสอบรายการโปรแกรมแบบอ่านอย่างเดียว ห้ามส่งคำสั่งติดตั้งซ้ำจนกว่าจะยืนยันผลได้')).toBeVisible();
-  await expect(page.locator('app-job-monitor .jm-install-item button')).toHaveCount(2);
+  await expect(page.locator('app-job-monitor .jm-install-item button')).toHaveCount(4);
   const unknownCard = page.locator('app-job-monitor .jm-install-item').filter({ hasText: 'Example Unknown' });
   await unknownCard.getByRole('button', { name: 'ตรวจสอบรายการ WinGet' }).click();
   await expect(unknownCard.getByText('พบ Package ID ในรายการ WinGet')).toBeVisible();
-  await expect(unknownCard.getByText('Version: 2.0.0')).toBeVisible();
+  await expect(unknownCard.getByText('เวอร์ชัน: 2.0.0')).toBeVisible();
 
   const failedCard = page.locator('app-job-monitor .jm-install-item').filter({ hasText: 'Example Failed' });
   await failedCard.getByRole('button', { name: 'ตรวจสอบรายการ WinGet' }).click();
   await expect(failedCard.getByText('ไม่พบรายการที่ตรงกันใน WinGet export')).toBeVisible();
   await expect(failedCard.getByText('รายการ WinGet อาจไม่ครอบคลุมทุกแอป จึงยังสรุปไม่ได้ว่าโปรแกรมไม่ได้ติดตั้ง')).toBeVisible();
   await expect(page.getByText('SYNTHETIC_PRIVATE_PUBLISHER')).toHaveCount(0);
-  expect(inventoryReadRequests).toBe(2);
+  const ambiguousCard = page.locator('app-job-monitor .jm-install-item').filter({ hasText: 'Example Duplicate' });
+  await ambiguousCard.getByRole('button', { name: 'ตรวจสอบรายการ WinGet' }).click();
+  await expect(ambiguousCard.getByText('พบหลายรายการที่ตรงกัน')).toBeVisible();
+
+  const unavailableCard = page.locator('app-job-monitor .jm-install-item').filter({ hasText: 'Example Unavailable' });
+  await unavailableCard.getByRole('button', { name: 'ตรวจสอบรายการ WinGet' }).click();
+  await expect(unavailableCard.getByText('อ่านรายการ WinGet ไม่สำเร็จ')).toBeVisible();
+
+  expect(inventoryReadRequests).toBe(4);
   expect(inventoryWriteRequests).toBe(0);
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-1440x900.png`,
