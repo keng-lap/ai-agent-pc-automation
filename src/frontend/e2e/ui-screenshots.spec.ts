@@ -243,7 +243,8 @@ test('keeps operational status readable and primary actions usable on mobile', a
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expectMinimumFont('app-job-monitor .jm-connection p', 12);
-  await expectMinimumHeight(page.locator('app-job-monitor .jm-refresh'), 44);
+  await expectMinimumHeight(page.locator('app-job-monitor .jm-tabs .jm-refresh'), 44);
+  await expectMinimumHeight(page.locator('app-job-monitor .jm-install-actions .jm-refresh'), 44);
   await expectNoHorizontalOverflow();
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-th-390x844.png`,
