@@ -466,6 +466,17 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
   });
   await page.getByRole('button', { name: 'รีเฟรชสถานะ' }).click();
   await expect.poll(() => refreshRequests).toBeGreaterThanOrEqual(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(mobileDimensions.content).toBeLessThanOrEqual(mobileDimensions.viewport);
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 });
 
 test('keeps navigation and page layouts usable at 320px, tablet, and desktop widths', async ({ page }) => {
