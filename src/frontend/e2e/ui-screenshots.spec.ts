@@ -415,6 +415,56 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
     fullPage: true,
     animations: 'disabled',
   });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileDimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(mobileDimensions.content).toBeLessThanOrEqual(mobileDimensions.viewport);
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-failed-next-action-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('shows safe next actions and manual refresh for WinGet terminal states', async ({ page }) => {
+  const timestamp = '2026-12-05T10:00:00Z';
+  let refreshRequests = 0;
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: timestamp, jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => {
+    refreshRequests += 1;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        checked_at: timestamp,
+        jobs: [
+          { reservation_id: 'ui-install-failed-001', plan_id: 'ui-plan-failed', package_id: 'Example.Failed', package_name: 'Example Failed', version: '1.0.0', state: 'FAILED', attempts: 1, version_number: 1, result_code: 'SYNTHETIC_FAILURE', lease_expires_at: null, created_at: timestamp, updated_at: timestamp, events: [{ sequence: 1, state: 'FAILED', occurred_at: timestamp, outcome: 'denied', result_code: 'SYNTHETIC_FAILURE' }] },
+          { reservation_id: 'ui-install-unknown-002', plan_id: 'ui-plan-unknown', package_id: 'Example.Unknown', package_name: 'Example Unknown', version: '2.0.0', state: 'UNKNOWN', attempts: 1, version_number: 1, result_code: 'SYNTHETIC_UNKNOWN', lease_expires_at: null, created_at: timestamp, updated_at: timestamp, events: [{ sequence: 1, state: 'UNKNOWN', occurred_at: timestamp, outcome: 'denied', result_code: 'SYNTHETIC_UNKNOWN' }] },
+        ],
+      }),
+    });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.getByText('Example Failed')).toBeVisible();
+  await expect(page.getByText('ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างแผนใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ')).toBeVisible();
+  await expect(page.getByText('Example Unknown')).toBeVisible();
+  await expect(page.getByText('กดรีเฟรชเพื่ออ่านสถานะล่าสุด แล้วตรวจสอบรายการโปรแกรมแบบอ่านอย่างเดียว ห้ามส่งคำสั่งติดตั้งซ้ำจนกว่าจะยืนยันผลได้')).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-install-item button')).toHaveCount(0);
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: 'รีเฟรชสถานะ' }).click();
+  await expect.poll(() => refreshRequests).toBeGreaterThanOrEqual(2);
 });
 
 test('keeps navigation and page layouts usable at 320px, tablet, and desktop widths', async ({ page }) => {
