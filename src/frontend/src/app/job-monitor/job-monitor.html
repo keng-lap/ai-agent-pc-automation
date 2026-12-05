@@ -57,9 +57,9 @@
             <span>{{ isThai() ? 'ผลลัพธ์' : 'Result' }}: {{ job.result_code || '—' }}</span>
           </div>
           @if (job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED' || job.state === 'SUCCEEDED') {
-            <aside class="jm-install-next-action"
-              [class.jm-install-next-action--warning]="job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED'"
-              [class.jm-install-next-action--success]="job.state === 'SUCCEEDED'"
+            <aside class="jm-next-action jm-next-action--compact"
+              [class.jm-next-action--warning]="job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED'"
+              [class.jm-next-action--success]="job.state === 'SUCCEEDED'"
               [attr.role]="job.state === 'UNKNOWN' ? 'alert' : 'note'">
               <strong>{{ isThai() ? 'ขั้นตอนถัดไป' : 'Next action' }}</strong>
               <p>{{ installNextStep(job.state) }}</p>
