@@ -671,3 +671,17 @@ app-job-monitor .jm-install-next-action p {
     color: #f0e5d1;
   }
 }
+
+@media (max-width: 600px) {
+  app-job-monitor .jm-install-history > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  app-job-monitor .jm-install-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+  app-job-monitor .jm-install-actions b {
+    white-space: nowrap;
+  }
+}
