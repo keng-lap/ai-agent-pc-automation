@@ -86,7 +86,7 @@
         @if (!proposal()) {
           <div class="uninstall-next">
             <span class="uninstall-next__icon" aria-hidden="true">◎</span>
-            <strong>{{ isThai() ? 'รอเลือกโปรแกรม' : 'Awaiting selection' }}</strong>
+            <strong>{{ isThai() ? 'ขั้นตอนถัดไป: เลือกโปรแกรม' : 'Next step: select software' }}</strong>
             <p>{{ isThai() ? 'เลือกโปรแกรมทางด้านซ้ายเพื่อสร้างแผนถอนที่ระบุรายการอย่างชัดเจน' : 'Select a package to create an exact, reviewable uninstall plan.' }}</p>
           </div>
         } @else if (proposal(); as plan) {
