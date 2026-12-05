@@ -230,4 +230,33 @@ test('keeps operational status readable and primary actions usable on mobile', a
   await expectMinimumFont('app-software-uninstall .uninstall-next p', 12);
   await expectMinimumHeight(page.getByRole('button', { name: /ตรวจสอบและสร้างแผนถอน/ }), 44);
   await expectNoHorizontalOverflow();
+  await page.screenshot({
+    path: `${screenshotDirectory}/software-uninstall-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+
+test('keeps keyboard focus visible on primary navigation and form controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  await page.keyboard.press('Tab');
+  const firstFocusable = page.locator(':focus');
+  await expect(firstFocusable).toBeVisible();
+  const firstFocusStyle = await firstFocusable.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { outlineStyle: style.outlineStyle, outlineWidth: Number.parseFloat(style.outlineWidth) };
+  });
+  expect(firstFocusStyle.outlineStyle).not.toBe('none');
+  expect(firstFocusStyle.outlineWidth).toBeGreaterThanOrEqual(2);
+
+  await page.getByRole('button', { name: /ติดตามงาน/ }).focus();
+  const navigationFocus = await page.getByRole('button', { name: /ติดตามงาน/ }).evaluate((node) => ({
+    outlineStyle: getComputedStyle(node).outlineStyle,
+    outlineWidth: Number.parseFloat(getComputedStyle(node).outlineWidth),
+  }));
+  expect(navigationFocus.outlineStyle).not.toBe('none');
+  expect(navigationFocus.outlineWidth).toBeGreaterThanOrEqual(2);
 });
