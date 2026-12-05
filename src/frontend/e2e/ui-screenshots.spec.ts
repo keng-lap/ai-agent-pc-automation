@@ -265,3 +265,75 @@ test('keeps keyboard focus visible on primary navigation and form controls', asy
   expect(navigationFocus.outlineStyle).not.toBe('none');
   expect(navigationFocus.outlineWidth).toBeGreaterThanOrEqual(2);
 });
+
+
+test('keeps operational helper text at WCAG AA normal-text contrast', async ({ page }) => {
+  const contrastRatio = async (selector: string) => page.locator(selector).first().evaluate((node) => {
+    const channel = (value: number) => {
+      const normalized = value / 255;
+      return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (color: string) => {
+      const values = color.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+      if (!values || values.length !== 3) throw new Error(`Unable to parse color: ${color}`);
+      return values.map(channel).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+    };
+    const foreground = getComputedStyle(node).color;
+    let ancestor: HTMLElement | null = node as HTMLElement;
+    let background = 'rgba(0, 0, 0, 0)';
+    while (ancestor && (background === 'rgba(0, 0, 0, 0)' || background === 'transparent')) {
+      background = getComputedStyle(ancestor).backgroundColor;
+      if (background === 'rgba(0, 0, 0, 0)' || background === 'transparent') ancestor = ancestor.parentElement;
+    }
+    const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (light + 0.05) / (dark + 0.05);
+  });
+
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      candidates: [{
+        candidate_id: 'ui-review-contrast',
+        display_name: 'Sample Development Tool',
+        package_id: 'Example.SampleTool',
+        installed_version: '1.2.3',
+        publisher: null,
+        source: 'winget',
+        scope: 'user',
+        uninstall_capable: true,
+        evidence_status: 'CONDITIONAL',
+        limitations: ['Synthetic UI review fixture'],
+      }],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic UI review fixture; no machine inventory is queried.'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.locator('app-job-monitor .jm-connection p')).toBeVisible();
+  expect(await contrastRatio('app-job-monitor .jm-connection p')).toBeGreaterThanOrEqual(4.5);
+
+  await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
+  await expect(page.locator('app-software-uninstall .uninstall-page__intro')).toBeVisible();
+  for (const selector of [
+    'app-software-uninstall .uninstall-page__intro',
+    'app-software-uninstall .uninstall-footnote',
+    'app-software-uninstall .uninstall-next p',
+  ]) {
+    expect(await contrastRatio(selector)).toBeGreaterThanOrEqual(4.5);
+  }
+});
