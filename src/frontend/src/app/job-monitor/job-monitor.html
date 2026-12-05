@@ -24,9 +24,14 @@
         <h3 id="jm-install-title">{{ isThai() ? 'งานติดตั้ง WinGet' : 'WinGet installation jobs' }}</h3>
         <span>{{ isThai() ? 'สถานะถาวรจาก Approval Reservation ใน Backend · อัปเดตทุก 5 วินาทีเฉพาะขณะมีงานดำเนินอยู่' : 'Persistent status from backend approval reservations · refreshes every 5 seconds while a job is in progress' }}</span>
       </div>
-      <b [class.connected]="installApiAvailable() === true">
-        {{ installApiAvailable() === true ? (isThai() ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (installApiAvailable() === false ? (isThai() ? 'อ่านสถานะไม่ได้' : 'UNAVAILABLE') : (isThai() ? 'กำลังโหลด' : 'LOADING')) }}
-      </b>
+      <div class="jm-install-actions">
+        <b [class.connected]="installApiAvailable() === true">
+          {{ installApiAvailable() === true ? (isThai() ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (installApiAvailable() === false ? (isThai() ? 'อ่านสถานะไม่ได้' : 'UNAVAILABLE') : (isThai() ? 'กำลังโหลด' : 'LOADING')) }}
+        </b>
+        <button type="button" class="jm-refresh" [disabled]="installRefreshing()" (click)="refreshInstallJobs()">
+          {{ installRefreshing() ? (isThai() ? 'กำลังรีเฟรช...' : 'Refreshing...') : (isThai() ? 'รีเฟรชสถานะ' : 'Refresh status') }}
+        </button>
+      </div>
     </header>
 
     @if (installApiAvailable() === false) {
@@ -51,8 +56,14 @@
             <span>{{ isThai() ? 'อัปเดตล่าสุด' : 'Last update' }}: {{ formatTime(job.updated_at) }}</span>
             <span>{{ isThai() ? 'ผลลัพธ์' : 'Result' }}: {{ job.result_code || '—' }}</span>
           </div>
-          @if (job.state === 'UNKNOWN') {
-            <p class="jm-connection" role="alert">{{ isThai() ? 'ไม่ทราบผลแน่ชัด ระบบจะไม่สั่งติดตั้งซ้ำอัตโนมัติ ต้องตรวจสอบก่อนดำเนินการใหม่' : 'The outcome is unknown. The system will not retry automatically; investigate before taking another action.' }}</p>
+          @if (job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED' || job.state === 'SUCCEEDED') {
+            <aside class="jm-install-next-action"
+              [class.jm-install-next-action--warning]="job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED'"
+              [class.jm-install-next-action--success]="job.state === 'SUCCEEDED'"
+              [attr.role]="job.state === 'UNKNOWN' ? 'alert' : 'note'">
+              <strong>{{ isThai() ? 'ขั้นตอนถัดไป' : 'Next action' }}</strong>
+              <p>{{ installNextStep(job.state) }}</p>
+            </aside>
           }
           <ol class="jm-install-events">
             @for (event of job.events; track event.sequence) {
