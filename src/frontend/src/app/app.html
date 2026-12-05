@@ -4,14 +4,29 @@
     <div class="rail-rule"></div>
     <p class="rail-caption">พื้นที่ทำงาน</p>
     <nav class="rail-nav" aria-label="นำทาง">
-      <a class="rail-link" href="#workspace" [class.active]="activeView() === 'chat'" (click)="setActiveView('chat')"><span class="rail-icon" aria-hidden="true">⌘</span>สนทนากับ Agent</a>
-      <button type="button" class="rail-link" [class.active]="activeView() === 'workflow'" [attr.aria-current]="activeView() === 'workflow' ? 'page' : null" (click)="setActiveView('workflow')"><span class="rail-icon" aria-hidden="true">◇</span>ออกแบบ Workflow</button>
-      <button type="button" class="rail-link" [class.active]="activeView() === 'jobs'" [attr.aria-current]="activeView() === 'jobs' ? 'page' : null" (click)="setActiveView('jobs')"><span class="rail-icon" aria-hidden="true">◷</span>ติดตามงาน</button>
-      <button type="button" class="rail-link" [class.active]="activeView() === 'uninstall'" [attr.aria-current]="activeView() === 'uninstall' ? 'page' : null" (click)="setActiveView('uninstall')"><span class="rail-icon" aria-hidden="true">⌫</span>ถอนโปรแกรม</button>
-      <a class="rail-link" href="#provider-settings" (click)="setActiveView('chat')"><span class="rail-icon" aria-hidden="true">✳</span>ตั้งค่า Gemini</a>
+      <a class="rail-link" href="#workspace" [class.active]="activeView() === 'chat'" [attr.aria-current]="activeView() === 'chat' ? 'page' : null" (click)="setActiveView('chat')">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z"/></svg>
+        สนทนากับ Agent
+      </a>
+      <button type="button" class="rail-link" [class.active]="activeView() === 'workflow'" [attr.aria-current]="activeView() === 'workflow' ? 'page' : null" (click)="setActiveView('workflow')">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h3a3 3 0 0 1 3 3v6"/></svg>
+        ออกแบบ Workflow
+      </button>
+      <button type="button" class="rail-link" [class.active]="activeView() === 'jobs'" [attr.aria-current]="activeView() === 'jobs' ? 'page' : null" (click)="setActiveView('jobs')">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+        ติดตามงาน
+      </button>
+      <button type="button" class="rail-link" [class.active]="activeView() === 'uninstall'" [attr.aria-current]="activeView() === 'uninstall' ? 'page' : null" (click)="setActiveView('uninstall')">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
+        ถอนโปรแกรม
+      </button>
+      <a class="rail-link" href="#provider-settings" (click)="setActiveView('chat')">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#193b35"/><circle cx="15" cy="12" r="2" fill="#193b35"/><circle cx="8" cy="18" r="2" fill="#193b35"/></svg>
+        ตั้งค่า Gemini
+      </a>
     </nav>
     <section class="rail-safety" aria-label="ขอบเขตความปลอดภัย">
-      <span class="safety-symbol" aria-hidden="true">◇</span>
+      <svg class="safety-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 8 3v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg>
       <strong>ระบบป้องกันทำงานอยู่</strong>
       <p>การติดตั้งจริงต้องตรวจสอบความถูกต้องของไฟล์ติดตั้งและยืนยัน TOTP ก่อน Worker ทำงานบนเครื่องนี้</p>
       <span class="safety-mode">APPROVAL GATED</span>
