@@ -15,6 +15,10 @@ You are reviewing screenshots of the **AI Agent PC Automation** desktop web appl
 9. Do not invent features, controls, or states that are not shown.
 10. A numerical score cannot cancel a critical issue.
 
+## Reference-product benchmark
+
+Use [`BENCHMARKS.md`](BENCHMARKS.md) as the approved reference set. Compare like-for-like screen purposes and states against Linear, Vercel, Stripe, Supabase, and Notion patterns. Explain the design decision being referenced; do not copy brand styling or assets. Do not invent public ratings or assign numerical scores to reference products without a verifiable common scoring source. Score only the submitted application screenshots with `rubric.md`. For every benchmark finding, name our screenshot, the reference pattern/source, the visible gap, user impact, and a bounded recommendation. Treat galleries as discovery aids and prefer clearly attributed shipped-product screenshots.
+
 ## Required output
 
 Use the 100-point categories in `rubric.md`. For every category, give a score, evidence, and one actionable improvement (or state that no change is justified).
