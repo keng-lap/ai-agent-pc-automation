@@ -6,6 +6,10 @@ Create repeatable, privacy-safe visual evidence for the Angular application and 
 
 This is an **advisory review process**. It does not change application runtime behavior, authorize Windows actions, or replace deterministic tests and human approval.
 
+## Benchmark references
+
+Use [`BENCHMARKS.md`](BENCHMARKS.md) to compare our screens with mature, shipped SaaS products (Linear, Vercel, Stripe, Supabase, and Notion). These are pattern references, not products with a shared verified numerical score. Record the source URL and exact visible pattern; score only our application with [`rubric.md`](rubric.md). The latest PR #204 screenshot-only review is in [`reports/PR-204.md`](reports/PR-204.md).
+
 ## Capture workflow
 
 1. A pull request runs the existing Playwright E2E suite.
