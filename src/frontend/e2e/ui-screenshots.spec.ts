@@ -129,3 +129,36 @@ test('keeps every navigation destination visible at a narrow mobile viewport', a
     animations: 'disabled',
   });
 });
+
+
+test('keeps essential Workflow Builder and Job Monitor text comfortably readable', async ({ page }) => {
+  const expectMinimumFontSize = async (selector: string, minimumPixels: number) => {
+    const element = page.locator(selector).first();
+    await expect(element).toBeVisible();
+    const fontSize = await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(fontSize).toBeGreaterThanOrEqual(minimumPixels);
+  };
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();
+  await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toBeVisible();
+  await expectMinimumFontSize('app-workflow-builder .panel-hint', 11);
+  await expectMinimumFontSize('app-workflow-builder .library-copy small', 10);
+  await expectMinimumFontSize('app-workflow-builder .canvas-heading strong', 12);
+
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+  await expectMinimumFontSize('app-job-monitor .jm-head span', 12);
+  await expectMinimumFontSize('app-job-monitor .jm-stats small', 11);
+  await expectMinimumFontSize('app-job-monitor .jm-connection p', 11);
+});

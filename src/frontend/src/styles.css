@@ -319,3 +319,60 @@ app-software-uninstall .uninstall-busy span{width:7px;height:7px;border-radius:5
 @media(max-width:600px){app-software-uninstall .uninstall-page{gap:14px}app-software-uninstall .uninstall-page__header{flex-direction:column;gap:12px;padding-bottom:13px}app-software-uninstall .uninstall-page__header h2{font-size:21px}app-software-uninstall .uninstall-panel{padding:15px}app-software-uninstall .uninstall-side{grid-template-columns:minmax(0,1fr)}app-software-uninstall .uninstall-job{grid-column:auto}app-software-uninstall .uninstall-facts{gap:8px}app-software-uninstall .uninstall-source{font-size:8px}}
 @media(prefers-reduced-motion:reduce){app-software-uninstall *,app-software-uninstall *:before,app-software-uninstall *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(prefers-color-scheme:dark){app-software-uninstall .uninstall-panel,app-software-uninstall .uninstall-package{background:var(--surface,#1d2c27)}app-software-uninstall .uninstall-package{border-color:var(--line,#344a42)}app-software-uninstall .uninstall-app-mark,app-software-uninstall .uninstall-next__icon{color:#c6e2d1;background:#2a4437}app-software-uninstall .uninstall-warning,app-software-uninstall .uninstall-error{border-color:#63413d;color:#f0b0a5;background:#3a2927}app-software-uninstall .uninstall-approval{border-color:#63413d}}
+
+
+/* UI Polish 203 — readable operational typography */
+app-workflow-builder .panel-hint{font-size:11px;line-height:1.65}
+app-workflow-builder .library-copy strong{font-size:11px;line-height:1.45}
+app-workflow-builder .library-copy small{font-size:10px;line-height:1.4}
+app-workflow-builder .library-tip{font-size:10px;line-height:1.65}
+app-workflow-builder .canvas-heading strong{font-size:12px}
+app-workflow-builder .canvas-heading>div span{font-size:10px}
+app-workflow-builder .node-type-label{font-size:10px}
+app-workflow-builder .node-content p{font-size:11px;line-height:1.6}
+app-workflow-builder .node-port-label{font-size:9px}
+app-workflow-builder .canvas-footer{font-size:9px;line-height:1.5}
+app-workflow-builder .property-content label{font-size:10px}
+app-workflow-builder .property-content input,app-workflow-builder .property-content textarea{font-size:11px;line-height:1.6}
+app-workflow-builder .property-info strong{font-size:10px}
+app-workflow-builder .property-info p,app-workflow-builder .property-muted{font-size:10px;line-height:1.65}
+app-workflow-builder .properties-empty strong{font-size:11px}
+app-workflow-builder .properties-empty p{font-size:10px;line-height:1.65}
+app-workflow-builder .safety-note strong{font-size:10px}
+app-workflow-builder .safety-note p{font-size:9px;line-height:1.65}
+app-workflow-builder .builder-message{font-size:11px;line-height:1.6}
+app-workflow-builder .builder-footer{font-size:10px}
+app-job-monitor .jm-head p{font-size:10px}
+app-job-monitor .jm-head span{font-size:12px;line-height:1.6}
+app-job-monitor .jm-head>b{font-size:10px}
+app-job-monitor .jm-stats small{font-size:11px}
+app-job-monitor .jm-tabs button{font-size:11px}
+app-job-monitor .jm-tabs input{font-size:11px}
+app-job-monitor .jm-list>header small{font-size:10px}
+app-job-monitor .jm-run strong{font-size:11px}
+app-job-monitor .jm-run small{font-size:10px;line-height:1.5}
+app-job-monitor .status{font-size:10px}
+app-job-monitor .jm-detail header small{font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+app-job-monitor .jm-detail header p{font-size:11px;line-height:1.6}
+app-job-monitor .jm-progress>div{font-size:11px}
+app-job-monitor .jm-progress p{font-size:11px;line-height:1.65}
+app-job-monitor .jm-metadata dt,app-job-monitor .jm-metadata dd{font-size:10px;line-height:1.5}
+app-job-monitor .jm-safety-note{font-size:10px;line-height:1.65}
+app-job-monitor .jm-connection strong{font-size:12px}
+app-job-monitor .jm-connection p{font-size:11px;line-height:1.65}
+app-job-monitor .jm-install-history header span,app-job-monitor .jm-install-history header small{font-size:10px;line-height:1.6}
+app-job-monitor .jm-install-history header>b{font-size:10px}
+app-job-monitor .jm-install-item strong{font-size:12px}
+app-job-monitor .jm-install-item .status{font-size:10px}
+app-job-monitor .jm-install-meta{font-size:10px;line-height:1.65}
+app-job-monitor .jm-install-events li{font-size:10px;line-height:1.6}
+app-job-monitor .jm-install-events code{font-size:9px}
+@media(max-width:760px){
+  app-job-monitor .jm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  app-job-monitor .jm-layout{grid-template-columns:minmax(0,1fr)}
+  app-job-monitor .jm-tabs{flex-wrap:wrap}
+  app-job-monitor .jm-tabs label{order:3;width:100%;margin-left:0}
+  app-job-monitor .jm-tabs input{width:100%;min-width:0}
+  app-job-monitor .jm-detail>header{align-items:flex-start;flex-direction:column}
+  app-job-monitor .jm-install-item>header{flex-wrap:wrap}
+}
