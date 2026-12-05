@@ -426,3 +426,18 @@ app-software-uninstall .uninstall-button{min-height:44px}
   outline: 3px solid #527f68;
   outline-offset: 3px;
 }
+
+
+/* UI quality follow-up — make recovery and next-step guidance scannable */
+app-job-monitor .jm-next-step {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line, #dfe8e3);
+  color: #405e50;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-next-step { color: #b9d9c5; }
+}
