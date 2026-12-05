@@ -635,40 +635,22 @@ app-job-monitor .jm-install-actions .jm-refresh {
   padding: 10px;
   font-size: 9px;
 }
-app-job-monitor .jm-install-next-action {
-  display: grid;
+app-job-monitor .jm-next-action--compact {
   gap: 4px;
+  margin: 8px 0;
   padding: 9px 11px;
-  border-left: 3px solid #477b65;
   border-radius: 6px;
-  color: var(--ink, #1d302d);
-  background: var(--surface-raised, #f5f8f6);
 }
-app-job-monitor .jm-install-next-action--warning {
-  border-left-color: #b47736;
-  background: #fbf6eb;
-}
-app-job-monitor .jm-install-next-action--success {
-  border-left-color: #477b65;
-}
-app-job-monitor .jm-install-next-action strong {
+app-job-monitor .jm-next-action--compact strong {
   font-size: 10px;
 }
-app-job-monitor .jm-install-next-action p {
-  margin: 0;
-  font-size: 9px;
+app-job-monitor .jm-next-action--compact p {
+  font-size: 10px;
   line-height: 1.55;
 }
 @media (max-width: 600px) {
   app-job-monitor .jm-install-actions {
     justify-content: flex-start;
-  }
-}
-@media (prefers-color-scheme: dark) {
-  app-job-monitor .jm-install-next-action--warning {
-    border-left-color: #d4a45f;
-    background: #342d23;
-    color: #f0e5d1;
   }
 }
 
