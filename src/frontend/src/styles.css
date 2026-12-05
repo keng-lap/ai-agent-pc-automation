@@ -631,8 +631,8 @@ app-job-monitor .jm-install-actions {
   gap: 8px;
 }
 app-job-monitor .jm-install-actions .jm-refresh {
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 10px;
   font-size: 9px;
 }
 app-job-monitor .jm-install-next-action {
