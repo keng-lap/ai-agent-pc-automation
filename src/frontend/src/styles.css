@@ -534,8 +534,9 @@ app-software-uninstall .uninstall-busy {
   background: #a8d7b7;
   content: "";
 }
+
 .rail-link:focus-visible {
-  outline: 3px solid #f1d69e;
+  outline: 3px solid var(--focus-ring, #477b65);
   outline-offset: 3px;
 }
 app-software-uninstall .uninstall-icon {
