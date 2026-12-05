@@ -377,7 +377,7 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'ไม่ทราบผล' })).toBeVisible();
   await page.locator('app-job-monitor .jm-run').filter({ hasText: 'ui-unknown-004' }).click();
   await expect(page.getByText('SYNTHETIC_UNKNOWN')).toBeVisible();
-  await expect(page.getByText(/ไม่ทราบผลแน่ชัด/)).toBeVisible();
+  await expect(page.getByText('ไม่สามารถยืนยันผลการทำงานได้')).toBeVisible();
 });
 
 test('keeps navigation and page layouts usable at 320px, tablet, and desktop widths', async ({ page }) => {
