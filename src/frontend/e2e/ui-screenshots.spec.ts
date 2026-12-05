@@ -241,3 +241,59 @@ test('keeps operational metadata readable on Workflow Builder, Job Monitor and U
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expectMinimumFontSize('app-software-uninstall .uninstall-footnote', 11);
 });
+
+
+test('keeps Job Monitor and Uninstall usable on a narrow mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const expectNoHorizontalOverflow = async () => {
+    const dimensions = await page.evaluate(() => ({
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+    }));
+    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
+  };
+
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+  await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
+  await expectNoHorizontalOverflow();
+
+  await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      candidates: [{
+        candidate_id: 'ui-review-mobile-001',
+        display_name: 'Sample Development Tool',
+        package_id: 'Example.SampleTool',
+        installed_version: '1.2.3',
+        publisher: null,
+        source: 'winget',
+        scope: 'user',
+        uninstall_capable: true,
+        evidence_status: 'CONDITIONAL',
+        limitations: ['Synthetic UI review fixture'],
+      }],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic UI review fixture; no machine inventory is queried.'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    }),
+  }));
+  await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
+  await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Sample Development Tool/ })).toBeAttached();
+  await expect(page.getByRole('button', { name: /ตรวจสอบและสร้างแผนถอน/ })).toBeVisible();
+  await expectNoHorizontalOverflow();
+});
