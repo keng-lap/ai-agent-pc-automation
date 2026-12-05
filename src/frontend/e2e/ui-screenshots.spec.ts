@@ -24,6 +24,7 @@ test('captures the Thai dashboard for visual review', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
+  await expect(page.getByText('ตรวจสอบความถูกต้องของไฟล์ติดตั้งและยืนยัน TOTP ก่อน Worker ทำงานบนเครื่องนี้')).toBeVisible();
 
   await page.screenshot({
     path: `${screenshotDirectory}/dashboard-th-1440x900.png`,
