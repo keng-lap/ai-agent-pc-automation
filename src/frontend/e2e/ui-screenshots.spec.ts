@@ -274,7 +274,7 @@ test('keeps operational helper text at WCAG AA normal-text contrast', async ({ p
       return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
     };
     const luminance = (color: string) => {
-      const values = color.match(/[\\d.]+/g)?.slice(0, 3).map(Number);
+      const values = color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
       if (!values || values.length !== 3) throw new Error(`Unable to parse color: ${color}`);
       return values.map(channel).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
     };
