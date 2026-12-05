@@ -440,3 +440,42 @@ test('captures the dark appearance without clipping the primary navigation', asy
     animations: 'disabled',
   });
 });
+
+
+test('meets AA contrast for shared muted text and keeps a high-contrast focus indicator', async ({ page }) => {
+  const contrastRatio = async (selector: string) => page.locator(selector).first().evaluate((node) => {
+    const channel = (value: number) => {
+      const normalized = value / 255;
+      return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (color: string) => {
+      const values = color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
+      if (!values || values.length !== 3) throw new Error(`Unable to parse color: ${color}`);
+      return values.map(channel).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+    };
+    const foreground = getComputedStyle(node).color;
+    let ancestor: HTMLElement | null = node as HTMLElement;
+    let background = 'rgba(0, 0, 0, 0)';
+    while (ancestor && (background === 'rgba(0, 0, 0, 0)' || background === 'transparent')) {
+      background = getComputedStyle(ancestor).backgroundColor;
+      if (background === 'rgba(0, 0, 0, 0)' || background === 'transparent') ancestor = ancestor.parentElement;
+    }
+    const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (light + 0.05) / (dark + 0.05);
+  });
+
+  await page.goto('/');
+  const helper = page.locator('main.app-frame .page-footer').first();
+  await expect(helper).toBeVisible();
+  expect(await contrastRatio('main.app-frame .page-footer')).toBeGreaterThanOrEqual(4.5);
+
+  const navigation = page.getByRole('button', { name: /ติดตามงาน/ });
+  await navigation.focus();
+  const ring = await navigation.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { color: style.outlineColor, width: Number.parseFloat(style.outlineWidth), style: style.outlineStyle };
+  });
+  expect(ring.style).not.toBe('none');
+  expect(ring.width).toBeGreaterThanOrEqual(3);
+  expect(ring.color).toBe('rgb(71, 123, 101)');
+});
