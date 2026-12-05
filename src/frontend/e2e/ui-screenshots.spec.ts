@@ -108,6 +108,28 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   });
 });
 
+test('marks exactly one navigation destination active, including Gemini settings', async ({ page }) => {
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+  const chatLink = navigation.getByRole('link', { name: 'สนทนากับ Agent' });
+  const settingsLink = navigation.getByRole('link', { name: 'ตั้งค่า Gemini' });
+
+  await expect(chatLink).toHaveAttribute('aria-current', 'page');
+  await expect(settingsLink).not.toHaveAttribute('aria-current', 'page');
+  await expect(navigation.locator('.rail-link.active')).toHaveCount(1);
+
+  await settingsLink.click();
+  await expect(settingsLink).toHaveAttribute('aria-current', 'page');
+  await expect(chatLink).not.toHaveAttribute('aria-current', 'page');
+  await expect(navigation.locator('.rail-link.active')).toHaveCount(1);
+  await expect(page.locator('#provider-settings')).toBeVisible();
+
+  await chatLink.click();
+  await expect(chatLink).toHaveAttribute('aria-current', 'page');
+  await expect(settingsLink).not.toHaveAttribute('aria-current', 'page');
+  await expect(navigation.locator('.rail-link.active')).toHaveCount(1);
+});
+
 test('keeps every navigation destination visible at a narrow mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
