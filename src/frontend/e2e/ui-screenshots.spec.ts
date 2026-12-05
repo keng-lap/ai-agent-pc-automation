@@ -108,10 +108,20 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   });
 });
 
-test('captures the dashboard at a narrow mobile viewport', async ({ page }) => {
+test('keeps every navigation destination visible at a narrow mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
+
+  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+  const items = navigation.locator('.rail-link');
+  await expect(items).toHaveCount(5);
+  for (const item of await items.all()) {
+    await expect(item).toBeVisible();
+  }
+  await expect(navigation.locator('svg.rail-icon')).toHaveCount(5);
+  const hasHorizontalOverflow = await navigation.evaluate((element) => element.scrollWidth > element.clientWidth);
+  expect(hasHorizontalOverflow).toBe(false);
 
   await page.screenshot({
     path: `${screenshotDirectory}/dashboard-th-390x844.png`,
