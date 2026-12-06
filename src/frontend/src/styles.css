@@ -585,3 +585,103 @@ app-software-uninstall .uninstall-next__icon svg {
 @media (prefers-color-scheme: dark) {
   :root { --focus-ring: #a5d2b8; }
 }
+
+
+/* F9 operational trust: make terminal-state recovery guidance explicit without implying execution. */
+app-job-monitor .jm-next-action {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong, #cbd9d2);
+  border-left: 3px solid #477b65;
+  border-radius: 8px;
+  color: var(--ink, #1d302d);
+  background: var(--surface-raised, #f5f8f6);
+}
+app-job-monitor .jm-next-action--warning {
+  border-left-color: #b47736;
+  background: #fbf6eb;
+}
+app-job-monitor .jm-next-action--success {
+  border-left-color: #477b65;
+}
+app-job-monitor .jm-next-action strong {
+  font-size: 11px;
+}
+app-job-monitor .jm-next-action p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.6;
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-next-action--warning {
+    border-color: #69543a;
+    border-left-color: #d4a45f;
+    background: #342d23;
+    color: #f0e5d1;
+  }
+}
+
+app-job-monitor .jm-install-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+app-job-monitor .jm-install-actions .jm-refresh {
+  min-height: 44px;
+  padding: 10px;
+  font-size: 9px;
+}
+app-job-monitor .jm-install-next-action {
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border-left: 3px solid #477b65;
+  border-radius: 6px;
+  color: var(--ink, #1d302d);
+  background: var(--surface-raised, #f5f8f6);
+}
+app-job-monitor .jm-install-next-action--warning {
+  border-left-color: #b47736;
+  background: #fbf6eb;
+}
+app-job-monitor .jm-install-next-action--success {
+  border-left-color: #477b65;
+}
+app-job-monitor .jm-install-next-action strong {
+  font-size: 10px;
+}
+app-job-monitor .jm-install-next-action p {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.55;
+}
+@media (max-width: 600px) {
+  app-job-monitor .jm-install-actions {
+    justify-content: flex-start;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-install-next-action--warning {
+    border-left-color: #d4a45f;
+    background: #342d23;
+    color: #f0e5d1;
+  }
+}
+
+@media (max-width: 600px) {
+  app-job-monitor .jm-install-history > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  app-job-monitor .jm-install-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+  app-job-monitor .jm-install-actions b {
+    white-space: nowrap;
+  }
+}

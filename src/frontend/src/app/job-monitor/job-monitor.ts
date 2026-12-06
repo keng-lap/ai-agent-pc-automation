@@ -1,6 +1,6 @@
 import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, catchError, exhaustMap, filter, of, switchMap, tap, timer } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, filter, finalize, of, switchMap, tap, timer } from 'rxjs';
 import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, UiLanguage } from '../chat/chat-api';
 
 const ACTIVE_STATES = new Set<JobState>([
@@ -32,6 +32,7 @@ export class JobMonitorComponent implements OnInit {
   protected readonly installJobs = signal<SoftwareInstallJobSummary[]>([]);
   protected readonly installApiAvailable = signal<boolean | null>(null);
   protected readonly installLastCheckedAt = signal<string | null>(null);
+  protected readonly installRefreshing = signal(false);
 
   protected readonly activeJobs = computed(() =>
     this.jobs().filter((job) => ACTIVE_STATES.has(job.state)),
@@ -138,6 +139,40 @@ export class JobMonitorComponent implements OnInit {
     return (this.isThai() ? th : en)[state];
   }
 
+  protected installNextStep(state: SoftwareInstallJobSummary['state']): string {
+    const th: Partial<Record<SoftwareInstallJobSummary['state'], string>> = {
+      SUCCEEDED: 'ตรวจสอบรายการโปรแกรมและเวอร์ชันที่ติดตั้งให้ตรงกับแผนที่อนุมัติ',
+      FAILED: 'ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างแผนใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ',
+      REBOOT_REQUIRED: 'รีสตาร์ต Windows แล้วกดรีเฟรชสถานะเพื่อตรวจสอบอีกครั้ง งานยังไม่ถือว่าสำเร็จจนกว่าการตรวจสอบจะผ่าน',
+      UNKNOWN: 'กดรีเฟรชเพื่ออ่านสถานะล่าสุด แล้วตรวจสอบรายการโปรแกรมแบบอ่านอย่างเดียว ห้ามส่งคำสั่งติดตั้งซ้ำจนกว่าจะยืนยันผลได้',
+    };
+    const en: Partial<Record<SoftwareInstallJobSummary['state'], string>> = {
+      SUCCEEDED: 'Verify the installed package and version against the approved plan.',
+      FAILED: 'Review the result code and recent events, then verify the installed state before creating a new plan. This job will not be retried automatically.',
+      REBOOT_REQUIRED: 'Restart Windows, then refresh this status and verify again. The job is not complete until verification passes.',
+      UNKNOWN: 'Refresh the latest status and inspect the installed-software inventory using read-only checks. Do not resubmit the install until the outcome is confirmed.',
+    };
+    return (this.isThai() ? th : en)[state] ?? '';
+  }
+
+  protected refreshInstallJobs(): void {
+    if (this.installRefreshing()) return;
+    this.installRefreshing.set(true);
+    this.api.getSoftwareInstallJobs(50).pipe(
+      catchError(() => {
+        this.installApiAvailable.set(false);
+        return of(null);
+      }),
+      finalize(() => this.installRefreshing.set(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((response) => {
+      if (!response) return;
+      this.installJobs.set(response.jobs);
+      this.installLastCheckedAt.set(response.checked_at);
+      this.installApiAvailable.set(true);
+    });
+  }
+
   protected installStateClass(state: SoftwareInstallJobSummary['state']): string {
     return state.toLowerCase();
   }
@@ -176,6 +211,22 @@ export class JobMonitorComponent implements OnInit {
       UNKNOWN: 'Unknown',
     };
     return (this.isThai() ? th : en)[state];
+  }
+
+  protected jobNextStep(state: JobState): string {
+    const th: Partial<Record<JobState, string>> = {
+      SUCCEEDED: 'ตรวจสอบผลลัพธ์และเวอร์ชันที่ติดตั้งให้ตรงกับรายการที่อนุมัติ',
+      FAILED: 'ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างคำขอใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ',
+      CANCELLED: 'ยืนยันว่า Process ที่เกี่ยวข้องหยุดทำงานแล้ว ก่อนสร้างคำขอใหม่',
+      UNKNOWN: 'ตรวจสอบสถานะจริงแบบอ่านอย่างเดียวก่อน ห้ามส่งคำสั่งเดิมซ้ำจนกว่าจะยืนยันผลได้',
+    };
+    const en: Partial<Record<JobState, string>> = {
+      SUCCEEDED: 'Verify the result and installed version against the approved request.',
+      FAILED: 'Review the result code and recent events, then verify the installed state before creating a new request. This job will not be retried automatically.',
+      CANCELLED: 'Confirm that related processes have stopped before creating a new request.',
+      UNKNOWN: 'Reconcile the actual state using read-only checks. Do not resubmit the same command until its outcome is confirmed.',
+    };
+    return (this.isThai() ? th : en)[state] ?? '';
   }
 
   protected stateClass(state: JobState): string {
