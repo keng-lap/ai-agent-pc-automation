@@ -1,6 +1,5 @@
 """Tests for the read-only fixed-drive capacity endpoint."""
 
-from collections import namedtuple
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,7 +8,8 @@ import pytest
 from agent_backend import storage_api
 
 
-Usage = namedtuple("Usage", "total used free")
+def usage(total, used, free):
+    return SimpleNamespace(total=total, used=used, free=free)
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def test_returns_fixed_drive_capacity_and_marks_only_staging_volume(windows_plat
     snapshot = storage_api.collect_storage_snapshot(
         Path(r"D:\\agent\\winget-work"),
         drive_roots=("C:\\", "D:\\"),
-        usage_reader=lambda root: Usage(1000, 400, 600) if root == "C:\\" else Usage(2000, 500, 1500),
+        usage_reader=lambda root: usage(1000, 400, 600) if root == "C:\\" else Usage(2000, 500, 1500),
     )
 
     assert snapshot.available is True
