@@ -1104,7 +1104,7 @@ html[data-theme="dark"] :is(input, select, textarea) { accent-color: #34D399; }
   app-job-monitor .jm-head > b { flex: 0 0 auto; padding: 6px 7px; }
   app-job-monitor .jm-connection { padding: 10px 11px; border-radius: 9px; }
   app-job-monitor .jm-connection strong { font-size: 12px; }
-  app-job-monitor .jm-connection p { font-size: 11px; line-height: 1.5; }
+  app-job-monitor .jm-connection p { font-size: 12px; line-height: 1.5; }
   app-job-monitor .jm-install-history { gap: 8px; padding: 11px; }
   app-job-monitor .jm-install-history > header { align-items: flex-start; gap: 8px; }
   app-job-monitor .jm-install-history h3 { font-size: 13px; }
