@@ -22,7 +22,7 @@
     <header>
       <div>
         <h3 id="jm-install-title">{{ isThai() ? 'งานติดตั้ง WinGet' : 'WinGet installation jobs' }}</h3>
-        <span>{{ isThai() ? 'สถานะถาวรจาก Approval Reservation ใน Backend · อัปเดตทุก 5 วินาทีเฉพาะขณะมีงานดำเนินอยู่' : 'Persistent status from backend approval reservations · refreshes every 5 seconds while a job is in progress' }}</span>
+        <span>{{ isThai() ? 'ประวัติงานติดตั้งที่ผ่านการอนุมัติจาก Backend · อัปเดตอัตโนมัติเมื่อมีงานดำเนินอยู่' : 'Approved installation history from the backend · refreshes automatically while a job is in progress' }}</span>
       </div>
       <div class="jm-install-actions">
         <b [class.connected]="installApiAvailable() === true">

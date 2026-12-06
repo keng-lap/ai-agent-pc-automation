@@ -1051,3 +1051,94 @@ html[data-theme="dark"] app-workflow-builder .node-port--input { background: #9E
 html[data-theme="dark"] app-workflow-builder .node-port--output { background: #34D399; }
 html[data-theme="dark"] .topbar-controls .theme-toggle { flex: 0 0 auto; }
 html[data-theme="dark"] :is(input, select, textarea) { accent-color: #34D399; }
+
+
+/* UI Quality remediation: compact, touch-friendly mobile navigation */
+.rail-label-short { display: none; }
+@media (max-width: 820px) {
+  .side-rail { padding: 12px 13px 10px; gap: 0; }
+  .rail-brand { min-height: 38px; }
+  .rail-nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 10px;
+    align-items: stretch;
+  }
+  .rail-nav > .rail-link:last-child { grid-column: auto; }
+  .rail-link {
+    min-width: 0;
+    min-height: 60px;
+    padding: 6px 2px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    border-radius: 9px;
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .rail-link .rail-icon { width: 18px; height: 18px; flex-basis: 18px; }
+  .rail-label-full { display: none; }
+  .rail-label-short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .rail-safety {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 3px 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+  }
+  .rail-safety p { font-size: 10px; line-height: 1.45; }
+}
+@media (max-width: 380px) {
+  .side-rail { padding-inline: 9px; }
+  .rail-nav { gap: 3px; }
+  .rail-link { min-height: 56px; font-size: 9px; }
+}
+
+/* UI Quality remediation: Job Monitor mobile information hierarchy */
+@media (max-width: 760px) {
+  app-job-monitor .job-monitor { gap: 10px; }
+  app-job-monitor .jm-head { align-items: flex-start; gap: 8px; }
+  app-job-monitor .jm-head h2 { font-size: 21px; line-height: 1.25; }
+  app-job-monitor .jm-head span { font-size: 12px; }
+  app-job-monitor .jm-head > b { flex: 0 0 auto; padding: 6px 7px; }
+  app-job-monitor .jm-connection { padding: 10px 11px; border-radius: 9px; }
+  app-job-monitor .jm-connection strong { font-size: 12px; }
+  app-job-monitor .jm-connection p { font-size: 12px; line-height: 1.5; }
+  app-job-monitor .jm-install-history { gap: 8px; padding: 11px; }
+  app-job-monitor .jm-install-history > header { align-items: flex-start; gap: 8px; }
+  app-job-monitor .jm-install-history h3 { font-size: 13px; }
+  app-job-monitor .jm-install-history header span { font-size: 10px; line-height: 1.45; }
+  app-job-monitor .jm-install-actions { align-items: center; gap: 7px; }
+  app-job-monitor .jm-install-actions b { font-size: 9px; }
+  app-job-monitor .jm-install-actions .jm-refresh { min-height: 44px; padding: 8px 10px; }
+  app-job-monitor .jm-install-history > .jm-connection { margin: 0; padding: 9px 10px; font-size: 11px; line-height: 1.5; }
+  app-job-monitor .jm-stats { gap: 7px; }
+  app-job-monitor .jm-stats article { min-width: 0; gap: 3px; padding: 9px 10px; }
+  app-job-monitor .jm-stats small { font-size: 10px; line-height: 1.35; }
+  app-job-monitor .jm-stats strong { font-size: 19px; line-height: 1.1; }
+  app-job-monitor .jm-tabs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px; padding: 8px; }
+  app-job-monitor .jm-tabs button { min-width: 0; min-height: 44px; padding: 8px 6px; font-size: 10px; }
+  app-job-monitor .jm-tabs label { grid-column: 1 / -1; order: initial; min-height: 44px; margin: 0; }
+  app-job-monitor .jm-tabs input { min-width: 0; width: 100%; min-height: 42px; font-size: 12px; }
+  app-job-monitor .jm-tabs .jm-refresh { grid-column: 1 / -1; width: 100%; }
+  app-job-monitor .jm-layout { gap: 9px; }
+  app-job-monitor .jm-list > header { padding: 11px; }
+  app-job-monitor .jm-run { align-items: center; gap: 8px; padding: 11px 10px; }
+  app-job-monitor .jm-run strong { font-size: 12px; }
+  app-job-monitor .jm-run small { font-size: 10px; overflow-wrap: anywhere; }
+  app-job-monitor .jm-run .status { font-size: 10px; }
+  app-job-monitor .jm-detail { padding: 12px; }
+  app-job-monitor .jm-detail h3 { font-size: 16px; }
+  app-job-monitor .jm-columns { gap: 10px; }
+  app-job-monitor .jm-logs { max-height: 200px; }
+  app-job-monitor .jm-logs p { grid-template-columns: 52px 42px minmax(0,1fr); font-size: 9px; }
+}
+@media (max-width: 380px) {
+  app-job-monitor .jm-head h2 { font-size: 20px; }
+  app-job-monitor .jm-install-history > header { flex-direction: column; }
+  app-job-monitor .jm-install-actions { justify-content: space-between; width: 100%; }
+  app-job-monitor .jm-install-actions .jm-refresh { flex: 0 0 auto; }
+  app-job-monitor .jm-tabs { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  app-job-monitor .jm-tabs button { font-size: 9px; }
+}
