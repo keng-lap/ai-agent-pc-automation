@@ -15,6 +15,28 @@ if ($SessionId -notmatch '^[0-9a-f-]{36}$') { throw "SessionId must be a capture
 $resultsBranch = "diagnostics/runtime-logs"
 $remote = "origin"
 
+
+function Get-PublishErrorCode {
+    param([string]$Message)
+    $value = [string]$Message
+    if ($value -match '(?i)No diagnostic events') { return "no_events" }
+    if ($value -match '(?i)Project Python environment not found') { return "python_env_missing" }
+    if ($value -match '(?i)Diagnostics exporter not found') { return "exporter_missing" }
+    if ($value -match '(?i)Authentication failed|could not read Username|terminal prompts disabled|No such device or address') {
+        return "git_authentication_failed"
+    }
+    if ($value -match '(?i)Permission to .+ denied|write access to repository not granted|protected branch hook declined|HTTP 403') {
+        return "git_write_permission_denied"
+    }
+    if ($value -match '(?i)couldn.t find remote ref|remote ref does not exist|not our ref') {
+        return "diagnostics_branch_missing"
+    }
+    if ($value -match '(?i)Could not resolve host|Failed to connect|unable to access|Connection timed out') {
+        return "git_remote_unavailable"
+    }
+    return "publish_failed"
+}
+
 function Invoke-GitChecked {
     param([Parameter(Mandatory=$true)][string[]]$GitArguments)
     $previousPreference = $ErrorActionPreference
@@ -105,6 +127,11 @@ try {
     $null = Invoke-GitChecked -GitArguments @("-C", $worktree, "-c", "user.name=Diagnostics Reporter", "-c", "user.email=diagnostics-reporter@users.noreply.github.com", "commit", "-m", "diagnostics: publish sanitized runtime run $runId")
     $null = Invoke-GitChecked -GitArguments @("-C", $worktree, "push", $remote, "HEAD:refs/heads/$resultsBranch")
     Write-Host "LOG PUSHED: https://github.com/keng-lap/ai-agent-pc-automation/tree/$resultsBranch/$relativeRunPath"
+} catch {
+    # Emit only a fixed allowlisted code; never forward Git/exporter output or secrets.
+    $safeCode = Get-PublishErrorCode -Message $_.Exception.Message
+    Write-Output ("PUBLISH_ERROR_CODE: " + $safeCode)
+    exit 1
 } finally {
     if (Test-Path -LiteralPath $worktree) {
         try {
