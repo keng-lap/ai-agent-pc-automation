@@ -722,8 +722,14 @@ export class App implements AfterViewChecked {
       const messages: Record<string, [string, string]> = {
         no_events: ['ยังไม่มี Log สำหรับส่ง', 'There are no diagnostic events to publish.'],
         publisher_unavailable: ['ไม่พบตัวส่ง Log ในเครื่องนี้', 'The local log publisher is unavailable.'],
+        python_env_missing: ['ไม่พบ Python environment ของโปรเจกต์ กรุณารัน scripts\\setup.ps1', 'The project Python environment is missing. Run scripts\\setup.ps1.'],
+        exporter_missing: ['ไม่พบไฟล์ส่งออก Diagnostics ในโปรเจกต์', 'The diagnostics exporter script is missing.'],
+        git_authentication_failed: ['Git ยังไม่ได้ยืนยันตัวตน กรุณา Login Git ใหม่แล้ว Retry', 'Git authentication failed. Sign in to Git again, then retry.'],
+        git_write_permission_denied: ['Git ไม่มีสิทธิ์เขียน Branch diagnostics/runtime-logs', 'Git does not have write permission for diagnostics/runtime-logs.'],
+        diagnostics_branch_missing: ['ไม่พบ Branch diagnostics/runtime-logs กรุณาตรวจสอบ Branch บน GitHub', 'The diagnostics/runtime-logs branch is missing. Check the branch on GitHub.'],
+        git_remote_unavailable: ['เชื่อมต่อ GitHub ไม่ได้ กรุณาตรวจสอบเครือข่ายแล้ว Retry', 'Could not reach GitHub. Check the network and retry.'],
         publish_timeout: ['ส่ง Log หมดเวลา กด Retry ได้', 'Log publishing timed out. You can retry.'],
-        publish_failed: ['ส่ง Log ไม่สำเร็จ ตรวจสอบ Git authentication แล้วกด Retry', 'Publishing failed. Check Git authentication and retry.'],
+        publish_failed: ['ส่ง Log ไม่สำเร็จ (ไม่ทราบสาเหตุ) กรุณาตรวจสอบ Backend Log', 'Publishing failed for an unknown reason. Check the backend log.'],
       };
       const message = messages[status.error_code ?? ''] ?? messages['publish_failed'];
       this.diagnosticsPublishMessage.set(this.language() === 'th' ? message[0] : message[1]);

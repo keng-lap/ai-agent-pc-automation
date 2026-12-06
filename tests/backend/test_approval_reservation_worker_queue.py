@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -7,6 +8,7 @@ from agent_backend.approval_reservation_store import (
     ApprovalReservationConflict,
     ApprovalReservationNotFound,
     SQLiteApprovalReservationStore,
+    _sqlite_error_context,
 )
 from agent_backend.software_approval import (
     VerifiedPackageEvidence,
@@ -348,3 +350,16 @@ def test_expired_real_install_release_authorization_is_rejected(tmp_path):
             action_digest=binding.approval_digest,
             now=NOW + timedelta(minutes=10),
         )
+
+
+def test_sqlite_claim_diagnostics_preserve_safe_error_code_without_raw_message():
+    error = sqlite3.OperationalError("database is locked at C:/private/user/path")
+    error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+    error.sqlite_errorname = "SQLITE_BUSY"
+
+    diagnostic = _sqlite_error_context(error)
+
+    assert diagnostic == f"sqlite_error=SQLITE_BUSY; sqlite_errorcode={sqlite3.SQLITE_BUSY}"
+    assert "private" not in diagnostic
+    assert "database is locked" not in diagnostic
+

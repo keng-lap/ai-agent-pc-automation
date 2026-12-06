@@ -163,3 +163,26 @@ def test_publisher_cleanup_fails_closed_when_worktree_cannot_be_removed(tmp_path
 
     with pytest.raises(RuntimeError, match="publisher_worktree_cleanup_failed"):
         publisher._cleanup_publisher_artifacts("12345678-1234-4234-8234-123456789abc")
+
+
+def test_publisher_error_code_accepts_only_allowlisted_categories():
+    assert publisher._publisher_error_code(
+        "PUBLISH_ERROR_CODE: git_authentication_failed", ""
+    ) == "git_authentication_failed"
+    assert publisher._publisher_error_code(
+        "PUBLISH_ERROR_CODE: git_write_permission_denied", ""
+    ) == "git_write_permission_denied"
+    assert publisher._publisher_error_code(
+        "PUBLISH_ERROR_CODE: arbitrary-secret-value", ""
+    ) == "publish_failed"
+
+
+def test_publisher_error_code_does_not_return_raw_process_output():
+    code = publisher._publisher_error_code(
+        "fatal: authentication token=do-not-expose",
+        "remote path C:/private/user/repo",
+    )
+
+    assert code == "publish_failed"
+    assert "do-not-expose" not in code
+    assert "private" not in code

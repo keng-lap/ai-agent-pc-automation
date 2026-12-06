@@ -8,6 +8,7 @@ from agent_backend.software_uninstall_approval_store import (
     SQLiteSoftwareUninstallApprovalStore,
     UninstallApprovalConflict,
     UninstallApprovalExpired,
+    _sqlite_error_context,
 )
 
 
@@ -305,3 +306,16 @@ def test_uninstall_job_rejects_invalid_state_transition(tmp_path):
         store.transition_job(
             claimed["reservation_id"], worker_id="uninstall-worker-1", target="SUCCEEDED"
         )
+
+
+def test_sqlite_claim_diagnostics_preserve_safe_error_code_without_raw_message():
+    error = sqlite3.OperationalError("database is locked at C:/private/user/path")
+    error.sqlite_errorcode = sqlite3.SQLITE_LOCKED
+    error.sqlite_errorname = "SQLITE_LOCKED"
+
+    diagnostic = _sqlite_error_context(error)
+
+    assert diagnostic == f"sqlite_error=SQLITE_LOCKED; sqlite_errorcode={sqlite3.SQLITE_LOCKED}"
+    assert "private" not in diagnostic
+    assert "database is locked" not in diagnostic
+
