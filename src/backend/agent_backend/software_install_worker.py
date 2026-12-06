@@ -320,6 +320,10 @@ class SoftwareInstallWorker:
                     "destination_known": False,
                 },
             )
+            if not storage.available or staging_drive is None or staging_drive.free_bytes <= 0:
+                return self._transition(
+                    job, token, version, version_lock, "FAILED", "STAGING_STORAGE_UNAVAILABLE"
+                ) or job
             prepared = prepare_approved_install(binding, work_root=self._work_root)
             emit_event(
                 event_code="INSTALLER_PREPARATION_COMPLETED",
