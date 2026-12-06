@@ -336,6 +336,37 @@ class SoftwareInstallWorker:
                 return self._transition(
                     job, token, version, version_lock, "UNKNOWN", "WORKER_CANCELLED_BEFORE_EXECUTION"
                 ) or job
+            # Capacity may have changed while the verified installer was downloaded.
+            # Recheck immediately before consuming the one-shot release authorization.
+            execution_storage = collect_storage_snapshot(self._work_root)
+            execution_staging_drive = next(
+                (drive for drive in execution_storage.drives if drive.is_staging_volume),
+                None,
+            )
+            emit_event(
+                event_code="INSTALL_STORAGE_RECHECKED_PRE_EXECUTION",
+                component="install_worker",
+                stage="pre_execution_storage_check",
+                correlation=job.correlation_id,
+                fields={
+                    "capacity_available": execution_storage.available,
+                    "staging_free_bytes": (
+                        execution_staging_drive.free_bytes if execution_staging_drive else None
+                    ),
+                    "required_size_known": False,
+                    "destination_known": False,
+                },
+            )
+            if (
+                not execution_storage.available
+                or execution_staging_drive is None
+                or execution_staging_drive.free_bytes <= 0
+            ):
+                cleanup_prepared_install(prepared)
+                prepared = None
+                return self._transition(
+                    job, token, version, version_lock, "FAILED", "STAGING_STORAGE_UNAVAILABLE"
+                ) or job
             try:
                 self._store.consume_real_install_release_authorization(
                     task_id="P6-609-C",
