@@ -154,9 +154,16 @@ test('captures the Setup List drive capacity panel with synthetic desktop and mo
   await page.goto('/');
   const message = page.getByLabel('ข้อความของคุณ');
   await message.fill('เตรียมเครื่องสำหรับพัฒนา');
+  const chatResponsePromise = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/chat'
+  ));
   await message.press('Enter');
+  const chatResponse = await chatResponsePromise;
+  expect(chatResponse.status()).toBe(200);
+  expect((await chatResponse.json()).gemini_response.intent).toBe('software.install_multiple');
 
-  const storagePanel = page.getByRole('region', { name: 'พื้นที่จัดเก็บข้อมูล' });
+  await expect(page.locator('app-setup-list')).toBeVisible();
+  const storagePanel = page.locator('app-setup-list .storage-panel');
   await expect(storagePanel).toBeVisible();
   await expect(storagePanel.locator('.drive-row').filter({ hasText: 'C:' })).toContainText('85.0 GB');
   await expect(storagePanel.locator('.drive-row').filter({ hasText: 'C:' })).toContainText('256.0 GB');
