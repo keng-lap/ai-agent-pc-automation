@@ -447,7 +447,6 @@ export class SetupListComponent {
       this.revokeCreated(blocked);
 
       if (!eligible.length) {
-        this.revokeCreated(created);
         this.busy.set(false);
         this.reviewedRevision.set(-1);
         this.approvalNotice.set('');
@@ -516,7 +515,7 @@ export class SetupListComponent {
           || proposal.architecture !== candidate.architecture || proposal.scope !== candidate.scope
           || !/^[0-9a-f]{32}$/.test(proposal.plan_id) || !/^[0-9a-f]{32}$/.test(proposal.evidence_id)) {
           if (/^[0-9a-f]{32}$/.test(proposal.plan_id)) {
-            this.revokeCreated([...created, { row, proposal }]);
+            this.api.revokeSoftwareInstallProposal(proposal.plan_id).subscribe({ error: () => undefined });
           }
           this.patch(row.key, {
             status: 'BLOCKED',
