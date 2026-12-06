@@ -167,7 +167,7 @@ Detailed engineering requirements are in `docs/SECURE-DEVELOPMENT-STANDARD.md`. 
 
 For any task that changes frontend UI, design tokens, shared components, responsive behavior, or visual/interaction states:
 
-- Read and follow `docs/UI-QUALITY-GATE.md` and the approved Canva **AI Agent UI Handoff** reference.
+- Read and follow `docs/UI-QUALITY-GATE.md` and the approved UI decisions, design tokens, and shared components maintained in this repository. Do not require Canva, Figma, or another external design service.
 - Use fresh screenshots of the running application captured by the existing Playwright setup; evaluate the rendered UI, not mockups or source-code claims.
 - Use the exact 10-category, 100-point rubric and weights. Do not change thresholds or inflate scores.
 - A UI review can PASS only when the total is strictly greater than 95/100, every category is at least 90% of its allocated points, all required evidence is verified, and there are zero unresolved Critical defects.
