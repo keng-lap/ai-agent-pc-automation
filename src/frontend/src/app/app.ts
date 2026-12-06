@@ -551,7 +551,9 @@ export class App implements AfterViewChecked {
     });
     this.document.documentElement.lang = this.language();
     const browserWindow = this.document.defaultView;
-    const colorScheme = browserWindow?.matchMedia('(prefers-color-scheme: dark)');
+    const colorScheme = typeof browserWindow?.matchMedia === 'function'
+      ? browserWindow.matchMedia('(prefers-color-scheme: dark)')
+      : undefined;
     this.systemPrefersDark.set(colorScheme?.matches ?? false);
     this.applyTheme();
     const onColorSchemeChange = (event: MediaQueryListEvent) => {
