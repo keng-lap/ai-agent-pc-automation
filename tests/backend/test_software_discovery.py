@@ -828,3 +828,39 @@ def test_discovery_fails_closed_when_commit_resolution_is_rate_limited():
         )
 
     assert exc_info.value.failure_code == "winget_source_rate_limited"
+
+
+
+@pytest.mark.parametrize(
+    ("installer_type", "installer_url", "expected"),
+    [
+        ("exe", "https://dl.pstmn.io/download/version/12.39.6/windows_64", "exe"),
+        ("exe", "https://portswigger.net/burp/releases/download?product=desktop&version=2026.11.3&type=WindowsX64", "exe"),
+        ("exe", "https://downloads.example.test/setup.exe?channel=stable", "exe"),
+        ("msi", "https://downloads.example.test/download?id=installer", "msi"),
+    ],
+)
+def test_discovery_accepts_manifest_typed_installers_with_extensionless_urls(
+    installer_type, installer_url, expected
+):
+    from agent_backend.software_discovery import _normalize_installer_type
+
+    assert _normalize_installer_type(installer_type, installer_url) == expected
+
+
+@pytest.mark.parametrize(
+    ("installer_type", "installer_url"),
+    [
+        ("exe", "https://downloads.example.test/setup.msi"),
+        ("msi", "https://downloads.example.test/setup.exe"),
+        ("exe", "https://downloads.example.test/setup.zip"),
+    ],
+)
+def test_discovery_still_rejects_explicit_installer_extension_conflicts(
+    installer_type, installer_url
+):
+    from agent_backend.software_discovery import _normalize_installer_type
+
+    with pytest.raises(DiscoveryUnavailable) as captured:
+        _normalize_installer_type(installer_type, installer_url)
+    assert captured.value.failure_code == "installer_type_format_mismatch"
