@@ -25,8 +25,6 @@ _DIGEST_LENGTH = 64
 _PLAN_ID_LENGTH = 32
 
 
-
-
 def _sqlite_error_context(error: sqlite3.Error) -> str:
     """Return safe SQLite diagnostics without exposing SQL or filesystem details."""
     name = getattr(error, "sqlite_errorname", None)
