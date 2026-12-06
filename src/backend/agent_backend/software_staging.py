@@ -29,6 +29,29 @@ _INSTALLER_TYPE_SUFFIXES = {
 }
 
 
+def _installer_content_matches(path: Path, installer_type: str) -> bool:
+    """Check the actual container/executable signature, never the URL suffix."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(64)
+            normalized_type = installer_type.casefold()
+            if normalized_type == "exe":
+                if len(header) < 64 or header[:2] != b"MZ":
+                    return False
+                pe_offset = int.from_bytes(header[0x3C:0x40], "little")
+                if pe_offset < 64 or pe_offset > 16 * 1024 * 1024:
+                    return False
+                stream.seek(pe_offset)
+                return stream.read(4) == b"PE\x00\x00"
+            if normalized_type == "msi":
+                return header.startswith(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")
+            if normalized_type in {"msix", "appx"}:
+                return header.startswith(b"PK\x03\x04")
+            return False
+    except OSError:
+        return False
+
+
 def _installer_suffix(candidate: InstallerCandidate) -> str:
     """Derive the staged filename suffix from the normalized WinGet manifest type."""
     installer_type = candidate.installer_type.casefold()
@@ -74,6 +97,7 @@ class InstallerStageError(RuntimeError):
         "installer content length was invalid": ("invalid_content_length", "Installer source returned an invalid Content-Length."),
         "installer exceeded the staging size limit": ("installer_size_limit_exceeded", "Installer exceeded the configured staging size limit."),
         "installer source returned non-binary content": ("invalid_installer_content", "Installer source returned non-binary content."),
+        "installer content does not match the declared installer type": ("installer_content_type_mismatch", "Downloaded bytes do not match the installer type declared by the pinned WinGet manifest."),
         "installer size did not match its declared content length": ("installer_size_mismatch", "Downloaded byte count did not match Content-Length."),
         "installer SHA-256 did not match the approved release digest": ("installer_manifest_hash_mismatch", "Downloaded SHA-256 did not match the WinGet manifest digest."),
         "Windows Authenticode signature verification failed": ("authenticode_verification_failed", "Windows Authenticode signature integrity verification failed."),
@@ -131,6 +155,9 @@ class WindowsAuthenticodeVerifier:
 
     def __init__(self, *, verifier=None) -> None:
         self._verifier = verifier or WindowsMsixSignatureVerifier()
+        # An injected verifier is a test seam; production always uses the
+        # native verifier and enforces the declared installer file format.
+        self.enforces_file_format = verifier is None
 
     def verify_with_identity(
         self,
@@ -290,6 +317,14 @@ class InstallerStager:
                 raise InstallerStageError("installer size did not match its declared content length")
             if actual_sha256 != candidate.installer_sha256.lower():
                 raise InstallerStageError("installer SHA-256 did not match the WinGet manifest digest")
+            if (
+                isinstance(self._signature_verifier, WindowsAuthenticodeVerifier)
+                and self._signature_verifier.enforces_file_format
+                and not _installer_content_matches(temp_path, candidate.installer_type)
+            ):
+                raise InstallerStageError(
+                    "installer content does not match the declared installer type"
+                )
             verify_with_diagnostics = getattr(self._signature_verifier, "verify_with_diagnostics", None)
             trust_hresult = None
             if callable(verify_with_diagnostics):

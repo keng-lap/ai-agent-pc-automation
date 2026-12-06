@@ -10,6 +10,7 @@ from agent_backend.software_staging import (
     InstallerStageError,
     InstallerStager,
     WindowsAuthenticodeVerifier,
+    _installer_content_matches,
 )
 
 
@@ -419,4 +420,53 @@ def test_stager_rejects_manifest_type_or_explicit_url_extension_conflicts(
 
     assert captured.value.failure_code == expected_code
     assert calls == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_installer_content_format_is_checked_independently_of_url_suffix(tmp_path):
+    # Minimal PE structure: DOS header with e_lfanew pointing to the PE signature.
+    pe = bytearray(68)
+    pe[:2] = b"MZ"
+    pe[0x3C:0x40] = (64).to_bytes(4, "little")
+    pe[64:68] = b"PE\x00\x00"
+    exe_path = tmp_path / "extensionless-download"
+    exe_path.write_bytes(pe)
+
+    assert _installer_content_matches(exe_path, "exe") is True
+    assert _installer_content_matches(exe_path, "msi") is False
+
+    msi_path = tmp_path / "installer-without-extension"
+    msi_path.write_bytes(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + b"payload")
+    assert _installer_content_matches(msi_path, "msi") is True
+    assert _installer_content_matches(msi_path, "exe") is False
+
+    msix_path = tmp_path / "package-download"
+    msix_path.write_bytes(b"PK\x03\x04" + b"payload")
+    assert _installer_content_matches(msix_path, "msix") is True
+    assert _installer_content_matches(msix_path, "appx") is True
+    assert _installer_content_matches(msix_path, "exe") is False
+
+
+def test_installer_content_format_rejects_html_and_truncated_pe(tmp_path):
+    html_path = tmp_path / "download"
+    html_path.write_bytes(b"<!doctype html><html>not an installer</html>")
+    assert _installer_content_matches(html_path, "exe") is False
+    assert _installer_content_matches(html_path, "msi") is False
+
+    truncated_pe = tmp_path / "truncated"
+    truncated_pe.write_bytes(b"MZ" + b"\x00" * 62)
+    assert _installer_content_matches(truncated_pe, "exe") is False
+
+
+def test_stager_blocks_wrong_file_content_before_authenticode_or_evidence(tmp_path):
+    body = b"<!doctype html><html>download error</html>"
+    response = FakeResponse(body)
+
+    with pytest.raises(InstallerStageError) as captured:
+        InstallerStager(
+            http_get=lambda *args, **kwargs: response,
+        ).stage(make_candidate(body), staging_root=tmp_path)
+
+    assert captured.value.failure_code == "installer_content_type_mismatch"
+    assert response.closed is True
     assert list(tmp_path.iterdir()) == []

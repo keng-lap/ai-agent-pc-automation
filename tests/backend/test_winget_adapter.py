@@ -262,3 +262,42 @@ def test_local_manifest_preserves_manifest_declared_installer_success_codes():
 def test_exe_evidence_without_manifest_silent_switch_is_rejected():
     with pytest.raises(ValidationError, match="silent switch"):
         _binding(installer_type="exe", installer_url="https://downloads.contoso.example/sample-2.4.1.exe", installer_silent_switch=None)
+
+
+@pytest.mark.parametrize(
+    ("installer_type", "installer_url", "overrides"),
+    [
+        (
+            "exe",
+            "https://dl.pstmn.io/download/version/12.39.6/windows_64",
+            {"installer_silent_switch": "--silent"},
+        ),
+        (
+            "msi",
+            "https://downloads.contoso.example/api/install?id=sample",
+            {},
+        ),
+    ],
+)
+def test_extensionless_installer_url_keeps_manifest_type_and_exact_hash(
+    installer_type, installer_url, overrides
+):
+    binding, _ = _binding(
+        installer_type=installer_type,
+        installer_url=installer_url,
+        **overrides,
+    )
+
+    documents = build_local_manifest_documents(binding)
+    installer = yaml.safe_load(documents["Contoso.Sample.installer.yaml"])
+
+    assert installer["InstallerType"] == installer_type
+    assert installer["Installers"][0]["InstallerUrl"] == installer_url
+    assert installer["Installers"][0]["InstallerSha256"] == "b" * 64
+
+
+def test_extensionless_installer_url_does_not_relax_https_requirement():
+    with pytest.raises(ValidationError, match="absolute HTTPS URL"):
+        _binding(
+            installer_url="http://downloads.contoso.example/api/install?id=sample",
+        )
