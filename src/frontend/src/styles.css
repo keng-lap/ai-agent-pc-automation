@@ -747,7 +747,7 @@ app-job-monitor .jm-reconciliation-result small {
   --status-success: #16794f;
   --status-warning: #8a5b13;
   --status-error: #a33f3b;
-  --focus-ring: #236b53;
+  --focus-ring: #477b65;
   --ink: var(--text-primary);
   --muted: var(--text-secondary);
   --line: var(--border-subtle);
