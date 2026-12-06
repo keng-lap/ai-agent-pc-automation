@@ -979,7 +979,8 @@ html[data-theme="light"] :is(button, input, select, textarea, a, [tabindex]):foc
   outline: 3px solid var(--focus-ring) !important; outline-offset: 3px;
 }
 @media (max-width: 600px) {
-  .topbar-controls { gap: 6px; }
+  .topbar { align-items: flex-start; flex-wrap: wrap; }
+  .topbar-controls { width: 100%; justify-content: flex-end; gap: 6px; }
   .theme-toggle { min-height: 40px; padding: 7px 9px; }
 }
 
