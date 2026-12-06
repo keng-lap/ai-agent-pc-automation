@@ -456,3 +456,17 @@ def test_installer_content_format_rejects_html_and_truncated_pe(tmp_path):
     truncated_pe = tmp_path / "truncated"
     truncated_pe.write_bytes(b"MZ" + b"\x00" * 62)
     assert _installer_content_matches(truncated_pe, "exe") is False
+
+
+def test_stager_blocks_wrong_file_content_before_authenticode_or_evidence(tmp_path):
+    body = b"<!doctype html><html>download error</html>"
+    response = FakeResponse(body)
+
+    with pytest.raises(InstallerStageError) as captured:
+        InstallerStager(
+            http_get=lambda *args, **kwargs: response,
+        ).stage(make_candidate(body), staging_root=tmp_path)
+
+    assert captured.value.failure_code == "installer_content_type_mismatch"
+    assert response.closed is True
+    assert list(tmp_path.iterdir()) == []
