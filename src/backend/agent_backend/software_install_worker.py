@@ -30,6 +30,7 @@ from agent_backend.runtime_diagnostics import (
     set_workflow_context,
 )
 from agent_backend.software_approval import InstallApprovalBinding
+from agent_backend.storage_api import collect_storage_snapshot
 from agent_backend.winget_adapter import (
     WinGetAdapterError,
     cleanup_prepared_install,
@@ -299,6 +300,25 @@ class SoftwareInstallWorker:
                 stage="installer_preparation",
                 correlation=job.correlation_id,
                 fields={"plan_id": job.plan_id, "reservation_id": job.reservation_id},
+            )
+            # Refresh capacity at the execution boundary. Package download/install
+            # requirements and the final destination are not reliably available
+            # for every WinGet manifest, so this snapshot is informational only.
+            storage = collect_storage_snapshot(self._work_root)
+            staging_drive = next((drive for drive in storage.drives if drive.is_staging_volume), None)
+            emit_event(
+                event_code="INSTALL_STORAGE_RECHECKED",
+                component="install_worker",
+                stage="pre_install_storage_check",
+                correlation=job.correlation_id,
+                fields={
+                    "capacity_available": storage.available,
+                    "fixed_drive_count": len(storage.drives),
+                    "staging_free_bytes": staging_drive.free_bytes if staging_drive else None,
+                    "staging_total_bytes": staging_drive.total_bytes if staging_drive else None,
+                    "required_size_known": False,
+                    "destination_known": False,
+                },
             )
             prepared = prepare_approved_install(binding, work_root=self._work_root)
             emit_event(
