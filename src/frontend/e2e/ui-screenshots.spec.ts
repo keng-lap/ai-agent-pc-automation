@@ -1,6 +1,21 @@
 import { expect, test } from '@playwright/test';
 
+
 const screenshotDirectory = 'test-results/ui-review';
+
+function contrastRatio(foreground: string, background: string): number {
+  const luminance = (color: string): number => {
+    const channels = color.match(/[0-9a-f]{2}/gi);
+    if (!channels || channels.length < 3) throw new Error(`Invalid color token: ${color}`);
+    const [red, green, blue] = channels.slice(0, 3).map((channel) => {
+      const value = Number.parseInt(channel, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -87,6 +102,46 @@ test('captures dashboard and workflow builder in dark mode', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toBeVisible();
   await page.screenshot({
     path: `${screenshotDirectory}/workflow-builder-dark-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('keeps dark-theme text and primary action colors at WCAG AA contrast', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const tokens = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    return {
+      primary: style.getPropertyValue('--text-primary').trim(),
+      secondary: style.getPropertyValue('--text-secondary').trim(),
+      muted: style.getPropertyValue('--text-muted').trim(),
+      app: style.getPropertyValue('--bg-app').trim(),
+      surface: style.getPropertyValue('--bg-surface').trim(),
+      elevated: style.getPropertyValue('--bg-surface-elevated').trim(),
+      action: style.getPropertyValue('--action-primary').trim(),
+    };
+  });
+  for (const background of [tokens.app, tokens.surface, tokens.elevated]) {
+    expect(contrastRatio(tokens.primary, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.secondary, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.muted, background)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+});
+
+test('captures the dark dashboard at a mobile viewport without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const widths = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(widths.content).toBeLessThanOrEqual(widths.viewport);
+  await page.screenshot({
+    path: `${screenshotDirectory}/dashboard-dark-390x844.png`,
     fullPage: true,
     animations: 'disabled',
   });
