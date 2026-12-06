@@ -24,6 +24,8 @@ WinGet manifests do not consistently provide trustworthy package download size, 
 - The worker rechecks staging capacity immediately before staging. It blocks only when the staging volume cannot be identified/read or has zero free bytes. It does not claim to detect all possible insufficient-space cases.
 - A future enhancement may block on insufficient capacity only when a package-bound required size and actual destination are both reliably established.
 
+Threat model: [P6-613 Threat Model](P6-613-THREAT-MODEL.md).
+
 ## Verification plan
 - Backend unit tests: fixed-drive mapping, staging-volume marking, inaccessible/malformed drives, impossible capacity values, non-Windows behavior, and path non-disclosure.
 - Frontend unit tests: drive display, staging marker, refresh before proposal creation, and fail-closed behavior when the staging volume cannot be verified.
