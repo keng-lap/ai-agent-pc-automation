@@ -34,6 +34,32 @@ _URL_PATTERN = re.compile(
 )
 
 
+_ERROR_CODE_PATTERN = re.compile(r"^PUBLISH_ERROR_CODE: ([a-z_]+)$", re.MULTILINE)
+_ALLOWED_PUBLISH_ERROR_CODES = frozenset({
+    "no_events",
+    "publisher_unavailable",
+    "publish_timeout",
+    "publish_failed",
+    "python_env_missing",
+    "exporter_missing",
+    "git_authentication_failed",
+    "git_write_permission_denied",
+    "diagnostics_branch_missing",
+    "git_remote_unavailable",
+})
+
+
+def _publisher_error_code(stdout: str, stderr: str) -> str:
+    """Read only a fixed publisher error category; never expose process output."""
+    output = f"{stdout or ''}\n{stderr or ''}"
+    match = _ERROR_CODE_PATTERN.search(output)
+    if match and match.group(1) in _ALLOWED_PUBLISH_ERROR_CODES:
+        return match.group(1)
+    if "No diagnostic events" in output:
+        return "no_events"
+    return "publish_failed"
+
+
 def get_publish_status() -> dict[str, Any]:
     with _lock:
         return dict(_state)
@@ -141,7 +167,7 @@ def _run_publisher(run_id: str) -> None:
                 _state.update(
                     status="failed",
                     url=None,
-                    error_code="no_events" if "No diagnostic events" in (stderr or "") else "publish_failed",
+                    error_code=_publisher_error_code(output, stderr or ""),
                 )
     except subprocess.TimeoutExpired:
         with _lock:
