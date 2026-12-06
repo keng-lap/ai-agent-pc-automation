@@ -16,6 +16,21 @@ from agent_backend.approval_reservation_store import InstallExecutionJob
 from agent_backend.software_approval import VerifiedPackageEvidence, build_install_approval_binding
 
 
+@pytest.fixture(autouse=True)
+def verified_staging_capacity(monkeypatch):
+    drive = SimpleNamespace(
+        drive="C:",
+        total_bytes=100 * 1024**3,
+        free_bytes=50 * 1024**3,
+        is_staging_volume=True,
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "collect_storage_snapshot",
+        lambda _work_root: SimpleNamespace(available=True, drives=(drive,)),
+    )
+
+
 def make_binding(scope='user'):
     now = datetime.now(UTC)
     evidence = VerifiedPackageEvidence(
@@ -123,6 +138,36 @@ def test_worker_does_not_claim_bundle_jobs_when_live_switch_is_off(tmp_path):
     assert worker.run_once() is None
     assert store.claim_kwargs[0]["allow_bundle_jobs"] is False
     assert store.transitions == []
+
+
+def test_worker_fails_before_preparation_when_staging_capacity_is_unavailable(monkeypatch, tmp_path):
+    binding = make_binding()
+    store = FakeStore(binding)
+    prepare_calls = []
+    monkeypatch.setattr(
+        worker_module,
+        "collect_storage_snapshot",
+        lambda _work_root: SimpleNamespace(available=False, drives=()),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "prepare_approved_install",
+        lambda *_args, **_kwargs: prepare_calls.append(True),
+    )
+    worker = worker_module.SoftwareInstallWorker(
+        store,
+        work_root=tmp_path / "work",
+        worker_id="worker-storage-unavailable",
+        verifier=lambda *_args: False,
+        heartbeat_seconds=5,
+    )
+
+    result = worker.run_once()
+
+    assert result.state == "FAILED"
+    assert result.result_code == "STAGING_STORAGE_UNAVAILABLE"
+    assert prepare_calls == []
+    assert store.release_consumptions == []
 
 
 def test_worker_executes_only_approved_binding_and_verifies_exact_package(monkeypatch, tmp_path):
