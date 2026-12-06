@@ -42,11 +42,11 @@ def _installer_content_matches(path: Path, installer_type: str) -> bool:
                 if pe_offset < 64 or pe_offset > 16 * 1024 * 1024:
                     return False
                 stream.seek(pe_offset)
-                return stream.read(4) == b"PE\\x00\\x00"
+                return stream.read(4) == b"PE\x00\x00"
             if normalized_type == "msi":
-                return header.startswith(b"\\xD0\\xCF\\x11\\xE0\\xA1\\xB1\\x1A\\xE1")
+                return header.startswith(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")
             if normalized_type in {"msix", "appx"}:
-                return header.startswith(b"PK\\x03\\x04")
+                return header.startswith(b"PK\x03\x04")
             return False
     except OSError:
         return False
