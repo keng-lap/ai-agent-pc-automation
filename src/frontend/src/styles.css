@@ -722,3 +722,263 @@ app-job-monitor .jm-reconciliation-result small {
     color: #f0e5d1;
   }
 }
+
+
+/* P6-614 — semantic theme system. The system preference is applied by App; an
+   explicit user choice is reflected on html[data-theme] and always wins. */
+:root {
+  color-scheme: light;
+  --bg-app: #edf2ef;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f5f8f6;
+  --bg-input: #ffffff;
+  --bg-sidebar: #193b35;
+  --bg-active: #e8f1ec;
+  --border-subtle: #dfe8e3;
+  --border-strong: #cbd9d2;
+  --text-primary: #1d302d;
+  --text-secondary: #58665f;
+  --text-muted: #687a72;
+  --text-disabled: #7b8982;
+  --action-primary: #285d50;
+  --action-primary-hover: #1d493e;
+  --action-secondary: #f5f8f6;
+  --action-secondary-text: #29463b;
+  --status-success: #16794f;
+  --status-warning: #8a5b13;
+  --status-error: #a33f3b;
+  --focus-ring: #236b53;
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-strong);
+  --surface: var(--bg-surface);
+  --surface-raised: var(--bg-surface-elevated);
+  --active: var(--bg-active);
+  --error-surface: #fff5f2;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app: #0D1210;
+  --bg-surface: #161E1B;
+  --bg-surface-elevated: #1D2723;
+  --bg-input: #0B0F0E;
+  --bg-sidebar: #11221C;
+  --bg-active: #22302A;
+  --border-subtle: #24322C;
+  --border-strong: #354940;
+  --text-primary: #EDF2EF;
+  --text-secondary: #9EB0A8;
+  /* #5E7068 is reserved for non-essential decoration; this lighter value
+     keeps muted informational text above WCAG AA on the specified surfaces. */
+  --text-muted: #91A39A;
+  --text-disabled: #74857D;
+  --action-primary: #236B53;
+  --action-primary-hover: #2B8265;
+  --action-secondary: #1C2622;
+  --action-secondary-text: #D4E0DA;
+  --status-success: #34D399;
+  --status-warning: #FBBF24;
+  --status-error: #FDA4AF;
+  --focus-ring: #34D399;
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-strong);
+  --surface: var(--bg-surface);
+  --surface-raised: var(--bg-surface-elevated);
+  --active: var(--bg-active);
+  --error-surface: #2B1D1D;
+}
+html, body { min-height: 100%; background: var(--bg-app); color: var(--text-primary); }
+body { background: var(--bg-app); color: var(--text-primary); }
+main.app-frame {
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-strong);
+  --surface: var(--bg-surface);
+  --surface-raised: var(--bg-surface-elevated);
+  --active: var(--bg-active);
+  --error-surface: #2B1D1D;
+  background: var(--bg-app);
+  color: var(--text-primary);
+}
+html[data-theme="dark"] main.app-frame { background: var(--bg-app); }
+html[data-theme="dark"] .side-rail {
+  background: var(--bg-sidebar);
+  border-right: 1px solid #22332C;
+}
+html[data-theme="dark"] .main-column,
+html[data-theme="dark"] .content-stage { color: var(--text-primary); }
+html[data-theme="dark"] main.app-frame .topbar { border-color: var(--border-subtle); }
+html[data-theme="dark"] main.app-frame h1,
+html[data-theme="dark"] main.app-frame h2,
+html[data-theme="dark"] main.app-frame h3,
+html[data-theme="dark"] main.app-frame strong,
+html[data-theme="dark"] main.app-frame label { color: var(--text-primary); }
+html[data-theme="dark"] main.app-frame p,
+html[data-theme="dark"] main.app-frame small,
+html[data-theme="dark"] main.app-frame .muted,
+html[data-theme="dark"] main.app-frame .eyebrow { color: var(--text-secondary); }
+html[data-theme="dark"] .rail-brand,
+html[data-theme="dark"] .rail-brand-copy strong,
+html[data-theme="dark"] .rail-safety strong { color: var(--text-primary); }
+html[data-theme="dark"] .rail-caption,
+html[data-theme="dark"] .rail-brand-copy small,
+html[data-theme="dark"] .rail-safety p,
+html[data-theme="dark"] .rail-bottom { color: var(--text-secondary); }
+
+.topbar-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; }
+.theme-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 40px; padding: 7px 11px; border: 1px solid var(--border-strong);
+  border-radius: 10px; color: var(--text-primary); background: var(--bg-surface);
+  font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+}
+.theme-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-toggle:hover { background: var(--bg-surface-elevated); border-color: var(--border-strong); }
+html[data-theme="dark"] .language-switch { background: #131A17; border-color: var(--border-subtle); }
+html[data-theme="dark"] .language-switch button { color: var(--text-secondary); }
+html[data-theme="dark"] .language-switch button.active { color: var(--text-primary); background: #22302A; box-shadow: none; }
+
+html[data-theme="dark"] .chat-card,
+html[data-theme="dark"] .workspace-card,
+html[data-theme="dark"] .auth-card,
+html[data-theme="dark"] app-gemini-settings .settings,
+html[data-theme="dark"] app-setup-list .setup,
+html[data-theme="dark"] app-setup-list .storage-panel,
+html[data-theme="dark"] app-bundle-monitor .bundle-card,
+html[data-theme="dark"] app-job-monitor .jm-card,
+html[data-theme="dark"] app-job-monitor .jm-install-history,
+html[data-theme="dark"] app-software-uninstall .uninstall-card,
+html[data-theme="dark"] app-software-uninstall .inventory-panel,
+html[data-theme="dark"] app-software-uninstall .proposal-panel {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+html[data-theme="dark"] main.app-frame .content-stage .chat-card,
+html[data-theme="dark"] main.app-frame .content-stage .composer { background: var(--bg-surface); border-color: var(--border-subtle); box-shadow: none; }
+html[data-theme="dark"] main.app-frame .content-stage .composer { border-top: 1px solid var(--border-subtle); }
+html[data-theme="dark"] main.app-frame .content-stage .composer textarea,
+html[data-theme="dark"] app-gemini-settings input,
+html[data-theme="dark"] app-gemini-settings select,
+html[data-theme="dark"] app-setup-list input,
+html[data-theme="dark"] app-setup-list select,
+html[data-theme="dark"] app-job-monitor input,
+html[data-theme="dark"] app-job-monitor select,
+html[data-theme="dark"] app-software-uninstall input,
+html[data-theme="dark"] app-software-uninstall select {
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border-color: var(--border-strong);
+}
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder { color: var(--text-muted); opacity: 1; }
+html[data-theme="dark"] main.app-frame .content-stage .message-bubble,
+html[data-theme="dark"] .program-review,
+html[data-theme="dark"] .tool-preview,
+html[data-theme="dark"] .agent-details,
+html[data-theme="dark"] app-setup-list .setup-row,
+html[data-theme="dark"] app-job-monitor .jm-job-card,
+html[data-theme="dark"] app-software-uninstall .candidate-card {
+  color: var(--text-primary);
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+}
+html[data-theme="dark"] main.app-frame .content-stage .message-row--user .message-bubble {
+  color: #fff; background: #236B53; border-color: #2B8265;
+}
+html[data-theme="dark"] main.app-frame .content-stage .message-row--user .message-label { color: #E5FFF2; }
+html[data-theme="dark"] main.app-frame .content-stage .empty-icon,
+html[data-theme="dark"] main.app-frame .content-stage .user-avatar {
+  color: #A7F3D0; background: #1B352B; border-color: #315744;
+}
+html[data-theme="dark"] main.app-frame .content-stage .mock-note,
+html[data-theme="dark"] .prototype-pill,
+html[data-theme="dark"] .safety-mode,
+html[data-theme="dark"] .diagnostics-status-banner--running {
+  color: #FBBF24; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .28);
+}
+html[data-theme="dark"] .rail-safety,
+html[data-theme="dark"] .status-pill,
+html[data-theme="dark"] .storage-panel,
+html[data-theme="dark"] .review-only {
+  border-color: var(--border-subtle);
+}
+html[data-theme="dark"] .rail-live-dot,
+html[data-theme="dark"] .status-dot,
+html[data-theme="dark"] .footer-lock { color: #34D399; background-color: #34D399; }
+html[data-theme="dark"] .rail-safety .safety-symbol { color: #34D399; }
+html[data-theme="dark"] .rail-safety .safety-mode,
+html[data-theme="dark"] .status-pill--success,
+html[data-theme="dark"] .diagnostics-status-banner--success {
+  color: #34D399; background: rgba(16, 185, 129, .12); border: 1px solid rgba(16, 185, 129, .25);
+}
+html[data-theme="dark"] .diagnostics-status-banner--error,
+html[data-theme="dark"] .message-row--error .message-bubble {
+  color: #FDA4AF; background: rgba(244, 63, 94, .12); border-color: rgba(244, 63, 94, .28);
+}
+html[data-theme="dark"] button,
+html[data-theme="dark"] .new-chat-button,
+html[data-theme="dark"] .canvas-tools button,
+html[data-theme="dark"] app-gemini-settings button,
+html[data-theme="dark"] app-setup-list button,
+html[data-theme="dark"] app-job-monitor button,
+html[data-theme="dark"] app-software-uninstall button {
+  color: var(--action-secondary-text);
+  background: var(--action-secondary);
+  border: 1px solid #2E3F38;
+}
+html[data-theme="dark"] .send-button,
+html[data-theme="dark"] app-gemini-settings .actions button:not(.secondary),
+html[data-theme="dark"] app-setup-list .primary,
+html[data-theme="dark"] app-job-monitor .primary,
+html[data-theme="dark"] app-software-uninstall .primary {
+  color: #fff; background: var(--action-primary); border-color: var(--action-primary);
+}
+html[data-theme="dark"] .send-button:not(:disabled):hover,
+html[data-theme="dark"] app-gemini-settings .actions button:not(:disabled):not(.secondary):hover,
+html[data-theme="dark"] app-setup-list .primary:not(:disabled):hover,
+html[data-theme="dark"] app-job-monitor .primary:not(:disabled):hover,
+html[data-theme="dark"] app-software-uninstall .primary:not(:disabled):hover {
+  background: var(--action-primary-hover); border-color: var(--action-primary-hover);
+}
+html[data-theme="dark"] button:disabled,
+html[data-theme="dark"] button[disabled] {
+  color: #74857D; background: #1A221F; border-color: transparent; opacity: 1;
+}
+html[data-theme="dark"] app-workflow-builder .builder-toolbar,
+html[data-theme="dark"] app-workflow-builder .node-library,
+html[data-theme="dark"] app-workflow-builder .properties-panel { color: var(--text-primary); background: #131A17; border-color: var(--border-subtle); }
+html[data-theme="dark"] app-workflow-builder .library-item { color: var(--text-primary); background: #1B2521; border-color: var(--border-subtle); }
+html[data-theme="dark"] app-workflow-builder .library-item:hover { background: var(--bg-surface-elevated); border-color: var(--border-strong); }
+html[data-theme="dark"] app-workflow-builder .library-tip { color: var(--text-secondary); background: #1B2521; border-color: var(--border-subtle); }
+html[data-theme="dark"] app-workflow-builder .canvas-panel { background: var(--bg-surface); border-color: var(--border-subtle); }
+html[data-theme="dark"] app-workflow-builder .canvas-viewport { background-color: #0E1412; background-image: radial-gradient(#222E29 .8px, transparent .8px); }
+html[data-theme="dark"] app-workflow-builder .workflow-node { color: var(--text-primary); background: #17201C; border-color: #2B3B34; box-shadow: none; }
+html[data-theme="dark"] app-workflow-builder .workflow-node--selected { border: 1.5px solid #34D399; box-shadow: 0 0 0 2px rgba(52, 211, 153, .14); }
+html[data-theme="dark"] app-workflow-builder .node-drag-handle { border-color: var(--border-subtle); }
+html[data-theme="dark"] app-workflow-builder .node-content p,
+html[data-theme="dark"] app-workflow-builder .node-type-label,
+html[data-theme="dark"] app-workflow-builder .node-grip,
+html[data-theme="dark"] app-workflow-builder .node-port-label { color: var(--text-secondary); }
+html[data-theme="dark"] app-workflow-builder .node-type-icon { color: #A7F3D0; background: #1B352B; }
+html[data-theme="dark"] app-workflow-builder .node-port { border-color: #17201C; }
+html[data-theme="dark"] app-workflow-builder .edge-visible { stroke: #4B6359; }
+html[data-theme="dark"] app-workflow-builder .edge-visible--selected,
+html[data-theme="dark"] app-workflow-builder .edge-preview { stroke: #5EEAD4; }
+html[data-theme="dark"] app-workflow-builder .edge-label { fill: var(--text-secondary); stroke: #0E1412; }
+html[data-theme="dark"] app-workflow-builder .canvas-tools button { color: var(--text-primary); background: var(--bg-surface-elevated); border-color: var(--border-strong); }
+html[data-theme="dark"] :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 3px solid #34D399 !important; outline-offset: 3px;
+}
+html[data-theme="light"] :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus-ring) !important; outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .topbar-controls { gap: 6px; }
+  .theme-toggle { min-height: 40px; padding: 7px 9px; }
+}
