@@ -67,12 +67,6 @@ h1 { margin: 0; font-size: clamp(15px, 2.5vw, 19px); letter-spacing: -.025em; }
 .send-button:disabled { cursor: not-allowed; opacity: .45; }
 .page-footer { justify-content: center; gap: 8px; margin-top: 18px; color: var(--muted); font-size: 10px; text-align: center; }
 .footer-lock { color: #7b70d7; font-size: 15px; }
-@media (prefers-color-scheme: dark) {
-  :host { --ink: #f0effa; --muted: #aaa9bf; --line: #333347; --line-strong: #46465d; --surface: #202033; --surface-raised: #27273c; --active: #303047; --error-surface: #38262d; }
-  .empty-icon, .mock-note, .user-avatar { color: #d1caff; background: #36304f; }
-  .message-row--error .message-bubble { border-color: #59383f; }
-  .message-row--error .message-label { color: #eea2a7; }
-}
 @media (max-width: 600px) {
   .page-shell { width: min(100% - 22px, 920px); padding-top: 18px; }
   .topbar { margin-bottom: 18px; }
