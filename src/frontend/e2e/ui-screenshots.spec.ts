@@ -144,7 +144,7 @@ test('captures the Setup List drive capacity panel with synthetic desktop and mo
         needs_clarification: false,
         clarification: null,
       },
-      gemini_raw_json: '{}',
+      gemini_raw_json: JSON.stringify({ schema_version: '1.0', message: 'เตรียมเครื่องสำหรับพัฒนา', intent: 'software.install_multiple' }),
       provider: 'gemini',
       model: 'synthetic-ui-review',
       provider_connected: true,
