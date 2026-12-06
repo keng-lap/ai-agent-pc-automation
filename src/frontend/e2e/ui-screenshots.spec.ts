@@ -185,6 +185,12 @@ test('captures the Setup List drive capacity panel with synthetic desktop and mo
   expect(widths.content).toBeLessThanOrEqual(widths.viewport);
   await expect(storagePanel).toBeVisible();
   await storagePanel.scrollIntoViewIfNeeded();
+  const refreshHeight = await storagePanel.getByRole('button', { name: 'รีเฟรช' })
+    .evaluate((element) => element.getBoundingClientRect().height);
+  const driveFontSize = await storagePanel.locator('.drive-row').first()
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+  expect(refreshHeight).toBeGreaterThanOrEqual(44);
+  expect(driveFontSize).toBeGreaterThanOrEqual(11);
   await page.screenshot({
     path: `${screenshotDirectory}/setup-list-disk-space-th-390x844.png`,
     fullPage: true,
