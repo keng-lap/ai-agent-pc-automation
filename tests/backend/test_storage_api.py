@@ -21,7 +21,7 @@ def test_returns_fixed_drive_capacity_and_marks_only_staging_volume(windows_plat
     snapshot = storage_api.collect_storage_snapshot(
         Path(r"D:\\agent\\winget-work"),
         drive_roots=("C:\\", "D:\\"),
-        usage_reader=lambda root: usage(1000, 400, 600) if root == "C:\\" else Usage(2000, 500, 1500),
+        usage_reader=lambda root: usage(1000, 400, 600) if root == "C:\\" else usage(2000, 500, 1500),
     )
 
     assert snapshot.available is True
@@ -37,7 +37,7 @@ def test_skips_inaccessible_drive_and_marks_snapshot_partial(windows_platform):
     def usage_reader(root):
         if root == "D:\\":
             raise OSError("synthetic inaccessible drive")
-        return Usage(1000, 400, 600)
+        return usage(1000, 400, 600)
 
     snapshot = storage_api.collect_storage_snapshot(
         Path(r"C:\\work"),
@@ -55,7 +55,7 @@ def test_ignores_malformed_drive_roots(windows_platform, root):
     snapshot = storage_api.collect_storage_snapshot(
         Path(r"C:\\work"),
         drive_roots=(root,),
-        usage_reader=lambda _root: Usage(1000, 400, 600),
+        usage_reader=lambda _root: usage(1000, 400, 600),
     )
 
     assert snapshot.available is False
@@ -67,7 +67,7 @@ def test_rejects_impossible_capacity_values(windows_platform):
     snapshot = storage_api.collect_storage_snapshot(
         Path(r"C:\\work"),
         drive_roots=("C:\\",),
-        usage_reader=lambda _root: Usage(100, 10, 200),
+        usage_reader=lambda _root: usage(100, 10, 200),
     )
 
     assert snapshot.available is False
