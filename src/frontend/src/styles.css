@@ -667,3 +667,58 @@ app-job-monitor .jm-next-action--compact p {
     white-space: nowrap;
   }
 }
+
+
+/* F11: explicit, read-only inventory reconciliation for terminal install states. */
+app-job-monitor .jm-reconcile-button {
+  min-height: 44px;
+  align-self: flex-start;
+  margin: 8px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong, #cbd9d2);
+  border-radius: 7px;
+  color: var(--ink, #1d302d);
+  background: var(--surface, #fff);
+  font-size: 10px;
+  font-weight: 700;
+}
+app-job-monitor .jm-reconcile-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+app-job-monitor .jm-reconciliation-result {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong, #cbd9d2);
+  border-left: 3px solid #477b65;
+  border-radius: 7px;
+  color: var(--ink, #1d302d);
+  background: var(--surface-raised, #f5f8f6);
+}
+app-job-monitor .jm-reconciliation-result--found {
+  border-left-color: #477b65;
+}
+app-job-monitor .jm-reconciliation-result--warning {
+  border-left-color: #b47736;
+  background: #fbf6eb;
+}
+app-job-monitor .jm-reconciliation-result p,
+app-job-monitor .jm-reconciliation-result small {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.55;
+}
+@media (max-width: 600px) {
+  app-job-monitor .jm-reconcile-button {
+    width: 100%;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-reconciliation-result--warning {
+    border-left-color: #d4a45f;
+    background: #342d23;
+    color: #f0e5d1;
+  }
+}

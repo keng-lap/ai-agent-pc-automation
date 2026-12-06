@@ -3,6 +3,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, exhaustMap, filter, finalize, of, switchMap, tap, timer } from 'rxjs';
 import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, UiLanguage } from '../chat/chat-api';
 
+type InstalledInventoryReconciliation = {
+  status: 'loading' | 'found' | 'not-listed' | 'ambiguous' | 'unavailable';
+  version: string | null;
+  matchCount: number;
+};
+
 const ACTIVE_STATES = new Set<JobState>([
   'QUEUED',
   'STARTING',
@@ -33,6 +39,7 @@ export class JobMonitorComponent implements OnInit {
   protected readonly installApiAvailable = signal<boolean | null>(null);
   protected readonly installLastCheckedAt = signal<string | null>(null);
   protected readonly installRefreshing = signal(false);
+  protected readonly installReconciliations = signal<Record<string, InstalledInventoryReconciliation>>({});
 
   protected readonly activeJobs = computed(() =>
     this.jobs().filter((job) => ACTIVE_STATES.has(job.state)),
@@ -153,6 +160,54 @@ export class JobMonitorComponent implements OnInit {
       UNKNOWN: 'Refresh the latest status and inspect the installed-software inventory using read-only checks. Do not resubmit the install until the outcome is confirmed.',
     };
     return (this.isThai() ? th : en)[state] ?? '';
+  }
+
+  protected reconciliationFor(reservationId: string): InstalledInventoryReconciliation | null {
+    return this.installReconciliations()[reservationId] ?? null;
+  }
+
+  protected reconcileInstalledState(job: SoftwareInstallJobSummary): void {
+    const reservationId = job.reservation_id;
+    if (this.reconciliationFor(reservationId)?.status === 'loading') return;
+    this.installReconciliations.update((current) => ({
+      ...current,
+      [reservationId]: { status: 'loading', version: null, matchCount: 0 },
+    }));
+
+    this.api.getSoftwareUninstallInventory().pipe(
+      catchError(() => of(null)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((inventory) => {
+      let result: InstalledInventoryReconciliation;
+      if (
+        !inventory
+        || inventory.read_only !== true
+        || inventory.completeness !== 'WINGET_EXPORT_SOURCE_MATCHED_ONLY'
+        || !Array.isArray(inventory.candidates)
+      ) {
+        result = { status: 'unavailable', version: null, matchCount: 0 };
+      } else {
+        const matches = inventory.candidates.filter((candidate) =>
+          typeof candidate.package_id === 'string'
+          && candidate.package_id.trim().toLowerCase() === job.package_id.trim().toLowerCase(),
+        );
+        if (matches.length === 1) {
+          result = {
+            status: 'found',
+            version: matches[0].installed_version,
+            matchCount: 1,
+          };
+        } else if (matches.length > 1) {
+          result = { status: 'ambiguous', version: null, matchCount: matches.length };
+        } else {
+          result = { status: 'not-listed', version: null, matchCount: 0 };
+        }
+      }
+      this.installReconciliations.update((current) => ({
+        ...current,
+        [reservationId]: result,
+      }));
+    });
   }
 
   protected refreshInstallJobs(): void {
