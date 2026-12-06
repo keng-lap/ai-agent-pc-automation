@@ -65,9 +65,18 @@
         <h1>{{ title }}</h1>
       </div>
     </div>
-    <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
-      <button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button>
-      <button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button>
+    <div class="topbar-controls">
+      <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
+        <button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button>
+        <button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button>
+      </div>
+      <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" [title]="language() === 'th' ? (themePreference() === 'system' ? 'ธีมตามการตั้งค่าระบบ' : (isDarkTheme() ? 'ธีมมืด' : 'ธีมสว่าง')) : (themePreference() === 'system' ? 'Using system theme' : (isDarkTheme() ? 'Dark theme' : 'Light theme'))" (click)="toggleTheme()">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          @if (isDarkTheme()) { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/> }
+          @else { <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/> }
+        </svg>
+        <span>{{ isDarkTheme() ? (language() === 'th' ? 'มืด' : 'Dark') : (language() === 'th' ? 'สว่าง' : 'Light') }}</span>
+      </button>
     </div>
   </header>
 
