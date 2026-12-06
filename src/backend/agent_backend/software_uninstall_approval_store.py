@@ -9,12 +9,10 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from agent_backend.platform_storage import (
+from .platform_storage import (
     PlatformStorageUnavailable,
     create_platform_secure_storage,
 )
-
-
 
 
 def _sqlite_error_context(error: sqlite3.Error) -> str:
