@@ -307,6 +307,7 @@ def test_uninstall_job_rejects_invalid_state_transition(tmp_path):
             claimed["reservation_id"], worker_id="uninstall-worker-1", target="SUCCEEDED"
         )
 
+
 def test_sqlite_claim_diagnostics_preserve_safe_error_code_without_raw_message():
     error = sqlite3.OperationalError("database is locked at C:/private/user/path")
     error.sqlite_errorcode = sqlite3.SQLITE_LOCKED
