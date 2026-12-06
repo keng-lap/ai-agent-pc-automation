@@ -46,6 +46,52 @@ test('captures the workflow builder with its synthetic prototype canvas', async 
   });
 });
 
+test('uses the operating-system color scheme by default and follows changes', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
+  await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(13, 18, 16)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
+  await page.keyboard.press('Tab');
+  const focusColor = await page.evaluate(() => {
+    const element = document.activeElement;
+    return element ? getComputedStyle(element).outlineColor : '';
+  });
+  expect(focusColor).toBe('rgb(52, 211, 153)');
+});
+
+test('captures dashboard and workflow builder in dark mode', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.screenshot({
+    path: `${screenshotDirectory}/dashboard-dark-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();
+  await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toBeVisible();
+  await page.screenshot({
+    path: `${screenshotDirectory}/workflow-builder-dark-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
 test('captures the job monitor empty and unavailable states without real job data', async ({ page }) => {
   await page.route('**/api/jobs**', (route) => route.fulfill({
     status: 503,
