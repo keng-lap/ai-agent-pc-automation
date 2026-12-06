@@ -81,6 +81,9 @@ interface CreatedBundleChild {
                 </div>
               }
             </div>
+            @if (!snapshot.drives.some(drive => drive.is_staging_volume)) {
+              <p class="storage-note">{{ isThai() ? 'ไม่พบไดรฟ์เก็บไฟล์ติดตั้ง จึงยังอนุมัติชุดติดตั้งไม่ได้' : 'The installer staging drive could not be identified; bundle approval is unavailable.' }}</p>
+            }
             @if (snapshot.reason === 'partial') {
               <p class="storage-note">{{ isThai() ? 'อ่านข้อมูลได้บางไดรฟ์ ไดรฟ์ที่เข้าถึงไม่ได้จะไม่แสดง' : 'Some drives could not be read and are omitted.' }}</p>
             }
@@ -490,7 +493,17 @@ export class SetupListComponent {
     this.approvalError.set('');
     this.approvalNotice.set('');
     this.loadStorageSnapshot(
-      () => this.createChildProposals(rows, 0, []),
+      () => {
+        const snapshot = this.storageSnapshot();
+        if (!snapshot?.available || !snapshot.drives.some((drive) => drive.is_staging_volume)) {
+          this.busy.set(false);
+          this.approvalError.set(this.isThai()
+            ? 'ไม่สามารถยืนยันพื้นที่ของไดรฟ์เก็บไฟล์ติดตั้งได้ จึงยังไม่สร้าง Bundle'
+            : 'The installer staging drive could not be verified. No bundle was created.');
+          return;
+        }
+        this.createChildProposals(rows, 0, []);
+      },
       () => {
         this.busy.set(false);
         this.approvalError.set(this.isThai()
