@@ -126,7 +126,7 @@ test('captures the Setup List drive capacity panel with synthetic desktop and mo
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      request_id: 'ui-review-storage-001',
+      request_id: '123e4567-e89b-42d3-a456-426614174000',
       gemini_response: {
         schema_version: '1.0',
         message: 'เตรียมเครื่องสำหรับพัฒนา',
