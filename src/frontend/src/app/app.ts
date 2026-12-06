@@ -83,6 +83,8 @@ interface ChatEntry {
 }
 
 const LANGUAGE_STORAGE_KEY = 'ai-agent-pc-automation.language';
+const THEME_STORAGE_KEY = 'ai-agent-pc-automation.theme';
+type ThemePreference = 'system' | 'light' | 'dark';
 const CONVERSATION_STORAGE_KEY = 'ai-agent-pc-automation.conversation-id';
 const CHAT_SESSION_STORAGE_KEY = 'ai-agent-pc-automation.chat-session';
 const MAX_MESSAGE_LENGTH = 2000;
@@ -455,6 +457,16 @@ function readStoredLanguage(): UiLanguage {
   }
 }
 
+function readStoredThemePreference(): ThemePreference {
+  try {
+    if (typeof window === 'undefined') return 'system';
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === 'light' || saved === 'dark' ? saved : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
 function readStoredConversationId(): string | null {
   try {
     if (typeof window === 'undefined') return null;
@@ -496,6 +508,10 @@ export class App implements AfterViewChecked {
   protected readonly title = 'AI Agent PC Automation';
   protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'>('chat');
   protected readonly language = signal<UiLanguage>(readStoredLanguage());
+  protected readonly themePreference = signal<ThemePreference>(readStoredThemePreference());
+  private readonly systemPrefersDark = signal(false);
+  protected readonly isDarkTheme = computed(() => this.themePreference() === 'dark'
+    || (this.themePreference() === 'system' && this.systemPrefersDark()));
   protected readonly draft = signal('');
   protected readonly entries = signal<ChatEntry[]>([]);
   protected readonly installJobs = signal<SoftwareInstallJobSummary[]>([]);
@@ -535,6 +551,15 @@ export class App implements AfterViewChecked {
     });
     this.document.documentElement.lang = this.language();
     const browserWindow = this.document.defaultView;
+    const colorScheme = browserWindow?.matchMedia('(prefers-color-scheme: dark)');
+    this.systemPrefersDark.set(colorScheme?.matches ?? false);
+    this.applyTheme();
+    const onColorSchemeChange = (event: MediaQueryListEvent) => {
+      this.systemPrefersDark.set(event.matches);
+      if (this.themePreference() === 'system') this.applyTheme();
+    };
+    colorScheme?.addEventListener('change', onColorSchemeChange);
+    this.destroyRef.onDestroy(() => colorScheme?.removeEventListener('change', onColorSchemeChange));
     browserWindow?.addEventListener('error', (event: ErrorEvent) => this.reportBrowserDiagnostic('BROWSER_UNCAUGHT_ERROR', event.error));
     browserWindow?.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => this.reportBrowserDiagnostic('BROWSER_UNHANDLED_REJECTION', event.reason));
     this.refreshAuthSession();
@@ -977,6 +1002,23 @@ export class App implements AfterViewChecked {
     } catch {
       return false;
     }
+  }
+
+  protected toggleTheme(): void {
+    const next: ThemePreference = this.isDarkTheme() ? 'light' : 'dark';
+    this.themePreference.set(next);
+    try {
+      this.document.defaultView?.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Theme remains available for this session when browser storage is blocked.
+    }
+    this.applyTheme();
+  }
+
+  private applyTheme(): void {
+    const theme = this.isDarkTheme() ? 'dark' : 'light';
+    this.document.documentElement.setAttribute('data-theme', theme);
+    this.document.documentElement.style.colorScheme = theme;
   }
 
   protected setLanguage(language: UiLanguage): void {
