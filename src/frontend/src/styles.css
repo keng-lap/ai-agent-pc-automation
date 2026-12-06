@@ -982,3 +982,71 @@ html[data-theme="light"] :is(button, input, select, textarea, a, [tabindex]):foc
   .topbar-controls { gap: 6px; }
   .theme-toggle { min-height: 40px; padding: 7px 9px; }
 }
+
+/* P6-614 component-specific surfaces and actions. */
+html[data-theme="dark"] app-setup-list .setup-row,
+html[data-theme="dark"] app-setup-list .storage-panel,
+html[data-theme="dark"] app-setup-list .approval-panel,
+html[data-theme="dark"] app-setup-list .evidence,
+html[data-theme="dark"] app-setup-list .partial-note,
+html[data-theme="dark"] app-setup-list .dependencies { color: var(--text-primary); background: var(--bg-surface-elevated); border-color: var(--border-subtle); }
+html[data-theme="dark"] app-setup-list .review-only,
+html[data-theme="dark"] app-setup-list .state[data-state="RESOLVED"],
+html[data-theme="dark"] app-setup-list .review-note { color: #34D399; }
+html[data-theme="dark"] app-setup-list .error { color: #FDA4AF; }
+html[data-theme="dark"] app-setup-list .approve-bundle,
+html[data-theme="dark"] app-software-uninstall .uninstall-button--primary {
+  color: #fff; background: var(--action-primary); border-color: var(--action-primary);
+}
+html[data-theme="dark"] app-setup-list .approve-bundle:not(:disabled):hover,
+html[data-theme="dark"] app-software-uninstall .uninstall-button--primary:not(:disabled):hover {
+  background: var(--action-primary-hover); border-color: var(--action-primary-hover);
+}
+html[data-theme="dark"] app-software-uninstall .uninstall-panel,
+html[data-theme="dark"] app-software-uninstall .uninstall-package,
+html[data-theme="dark"] app-software-uninstall .uninstall-state,
+html[data-theme="dark"] app-software-uninstall .uninstall-facts,
+html[data-theme="dark"] app-software-uninstall .uninstall-approval,
+html[data-theme="dark"] app-software-uninstall .uninstall-result {
+  color: var(--text-primary); background: var(--bg-surface); border-color: var(--border-subtle);
+}
+html[data-theme="dark"] app-software-uninstall .uninstall-button--quiet,
+html[data-theme="dark"] app-software-uninstall .uninstall-text-button {
+  color: var(--action-secondary-text); background: var(--action-secondary); border-color: #2E3F38;
+}
+html[data-theme="dark"] app-software-uninstall .uninstall-page__intro,
+html[data-theme="dark"] app-software-uninstall .uninstall-facts dt,
+html[data-theme="dark"] app-software-uninstall .uninstall-package__name span { color: var(--text-secondary); }
+html[data-theme="dark"] app-job-monitor .jm-connection,
+html[data-theme="dark"] app-job-monitor .jm-empty,
+html[data-theme="dark"] app-job-monitor .jm-install-item,
+html[data-theme="dark"] app-job-monitor .jm-next-action,
+html[data-theme="dark"] app-job-monitor .jm-reconciliation-result {
+  color: var(--text-primary); background: var(--bg-surface-elevated); border-color: var(--border-subtle);
+}
+html[data-theme="dark"] app-job-monitor .jm-next-action--warning,
+html[data-theme="dark"] app-job-monitor .jm-reconciliation-result--warning {
+  color: #FBBF24; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .28);
+}
+html[data-theme="dark"] app-job-monitor .jm-next-action--success,
+html[data-theme="dark"] app-job-monitor .jm-reconciliation-result--found { color: #34D399; }
+html[data-theme="dark"] app-gemini-settings .state.ready { color: #34D399; background: rgba(16, 185, 129, .12); border-color: rgba(16, 185, 129, .25); }
+html[data-theme="dark"] app-gemini-settings .note,
+html[data-theme="dark"] app-gemini-settings .model { color: var(--text-secondary); }
+html[data-theme="dark"] app-gemini-settings .message { color: #34D399; }
+html[data-theme="dark"] app-workflow-builder .prototype-pill { color: #FBBF24; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .28); }
+html[data-theme="dark"] app-workflow-builder .canvas-state,
+html[data-theme="dark"] app-workflow-builder .draft-pill { color: var(--text-secondary); background: var(--bg-surface-elevated); border-color: var(--border-subtle); }
+html[data-theme="dark"] app-workflow-builder .canvas-state i,
+html[data-theme="dark"] app-workflow-builder .builder-footer i { background: #34D399; }
+html[data-theme="dark"] app-workflow-builder .node-port:focus-visible { outline-color: #34D399; }
+html[data-theme="dark"] app-workflow-builder .library-item--ai .library-icon,
+html[data-theme="dark"] app-workflow-builder .library-item--approval .library-icon,
+html[data-theme="dark"] app-workflow-builder .library-item--condition .library-icon,
+html[data-theme="dark"] app-workflow-builder .library-item--software .library-icon,
+html[data-theme="dark"] app-workflow-builder .library-item--blocked .library-icon { color: var(--text-primary); background: #24322C; }
+html[data-theme="dark"] app-workflow-builder .workflow-node--selected { border-color: #34D399; }
+html[data-theme="dark"] app-workflow-builder .node-port--input { background: #9EB0A8; }
+html[data-theme="dark"] app-workflow-builder .node-port--output { background: #34D399; }
+html[data-theme="dark"] .topbar-controls .theme-toggle { flex: 0 0 auto; }
+html[data-theme="dark"] :is(input, select, textarea) { accent-color: #34D399; }
