@@ -20,11 +20,10 @@ def windows_platform(monkeypatch):
 def test_windows_drive_enumerator_returns_only_fixed_logical_drives(monkeypatch):
     monkeypatch.setattr(storage_api.sys, "platform", "win32")
 
-    class FakeKernel32:
-        GetLogicalDrives = lambda self: (1 << 2) | (1 << 3) | (1 << 4)
-        GetDriveTypeW = lambda self, root: 3 if root in ("C:\\", "E:\\") else 2
-
-    kernel32 = FakeKernel32()
+    kernel32 = SimpleNamespace(
+        GetLogicalDrives=lambda: (1 << 2) | (1 << 3) | (1 << 4),
+        GetDriveTypeW=lambda root: 3 if root in ("C:\\", "E:\\") else 2,
+    )
     monkeypatch.setattr(storage_api.ctypes, "WinDLL", lambda *_args, **_kwargs: kernel32, raising=False)
 
     assert storage_api._windows_fixed_drive_roots() == ("C:\\", "E:\\")
