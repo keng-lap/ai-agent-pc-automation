@@ -5,9 +5,9 @@ from __future__ import annotations
 import ctypes
 import shutil
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
-from collections.abc import Callable
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
