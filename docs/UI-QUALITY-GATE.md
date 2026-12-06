@@ -2,11 +2,11 @@
 
 **Status:** Approved documentation standard for UI design and implementation tasks.  
 **Owner:** Product Owner  
-**Primary design reference:** Canva design **AI Agent UI Handoff** (7 pages: Design Principles & Tokens, Dark Dashboard, Light Dashboard, Theme Preference, Shared Components, Responsive & Interaction States, Implementation Handoff & UI Scorecard).
+**Primary design reference:** The approved application design decisions, design tokens, shared components, and Product Owner-approved visual requirements maintained in this repository. No external design service is required.
 
 ## 1. Purpose and boundary
 
-Use one stable rubric to evaluate the implemented application UI against the approved Canva reference. The evaluator must inspect fresh screenshots of the **running application**, not award points from design descriptions, source code, mockups, or the implementer's claims alone.
+Use one stable rubric to evaluate the implemented application UI against the approved in-repository design requirements. The evaluator must inspect fresh screenshots of the **running application**, not award points from design descriptions, source code, mockups, or the implementer's claims alone.
 
 This document defines an evaluation and remediation process. It does **not** add a runtime AI provider, authorize sending repository data or screenshots to a new external service, create credentials, change required CI, or authorize automatic edits/merges. Any new AI API/reviewer integration or outbound data flow requires the separate approval and evidence-first adoption process in `.agents/skills/evidence-first-tool-adoption/SKILL.md`.
 
@@ -63,7 +63,7 @@ A score of exactly 95.0 is FAIL. Any missing evidence is NOT VERIFIED, never PAS
 
 1. Use the existing Playwright setup and supported test environment to launch the application and capture the **rendered UI**. Do not use hand-authored mock screenshots as implementation evidence.
 2. Capture every in-scope primary screen at the supported desktop and mobile viewport sizes defined by the project tests. Include each approved theme and representative empty, loading, success, validation, and error states where applicable.
-3. Keep the approved Canva design as the visual reference. Map each evaluated application screen to the relevant Canva page/component/token; do not penalize intentional, documented implementation constraints as if they were accidental deviations.
+3. Keep the approved in-repository design requirements as the visual reference. Map each evaluated application screen to the relevant in-repository design decision, component, or token; do not penalize intentional, documented implementation constraints as if they were accidental deviations.
 4. Attach the capture set to the corresponding GitHub Actions run/PR as an artifact when the workflow supports it. Store the scorecard (Markdown or machine-readable JSON) with the task's review evidence. Do not commit bulky generated screenshots into source directories by default.
 5. Name evidence consistently, for example: `<screen>__<theme>__<viewport>__<state>.png`. Include the commit SHA in the artifact/scorecard metadata.
 6. A screenshot from an older commit, a different environment, or an earlier run is not valid evidence for the current review.
@@ -71,7 +71,7 @@ A score of exactly 95.0 is FAIL. Any missing evidence is NOT VERIFIED, never PAS
 ## 5. Evaluation and remediation loop
 
 1. **Capture:** run the relevant Playwright flows and collect fresh screenshots and interaction/accessibility evidence.
-2. **Reference:** compare the implementation with the approved Canva pages, shared components, and design tokens.
+2. **Reference:** compare the implementation with the approved in-repository design decisions, shared components, and design tokens.
 3. **Evaluate:** score all 10 categories using the rubric; cite evidence for every deduction; list Critical/Major/Minor defects.
 4. **Prioritize:** fix Critical defects first, then Major defects, then the lowest-scoring categories below 90%, then remaining improvements. Preserve approved design intent.
 5. **Implement:** the UI implementation agent makes scoped changes on the task branch. The evaluator does not silently edit the product or its own scorecard.
@@ -95,9 +95,9 @@ Every review must produce:
 
 ## 7. Reusable evaluator prompt
 
-Copy this prompt into the approved evaluator when a UI review is authorized. Supply the Canva reference and the fresh implementation screenshots/test evidence. Do not supply secrets, tokens, personal data, or unrelated repository content.
+Copy this prompt into the approved evaluator when a UI review is authorized. Supply the in-repository design requirements and the fresh implementation screenshots/test evidence. Do not supply secrets, tokens, personal data, or unrelated repository content.
 
-> You are an independent Senior UI/UX Auditor. Evaluate the **rendered application**, not the implementation agent's claims. Use **UI Quality Gate v1.0** and its exact 10-category, 100-point rubric and weights. Compare the supplied fresh screenshots with the approved Canva reference. Inspect all supplied themes, viewports, screens, and states.
+> You are an independent Senior UI/UX Auditor. Evaluate the **rendered application**, not the implementation agent's claims. Use **UI Quality Gate v1.0** and its exact 10-category, 100-point rubric and weights. Compare the supplied fresh screenshots with the approved in-repository design requirements. Inspect all supplied themes, viewports, screens, and states.
 >
 > Score every category separately. For each deduction, cite the exact screenshot, screen, viewport, theme, state, visible element, and user impact. Never invent evidence or assume behavior that a screenshot cannot prove. Mark missing interaction/accessibility evidence NOT VERIFIED. Measure contrast when possible and report the measured ratio and affected text/UI element.
 >
