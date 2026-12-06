@@ -2,15 +2,15 @@
 
 **Status:** Approved documentation standard for UI design and implementation tasks.  
 **Owner:** Product Owner  
-**Primary design reference:** The approved application design decisions, design tokens, shared components, and Product Owner-approved visual requirements maintained in this repository. No external design service is required.
+**Primary design reference:** The approved application design decisions, design tokens, shared components, and Product Owner-approved visual requirements maintained in this repository. No external design or AI evaluation service is required.
 
 ## 1. Purpose and boundary
 
 Use one stable rubric to evaluate the implemented application UI against the approved in-repository design requirements. The evaluator must inspect fresh screenshots of the **running application**, not award points from design descriptions, source code, mockups, or the implementer's claims alone.
 
-This document defines an evaluation and remediation process. It does **not** add a runtime AI provider, authorize sending repository data or screenshots to a new external service, create credentials, change required CI, or authorize automatic edits/merges. Any new AI API/reviewer integration or outbound data flow requires the separate approval and evidence-first adoption process in `.agents/skills/evidence-first-tool-adoption/SKILL.md`.
+This document defines an evaluation and remediation process. It does **not** add or call Gemini or any other external AI provider, authorize sending repository data or screenshots to an external service, create credentials, change required CI, or authorize automatic edits/merges. UI capture and evaluation use local Playwright evidence, the in-repository rubric, and repository CI. No external AI API, reviewer integration, or provider credential is part of this workflow.
 
-The evaluator is advisory. Deterministic tests, accessibility checks, build results, and human Product Owner acceptance remain separate evidence. A score is not a security review and must never be represented as one.
+The evaluator is advisory. Evaluation must not call an external AI provider or upload evidence outside the repository workflow. Deterministic tests, accessibility checks, build results, and human Product Owner acceptance remain separate evidence. A score is not a security review and must never be represented as one.
 
 ## 2. Score model (100 points)
 
@@ -85,7 +85,7 @@ The implementation agent must not be the sole evaluator of its own work. Prefer 
 
 Every review must produce:
 
-- Repository, branch, commit SHA, PR/run URL, capture timestamp, environment, rubric version, evaluator identity/model (if known).
+- Repository, branch, commit SHA, PR/run URL, capture timestamp, environment, rubric version, and evaluator identity (if known).
 - Evidence inventory: screens, themes, viewports, states, and any missing combinations.
 - A 10-row category table with earned points, maximum points, percentage, PASS/FAIL/NOT VERIFIED, and evidence-backed rationale.
 - Overall weighted score and explicit Quality Gate decision.
@@ -95,7 +95,7 @@ Every review must produce:
 
 ## 7. Reusable evaluator prompt
 
-Copy this prompt into the approved evaluator when a UI review is authorized. Supply the in-repository design requirements and the fresh implementation screenshots/test evidence. Do not supply secrets, tokens, personal data, or unrelated repository content.
+Use this as an internal review instruction for an authorized independent evaluator operating within the approved repository workflow. Supply only the in-repository design requirements and fresh implementation screenshots/test evidence. Do not call an external AI API/provider or upload evidence externally. Do not supply secrets, tokens, personal data, or unrelated repository content.
 
 > You are an independent Senior UI/UX Auditor. Evaluate the **rendered application**, not the implementation agent's claims. Use **UI Quality Gate v1.0** and its exact 10-category, 100-point rubric and weights. Compare the supplied fresh screenshots with the approved in-repository design requirements. Inspect all supplied themes, viewports, screens, and states.
 >
