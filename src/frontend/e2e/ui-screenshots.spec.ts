@@ -108,6 +108,28 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   });
 });
 
+test('marks exactly one navigation destination active, including Gemini settings', async ({ page }) => {
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+  const chatLink = navigation.getByRole('link', { name: 'สนทนากับ Agent' });
+  const settingsLink = navigation.getByRole('link', { name: 'ตั้งค่า Gemini' });
+
+  await expect(chatLink).toHaveAttribute('aria-current', 'page');
+  await expect(settingsLink).not.toHaveAttribute('aria-current', 'page');
+  await expect(navigation.locator('.rail-link.active')).toHaveCount(1);
+
+  await settingsLink.click();
+  await expect(settingsLink).toHaveAttribute('aria-current', 'page');
+  await expect(chatLink).not.toHaveAttribute('aria-current', 'page');
+  await expect(navigation.locator('.rail-link.active')).toHaveCount(1);
+  await expect(page.locator('#provider-settings')).toBeVisible();
+
+  await chatLink.click();
+  await expect(chatLink).toHaveAttribute('aria-current', 'page');
+  await expect(settingsLink).not.toHaveAttribute('aria-current', 'page');
+  await expect(navigation.locator('.rail-link.active')).toHaveCount(1);
+});
+
 test('keeps every navigation destination visible at a narrow mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
@@ -336,4 +358,85 @@ test('keeps operational helper text at WCAG AA normal-text contrast', async ({ p
   ]) {
     expect(await contrastRatio(selector)).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+
+test('captures a connected job lifecycle with queued, running, failed, and unknown states', async ({ page }) => {
+  const timestamp = '2026-12-05T10:00:00Z';
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      checked_at: timestamp,
+      jobs: [
+        { job_id: 'ui-queued-001', tool_id: 'software.install', state: 'QUEUED', created_at: timestamp, started_at: null, finished_at: null, progress_message: 'รอ Worker รับงาน', result_code: null, reboot_required: false, recent_events: [{ sequence: 1, occurred_at: timestamp, state: 'QUEUED', level: 'INFO', message: 'Approved and queued' }] },
+        { job_id: 'ui-running-002', tool_id: 'software.install', state: 'RUNNING', created_at: timestamp, started_at: timestamp, finished_at: null, progress_message: 'กำลังติดตั้ง', result_code: null, reboot_required: false, recent_events: [{ sequence: 1, occurred_at: timestamp, state: 'RUNNING', level: 'INFO', message: 'Worker started' }] },
+        { job_id: 'ui-failed-003', tool_id: 'software.remove', state: 'FAILED', created_at: timestamp, started_at: timestamp, finished_at: timestamp, progress_message: 'ไม่สามารถดำเนินการได้', result_code: 'SYNTHETIC_FAILURE', reboot_required: false, recent_events: [{ sequence: 1, occurred_at: timestamp, state: 'FAILED', level: 'ERROR', message: 'Synthetic failure fixture' }] },
+        { job_id: 'ui-unknown-004', tool_id: 'software.install', state: 'UNKNOWN', created_at: timestamp, started_at: timestamp, finished_at: timestamp, progress_message: 'ต้องตรวจสอบผลก่อนดำเนินการต่อ', result_code: 'SYNTHETIC_UNKNOWN', reboot_required: false, recent_events: [{ sequence: 1, occurred_at: timestamp, state: 'UNKNOWN', level: 'WARN', message: 'Synthetic unknown fixture' }] },
+      ],
+    }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: timestamp, jobs: [] }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'รอคิว' })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'กำลังทำงาน' })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-stats article').filter({ hasText: 'ล้มเหลว / ไม่ทราบผล' })).toBeVisible();
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-lifecycle-states-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await page.getByRole('button', { name: /ประวัติการทำงาน/ }).click();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'ล้มเหลว' })).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'ไม่ทราบผล' })).toBeVisible();
+  await page.locator('app-job-monitor .jm-run').filter({ hasText: 'ui-unknown-004' }).click();
+  await expect(page.getByText('SYNTHETIC_UNKNOWN')).toBeVisible();
+  await expect(page.getByText('ไม่สามารถยืนยันผลการทำงานได้')).toBeVisible();
+});
+
+test('keeps navigation and page layouts usable at 320px, tablet, and desktop widths', async ({ page }) => {
+  await page.goto('/');
+  for (const width of [320, 375, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.content, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport);
+    await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /ติดตามงาน/ })).toBeVisible();
+    if (width === 768) {
+      await page.screenshot({
+        path: `${screenshotDirectory}/dashboard-th-768x900.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  }
+});
+
+test('captures the dark appearance without clipping the primary navigation', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+  await page.screenshot({
+    path: `${screenshotDirectory}/dashboard-dark-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
 });

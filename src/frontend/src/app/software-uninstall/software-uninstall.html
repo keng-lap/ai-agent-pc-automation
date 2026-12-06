@@ -8,7 +8,7 @@
         : 'Review the WinGet inventory, verify the exact package details, and approve before uninstalling.' }}</p>
     </div>
     <button type="button" class="uninstall-button uninstall-button--quiet" [disabled]="busy() || status() === 'loading'" (click)="refreshInventory()">
-      <span aria-hidden="true">↻</span>{{ isThai() ? 'รีเฟรชรายการ' : 'Refresh inventory' }}
+      <svg class="uninstall-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>{{ isThai() ? 'รีเฟรชรายการ' : 'Refresh inventory' }}
     </button>
   </header>
 
@@ -52,7 +52,7 @@
           @if (selected(); as candidate) {
             <div class="uninstall-package">
               <div class="uninstall-package__top">
-                <div class="uninstall-app-mark" aria-hidden="true">▦</div>
+                <div class="uninstall-app-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/></svg></div>
                 <div class="uninstall-package__name"><strong>{{ candidate.display_name }}</strong><span>{{ candidate.package_id }}</span></div>
                 <span class="uninstall-source">{{ candidate.source ?? '—' }}</span>
               </div>
@@ -64,7 +64,7 @@
                 <button type="button" class="uninstall-button uninstall-button--primary uninstall-button--wide"
                   [disabled]="busy() || !candidate.uninstall_capable" (click)="prepareProposal()">
                   {{ busy() ? (isThai() ? 'กำลังตรวจสอบ...' : 'Validating...') : (isThai() ? 'ตรวจสอบและสร้างแผนถอน' : 'Validate and create plan') }}
-                  <span aria-hidden="true">→</span>
+                  <svg class="uninstall-icon uninstall-icon--arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
                 </button>
                 @if (!candidate.uninstall_capable) {
                   <p class="uninstall-inline-note">{{ isThai() ? 'รายการนี้ยังไม่มีข้อมูลเพียงพอสำหรับการถอนอย่างปลอดภัย' : 'This item does not have enough information for a safe uninstall.' }}</p>
@@ -74,7 +74,7 @@
           }
         }
       }
-      <p class="uninstall-footnote"><span aria-hidden="true">ⓘ</span>{{ isThai()
+      <p class="uninstall-footnote"><svg class="uninstall-icon uninstall-icon--info" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>{{ isThai()
         ? 'WinGet Export อาจไม่แสดงทุกโปรแกรม และไม่ได้ยืนยันขอบเขตติดตั้ง'
         : 'WinGet Export may omit some apps and does not establish install scope.' }}</p>
     </section>
@@ -85,7 +85,7 @@
         <h3 id="uninstall-workflow-title">{{ isThai() ? 'ตรวจสอบและอนุมัติ' : 'Review and approve' }}</h3>
         @if (!proposal()) {
           <div class="uninstall-next">
-            <span class="uninstall-next__icon" aria-hidden="true">◎</span>
+            <span class="uninstall-next__icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="8"/><path d="m9 12 2 2 4-4"/></svg></span>
             <strong>{{ isThai() ? 'ขั้นตอนถัดไป: เลือกโปรแกรม' : 'Next step: select software' }}</strong>
             <p>{{ isThai() ? 'เลือกโปรแกรมทางด้านซ้ายเพื่อสร้างแผนถอนที่ระบุรายการอย่างชัดเจน' : 'Select a package to create an exact, reviewable uninstall plan.' }}</p>
           </div>

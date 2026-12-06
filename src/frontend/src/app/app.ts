@@ -494,7 +494,7 @@ export class App implements AfterViewChecked {
   @ViewChild('messageLog') private messageLog?: ElementRef<HTMLElement>;
 
   protected readonly title = 'AI Agent PC Automation';
-  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall'>('chat');
+  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'>('chat');
   protected readonly language = signal<UiLanguage>(readStoredLanguage());
   protected readonly draft = signal('');
   protected readonly entries = signal<ChatEntry[]>([]);
@@ -891,7 +891,7 @@ export class App implements AfterViewChecked {
     return labels[state][this.language() === 'th' ? 0 : 1];
   }
 
-  protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall'): void {
+  protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'): void {
     this.persistChatSession();
     this.activeView.set(view);
   }
