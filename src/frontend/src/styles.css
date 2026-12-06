@@ -1142,3 +1142,50 @@ html[data-theme="dark"] :is(input, select, textarea) { accent-color: #34D399; }
   app-job-monitor .jm-tabs { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   app-job-monitor .jm-tabs button { font-size: 9px; }
 }
+
+
+/* UI Quality Gate remediation: improve compact labels and operational readability. */
+@media (max-width: 820px) {
+  .rail-label-short {
+    display: block;
+    overflow: visible;
+    max-width: 100%;
+    text-overflow: clip;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 380px) {
+  .rail-nav { gap: 4px; }
+  .rail-link { min-height: 58px; padding-inline: 1px; }
+  .rail-link .rail-icon { width: 17px; height: 17px; flex-basis: 17px; }
+  .rail-label-short { font-size: 11px; }
+}
+
+/* Raise secondary information to comfortable reading sizes without hiding data. */
+app-job-monitor .jm-stats small { font-size: 12px; line-height: 1.4; }
+app-job-monitor .jm-tabs button { font-size: 12px; }
+app-job-monitor .jm-tabs input { font-size: 14px; }
+app-job-monitor .jm-run small,
+app-job-monitor .jm-run .status,
+app-job-monitor .jm-install-actions b { font-size: 12px; line-height: 1.45; }
+app-job-monitor .jm-logs p { font-size: 12px; line-height: 1.5; }
+app-job-monitor .jm-connection p,
+app-job-monitor .jm-next-action p,
+app-job-monitor .jm-install-history > header span { line-height: 1.6; }
+app-workflow-builder .builder-eyebrow,
+app-workflow-builder .panel-heading small,
+app-workflow-builder .job-identity small { font-size: 12px; line-height: 1.45; }
+app-workflow-builder .panel-hint { font-size: 12px; line-height: 1.65; }
+app-workflow-builder .library-copy small { font-size: 12px; line-height: 1.5; }
+app-workflow-builder .library-copy strong { font-size: 12px; }
+app-workflow-builder .canvas-heading > div span,
+app-workflow-builder .canvas-state { font-size: 12px; }
+@media (max-width: 760px) {
+  app-job-monitor .jm-stats small { font-size: 12px; }
+  app-job-monitor .jm-tabs button { font-size: 12px; }
+  app-job-monitor .jm-run small { font-size: 12px; }
+  app-job-monitor .jm-logs p { grid-template-columns: 58px 48px minmax(0,1fr); font-size: 12px; line-height: 1.5; }
+}
