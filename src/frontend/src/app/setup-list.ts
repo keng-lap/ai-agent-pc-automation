@@ -81,7 +81,7 @@ interface CreatedBundleChild {
                 </div>
               }
             </div>
-            @if (!snapshot.drives.some(drive => drive.is_staging_volume)) {
+            @if (!hasStagingVolume(snapshot)) {
               <p class="storage-note">{{ isThai() ? 'ไม่พบไดรฟ์เก็บไฟล์ติดตั้ง จึงยังอนุมัติชุดติดตั้งไม่ได้' : 'The installer staging drive could not be identified; bundle approval is unavailable.' }}</p>
             }
             @if (snapshot.reason === 'partial') {
@@ -474,6 +474,9 @@ export class SetupListComponent {
         onError?.();
       },
     });
+  }
+  protected hasStagingVolume(snapshot: StorageSnapshot): boolean {
+    return snapshot.drives.some((drive) => drive.is_staging_volume);
   }
   protected formatStorageBytes(value: number): string {
     if (!Number.isFinite(value) || value < 0) return '—';
