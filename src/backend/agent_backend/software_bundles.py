@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
 
-MIN_BUNDLE_ITEMS = 2
+MIN_BUNDLE_ITEMS = 1
 MAX_BUNDLE_ITEMS = 20
 MAX_ACTIVE_BUNDLES = 64
 BUNDLE_APPROVAL_TTL = timedelta(minutes=2)
