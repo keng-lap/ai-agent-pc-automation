@@ -164,6 +164,25 @@ class FakeChatApi {
     return of({ jobs: [], checked_at: '2026-11-28T00:00:00Z' });
   }
 
+  getStorageSnapshot(): Observable<{
+    available: boolean;
+    reason: string | null;
+    checked_at: string;
+    drives: Array<{ drive: string; total_bytes: number; free_bytes: number; is_staging_volume: boolean }>;
+  }> {
+    return of({
+      available: true,
+      reason: null,
+      checked_at: '2026-12-06T00:00:00Z',
+      drives: [{
+        drive: 'C:',
+        total_bytes: 100 * 1024 ** 3,
+        free_bytes: 50 * 1024 ** 3,
+        is_staging_volume: true,
+      }],
+    });
+  }
+
   startGoogleLogin(): Observable<{ authorization_url: string }> {
     return of({ authorization_url: 'https://accounts.google.com/test' });
   }
