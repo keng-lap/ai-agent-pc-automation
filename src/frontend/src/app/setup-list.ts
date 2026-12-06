@@ -8,6 +8,7 @@ import {
   SoftwareMultiSourceSearchResponse,
   SoftwareInstallProposalResponse,
   BundleApprovalChallenge,
+  StorageSnapshot,
   UiLanguage,
 } from './chat/chat-api';
 
@@ -56,6 +57,46 @@ interface CreatedBundleChild {
         </div>
         <span class="review-only">BUNDLE APPROVAL</span>
       </header>
+
+      <section class="storage-panel" aria-label="พื้นที่จัดเก็บข้อมูล" aria-live="polite">
+        <div class="storage-heading">
+          <div>
+            <strong>{{ isThai() ? 'พื้นที่ว่างในไดรฟ์' : 'Available drive space' }}</strong>
+            <p class="muted">{{ isThai() ? 'ข้อมูลล่าสุดจากเครื่องนี้ · ไม่ใช่ขนาดที่โปรแกรมต้องใช้' : 'Live local capacity · not the package size requirement' }}</p>
+          </div>
+          <button type="button" class="secondary" (click)="refreshStorage()" [disabled]="storageLoading() || busy()">
+            {{ storageLoading() ? (isThai() ? 'กำลังตรวจสอบ…' : 'Checking…') : (isThai() ? 'รีเฟรช' : 'Refresh') }}
+          </button>
+        </div>
+        @if (storageSnapshot(); as snapshot) {
+          @if (snapshot.available && snapshot.drives.length) {
+            <div class="drive-list">
+              @for (drive of snapshot.drives; track drive.drive) {
+                <div class="drive-row">
+                  <strong>{{ drive.drive }}</strong>
+                  <span>{{ isThai() ? 'ว่าง' : 'Free' }} {{ formatStorageBytes(drive.free_bytes) }} / {{ formatStorageBytes(drive.total_bytes) }}</span>
+                  @if (drive.is_staging_volume) {
+                    <span class="staging-label">{{ isThai() ? 'ไดรฟ์เก็บไฟล์ติดตั้ง' : 'Installer staging drive' }}</span>
+                  }
+                </div>
+              }
+            </div>
+            @if (!hasStagingVolume(snapshot)) {
+              <p class="storage-note">{{ isThai() ? 'ไม่พบไดรฟ์เก็บไฟล์ติดตั้ง จึงยังอนุมัติชุดติดตั้งไม่ได้' : 'The installer staging drive could not be identified; bundle approval is unavailable.' }}</p>
+            }
+            @if (snapshot.reason === 'partial') {
+              <p class="storage-note">{{ isThai() ? 'อ่านข้อมูลได้บางไดรฟ์ ไดรฟ์ที่เข้าถึงไม่ได้จะไม่แสดง' : 'Some drives could not be read and are omitted.' }}</p>
+            }
+          } @else {
+            <p class="storage-note">{{ isThai() ? 'ไม่สามารถอ่านพื้นที่ไดรฟ์บนระบบนี้ได้' : 'Drive capacity is unavailable on this system.' }}</p>
+          }
+        } @else if (storageLoading()) {
+          <p class="storage-note">{{ isThai() ? 'กำลังอ่านพื้นที่ไดรฟ์…' : 'Reading drive capacity…' }}</p>
+        } @else {
+          <p class="storage-note">{{ storageError() || (isThai() ? 'ยังไม่มีข้อมูลพื้นที่ไดรฟ์' : 'Drive capacity has not been loaded.') }}</p>
+        }
+        <p class="storage-note">{{ isThai() ? 'ขนาดดาวน์โหลด ขนาดหลังติดตั้ง และไดรฟ์ปลายทางอาจไม่เปิดเผย จะแสดงเป็นไม่ทราบแทนการคาดเดา' : 'Download size, installed size, and final destination may be unknown; the app will not guess.' }}</p>
+      </section>
 
       @if (activeBundleId() || approvalChallenge() || bundleId) {
         <app-bundle-monitor [bundleId]="activeBundleId() || approvalChallenge()?.bundle_id || bundleId" [language]="language" />
@@ -196,9 +237,14 @@ interface CreatedBundleChild {
     .remove{margin-top:10px;background:transparent;color:var(--muted);padding:4px 0}.error{color:#b54747;font-size:10px}
     .add-row{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.add-row>div{display:flex;gap:7px;margin-top:5px}.add-row input{flex:1}
     .review-footer{align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.review-footer .muted{max-width:65%}.review-note{font-size:11px;color:#28634b}.partial-note{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:11px;color:var(--ink);background:var(--active)}
+    .storage-panel{margin-top:12px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+    .storage-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}.storage-heading strong{font-size:12px}
+    .drive-list{display:grid;gap:6px;margin-top:8px}.drive-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:11px}
+    .staging-label{padding:3px 6px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font-size:10px}
+    .storage-note{margin:7px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
     .dependencies{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0 0;padding:8px;border:1px solid var(--line);border-radius:8px}.dependencies legend{font-size:9px;color:var(--muted);padding:0 4px}.dependencies label{display:flex;align-items:center;gap:4px;font-size:9px}.dependencies input{width:auto}
     .approval-panel{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}.approval-panel strong{font-size:12px}.approval-panel p{margin:0;font-size:10px;color:var(--muted);overflow-wrap:anywhere}.approval-panel label{display:grid;gap:5px;font-size:10px;font-weight:700}.approve-bundle{width:100%;margin-top:8px}
-    @media(max-width:560px){.selectors{grid-template-columns:1fr}.selectors button{grid-column:auto}.setup-head{flex-direction:column}.review-footer{align-items:flex-start;flex-direction:column}.review-footer .muted{max-width:none}}
+    @media(max-width:560px){.selectors{grid-template-columns:1fr}.selectors button{grid-column:auto}.setup-head{flex-direction:column}.review-footer{align-items:flex-start;flex-direction:column}.review-footer .muted{max-width:none}.storage-heading{align-items:stretch;flex-direction:column}.storage-heading button{width:100%;min-height:44px}.drive-row{grid-template-columns:36px minmax(0,1fr);align-items:start}.staging-label{grid-column:2;justify-self:start}}
     @media(prefers-color-scheme:dark){.review-only{border-color:#496a58;color:#bfe0cb;background:#2a4437}}
   `],
 })
@@ -215,6 +261,10 @@ export class SetupListComponent {
   protected readonly approvalError = signal('');
   protected readonly approvalNotice = signal('');
   protected readonly listError = signal('');
+  protected readonly storageSnapshot = signal<StorageSnapshot | null>(null);
+  protected readonly storageLoading = signal(false);
+  protected readonly storageError = signal('');
+  constructor() { this.loadStorageSnapshot(); }
   @Input({ required: true }) set proposals(value: SetupProposal[]) {
     if (this.locked()) return;
     const bounded = Array.isArray(value) ? value.slice(0, 20) : [];
@@ -404,6 +454,35 @@ export class SetupListComponent {
     this.newName.set('');
     this.invalidateReview();
   }
+  protected refreshStorage(): void {
+    if (this.storageLoading() || this.busy()) return;
+    this.loadStorageSnapshot();
+  }
+  private loadStorageSnapshot(onSuccess?: () => void, onError?: () => void): void {
+    this.storageLoading.set(true);
+    this.storageError.set('');
+    this.api.getStorageSnapshot().subscribe({
+      next: (snapshot) => {
+        this.storageSnapshot.set(snapshot);
+        this.storageLoading.set(false);
+        onSuccess?.();
+      },
+      error: () => {
+        this.storageSnapshot.set(null);
+        this.storageLoading.set(false);
+        this.storageError.set(this.isThai() ? 'อ่านพื้นที่ไดรฟ์ไม่สำเร็จ กรุณารีเฟรชก่อนอนุมัติ' : 'Could not read drive capacity. Refresh before approval.');
+        onError?.();
+      },
+    });
+  }
+  protected hasStagingVolume(snapshot: StorageSnapshot): boolean {
+    return snapshot.drives.some((drive) => drive.is_staging_volume);
+  }
+  protected formatStorageBytes(value: number): string {
+    if (!Number.isFinite(value) || value < 0) return '—';
+    const gib = value / (1024 ** 3);
+    return `${gib.toFixed(1)} GB`;
+  }
   protected createBundleApproval(): void {
     if (this.busy() || this.locked() || this.reviewedRevision() !== this.revision()) return;
     const rows = this.activeRows();
@@ -416,7 +495,25 @@ export class SetupListComponent {
     this.listError.set('');
     this.approvalError.set('');
     this.approvalNotice.set('');
-    this.createChildProposals(rows, 0, []);
+    this.loadStorageSnapshot(
+      () => {
+        const snapshot = this.storageSnapshot();
+        if (!snapshot?.available || !snapshot.drives.some((drive) => drive.is_staging_volume)) {
+          this.busy.set(false);
+          this.approvalError.set(this.isThai()
+            ? 'ไม่สามารถยืนยันพื้นที่ของไดรฟ์เก็บไฟล์ติดตั้งได้ จึงยังไม่สร้าง Bundle'
+            : 'The installer staging drive could not be verified. No bundle was created.');
+          return;
+        }
+        this.createChildProposals(rows, 0, []);
+      },
+      () => {
+        this.busy.set(false);
+        this.approvalError.set(this.isThai()
+          ? 'ยังไม่สร้าง Bundle เพราะอ่านพื้นที่ไดรฟ์ไม่ได้ กรุณารีเฟรชแล้วลองอีกครั้ง'
+          : 'Bundle approval was not created because drive capacity could not be checked. Refresh and try again.');
+      },
+    );
   }
   private createChildProposals(rows: SetupRow[], index: number, created: CreatedBundleChild[]): void {
     if (index >= rows.length) {

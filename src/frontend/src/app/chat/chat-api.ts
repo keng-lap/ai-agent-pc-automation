@@ -5,6 +5,18 @@ import { Observable } from 'rxjs';
 export type UiLanguage = 'th' | 'en';
 export interface GeminiStatus { configured: boolean; model: string; models: string[]; }
 export interface DiagnosticsMode { enabled: boolean; storage_available: boolean; }
+export interface DriveCapacity {
+  drive: string;
+  total_bytes: number;
+  free_bytes: number;
+  is_staging_volume: boolean;
+}
+export interface StorageSnapshot {
+  available: boolean;
+  reason: string | null;
+  checked_at: string;
+  drives: DriveCapacity[];
+}
 export interface DiagnosticsPublishStatus {
   status: 'idle' | 'running' | 'succeeded' | 'failed';
   run_id: string | null;
@@ -500,6 +512,10 @@ export class ChatApi {
       architecture,
       scope,
     });
+  }
+
+  getStorageSnapshot(): Observable<StorageSnapshot> {
+    return this.http.get<StorageSnapshot>('/api/system/storage');
   }
 
   getSoftwareInstallReadiness(): Observable<SoftwareInstallReadiness> {

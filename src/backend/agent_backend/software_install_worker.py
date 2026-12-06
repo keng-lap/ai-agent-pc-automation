@@ -30,6 +30,7 @@ from agent_backend.runtime_diagnostics import (
     set_workflow_context,
 )
 from agent_backend.software_approval import InstallApprovalBinding
+from agent_backend.storage_api import collect_storage_snapshot
 from agent_backend.winget_adapter import (
     WinGetAdapterError,
     cleanup_prepared_install,
@@ -300,6 +301,31 @@ class SoftwareInstallWorker:
                 correlation=job.correlation_id,
                 fields={"plan_id": job.plan_id, "reservation_id": job.reservation_id},
             )
+            # Refresh capacity at the execution boundary. Package download/install
+            # requirements and the final destination are not reliably available
+            # for every WinGet manifest, so this snapshot is informational only.
+            storage = collect_storage_snapshot(self._work_root)
+            staging_drive = next((drive for drive in storage.drives if drive.is_staging_volume), None)
+            emit_event(
+                event_code="INSTALL_STORAGE_RECHECKED",
+                component="install_worker",
+                stage="pre_install_storage_check",
+                correlation=job.correlation_id,
+                fields={
+                    "plan_id": job.plan_id,
+                    "reservation_id": job.reservation_id,
+                    "capacity_available": storage.available,
+                    "fixed_drive_count": len(storage.drives),
+                    "staging_free_bytes": staging_drive.free_bytes if staging_drive else None,
+                    "staging_total_bytes": staging_drive.total_bytes if staging_drive else None,
+                    "required_size_known": False,
+                    "destination_known": False,
+                },
+            )
+            if not storage.available or staging_drive is None or staging_drive.free_bytes <= 0:
+                return self._transition(
+                    job, token, version, version_lock, "FAILED", "STAGING_STORAGE_UNAVAILABLE"
+                ) or job
             prepared = prepare_approved_install(binding, work_root=self._work_root)
             emit_event(
                 event_code="INSTALLER_PREPARATION_COMPLETED",
@@ -311,6 +337,39 @@ class SoftwareInstallWorker:
             if self._stop_event.is_set() or lease_lost.is_set():
                 return self._transition(
                     job, token, version, version_lock, "UNKNOWN", "WORKER_CANCELLED_BEFORE_EXECUTION"
+                ) or job
+            # Capacity may have changed while the verified installer was downloaded.
+            # Recheck immediately before consuming the one-shot release authorization.
+            execution_storage = collect_storage_snapshot(self._work_root)
+            execution_staging_drive = next(
+                (drive for drive in execution_storage.drives if drive.is_staging_volume),
+                None,
+            )
+            emit_event(
+                event_code="INSTALL_STORAGE_RECHECKED_PRE_EXECUTION",
+                component="install_worker",
+                stage="pre_execution_storage_check",
+                correlation=job.correlation_id,
+                fields={
+                    "plan_id": job.plan_id,
+                    "reservation_id": job.reservation_id,
+                    "capacity_available": execution_storage.available,
+                    "staging_free_bytes": (
+                        execution_staging_drive.free_bytes if execution_staging_drive else None
+                    ),
+                    "required_size_known": False,
+                    "destination_known": False,
+                },
+            )
+            if (
+                not execution_storage.available
+                or execution_staging_drive is None
+                or execution_staging_drive.free_bytes <= 0
+            ):
+                cleanup_prepared_install(prepared)
+                prepared = None
+                return self._transition(
+                    job, token, version, version_lock, "FAILED", "STAGING_STORAGE_UNAVAILABLE"
                 ) or job
             try:
                 self._store.consume_real_install_release_authorization(

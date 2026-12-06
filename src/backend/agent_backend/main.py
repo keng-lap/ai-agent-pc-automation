@@ -48,6 +48,7 @@ from .software_install_worker import SoftwareInstallWorker
 from .software_uninstall_api import router as software_uninstall_router
 from .software_uninstall_approval_store import SQLiteSoftwareUninstallApprovalStore
 from .software_uninstall_worker import SoftwareUninstallWorker
+from .storage_api import router as storage_router
 
 
 def enforce_single_worker(*, environ=None, argv=None) -> None:
@@ -178,6 +179,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.include_router(software_uninstall_router, dependencies=[Depends(require_session)])
     application.include_router(software_approval_router, dependencies=[Depends(require_session)])
     application.include_router(software_bundle_router, dependencies=[Depends(require_session)])
+    application.include_router(storage_router, dependencies=[Depends(require_session)])
     application.include_router(jobs_router)
 
     application.state.install_worker_stop = threading.Event()
