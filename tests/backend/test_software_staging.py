@@ -428,7 +428,7 @@ def test_installer_content_format_is_checked_independently_of_url_suffix(tmp_pat
     pe = bytearray(68)
     pe[:2] = b"MZ"
     pe[0x3C:0x40] = (64).to_bytes(4, "little")
-    pe[64:68] = b"PE\\x00\\x00"
+    pe[64:68] = b"PE\x00\x00"
     exe_path = tmp_path / "extensionless-download"
     exe_path.write_bytes(pe)
 
@@ -436,12 +436,12 @@ def test_installer_content_format_is_checked_independently_of_url_suffix(tmp_pat
     assert _installer_content_matches(exe_path, "msi") is False
 
     msi_path = tmp_path / "installer-without-extension"
-    msi_path.write_bytes(b"\\xD0\\xCF\\x11\\xE0\\xA1\\xB1\\x1A\\xE1" + b"payload")
+    msi_path.write_bytes(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + b"payload")
     assert _installer_content_matches(msi_path, "msi") is True
     assert _installer_content_matches(msi_path, "exe") is False
 
     msix_path = tmp_path / "package-download"
-    msix_path.write_bytes(b"PK\\x03\\x04" + b"payload")
+    msix_path.write_bytes(b"PK\x03\x04" + b"payload")
     assert _installer_content_matches(msix_path, "msix") is True
     assert _installer_content_matches(msix_path, "appx") is True
     assert _installer_content_matches(msix_path, "exe") is False
@@ -454,5 +454,5 @@ def test_installer_content_format_rejects_html_and_truncated_pe(tmp_path):
     assert _installer_content_matches(html_path, "msi") is False
 
     truncated_pe = tmp_path / "truncated"
-    truncated_pe.write_bytes(b"MZ" + b"\\x00" * 62)
+    truncated_pe.write_bytes(b"MZ" + b"\x00" * 62)
     assert _installer_content_matches(truncated_pe, "exe") is False
