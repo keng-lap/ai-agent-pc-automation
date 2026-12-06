@@ -17,6 +17,19 @@ def windows_platform(monkeypatch):
     monkeypatch.setattr(storage_api.sys, "platform", "win32")
 
 
+def test_windows_drive_enumerator_returns_only_fixed_logical_drives(monkeypatch):
+    monkeypatch.setattr(storage_api.sys, "platform", "win32")
+
+    class FakeKernel32:
+        GetLogicalDrives = lambda self: (1 << 2) | (1 << 3) | (1 << 4)
+        GetDriveTypeW = lambda self, root: 3 if root in ("C:\\", "E:\\") else 2
+
+    kernel32 = FakeKernel32()
+    monkeypatch.setattr(storage_api.ctypes, "WinDLL", lambda *_args, **_kwargs: kernel32, raising=False)
+
+    assert storage_api._windows_fixed_drive_roots() == ("C:\\", "E:\\")
+
+
 def test_returns_fixed_drive_capacity_and_marks_only_staging_volume(windows_platform):
     snapshot = storage_api.collect_storage_snapshot(
         Path(r"D:\\agent\\winget-work"),
