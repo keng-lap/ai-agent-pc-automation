@@ -131,7 +131,7 @@ try {
     # Emit only a fixed allowlisted code; never forward Git/exporter output or secrets.
     $safeCode = Get-PublishErrorCode -Message $_.Exception.Message
     Write-Output ("PUBLISH_ERROR_CODE: " + $safeCode)
-    exit 1
+    throw ("Diagnostics publishing failed (" + $safeCode + ").")
 } finally {
     if (Test-Path -LiteralPath $worktree) {
         try {
