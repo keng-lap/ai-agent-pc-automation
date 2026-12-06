@@ -108,6 +108,81 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   });
 });
 
+test('captures the Setup List drive capacity panel with synthetic desktop and mobile data', async ({ page }) => {
+  await page.route('**/api/system/storage', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      available: true,
+      reason: null,
+      checked_at: '2026-12-06T12:00:00Z',
+      drives: [
+        { drive: 'C:', total_bytes: 256 * 1024 ** 3, free_bytes: 85 * 1024 ** 3, is_staging_volume: true },
+        { drive: 'D:', total_bytes: 500 * 1024 ** 3, free_bytes: 4.2 * 1024 ** 3, is_staging_volume: false },
+      ],
+    }),
+  }));
+  await page.route('**/api/chat', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      request_id: 'ui-review-storage-001',
+      gemini_response: {
+        schema_version: '1.0',
+        message: 'เตรียมเครื่องสำหรับพัฒนา',
+        intent: 'software.install_multiple',
+        status: 'ready',
+        data: {
+          packages: [
+            { name: 'Postman', version: '12.39.6', purpose: 'API testing', suggested_source: 'WinGet', suggested_method: 'Install' },
+            { name: 'Burp Suite Community', version: '2026.3.3', purpose: 'Web security testing', suggested_source: 'WinGet', suggested_method: 'Install' },
+          ],
+          environment: { name: 'Development workstation', purpose: 'Synthetic UI review', development_type: 'API development', framework_version: 'N/A' },
+          checks: [],
+          notes: [],
+        },
+        needs_clarification: false,
+        clarification: null,
+      },
+      gemini_raw_json: '{}',
+      provider: 'gemini',
+      model: 'synthetic-ui-review',
+      provider_connected: true,
+    }),
+  }));
+
+  await page.goto('/');
+  const message = page.getByLabel('ข้อความของคุณ');
+  await message.fill('เตรียมเครื่องสำหรับพัฒนา');
+  await message.press('Enter');
+
+  const storagePanel = page.getByRole('region', { name: 'พื้นที่จัดเก็บข้อมูล' });
+  await expect(storagePanel).toBeVisible();
+  await expect(storagePanel.locator('.drive-row').filter({ hasText: 'C:' })).toContainText('85.0 GB');
+  await expect(storagePanel.locator('.drive-row').filter({ hasText: 'C:' })).toContainText('256.0 GB');
+  await expect(storagePanel.locator('.staging-label')).toContainText('ไดรฟ์เก็บไฟล์ติดตั้ง');
+  await expect(storagePanel).toContainText('ขนาดดาวน์โหลด');
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/setup-list-disk-space-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const widths = await page.evaluate(() => ({
+    content: document.documentElement.scrollWidth,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(widths.content).toBeLessThanOrEqual(widths.viewport);
+  await expect(storagePanel).toBeVisible();
+  await page.screenshot({
+    path: `${screenshotDirectory}/setup-list-disk-space-th-390x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
 test('marks exactly one navigation destination active, including Gemini settings', async ({ page }) => {
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'นำทาง' });
