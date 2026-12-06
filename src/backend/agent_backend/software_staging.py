@@ -21,6 +21,25 @@ from agent_backend.software_discovery import InstallerCandidate
 MAX_INSTALLER_BYTES = 512 * 1024 * 1024
 CHUNK_SIZE = 65536
 ALLOWED_INSTALLER_SUFFIXES = frozenset({".exe", ".msi", ".msix", ".appx"})
+_INSTALLER_TYPE_SUFFIXES = {
+    "exe": ".exe",
+    "msi": ".msi",
+    "msix": ".msix",
+    "appx": ".appx",
+}
+
+
+def _installer_suffix(candidate: InstallerCandidate) -> str:
+    """Derive the staged filename suffix from the normalized WinGet manifest type."""
+    installer_type = candidate.installer_type.casefold()
+    expected_suffix = _INSTALLER_TYPE_SUFFIXES.get(installer_type)
+    if expected_suffix is None:
+        raise InstallerStageError("installer file type is not supported")
+
+    url_suffix = Path(urlsplit(candidate.installer_url).path).suffix.casefold()
+    if url_suffix and url_suffix != expected_suffix:
+        raise InstallerStageError("installer type conflicts with installer URL extension")
+    return expected_suffix
 USER_AGENT = "ai-agent-pc-automation/0.1"
 MAX_RELEASE_REDIRECTS = 3
 ALLOWED_RELEASE_REDIRECT_HOSTS = frozenset({
@@ -48,6 +67,7 @@ class InstallerStageError(RuntimeError):
         "staging directory is not a safe directory": ("unsafe_staging_directory", "Staging directory failed the directory safety check."),
         "staging directory is unavailable": ("staging_storage_unavailable", "Staging directory could not be created or accessed."),
         "installer file type is not supported": ("installer_type_unsupported", "Installer file extension is not supported."),
+        "installer type conflicts with installer URL extension": ("installer_type_format_mismatch", "Installer URL extension conflicts with the pinned WinGet manifest installer type."),
         "encoded installer responses are not accepted": ("encoded_installer_response", "Installer source returned an encoded response; only identity encoding is accepted."),
         "installer candidate must come from the backend discovery service": ("untrusted_installer_candidate", "Installer candidate was not produced by the backend discovery service."),
         "installer could not be staged safely": ("installer_staging_failed", "Installer download or staging failed due to an operating-system or transport error."),
@@ -212,7 +232,7 @@ class InstallerStager:
         except OSError:
             raise InstallerStageError("staging directory is unavailable") from None
 
-        suffix = Path(parsed_url.path).suffix.lower()
+        suffix = _installer_suffix(candidate)
         if suffix not in ALLOWED_INSTALLER_SUFFIXES:
             raise InstallerStageError("installer file type is not supported")
 
