@@ -359,3 +359,64 @@ def test_installer_stage_error_exposes_safe_diagnostic_classification():
 
     assert error.failure_code == "installer_manifest_hash_mismatch"
     assert error.failure_reason == "Downloaded SHA-256 did not match the WinGet manifest digest."
+
+
+
+@pytest.mark.parametrize(
+    ("installer_type", "expected_suffix"),
+    [
+        ("exe", ".exe"),
+        ("msi", ".msi"),
+        ("msix", ".msix"),
+        ("appx", ".appx"),
+    ],
+)
+def test_stager_uses_manifest_type_for_extensionless_installer_urls(
+    tmp_path, installer_type, expected_suffix
+):
+    body = b"manifest-typed-extensionless-installer"
+    candidate = make_candidate(body).model_copy(update={
+        "installer_type": installer_type,
+        "installer_url": "https://downloads.example.test/download?id=opaque",
+        "installer_domain": "downloads.example.test",
+    })
+
+    staged = InstallerStager(
+        http_get=lambda *args, **kwargs: FakeResponse(body),
+        signature_verifier=AcceptSignature(),
+    ).stage(candidate, staging_root=tmp_path)
+
+    staged_path = Path(staged.file_path)
+    assert staged_path.suffix == expected_suffix
+    assert staged_path.read_bytes() == body
+    assert staged.sha256 == hashlib.sha256(body).hexdigest()
+    assert not list(tmp_path.glob("*.part*"))
+
+
+@pytest.mark.parametrize(
+    ("installer_type", "installer_url", "expected_code"),
+    [
+        ("exe", "https://downloads.example.test/setup.msi", "installer_type_format_mismatch"),
+        ("msi", "https://downloads.example.test/setup.exe", "installer_type_format_mismatch"),
+        ("zip", "https://downloads.example.test/download?id=opaque", "installer_type_unsupported"),
+    ],
+)
+def test_stager_rejects_manifest_type_or_explicit_url_extension_conflicts(
+    tmp_path, installer_type, installer_url, expected_code
+):
+    candidate = make_candidate().model_copy(update={
+        "installer_type": installer_type,
+        "installer_url": installer_url,
+        "installer_domain": "downloads.example.test",
+    })
+    calls = []
+
+    with pytest.raises(InstallerStageError) as captured:
+        InstallerStager(
+            http_get=lambda *args, **kwargs: calls.append(args[0]),
+            signature_verifier=AcceptSignature(),
+        ).stage(candidate, staging_root=tmp_path)
+
+    assert captured.value.failure_code == expected_code
+    assert calls == []
+    assert list(tmp_path.iterdir()) == []
