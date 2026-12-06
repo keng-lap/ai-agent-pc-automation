@@ -9,6 +9,7 @@ Before acting, read:
 - The active phase document (currently `docs/PHASE-6.md`)
 - `docs/SECURE-DEVELOPMENT-STANDARD.md`
 - `docs/AI-ASSISTED-AUTOMATIC-TESTING.md`
+- `docs/UI-QUALITY-GATE.md` when changing frontend UI, design tokens, components, responsive behavior, or visual states
 - Task-specific decisions, architecture documents, and review findings
 
 If source-of-truth documents conflict, stop and reconcile them before implementation. Proposals are not approved requirements.
@@ -83,7 +84,7 @@ Use the Node and Python versions pinned in the workflow (currently Node 24 and P
 
 The Windows workflow YAML is the definitive source for exact file lists, shells, setup, and commands. Never claim a Windows-only check passed based only on a non-Windows local run.
 
-**Manual Gemini smoke test:** `gemini-api-smoke-test.yml` is triggered by `workflow_dispatch`, checks out the trusted default branch, and uses the `GEMINI_API_KEY` secret. It is not a routine branch CI gate unless the task explicitly requires a live Gemini API smoke test and the Product Owner has authorized that external call. Never expose or print the secret.
+**Separate legacy API smoke test:** `gemini-api-smoke-test.yml` is an existing, manually dispatched workflow unrelated to UI evaluation or the UI Quality Gate. It is not a routine branch CI gate and must not be invoked for UI capture, scoring, review, or remediation. The UI workflow must not call Gemini or any other external AI provider, require provider credentials, or upload repository data/screenshots to an external evaluator. Do not modify or invoke this separate legacy workflow as part of UI-quality work.
 
 ### 3.3 Verify GitHub Actions for the current branch and commit
 
@@ -148,7 +149,7 @@ A workflow defect may be fixed only when it is a genuine, authorized task requir
 - Never merge a PR or enable a real machine-changing capability without separate explicit Product Owner approval.
 - Do not interpret “continue”, phase authorization, or successful Dry Run as authorization for real execution or merge.
 - Independent security review must not be self-certified by the implementer.
-- Do not claim external Gemini/Claude review unless actual review output is supplied or the reviewer integration was genuinely used.
+- Do not claim independent external review unless actual review output is supplied or the reviewer integration was genuinely used.
 
 Detailed engineering requirements are in `docs/SECURE-DEVELOPMENT-STANDARD.md`. Provider-specific instructions must not weaken that standard.
 
@@ -161,6 +162,21 @@ Detailed engineering requirements are in `docs/SECURE-DEVELOPMENT-STANDARD.md`. 
 - AI-generated tests must assert independently grounded expected behavior; never weaken, delete, skip, or rewrite assertions merely to obtain a green result.
 - Treat test-runner/CI output as authoritative. Report exact commands and PASS / FAIL / PENDING / NOT VERIFIED; never infer a pass.
 - AI PR review or autonomous test-repair services that transmit repository data externally are not authorized by this workflow and require separate Product Owner approval.
+
+## 6. UI quality gate
+
+For any task that changes frontend UI, design tokens, shared components, responsive behavior, or visual/interaction states:
+
+- Read and follow `docs/UI-QUALITY-GATE.md` and the approved UI decisions, design tokens, and shared components maintained in this repository. Do not use Canva, Figma, Gemini, v0, or another external design/evaluation service as a dependency for UI quality work.
+- Use fresh screenshots of the running application captured by the existing Playwright setup; evaluate the rendered UI, not mockups or source-code claims.
+- Use the exact 10-category, 100-point rubric and weights. Do not change thresholds or inflate scores.
+- A UI review can PASS only when the total is strictly greater than 95/100, every category is at least 90% of its allocated points, all required evidence is verified, and there are zero unresolved Critical defects.
+- Attach supported screenshot captures to the relevant GitHub Actions run/PR and retain the scorecard with task evidence. Do not add bulky generated screenshots to source directories by default.
+- Record missing evidence as NOT VERIFIED. Do not claim that static screenshots prove keyboard, screen-reader, hover, or other unobserved behavior.
+- The implementation agent must not be the sole evaluator of its own work. If a separate evaluator is unavailable, disclose that independent evaluation is NOT VERIFIED.
+- The evaluator is advisory. It must not silently edit code, approve its own changes, create backlog items, or bypass Product Owner approval.
+- UI evaluation must use the in-repository rubric, local Playwright evidence, and repository CI. Do not call Gemini or any external AI provider, request provider API keys, or transmit repository data/screenshots externally for UI evaluation. This standard does not authorize a new AI provider, API, credential, external data flow, or required CI integration.
+- Once the Quality Gate passes, present the scorecard and evidence to the Product Owner. Create Agile backlog items only after explicit Product Owner approval.
 
 ## Product Owner decision — Publisher Verification disabled (2026-12-04)
 
