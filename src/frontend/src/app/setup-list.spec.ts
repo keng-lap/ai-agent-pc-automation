@@ -146,7 +146,7 @@ describe('SetupListComponent', () => {
     })).mockReturnValueOnce(throwError(() => new Error('storage unavailable')));
     component.createBundleApproval();
     expect(api.createSoftwareInstallProposal).not.toHaveBeenCalled();
-    expect(component.approvalError()).toContain('อ่านพื้นที่ไดรฟ์ไม่ได้');
+    expect(component.approvalError()).toContain('ไม่สามารถยืนยันพื้นที่');
   });
 
   it('keeps successful independent proposals and excludes failed items and their dependents', () => {
