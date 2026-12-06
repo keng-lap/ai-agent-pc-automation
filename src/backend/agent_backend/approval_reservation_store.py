@@ -25,6 +25,19 @@ _DIGEST_LENGTH = 64
 _PLAN_ID_LENGTH = 32
 
 
+
+
+def _sqlite_error_context(error: sqlite3.Error) -> str:
+    """Return safe SQLite diagnostics without exposing SQL or filesystem details."""
+    name = getattr(error, "sqlite_errorname", None)
+    code = getattr(error, "sqlite_errorcode", None)
+    if not isinstance(name, str) or not name.isascii() or not name.replace("_", "").isalnum():
+        name = "SQLITE_ERROR"
+    if type(code) is not int or code < 0:
+        return f"sqlite_error={name}"
+    return f"sqlite_error={name}; sqlite_errorcode={code}"
+
+
 class ApprovalReservationError(RuntimeError):
     """Base class for rejected durable approval/reservation operations."""
 
@@ -889,8 +902,10 @@ class SQLiteApprovalReservationStore:
                 return self._execution_job(claimed)
         except ApprovalReservationError:
             raise
-        except sqlite3.Error:
-            raise ApprovalReservationUnavailable("Install job could not be claimed.") from None
+        except sqlite3.Error as exc:
+            raise ApprovalReservationUnavailable(
+                f"Install job could not be claimed. {_sqlite_error_context(exc)}"
+            ) from None
 
     def renew_install_lease(
         self, reservation_id: str, *, worker_id: str, lease_token: str,
