@@ -66,10 +66,18 @@ describe('SetupListComponent', () => {
     revokeSoftwareInstallProposal: ReturnType<typeof vi.fn>;
     getSoftwareBundleStatus: ReturnType<typeof vi.fn>;
     getSoftwareBundleEvents: ReturnType<typeof vi.fn>;
+    getStorageSnapshot: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
     api = {
+      getStorageSnapshot: vi.fn().mockReturnValue(of({
+        available: true, reason: null, checked_at: '2026-12-06T00:00:00Z',
+        drives: [
+          { drive: 'C:', total_bytes: 256 * 1024 ** 3, free_bytes: 85 * 1024 ** 3, is_staging_volume: true },
+          { drive: 'D:', total_bytes: 500 * 1024 ** 3, free_bytes: 4 * 1024 ** 3, is_staging_volume: false },
+        ],
+      })),
       searchSoftwareAcrossSources: vi.fn().mockReturnValue(of(wingetSearch)),
       discoverSoftware: vi.fn().mockReturnValue(of(versionResponse)),
       createSoftwareInstallProposal: vi.fn()
@@ -105,6 +113,41 @@ describe('SetupListComponent', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('shows live free/total capacity and identifies the staging volume', () => {
+    expect(fixture.nativeElement.textContent).toContain('C:');
+    expect(fixture.nativeElement.textContent).toContain('85.0 GB');
+    expect(fixture.nativeElement.textContent).toContain('256.0 GB');
+    expect(fixture.nativeElement.textContent).toContain('ไดรฟ์เก็บไฟล์ติดตั้ง');
+    expect(fixture.nativeElement.textContent).toContain('ขนาดดาวน์โหลด');
+  });
+
+  it('refreshes storage before creating any install proposals', () => {
+    const component = fixture.componentInstance as any;
+    component.rows.set([
+      { key: 1, proposal, status: 'RESOLVED', secondaryCandidates: [], versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user', result: resolvedResponse, dependsOn: [] },
+      { key: 2, proposal: { ...proposal, name: 'VS Code' }, status: 'RESOLVED', secondaryCandidates: [], versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user', result: resolvedResponse, dependsOn: [] },
+    ]);
+    component.reviewList();
+    component.createBundleApproval();
+    expect(api.getStorageSnapshot).toHaveBeenCalledTimes(2);
+    expect(api.createSoftwareInstallProposal).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not create install proposals when the pre-approval storage check fails', () => {
+    const component = fixture.componentInstance as any;
+    component.rows.set([
+      { key: 1, proposal, status: 'RESOLVED', secondaryCandidates: [], versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user', result: resolvedResponse, dependsOn: [] },
+      { key: 2, proposal: { ...proposal, name: 'VS Code' }, status: 'RESOLVED', secondaryCandidates: [], versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user', result: resolvedResponse, dependsOn: [] },
+    ]);
+    component.reviewList();
+    api.getStorageSnapshot.mockReturnValueOnce(of({
+      available: true, reason: null, checked_at: '2026-12-06T00:00:00Z', drives: [],
+    })).mockReturnValueOnce(throwError(() => new Error('storage unavailable')));
+    component.createBundleApproval();
+    expect(api.createSoftwareInstallProposal).not.toHaveBeenCalled();
+    expect(component.approvalError()).toContain('อ่านพื้นที่ไดรฟ์ไม่ได้');
+  });
 
   it('keeps successful independent proposals and excludes failed items and their dependents', () => {
     const component = fixture.componentInstance as any;
