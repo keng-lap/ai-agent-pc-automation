@@ -16,7 +16,10 @@ F7 connects the existing Setup List review surface to the F4 bundle-wide approva
 
 ## Failure handling
 
-- If any child proposal cannot be created, no bundle challenge is requested; already-created proposals are best-effort revoked and no install is dispatched.
+- Child proposal creation is isolated per item: a failed or mismatched proposal marks only that item BLOCKED, and proposal creation continues for the remaining items.
+- Before creating the bundle challenge, the UI excludes any successful proposal whose dependency chain contains a failed/missing proposal, and best-effort revokes only those dependent proposals. Independent successful proposals remain eligible.
+- A bundle may contain one or more eligible children after partial proposal failure. The original setup review still starts with at least two selected items; the one-item minimum applies only to the surviving, backend-validated subset. One TOTP still approves the exact surviving bundle.
+- If no eligible proposal remains, no challenge is requested; all created proposals are best-effort revoked, the list is unlocked for correction, and no install is dispatched.
 - The UI validates the bundle digest, item count, and uniqueness/shape of backend-generated item IDs in the topological order. The backend remains authoritative for mapping those item IDs to child plans and validating the dependency graph. A malformed challenge response fails closed before TOTP.
 - If TOTP confirmation fails or the result is uncertain, the UI does not create another bundle or dispatch a child. The same read-only monitor remains visible to reconcile whether the backend accepted the one-use approval.
 - After approval, the monitor is read-only. FAILED and UNKNOWN outcomes do not trigger retry or rollback; F5 continues unrelated items and blocks dependents whose prerequisites did not succeed.
@@ -65,7 +68,10 @@ Frontend synthetic tests cover:
 - one TOTP confirmation for the complete bundle;
 - explicit dependency mapping into backend plan IDs;
 - cycle rejection before approval;
-- partial child-proposal failure cleanup with no bundle challenge.
+- partial child-proposal failure preserves independent successful proposals for one bundle challenge;
+- failed dependencies exclude and revoke only their dependent proposals;
+- a single surviving eligible item still receives the normal immutable bundle challenge and one TOTP;
+- zero eligible items create no challenge and revoke all created proposals.
 
 Existing F4/F5/F6 backend and monitor tests remain responsible for digest integrity, one-use approval, serial dispatch, dependency gating, continuation after FAILED/UNKNOWN, event ownership/pagination, and aggregate-state derivation.
 

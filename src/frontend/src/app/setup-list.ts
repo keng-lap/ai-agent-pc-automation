@@ -161,6 +161,7 @@ interface CreatedBundleChild {
         <p class="review-note" role="status">{{ isThai() ? 'ตรวจทานแล้ว — ยังไม่มีการอนุมัติหรือเริ่มติดตั้ง' : 'Reviewed — no approval or installation has started.' }}</p>
         <button type="button" class="approve-bundle" (click)="createBundleApproval()" [disabled]="busy() || locked()">{{ isThai() ? 'อนุมัติทั้งชุดและเริ่มดำเนินการ' : 'Approve bundle and start execution' }}</button>
       }
+      @if (approvalNotice()) { <p class="partial-note" role="status">{{ approvalNotice() }}</p> }
       @if (approvalError()) { <p class="error" role="alert">{{ approvalError() }}</p> }
       @if (approvalChallenge(); as challenge) {
         <section class="approval-panel" aria-label="Bundle approval">
@@ -194,7 +195,7 @@ interface CreatedBundleChild {
     .selectors button{grid-column:1/-1}.evidence{display:grid;gap:4px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:10px;overflow-wrap:anywhere}.evidence strong{font-size:11px}
     .remove{margin-top:10px;background:transparent;color:var(--muted);padding:4px 0}.error{color:#b54747;font-size:10px}
     .add-row{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.add-row>div{display:flex;gap:7px;margin-top:5px}.add-row input{flex:1}
-    .review-footer{align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.review-footer .muted{max-width:65%}.review-note{font-size:11px;color:#28634b}
+    .review-footer{align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.review-footer .muted{max-width:65%}.review-note{font-size:11px;color:#28634b}.partial-note{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:11px;color:var(--ink);background:var(--active)}
     .dependencies{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0 0;padding:8px;border:1px solid var(--line);border-radius:8px}.dependencies legend{font-size:9px;color:var(--muted);padding:0 4px}.dependencies label{display:flex;align-items:center;gap:4px;font-size:9px}.dependencies input{width:auto}
     .approval-panel{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}.approval-panel strong{font-size:12px}.approval-panel p{margin:0;font-size:10px;color:var(--muted);overflow-wrap:anywhere}.approval-panel label{display:grid;gap:5px;font-size:10px;font-weight:700}.approve-bundle{width:100%;margin-top:8px}
     @media(max-width:560px){.selectors{grid-template-columns:1fr}.selectors button{grid-column:auto}.setup-head{flex-direction:column}.review-footer{align-items:flex-start;flex-direction:column}.review-footer .muted{max-width:none}}
@@ -212,6 +213,7 @@ export class SetupListComponent {
   protected readonly approvalChallenge = signal<BundleApprovalChallenge | null>(null);
   protected readonly totpCode = signal('');
   protected readonly approvalError = signal('');
+  protected readonly approvalNotice = signal('');
   protected readonly listError = signal('');
   @Input({ required: true }) set proposals(value: SetupProposal[]) {
     if (this.locked()) return;
@@ -413,49 +415,95 @@ export class SetupListComponent {
     this.busy.set(true);
     this.listError.set('');
     this.approvalError.set('');
+    this.approvalNotice.set('');
     this.createChildProposals(rows, 0, []);
   }
   private createChildProposals(rows: SetupRow[], index: number, created: CreatedBundleChild[]): void {
     if (index >= rows.length) {
-      const ids = new Map(created.map((item) => [item.row.key, item.proposal.plan_id]));
-      const items = created.map(({ row, proposal }) => ({
+      // Keep only children whose complete dependency chain has a valid proposal.
+      // A proposal failure is isolated to that item and its descendants.
+      const eligibleKeys = new Set(created.map(({ row }) => row.key));
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const item of created) {
+          if (eligibleKeys.has(item.row.key)
+            && item.row.dependsOn.some((dependency) => !eligibleKeys.has(dependency))) {
+            eligibleKeys.delete(item.row.key);
+            changed = true;
+          }
+        }
+      }
+      const eligible = created.filter(({ row }) => eligibleKeys.has(row.key));
+      const blocked = created.filter(({ row }) => !eligibleKeys.has(row.key));
+      for (const item of blocked) {
+        this.patch(item.row.key, {
+          status: 'BLOCKED',
+          error: this.isThai()
+            ? 'ไม่ได้สร้าง Proposal ของรายการที่ต้องพึ่งพา จึงแยกรายการนี้ออกจาก Bundle'
+            : 'A required dependency has no valid proposal; this item was excluded from the bundle.',
+        });
+      }
+      this.revokeCreated(blocked);
+
+      if (!eligible.length) {
+        this.busy.set(false);
+        this.reviewedRevision.set(-1);
+        this.approvalNotice.set('');
+        this.approvalError.set(this.isThai()
+          ? 'ไม่มีรายการที่พร้อมอนุมัติ จึงไม่มีการเริ่มติดตั้ง กรุณาแก้ไขรายการที่ไม่ผ่านแล้วตรวจทานใหม่'
+          : 'No items are eligible for approval. Nothing was installed; fix the blocked items and review again.');
+        return;
+      }
+
+      const ids = new Map(eligible.map(({ row, proposal }) => [row.key, proposal.plan_id]));
+      const items = eligible.map(({ row, proposal }) => ({
         plan_id: proposal.plan_id,
         depends_on: row.dependsOn.map((key) => ids.get(key)).filter((id): id is string => !!id),
       }));
       this.api.createSoftwareBundleApproval(items).subscribe({
         next: (challenge) => {
           const order = challenge.topological_order;
-          const orderValid = Array.isArray(order) && order.length === created.length
-            && new Set(order).size === created.length
+          const orderValid = Array.isArray(order) && order.length === eligible.length
+            && new Set(order).size === eligible.length
             && order.every((itemId) => /^[0-9a-f]{32}$/.test(itemId));
-          if (challenge.item_count !== rows.length || challenge.state !== 'AWAITING_APPROVAL'
+          if (challenge.item_count !== eligible.length || challenge.state !== 'AWAITING_APPROVAL'
             || !/^[0-9a-f]{32}$/.test(challenge.bundle_id) || !/^[0-9a-f]{32}$/.test(challenge.challenge_id)
             || !/^[0-9a-f]{64}$/.test(challenge.bundle_digest) || !orderValid) {
-            this.revokeCreated(created);
+            this.revokeCreated(eligible);
             this.busy.set(false);
             this.approvalError.set(this.isThai() ? 'Backend ส่งข้อมูลอนุมัติชุดไม่ถูกต้อง' : 'Backend returned an invalid bundle challenge.');
             return;
           }
           this.approvalChallenge.set(challenge);
-          this.bundleChildPlanIds = created.map(({ proposal }) => proposal.plan_id);
+          this.bundleChildPlanIds = eligible.map(({ proposal }) => proposal.plan_id);
+          const skipped = rows.length - eligible.length;
+          this.approvalNotice.set(skipped > 0
+            ? (this.isThai()
+              ? `มี ${eligible.length} รายการที่พร้อมอนุมัติ และแยก ${skipped} รายการที่ไม่ผ่านหรือพึ่งพารายการที่ไม่ผ่านออกแล้ว`
+              : `${eligible.length} item(s) are ready for approval; ${skipped} failed or dependent item(s) were excluded.`)
+            : '');
           this.approvalError.set('');
           this.totpCode.set('');
           this.busy.set(false);
         },
         error: () => {
-          this.revokeCreated(created);
+          this.revokeCreated(eligible);
           this.busy.set(false);
           this.approvalError.set(this.isThai() ? 'สร้างคำขออนุมัติชุดไม่สำเร็จ ไม่มีการติดตั้งเริ่มขึ้น' : 'Bundle approval could not be created. No installation was started.');
         },
       });
       return;
     }
+
     const row = rows[index];
     const candidate = row.result?.candidate;
     if (!candidate) {
-      this.revokeCreated(created);
-      this.busy.set(false);
-      this.approvalError.set(this.isThai() ? 'ข้อมูล Candidate ไม่ครบถ้วน' : 'Resolved package evidence is incomplete.');
+      this.patch(row.key, {
+        status: 'BLOCKED',
+        error: this.isThai() ? 'ข้อมูล Candidate ไม่ครบ จึงแยกรายการนี้ออกจาก Bundle' : 'Resolved package evidence is incomplete; this item was excluded.',
+      });
+      this.createChildProposals(rows, index + 1, created);
       return;
     }
     this.api.createSoftwareInstallProposal(
@@ -466,17 +514,24 @@ export class SetupListComponent {
           || proposal.publisher !== candidate.publisher || proposal.version !== candidate.version
           || proposal.architecture !== candidate.architecture || proposal.scope !== candidate.scope
           || !/^[0-9a-f]{32}$/.test(proposal.plan_id) || !/^[0-9a-f]{32}$/.test(proposal.evidence_id)) {
-          this.revokeCreated([...created, { row, proposal }]);
-          this.busy.set(false);
-          this.approvalError.set(this.isThai() ? 'Proposal จาก Backend ไม่ตรงกับรายการที่เลือก' : 'Backend proposal does not match the selected package.');
+          if (/^[0-9a-f]{32}$/.test(proposal.plan_id)) {
+            this.api.revokeSoftwareInstallProposal(proposal.plan_id).subscribe({ error: () => undefined });
+          }
+          this.patch(row.key, {
+            status: 'BLOCKED',
+            error: this.isThai() ? 'Proposal ไม่ตรงกับ Candidate ที่เลือก จึงแยกรายการนี้ออกจาก Bundle' : 'The proposal does not match the selected candidate; this item was excluded.',
+          });
+          this.createChildProposals(rows, index + 1, created);
           return;
         }
         this.createChildProposals(rows, index + 1, [...created, { row, proposal }]);
       },
       error: () => {
-        this.revokeCreated(created);
-        this.busy.set(false);
-        this.approvalError.set(this.isThai() ? 'สร้าง Proposal สำหรับโปรแกรมไม่สำเร็จ ไม่มีการติดตั้งเริ่มขึ้น' : 'A package proposal could not be created. No installation was started.');
+        this.patch(row.key, {
+          status: 'BLOCKED',
+          error: this.isThai() ? 'สร้าง Proposal ไม่สำเร็จ จึงแยกรายการนี้ออกจาก Bundle' : 'Proposal creation failed; this item was excluded from the bundle.',
+        });
+        this.createChildProposals(rows, index + 1, created);
       },
     });
   }

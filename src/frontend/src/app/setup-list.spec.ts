@@ -106,26 +106,42 @@ describe('SetupListComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('revokes earlier child proposals and never creates a bundle when a later proposal fails', () => {
+  it('keeps successful independent proposals and excludes failed items and their dependents', () => {
     const component = fixture.componentInstance as any;
-    const resolvedRow = (key: number, name: string) => ({
+    const resolvedRow = (key: number, name: string, dependsOn: number[] = []) => ({
       key, proposal: { ...proposal, name }, status: 'RESOLVED', secondaryCandidates: [],
       versions: ['26.2.5'], selectedVersion: '26.2.5', architecture: 'x64', scope: 'user',
-      result: resolvedResponse, dependsOn: [],
+      result: resolvedResponse, dependsOn,
     });
     api.createSoftwareInstallProposal.mockReset()
-      .mockReturnValueOnce(of({ plan_id: '1'.repeat(32), evidence_id: 'a'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' }))
-      .mockReturnValueOnce(throwError(() => new Error('synthetic proposal failure')));
-    component.rows.set([resolvedRow(1, 'DBeaver'), resolvedRow(2, 'VS Code')]);
+      .mockReturnValueOnce(throwError(() => new Error('synthetic proposal failure')))
+      .mockReturnValueOnce(of({ plan_id: '2'.repeat(32), evidence_id: 'b'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' }))
+      .mockReturnValueOnce(of({ plan_id: '3'.repeat(32), evidence_id: 'c'.repeat(32), package_id: 'DBeaver.DBeaver.Community', package_name: 'DBeaver Community', publisher: 'DBeaver Corp', version: '26.2.5', architecture: 'x64', scope: 'user', expires_at: '2026-12-03T01:00:00Z', notice: 'VERIFIED_PROPOSAL_REQUIRES_EXACT_ACTION_TOTP' }));
+    api.createSoftwareBundleApproval.mockReturnValueOnce(of({
+      bundle_id: '3'.repeat(32), challenge_id: '4'.repeat(32), bundle_digest: 'd'.repeat(64),
+      expires_at: '2026-12-03T01:00:00Z', state: 'AWAITING_APPROVAL', item_count: 1,
+      topological_order: ['6'.repeat(32)],
+    }));
+    component.rows.set([
+      resolvedRow(1, 'Failed prerequisite'),
+      resolvedRow(2, 'Dependent item', [1]),
+      resolvedRow(3, 'Independent item'),
+    ]);
     component.reviewList();
     component.createBundleApproval();
 
-    expect(api.createSoftwareInstallProposal).toHaveBeenCalledTimes(2);
-    expect(api.revokeSoftwareInstallProposal).toHaveBeenCalledWith('1'.repeat(32));
-    expect(api.createSoftwareBundleApproval).not.toHaveBeenCalled();
-    expect(component.approvalChallenge()).toBeNull();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('สร้าง Proposal สำหรับโปรแกรมไม่สำเร็จ');
+    expect(api.createSoftwareInstallProposal).toHaveBeenCalledTimes(3);
+    expect(api.createSoftwareBundleApproval).toHaveBeenCalledTimes(1);
+    expect(api.createSoftwareBundleApproval).toHaveBeenCalledWith([
+      { plan_id: '3'.repeat(32), depends_on: [] },
+    ]);
+    expect(api.revokeSoftwareInstallProposal).toHaveBeenCalledWith('2'.repeat(32));
+    expect(api.revokeSoftwareInstallProposal).not.toHaveBeenCalledWith('3'.repeat(32));
+    expect(component.approvalChallenge()?.item_count).toBe(1);
+    expect(component.rows()[0].status).toBe('BLOCKED');
+    expect(component.rows()[1].status).toBe('BLOCKED');
+    expect(component.approvalNotice()).toContain('พร้อมอนุมัติ');
+    expect(component.locked()).toBe(true);
   });
 
   it('unlocks the list only after the backend confirms that the challenge expired', () => {
