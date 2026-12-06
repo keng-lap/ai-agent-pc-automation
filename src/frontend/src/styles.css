@@ -1177,15 +1177,15 @@ app-job-monitor .jm-next-action p,
 app-job-monitor .jm-install-history > header span { line-height: 1.6; }
 app-workflow-builder .builder-eyebrow,
 app-workflow-builder .panel-heading small,
-app-workflow-builder .job-identity small { font-size: 10px; }
-app-workflow-builder .panel-hint { font-size: 11px; line-height: 1.65; }
-app-workflow-builder .library-copy small { font-size: 10px; line-height: 1.45; }
-app-workflow-builder .library-copy strong { font-size: 11px; }
+app-workflow-builder .job-identity small { font-size: 11px; line-height: 1.45; }
+app-workflow-builder .panel-hint { font-size: 12px; line-height: 1.65; }
+app-workflow-builder .library-copy small { font-size: 11px; line-height: 1.5; }
+app-workflow-builder .library-copy strong { font-size: 12px; }
 app-workflow-builder .canvas-heading > div span,
-app-workflow-builder .canvas-state { font-size: 10px; }
+app-workflow-builder .canvas-state { font-size: 11px; }
 @media (max-width: 760px) {
   app-job-monitor .jm-stats small { font-size: 12px; }
   app-job-monitor .jm-tabs button { font-size: 12px; }
   app-job-monitor .jm-run small { font-size: 11px; }
-  app-job-monitor .jm-logs p { grid-template-columns: 58px 48px minmax(0,1fr); font-size: 10px; }
+  app-job-monitor .jm-logs p { grid-template-columns: 58px 48px minmax(0,1fr); font-size: 11px; line-height: 1.5; }
 }
