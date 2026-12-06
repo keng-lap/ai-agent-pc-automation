@@ -169,6 +169,7 @@ test('captures the Setup List drive capacity panel with synthetic desktop and mo
   await expect(storagePanel.locator('.drive-row').filter({ hasText: 'C:' })).toContainText('256.0 GB');
   await expect(storagePanel.locator('.staging-label')).toContainText('ไดรฟ์เก็บไฟล์ติดตั้ง');
   await expect(storagePanel).toContainText('ขนาดดาวน์โหลด');
+  await storagePanel.scrollIntoViewIfNeeded();
 
   await page.screenshot({
     path: `${screenshotDirectory}/setup-list-disk-space-th-1440x900.png`,
@@ -183,6 +184,7 @@ test('captures the Setup List drive capacity panel with synthetic desktop and mo
   }));
   expect(widths.content).toBeLessThanOrEqual(widths.viewport);
   await expect(storagePanel).toBeVisible();
+  await storagePanel.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: `${screenshotDirectory}/setup-list-disk-space-th-390x844.png`,
     fullPage: true,
