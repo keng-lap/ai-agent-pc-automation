@@ -376,3 +376,135 @@ app-job-monitor .jm-install-events code{font-size:9px}
   app-job-monitor .jm-detail>header{align-items:flex-start;flex-direction:column}
   app-job-monitor .jm-install-item>header{flex-wrap:wrap}
 }
+
+
+/* UI Polish 205 — operational clarity, readable metadata, and compact mobile rhythm */
+app-job-monitor .jm-connection strong{font-size:13px;line-height:1.5}
+app-job-monitor .jm-connection p{font-size:12px;line-height:1.65}
+app-job-monitor .jm-stats small{font-size:12px;line-height:1.45}
+app-job-monitor .jm-tabs button{min-height:44px;font-size:12px}
+app-job-monitor .jm-tabs input{min-height:40px;font-size:12px}
+app-job-monitor .jm-refresh{min-height:44px}
+app-job-monitor .jm-list>header strong{font-size:12px}
+app-job-monitor .jm-list>header small{font-size:11px}
+app-job-monitor .jm-run{min-height:60px}
+app-job-monitor .jm-run strong{font-size:12px;line-height:1.45}
+app-job-monitor .jm-run small{font-size:11px;line-height:1.55}
+app-job-monitor .jm-install-history header span,app-job-monitor .jm-install-history header small{font-size:11px;line-height:1.6}
+app-job-monitor .jm-install-meta{font-size:11px;line-height:1.6}
+app-job-monitor .jm-install-events li{font-size:11px;line-height:1.6}
+app-job-monitor .jm-metadata dt,app-job-monitor .jm-metadata dd{font-size:11px;line-height:1.55}
+app-job-monitor .jm-safety-note{font-size:11px;line-height:1.65}
+app-software-uninstall .uninstall-page__intro{font-size:13px;line-height:1.65}
+app-software-uninstall .uninstall-step{font-size:10px;line-height:1.5}
+app-software-uninstall .uninstall-field-label{font-size:12px;line-height:1.5}
+app-software-uninstall .uninstall-select,app-software-uninstall .uninstall-totp{font-size:13px;min-height:44px}
+app-software-uninstall .uninstall-count,app-software-uninstall .uninstall-source{font-size:11px}
+app-software-uninstall .uninstall-footnote,app-software-uninstall .uninstall-inline-note{font-size:11px;line-height:1.6}
+app-software-uninstall .uninstall-next p,app-software-uninstall .uninstall-approval>p{font-size:12px;line-height:1.65}
+app-software-uninstall .uninstall-button{min-height:44px}
+@media(max-width:760px){
+  app-job-monitor .jm-install-history{gap:8px;padding:11px}
+  app-job-monitor .jm-install-item{gap:8px;padding:10px}
+  app-job-monitor .jm-tabs{gap:5px;padding:6px}
+  app-job-monitor .jm-tabs button{flex:1 1 auto;padding:8px 9px}
+  app-job-monitor .jm-layout{gap:9px}
+  app-job-monitor .jm-list>header{padding:11px}
+  app-job-monitor .jm-run{padding:10px}
+  app-job-monitor .jm-detail{padding:13px}
+  app-software-uninstall .uninstall-layout{gap:10px}
+  app-software-uninstall .uninstall-panel{padding:14px}
+  app-software-uninstall .uninstall-page__header{align-items:flex-start;gap:10px}
+  app-software-uninstall .uninstall-page__header>button{flex:0 0 auto}
+  app-software-uninstall .uninstall-package__top{align-items:flex-start;flex-wrap:wrap}
+  app-software-uninstall .uninstall-facts{gap:8px}
+}
+
+
+/* UI quality follow-up — consistent keyboard focus across native controls */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #527f68;
+  outline-offset: 3px;
+}
+
+
+/* UI quality follow-up — make recovery and next-step guidance scannable */
+app-job-monitor .jm-next-step {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line, #dfe8e3);
+  color: #405e50;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-next-step { color: #b9d9c5; }
+}
+
+
+/* UI quality follow-up — AA contrast for operational helper and metadata text */
+app-job-monitor .jm-head p,
+app-job-monitor .jm-head span,
+app-job-monitor .jm-list>header small,
+app-job-monitor .jm-run small,
+app-job-monitor .jm-stats small,
+app-job-monitor .jm-install-history header span,
+app-job-monitor .jm-install-meta,
+app-job-monitor .jm-install-events time,
+app-job-monitor .jm-install-events small,
+app-job-monitor .jm-detail header small,
+app-job-monitor .jm-progress small,
+app-job-monitor .jm-metadata dt,
+app-job-monitor>footer,
+app-software-uninstall .uninstall-page__intro,
+app-software-uninstall .uninstall-step,
+app-software-uninstall .uninstall-count,
+app-software-uninstall .uninstall-source,
+app-software-uninstall .uninstall-field-label,
+app-software-uninstall .uninstall-package__name span,
+app-software-uninstall .uninstall-facts dt,
+app-software-uninstall .uninstall-footnote,
+app-software-uninstall .uninstall-inline-note,
+app-software-uninstall .uninstall-next p,
+app-software-uninstall .uninstall-approval>p,
+app-software-uninstall .uninstall-review__label,
+app-software-uninstall .uninstall-job code,
+app-software-uninstall .uninstall-job__detail,
+app-software-uninstall .uninstall-state p,
+app-software-uninstall .uninstall-busy {
+  color: #5f7068;
+}
+@media (prefers-color-scheme: dark) {
+  app-job-monitor .jm-head p,
+  app-job-monitor .jm-head span,
+  app-job-monitor .jm-list>header small,
+  app-job-monitor .jm-run small,
+  app-job-monitor .jm-stats small,
+  app-job-monitor .jm-install-history header span,
+  app-job-monitor .jm-install-meta,
+  app-job-monitor .jm-install-events time,
+  app-job-monitor .jm-install-events small,
+  app-job-monitor .jm-detail header small,
+  app-job-monitor .jm-progress small,
+  app-job-monitor .jm-metadata dt,
+  app-job-monitor>footer,
+  app-software-uninstall .uninstall-page__intro,
+  app-software-uninstall .uninstall-step,
+  app-software-uninstall .uninstall-count,
+  app-software-uninstall .uninstall-source,
+  app-software-uninstall .uninstall-field-label,
+  app-software-uninstall .uninstall-package__name span,
+  app-software-uninstall .uninstall-facts dt,
+  app-software-uninstall .uninstall-footnote,
+  app-software-uninstall .uninstall-inline-note,
+  app-software-uninstall .uninstall-next p,
+  app-software-uninstall .uninstall-approval>p,
+  app-software-uninstall .uninstall-review__label,
+  app-software-uninstall .uninstall-job code,
+  app-software-uninstall .uninstall-job__detail,
+  app-software-uninstall .uninstall-state p,
+  app-software-uninstall .uninstall-busy {
+    color: #b9c9c0;
+  }
+}
