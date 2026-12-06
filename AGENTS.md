@@ -9,6 +9,7 @@ Before acting, read:
 - The active phase document (currently `docs/PHASE-6.md`)
 - `docs/SECURE-DEVELOPMENT-STANDARD.md`
 - `docs/AI-ASSISTED-AUTOMATIC-TESTING.md`
+- `docs/UI-QUALITY-GATE.md` when changing frontend UI, design tokens, components, responsive behavior, or visual states
 - Task-specific decisions, architecture documents, and review findings
 
 If source-of-truth documents conflict, stop and reconcile them before implementation. Proposals are not approved requirements.
@@ -161,6 +162,21 @@ Detailed engineering requirements are in `docs/SECURE-DEVELOPMENT-STANDARD.md`. 
 - AI-generated tests must assert independently grounded expected behavior; never weaken, delete, skip, or rewrite assertions merely to obtain a green result.
 - Treat test-runner/CI output as authoritative. Report exact commands and PASS / FAIL / PENDING / NOT VERIFIED; never infer a pass.
 - AI PR review or autonomous test-repair services that transmit repository data externally are not authorized by this workflow and require separate Product Owner approval.
+
+## 6. UI quality gate
+
+For any task that changes frontend UI, design tokens, shared components, responsive behavior, or visual/interaction states:
+
+- Read and follow `docs/UI-QUALITY-GATE.md` and the approved Canva **AI Agent UI Handoff** reference.
+- Use fresh screenshots of the running application captured by the existing Playwright setup; evaluate the rendered UI, not mockups or source-code claims.
+- Use the exact 10-category, 100-point rubric and weights. Do not change thresholds or inflate scores.
+- A UI review can PASS only when the total is strictly greater than 95/100, every category is at least 90% of its allocated points, all required evidence is verified, and there are zero unresolved Critical defects.
+- Attach supported screenshot captures to the relevant GitHub Actions run/PR and retain the scorecard with task evidence. Do not add bulky generated screenshots to source directories by default.
+- Record missing evidence as NOT VERIFIED. Do not claim that static screenshots prove keyboard, screen-reader, hover, or other unobserved behavior.
+- The implementation agent must not be the sole evaluator of its own work. If a separate evaluator is unavailable, disclose that independent evaluation is NOT VERIFIED.
+- The evaluator is advisory. It must not silently edit code, approve its own changes, create backlog items, or bypass Product Owner approval.
+- This standard does not authorize a new AI provider, API, credential, external data flow, or required CI integration. Follow `.agents/skills/evidence-first-tool-adoption/SKILL.md` and obtain separate Product Owner approval before any such integration.
+- Once the Quality Gate passes, present the scorecard and evidence to the Product Owner. Create Agile backlog items only after explicit Product Owner approval.
 
 ## Product Owner decision — Publisher Verification disabled (2026-12-04)
 
