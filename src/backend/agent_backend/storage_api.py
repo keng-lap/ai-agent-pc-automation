@@ -7,7 +7,7 @@ import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
-from typing import Callable
+from collections.abc import Callable
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
