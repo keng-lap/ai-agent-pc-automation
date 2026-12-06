@@ -57,6 +57,15 @@ def test_bundle_create_request_accepts_browser_json_arrays_and_keeps_strict_fiel
     assert payload.items[0].depends_on == ()
     assert payload.items[1].depends_on == (first_id,)
 
+    # A partially successful multi-app setup may leave one independent child.
+    # It still uses the same immutable bundle approval and one-use TOTP path.
+    single = BundleCreateRequest.model_validate({"items": [{"plan_id": first_id, "depends_on": []}]})
+    assert tuple(item.plan_id for item in single.items) == (first_id,)
+    assert validate_dependency_order((_item(1),)) == (_item(1).item_id,)
+
+    with pytest.raises(ValidationError):
+        BundleCreateRequest.model_validate({"items": []})
+
     with pytest.raises(ValidationError):
         BundleCreateRequest.model_validate({
             "items": [
