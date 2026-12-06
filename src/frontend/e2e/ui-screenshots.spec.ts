@@ -846,3 +846,63 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
   expect(ring.width).toBeGreaterThanOrEqual(3);
   expect(ring.color).toBe('rgb(71, 123, 101)');
 });
+
+
+test('uses a compact five-destination navigation bar on narrow mobile screens', async ({ page }) => {
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+  const items = navigation.locator('.rail-link');
+  await expect(items).toHaveCount(5);
+
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const metrics = await navigation.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const links = Array.from(element.querySelectorAll<HTMLElement>('.rail-link'));
+      return {
+        width: rect.width,
+        scrollWidth: element.scrollWidth,
+        heights: links.map((link) => link.getBoundingClientRect().height),
+        tops: links.map((link) => Math.round(link.getBoundingClientRect().top)),
+      };
+    });
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width);
+    expect(metrics.heights.every((height) => height >= 44)).toBe(true);
+    expect(new Set(metrics.tops).size, `navigation should stay on one row at ${width}px`).toBe(1);
+    for (const name of ['สนทนากับ Agent', 'ออกแบบ Workflow', 'ติดตามงาน', 'ถอนโปรแกรม', 'ตั้งค่า Gemini']) {
+      await expect(navigation.getByRole('link', { name }).or(navigation.getByRole('button', { name }))).toBeVisible();
+    }
+  }
+});
+
+test('keeps Job Monitor controls readable and usable at 320px and 390px', async ({ page }) => {
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'ติดตามงาน' }).click();
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const viewport = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.width);
+    const refreshButtons = page.locator('app-job-monitor .jm-refresh');
+    await expect(refreshButtons).toHaveCount(2);
+    for (const button of await refreshButtons.all()) {
+      expect(await button.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    }
+    await expect(page.locator('app-job-monitor .jm-stats article')).toHaveCount(4);
+    await page.screenshot({
+      path: `${screenshotDirectory}/job-monitor-mobile-${width}x844.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
