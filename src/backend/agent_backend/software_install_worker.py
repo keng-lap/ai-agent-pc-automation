@@ -312,6 +312,8 @@ class SoftwareInstallWorker:
                 stage="pre_install_storage_check",
                 correlation=job.correlation_id,
                 fields={
+                    "plan_id": job.plan_id,
+                    "reservation_id": job.reservation_id,
                     "capacity_available": storage.available,
                     "fixed_drive_count": len(storage.drives),
                     "staging_free_bytes": staging_drive.free_bytes if staging_drive else None,
@@ -349,6 +351,8 @@ class SoftwareInstallWorker:
                 stage="pre_execution_storage_check",
                 correlation=job.correlation_id,
                 fields={
+                    "plan_id": job.plan_id,
+                    "reservation_id": job.reservation_id,
                     "capacity_available": execution_storage.available,
                     "staging_free_bytes": (
                         execution_staging_drive.free_bytes if execution_staging_drive else None
