@@ -297,9 +297,7 @@ def test_extensionless_installer_url_keeps_manifest_type_and_exact_hash(
 
 
 def test_extensionless_installer_url_does_not_relax_https_requirement():
-    binding, _ = _binding(
-        installer_url="http://downloads.contoso.example/api/install?id=sample",
-    )
-
-    with pytest.raises(WinGetAdapterError, match="verified installer type"):
-        build_local_manifest_documents(binding)
+    with pytest.raises(ValidationError, match="absolute HTTPS URL"):
+        _binding(
+            installer_url="http://downloads.contoso.example/api/install?id=sample",
+        )
