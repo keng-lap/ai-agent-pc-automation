@@ -351,6 +351,7 @@ def test_expired_real_install_release_authorization_is_rejected(tmp_path):
             now=NOW + timedelta(minutes=10),
         )
 
+
 def test_sqlite_claim_diagnostics_preserve_safe_error_code_without_raw_message():
     error = sqlite3.OperationalError("database is locked at C:/private/user/path")
     error.sqlite_errorcode = sqlite3.SQLITE_BUSY
