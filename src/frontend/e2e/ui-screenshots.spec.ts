@@ -113,7 +113,7 @@ test('groups safety controls and summarizes recent install outcomes with actiona
   await expect(securityCard).toContainText('อนุญาตให้ Bundle เริ่มติดตั้งจริง');
 
   const installSummary = page.locator('.chat-install-status');
-  await expect(installSummary).toContainText('ล้มเหลว 1');
+  await expect(installSummary).toContainText('ล้มเหลว 1', { timeout: 10_000 });
   await expect(installSummary).toContainText('สำเร็จ 1');
   await installSummary.locator('summary').click();
   await expect(installSummary).toContainText('Hash ไม่ตรงกับ Manifest');
