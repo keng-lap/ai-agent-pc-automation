@@ -28,7 +28,10 @@
     <div class="rail-bottom">
       @if (authReady() && authEnabled() && authenticated()) {
         <div class="rail-diagnostics">
-          <span class="rail-diagnostics-label">DIAGNOSTICS</span>
+          <button type="button" class="rail-diagnostics-expand" [attr.aria-expanded]="isDiagnosticsExpanded()" (click)="isDiagnosticsExpanded.set(!isDiagnosticsExpanded())">
+            <span class="rail-diagnostics-label">DIAGNOSTICS</span><span aria-hidden="true">{{ isDiagnosticsExpanded() ? '−' : '+' }}</span>
+          </button>
+          @if (isDiagnosticsExpanded()) {
           <button type="button" class="rail-link rail-diagnostics-toggle" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
             <span class="rail-diagnostics-indicator" [class.is-on]="diagnosticsEnabled()" aria-hidden="true"></span>
             {{ !diagnosticsStorageAvailable() ? 'UNAVAILABLE' : (diagnosticsBusy() ? (language() === 'th' ? 'กำลังเปลี่ยน...' : 'Updating...') : (diagnosticsEnabled() ? 'ON' : 'OFF')) }}
@@ -50,6 +53,7 @@
               }
             </div>
           }
+          }
         </div>
       }
       <span class="rail-live-dot" aria-hidden="true"></span>
@@ -64,36 +68,49 @@
       </div>
     </div>
     <div class="topbar-controls">
-      @if (authReady() && authEnabled() && authenticated()) {
-        <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
-          <span class="topbar-auth-badge">
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10 3.2 3.2L15.5 6"/></svg>
-            <span>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span>
-            <small>MASTER USER</small>
-          </span>
-          <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3H4.8A1.8 1.8 0 0 0 3 4.8v10.4A1.8 1.8 0 0 0 4.8 17H8M12 6l4 4-4 4M7 10h9"/></svg>
-            {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
-          </button>
+      <details class="topbar-profile-menu">
+        <summary aria-label="{{ language() === 'th' ? 'เมนูบัญชีและการแสดงผล' : 'Account and display settings' }}" [title]="language() === 'th' ? 'บัญชีและการแสดงผล' : 'Account and display settings'">
+          @if (authReady() && authEnabled() && authenticated()) {
+            <span class="topbar-profile-initial" aria-hidden="true">M</span>
+            <span class="topbar-profile-state">{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span>
+          } @else {
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+          }
+          <span class="topbar-profile-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="topbar-profile-panel">
+          @if (authReady() && authEnabled() && authenticated()) {
+            <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
+              <span class="topbar-auth-badge">
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10 3.2 3.2L15.5 6"/></svg>
+                <span>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span>
+                <small>MASTER USER</small>
+              </span>
+              <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3H4.8A1.8 1.8 0 0 0 3 4.8v10.4A1.8 1.8 0 0 0 4.8 17H8M12 6l4 4-4 4M7 10h9"/></svg>
+                {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
+              </button>
+            </div>
+          }
+          <div class="topbar-control-group topbar-language-group">
+            <span>{{ language() === 'th' ? 'ภาษา' : 'Language' }}</span>
+            <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
+              <button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button>
+              <button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button>
+            </div>
+          </div>
+          <div class="topbar-control-group topbar-theme-group">
+            <span>{{ language() === 'th' ? 'ธีม' : 'Theme' }}</span>
+            <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" [title]="language() === 'th' ? (themePreference() === 'system' ? 'ธีมตามการตั้งค่าระบบ' : (isDarkTheme() ? 'ธีมมืด' : 'ธีมสว่าง')) : (themePreference() === 'system' ? 'Using system theme' : (isDarkTheme() ? 'Dark theme' : 'Light theme'))" (click)="toggleTheme()">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                @if (isDarkTheme()) { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/> }
+                @else { <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/> }
+              </svg>
+              <span>{{ isDarkTheme() ? (language() === 'th' ? 'มืด' : 'Dark') : (language() === 'th' ? 'สว่าง' : 'Light') }}</span>
+            </button>
+          </div>
         </div>
-      }
-      <div class="topbar-control-group topbar-language-group">
-        <span>{{ language() === 'th' ? 'ภาษา' : 'Language' }}</span>
-        <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
-        <button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button>
-        <button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button>
-        </div>
-      </div>
-      <div class="topbar-control-group topbar-theme-group">
-        <span>{{ language() === 'th' ? 'ธีม' : 'Theme' }}</span>
-        <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" [title]="language() === 'th' ? (themePreference() === 'system' ? 'ธีมตามการตั้งค่าระบบ' : (isDarkTheme() ? 'ธีมมืด' : 'ธีมสว่าง')) : (themePreference() === 'system' ? 'Using system theme' : (isDarkTheme() ? 'Dark theme' : 'Light theme'))" (click)="toggleTheme()">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          @if (isDarkTheme()) { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/> }
-          @else { <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/> }
-        </svg>
-        <span>{{ isDarkTheme() ? (language() === 'th' ? 'มืด' : 'Dark') : (language() === 'th' ? 'สว่าง' : 'Light') }}</span>
-        </button>
-      </div>
+      </details>
     </div>
   </header>
 
@@ -193,7 +210,7 @@
       </section>
       }
     }
-    <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())">
+    <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())" [class.is-right-collapsed]="isRightRailCollapsed()">
       @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
         <div class="settings-stack">
           <section class="security-control-card" aria-label="{{ language() === 'th' ? 'ขอบเขตความปลอดภัยและการติดตั้งจริง' : 'Security and live installation controls' }}">
@@ -201,7 +218,11 @@
               <strong>{{ language() === 'th' ? 'ระบบป้องกันทำงานอยู่' : 'Protection is active' }}</strong>
               <span>APPROVAL GATED</span>
             </header>
-            <p>{{ language() === 'th' ? 'ทุก Bundle ต้องผ่านการอนุมัติด้วย TOTP และตรวจสอบไฟล์ก่อนเริ่มติดตั้ง' : 'Every bundle requires TOTP approval and installer integrity checks before execution.' }}</p>
+            <p>{{ language() === 'th' ? 'ทุก Bundle ต้องได้รับอนุมัติ ก่อนเริ่มติดตั้งจริง' : 'Bundle execution requires approval before real installation.' }}</p>
+            <details class="security-more-info">
+              <summary>{{ language() === 'th' ? 'ข้อมูลเพิ่มเติม' : 'More information' }}</summary>
+              <p>{{ language() === 'th' ? 'ระบบตรวจสอบความถูกต้องของไฟล์ติดตั้งก่อนเรียกใช้งาน โดยไม่ตรวจสอบตัวตน Publisher' : 'Installer integrity is checked before execution. Publisher identity verification is not performed.' }}</p>
+            </details>
             <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
           </section>
         </div>
@@ -215,6 +236,9 @@
       </div>
       <div class="chat-actions">
         <span class="status-pill"><span class="status-dot"></span>{{ language() === 'th' ? 'ทำงานในเครื่องนี้' : 'Runs locally' }}</span>
+        <button class="rail-collapse-button" type="button" [attr.aria-expanded]="!isRightRailCollapsed()" (click)="isRightRailCollapsed.set(!isRightRailCollapsed())">
+          {{ isRightRailCollapsed() ? (language() === 'th' ? 'แสดงแผงควบคุม' : 'Show controls') : (language() === 'th' ? 'ซ่อนแผงควบคุม' : 'Hide controls') }}
+        </button>
         <button class="new-chat-button new-chat-button--action" type="button" [disabled]="newChatDisabled" (click)="startNewChat()">
           {{ clearing() ? (language() === 'th' ? 'กำลังล้าง...' : 'Clearing...') : newChatLabel }}
         </button>
@@ -915,9 +939,9 @@
 
   <footer class="page-footer">
     <span class="footer-lock" aria-hidden="true">◇</span>
-    <span>{{ language() === 'th' ? 'บริบทแชตจัดเก็บชั่วคราว' : 'Chat context is temporary' }}</span>
     <details class="page-footer-info">
       <summary>{{ language() === 'th' ? 'รายละเอียด' : 'Details' }}</summary>
+      <p>{{ language() === 'th' ? 'บริบทแชตจัดเก็บชั่วคราว' : 'Chat context is temporary' }}</p>
       <p>{{ storageNotice }}</p>
     </details>
   </footer>
