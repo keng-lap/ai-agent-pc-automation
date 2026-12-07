@@ -35,6 +35,22 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
+test('shows a prominent recovery action when the backend conversation has expired', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('ai-agent-pc-automation.conversation-id', '11111111-1111-4111-8111-111111111111');
+  });
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 404,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic expired conversation' }),
+  }));
+
+  await page.goto('/');
+  const recoveryBanner = page.getByRole('alert').filter({ hasText: 'เซสชันหมดอายุหรือ Backend รีสตาร์ต' });
+  await expect(recoveryBanner).toBeVisible();
+  await expect(recoveryBanner.getByRole('button', { name: 'เริ่มแชตใหม่' })).toBeVisible();
+});
+
 test('captures the Thai dashboard for visual review', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
