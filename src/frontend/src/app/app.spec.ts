@@ -2110,6 +2110,7 @@ describe('Structured Agent response (T-404)', () => {
     localStorage.clear();
     sessionStorage.clear();
     const api = new FakeChatApi();
+    api.authSession = { enabled: true, authenticated: true, authenticator_enrolled: true };
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [{ provide: ChatApi, useValue: api }],
