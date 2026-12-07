@@ -10,7 +10,7 @@ import { ChatApi } from './chat/chat-api';
         <div>
           <p class="eyebrow">AI PROVIDER</p>
           <h2 id="gemini-settings-title">ตั้งค่า Google Gemini</h2>
-          <p class="model">เลือก Model ที่ต้องการใช้งาน</p>
+          <p class="model">เลือก Model แล้วทดสอบก่อนบันทึก</p>
         </div>
         <span class="state" [class.ready]="configured()">{{ configured() ? 'บันทึกแล้ว' : 'ยังไม่ตั้งค่า' }}</span>
       </div>
@@ -20,7 +20,7 @@ import { ChatApi } from './chat/chat-api';
           <option [value]="model">{{ model }}</option>
         }
       </select>
-      <label for="gemini-key">Gemini API Key (กรอกเฉพาะเมื่อต้องการเปลี่ยน Key)</label>
+      <label for="gemini-key">Gemini API Key (กรอกเมื่อต้องการเปลี่ยน)</label>
       <input
         id="gemini-key"
         type="password"
@@ -38,8 +38,8 @@ import { ChatApi } from './chat/chat-api';
       @if (message()) {
         <p class="message" role="status">{{ message() }}</p>
       }
-      <p class="note">ต้องทดสอบ Model ที่เลือกให้ผ่านก่อนจึงจะบันทึกได้ หากเปลี่ยน Model หรือ Key ต้องทดสอบใหม่ ค่าเดิมจะยังใช้งานอยู่จนกว่าจะบันทึกสำเร็จ</p>
-      <p class="note">Key และ Model เก็บในหน่วยความจำของ Backend เท่านั้น เมื่อปิดหรือเริ่ม Backend ใหม่จะต้องตั้งค่าและทดสอบใหม่</p>
+      <p class="note">ทดสอบให้ผ่านก่อนบันทึก และทดสอบใหม่ทุกครั้งที่เปลี่ยน Model หรือ Key</p>
+      <p class="note">Key อยู่ในหน่วยความจำ Backend เท่านั้น ต้องตั้งค่าใหม่เมื่อ Backend เริ่มใหม่</p>
     </section>
   `,
   styles: [`
@@ -55,7 +55,7 @@ import { ChatApi } from './chat/chat-api';
     select { box-sizing:border-box; width:100%; margin-bottom:12px; padding:10px 12px; border:1px solid var(--line-strong,#e0e0eb); border-radius:10px; background:var(--surface,#fff); color:var(--ink,#22253a); font:inherit; font-size:12px; }
     input { box-sizing:border-box; width:100%; padding:11px 12px; border:1px solid var(--line-strong,#e0e0eb); border-radius:10px; background:var(--surface,#fff); color:var(--ink,#22253a); font:inherit; font-size:12px; }
     input:focus { outline:2px solid #8175df55; border-color:#8175df; }
-    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }\n    .actions button { min-height:40px; }\n    @media(max-width:520px){.settings{padding:15px}.actions{display:grid;grid-template-columns:1fr}.actions button{width:100%}}
     button { padding:9px 12px; border:0; border-radius:9px; color:#fff; background:#7165dc; font:inherit; font-size:11px; font-weight:700; cursor:pointer; }
     button.secondary { color:var(--ink,#22253a); background:var(--active,#f4f3fa); border:1px solid var(--line,#e9e9f1); }
     button:disabled { opacity:.45; cursor:not-allowed; }
