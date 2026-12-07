@@ -160,7 +160,6 @@ test('workspace shell adapts at medium and compact widths without clipping the c
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
     const layout = await page.evaluate(() => {
-      const frame = document.querySelector('main.app-frame');
       const rail = document.querySelector<HTMLElement>('.side-rail');
       const main = document.querySelector<HTMLElement>('.main-column');
       const workspace = document.querySelector<HTMLElement>('.workspace-grid');
