@@ -1864,3 +1864,18 @@ main.app-frame .workspace-grid > .workspace-card { min-width:0; min-height:0; }
     display:none;
   }
 }
+
+main.app-frame .profile-rail-toggle {
+  width:100%;
+  min-height:34px;
+  padding:7px 9px;
+  border:1px solid var(--border-strong);
+  border-radius:8px;
+  color:var(--text-primary);
+  background:var(--bg-surface-elevated);
+  font:inherit;
+  font-size:11px;
+  font-weight:650;
+  text-align:left;
+  cursor:pointer;
+}
