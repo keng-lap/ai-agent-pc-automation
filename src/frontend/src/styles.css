@@ -1897,3 +1897,86 @@ main.app-frame .content-stage .workspace-grid {
     gap:14px;
   }
 }
+
+
+/* Chat workspace visual balance — compact composer and calmer hierarchy. */
+main.app-frame .topbar { margin-bottom: 16px; padding-bottom: 14px; }
+main.app-frame .content-stage .chat-card {
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--line) 82%, transparent);
+  box-shadow: 0 4px 18px #173b300a;
+}
+main.app-frame .content-stage .chat-heading { padding: 18px 22px 15px; }
+main.app-frame .content-stage .message-log { min-height: 250px; padding: 22px; }
+main.app-frame .content-stage .composer {
+  display: grid; gap: 8px; padding: 14px 18px 15px;
+  border-top: 1px solid var(--line); background: transparent;
+}
+main.app-frame .content-stage .composer > label {
+  margin: 0; color: var(--muted); font-size: 11px; font-weight: 650;
+}
+main.app-frame .content-stage .composer textarea {
+  display: block; width: 100%; min-height: 50px; max-height: 160px; height: auto;
+  padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px;
+  color: var(--ink); background: var(--surface-raised); line-height: 1.55;
+  resize: none; overflow-y: auto; field-sizing: content;
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+main.app-frame .content-stage .composer textarea:focus {
+  border-color: #54866b; background: var(--surface); box-shadow: 0 0 0 3px #54866b20;
+}
+main.app-frame .content-stage .composer-footer { align-items: center; gap: 12px; }
+main.app-frame .content-stage .send-button {
+  min-height: 40px; padding: 0 16px; border: 1px solid #245a46; border-radius: 9px;
+  color: #fff; background: #286448; font-weight: 700; box-shadow: 0 2px 5px #173b3018;
+}
+main.app-frame .content-stage .send-button:not(:disabled):hover {
+  background: #1f5139; box-shadow: 0 3px 9px #173b3024;
+}
+main.app-frame .content-stage .send-button:disabled {
+  border-color: #c7d8cd; color: #365c47; background: #e3eee7;
+  box-shadow: none; opacity: 1; cursor: not-allowed;
+}
+main.app-frame .content-stage .send-button:focus-visible,
+main.app-frame .content-stage .chat-actions button:focus-visible {
+  outline: 3px solid #7ba98b; outline-offset: 2px;
+}
+main.app-frame .page-footer {
+  align-items: center; justify-content: flex-start; gap: 8px;
+  margin-top: 10px; padding-inline: 4px;
+}
+main.app-frame .page-footer-info summary { color: var(--muted); font-size: 10px; font-weight: 600; }
+main.app-frame .page-footer-info[open] { max-width: 100%; }
+main.app-frame .install-count-badge {
+  min-height: 24px; padding-inline: 9px; border: 1px solid transparent; border-radius: 999px;
+}
+main.app-frame .install-count-badge--failed {
+  border-color: #e9c6c1; color: #873d36; background: #f9e9e6;
+}
+main.app-frame .install-count-badge--success {
+  border-color: #c6dfce; color: #285c43; background: #eaf4ed;
+}
+@media (max-width: 600px) {
+  main.app-frame .topbar { margin-bottom: 13px; padding-bottom: 11px; }
+  main.app-frame .content-stage .chat-heading { padding: 15px 14px 13px; }
+  main.app-frame .content-stage .message-log { min-height: 220px; padding: 16px 12px; }
+  main.app-frame .content-stage .composer { padding: 12px 12px 13px; }
+  main.app-frame .content-stage .composer-footer { align-items: center; flex-direction: row; }
+  main.app-frame .content-stage .send-controls { justify-content: flex-end; width: auto; }
+  main.app-frame .content-stage .composer-hint { max-width: 55%; font-size: 10px; }
+}
+@media (prefers-color-scheme: dark) {
+  main.app-frame .content-stage .composer textarea {
+    border-color: var(--line-strong); color: var(--ink); background: #172720;
+  }
+  main.app-frame .content-stage .composer textarea:focus { background: #1d2c27; }
+  main.app-frame .content-stage .send-button:disabled {
+    border-color: #405c4b; color: #c5dfcd; background: #2b4435;
+  }
+  main.app-frame .install-count-badge--failed {
+    border-color: #70443f; color: #f0b4ab; background: #452c29;
+  }
+  main.app-frame .install-count-badge--success {
+    border-color: #42634c; color: #bce0c5; background: #263d2d;
+  }
+}
