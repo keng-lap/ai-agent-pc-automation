@@ -2140,6 +2140,19 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('.topbar-language-group')).not.toBeNull();
     expect(view.querySelector('.topbar-theme-group')).not.toBeNull();
 
+    const diagnosticsState = fixture.componentInstance as unknown as {
+      diagnosticsPublishStatus: { set(value: 'failed'): void };
+      diagnosticsPublishMessage: { set(value: string): void };
+    };
+    diagnosticsState.diagnosticsPublishStatus.set('failed');
+    diagnosticsState.diagnosticsPublishMessage.set('synthetic publish failure');
+    fixture.detectChanges();
+    const diagnosticsErrorBanner = view.querySelector('.diagnostics-status-banner');
+    expect(diagnosticsErrorBanner?.getAttribute('role')).toBe('alert');
+    expect(diagnosticsErrorBanner?.textContent).toContain('synthetic publish failure');
+    expect(diagnosticsErrorBanner?.querySelector('.new-chat-button')).toBeNull();
+    expect(view.querySelector('.rail-diagnostics-publish')?.textContent).toContain('ลองส่ง Log อีกครั้ง');
+
     const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
     settingsLink.click();
     fixture.detectChanges();
