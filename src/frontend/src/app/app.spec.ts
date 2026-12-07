@@ -2106,6 +2106,34 @@ describe('Structured Agent response (T-404)', () => {
     expect(api.catalogCalls).toEqual([]);
     fixture.destroy();
   });
+  it('keeps Gemini configuration on its settings view and shows diagnostics status only once', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const api = new FakeChatApi();
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [{ provide: ChatApi, useValue: api }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const view = fixture.nativeElement as HTMLElement;
+    expect(view.querySelector('#gemini-model')).toBeNull();
+    expect(view.querySelector('#gemini-key')).toBeNull();
+    expect(view.querySelector('#workspace')).not.toBeNull();
+    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(1);
+
+    const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
+    settingsLink.click();
+    fixture.detectChanges();
+    expect(view.querySelector('#gemini-model')).not.toBeNull();
+    expect(view.querySelector('#gemini-key')).not.toBeNull();
+    expect(view.querySelector('#workspace')).toBeNull();
+    fixture.destroy();
+  });
+
   it('Q30: controls have accessible names, labels, and non-positive tab order', async () => {
     localStorage.clear();
     sessionStorage.clear();
