@@ -96,7 +96,7 @@ import { ChatApi } from './chat/chat-api';
     button.secondary { color:var(--ink,#22253a); background:var(--active,#f4f3fa); border:1px solid var(--line,#e9e9f1); }
     button:disabled { opacity:.45; cursor:not-allowed; }
     .message { margin:10px 0 0; font-size:12px; color:var(--ink,#22253a); }
-  ` + "
+  `
     :host { margin-bottom:0; }
     .settings { padding:18px; border-radius:13px; background:var(--surface,#fff); box-shadow:0 8px 28px #173b3010; }
     h2 { color:var(--ink,#1d302d); font-size:15px; letter-spacing:-.02em; }
@@ -111,7 +111,7 @@ import { ChatApi } from './chat/chat-api';
       .state { border-color:#665638; color:#e4c78f; background:#3a3325; }
       .state.ready { border-color:#496a58; color:#bfe0cb; background:#2a4437; }
     }
-",
+  `,
   ],
 })
 export class GeminiSettingsComponent {
