@@ -67,3 +67,74 @@ test('dashboard navigation links point to the existing workspace panels', async 
   await expect(page.locator('#workspace')).toBeVisible();
   await expect(page.locator('#provider-settings')).toBeVisible();
 });
+
+
+const visualThemes = ['light', 'dark'] as const;
+const visualDesktopViewports = [
+  { name: '1280x720', width: 1280, height: 720 },
+  { name: '1440x900', width: 1440, height: 900 },
+  { name: '1920x1080', width: 1920, height: 1080 },
+] as const;
+
+function contrastRatio(foreground: string, background: string): number {
+  const luminance = (color: string) => {
+    const values = color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
+    if (!values || values.length !== 3) throw new Error(`Unable to parse color: ${color}`);
+    const channel = (value: number) => {
+      const normalized = value / 255;
+      return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    return values.map(channel).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  };
+  const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+for (const theme of visualThemes) {
+  test(`desktop ${theme} theme uses balanced semantic surfaces and AA text contrast`, async ({ page }) => {
+    await page.addInitScript((preference) => {
+      localStorage.setItem('ai-agent-pc-automation.theme', preference);
+    }, theme);
+
+    for (const viewport of visualDesktopViewports) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.getByRole('heading', { name: /คุยกับ Agent|Chat with your Agent/ })).toBeVisible();
+
+      const palette = await page.evaluate(() => {
+        const styles = getComputedStyle(document.documentElement);
+        return {
+          app: styles.getPropertyValue('--bg-app').trim(),
+          surface: styles.getPropertyValue('--bg-surface').trim(),
+          elevated: styles.getPropertyValue('--bg-surface-elevated').trim(),
+          primary: styles.getPropertyValue('--text-primary').trim(),
+          secondary: styles.getPropertyValue('--text-secondary').trim(),
+        };
+      });
+
+      expect(palette.app).not.toBe('');
+      expect(palette.surface).not.toBe('');
+      expect(palette.elevated).not.toBe('');
+      expect(palette.primary).not.toBe('');
+      expect(palette.secondary).not.toBe('');
+      expect(contrastRatio(palette.primary, palette.app)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(palette.primary, palette.surface)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(palette.secondary, palette.app)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(palette.secondary, palette.surface)).toBeGreaterThanOrEqual(4.5);
+
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+      }));
+      expect(dimensions.content, `horizontal overflow at ${viewport.width}px in ${theme} theme`)
+        .toBeLessThanOrEqual(dimensions.viewport);
+
+      await page.screenshot({
+        path: `test-results/ui-review/desktop-${theme}-${viewport.name}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  });
+}
