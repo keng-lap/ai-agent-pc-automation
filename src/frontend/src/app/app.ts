@@ -1372,6 +1372,17 @@ export class App implements AfterViewChecked {
       }
       loadReadiness = value.status === 'CONDITIONAL'
         && ['VERIFIED', 'NOT_CHECKED'].includes(value.candidate?.publisher_verification ?? '');
+      const safeValue: SoftwareDiscoveryResponse = value.candidate
+        ? {
+          ...value,
+          candidate: {
+            ...value.candidate,
+            limitations: value.candidate.limitations.map((code) =>
+              /^[a-z][a-z0-9_]{0,127}$/.test(code) ? code : 'unknown_limitation',
+            ),
+          },
+        }
+        : value;
       return {
         ...entry,
         discovery: {
@@ -1385,8 +1396,8 @@ export class App implements AfterViewChecked {
               : value.status === 'SOURCE_CHECK_UNAVAILABLE'
                 ? 'source_check_unavailable'
                 : 'conditional',
-          result: value,
-          packageId: value.package_id,
+          result: safeValue,
+          packageId: safeValue.package_id,
           readiness: undefined,
           readinessChecking: loadReadiness,
           readinessError: undefined,
