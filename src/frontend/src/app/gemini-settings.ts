@@ -5,46 +5,70 @@ import { ChatApi } from './chat/chat-api';
   selector: 'app-gemini-settings',
   standalone: true,
   template: `
-    <section class="settings" aria-labelledby="gemini-settings-title">
-      <div class="heading">
-        <div>
+    @if (!expanded()) {
+      <section class="settings-summary" aria-labelledby="gemini-settings-title">
+        <div class="summary-copy">
           <p class="eyebrow">AI PROVIDER</p>
-          <h2 id="gemini-settings-title">ตั้งค่า Google Gemini</h2>
-          <p class="model">เลือก Model แล้วทดสอบก่อนบันทึก</p>
+          <h2 id="gemini-settings-title">Google Gemini</h2>
+          <span class="state" [class.ready]="configured()">{{ configured() ? 'พร้อมใช้งาน' : 'ยังไม่ตั้งค่า' }}</span>
+          @if (configured()) { <small class="summary-model">{{ selectedModel() }}</small> }
         </div>
-        <span class="state" [class.ready]="configured()">{{ configured() ? 'บันทึกแล้ว' : 'ยังไม่ตั้งค่า' }}</span>
-      </div>
-      <label for="gemini-model">Gemini Model</label>
-      <select id="gemini-model" [value]="selectedModel()" (change)="selectModel($any($event.target).value)" [disabled]="busy()">
-        @for (model of models(); track model) {
-          <option [value]="model">{{ model }}</option>
+        <div class="summary-actions">
+          @if (configured()) {
+            <button type="button" class="secondary" [disabled]="busy()" (click)="test()">{{ busy() ? 'กำลังทดสอบ...' : 'ทดสอบ' }}</button>
+            <button type="button" (click)="expanded.set(true)">แก้ไข</button>
+          } @else {
+            <button type="button" (click)="expanded.set(true)">ตั้งค่า Gemini</button>
+          }
+        </div>
+        @if (message()) { <p class="message" role="status">{{ message() }}</p> }
+      </section>
+    } @else {
+      <section class="settings" aria-labelledby="gemini-settings-title">
+        <div class="heading">
+          <div>
+            <p class="eyebrow">AI PROVIDER</p>
+            <h2 id="gemini-settings-title">ตั้งค่า Google Gemini</h2>
+            <p class="model">เลือก Model แล้วทดสอบก่อนบันทึก</p>
+          </div>
+          <span class="state" [class.ready]="configured()">{{ configured() ? 'บันทึกแล้ว' : 'ยังไม่ตั้งค่า' }}</span>
+        </div>
+        <label for="gemini-model">Gemini Model</label>
+        <select id="gemini-model" [value]="selectedModel()" (change)="selectModel($any($event.target).value)" [disabled]="busy()">
+          @for (model of models(); track model) {
+            <option [value]="model">{{ model }}</option>
+          }
+        </select>
+        <label for="gemini-key">Gemini API Key (กรอกเมื่อต้องการเปลี่ยน)</label>
+        <input
+          id="gemini-key"
+          type="password"
+          [disabled]="busy()"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="apiKey()"
+          (input)="onApiKeyChanged($any($event.target).value)"
+          placeholder="วาง API Key ที่นี่"
+        />
+        <div class="actions">
+          <button type="button" [disabled]="busy() || !testPassed()" (click)="save()">บันทึก Model และ Key</button>
+          <button type="button" class="secondary" [disabled]="busy() || (!configured() && !apiKey().trim())" (click)="test()">ทดสอบ Model ที่เลือก</button>
+          <button type="button" class="tertiary" [disabled]="busy()" (click)="expanded.set(false)">ย่อ</button>
+        </div>
+        @if (message()) {
+          <p class="message" role="status">{{ message() }}</p>
         }
-      </select>
-      <label for="gemini-key">Gemini API Key (กรอกเมื่อต้องการเปลี่ยน)</label>
-      <input
-        id="gemini-key"
-        type="password"
-        [disabled]="busy()"
-        autocomplete="off"
-        spellcheck="false"
-        [value]="apiKey()"
-        (input)="onApiKeyChanged($any($event.target).value)"
-        placeholder="วาง API Key ที่นี่"
-      />
-      <div class="actions">
-        <button type="button" [disabled]="busy() || !testPassed()" (click)="save()">บันทึก Model และ Key</button>
-        <button type="button" class="secondary" [disabled]="busy() || (!configured() && !apiKey().trim())" (click)="test()">ทดสอบ Model ที่เลือก</button>
-      </div>
-      @if (message()) {
-        <p class="message" role="status">{{ message() }}</p>
-      }
-      <p class="note">ทดสอบให้ผ่านก่อนบันทึก และทดสอบใหม่ทุกครั้งที่เปลี่ยน Model หรือ Key</p>
-      <p class="note">Key อยู่ในหน่วยความจำ Backend เท่านั้น ต้องตั้งค่าใหม่เมื่อ Backend เริ่มใหม่</p>
-    </section>
+        <details class="settings-help">
+          <summary>ข้อมูลเพิ่มเติม ?</summary>
+          <p>ต้องทดสอบให้ผ่านก่อนบันทึก และทดสอบใหม่ทุกครั้งที่เปลี่ยน Model หรือ Key</p>
+          <p>API Key เก็บในหน่วยความจำ Backend เท่านั้น เมื่อ Backend เริ่มใหม่ต้องตั้งค่าอีกครั้ง</p>
+        </details>
+      </section>
+    }
   `,
   styles: [`
     :host { display:block; margin-bottom:18px; }
-    .settings { padding:18px 20px; border:1px solid var(--line,#e9e9f1); border-radius:18px; background:var(--surface,#fff); }
+    .settings-summary { display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border:1px solid var(--line,#e9e9f1);border-radius:13px;background:var(--surface,#fff); }\n    .summary-copy { display:grid;grid-template-columns:auto auto;align-items:center;gap:3px 9px;min-width:0; }\n    .summary-copy .eyebrow { grid-column:1/-1; }\n    .summary-copy h2 { font-size:15px; }\n    .summary-model { grid-column:1/-1;color:var(--muted);font-size:11px; }\n    .summary-actions { display:flex;flex:none;gap:7px; }\n    .settings { padding:18px 20px; border:1px solid var(--line,#e9e9f1); border-radius:18px; background:var(--surface,#fff); }
     .heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px; }
     .eyebrow { margin:0 0 4px; color:var(--muted,#8b8da2); font-size:10px; font-weight:750; letter-spacing:.14em; }
     h2 { margin:0; font-size:16px; }
@@ -56,8 +80,8 @@ import { ChatApi } from './chat/chat-api';
     input { box-sizing:border-box; width:100%; padding:11px 12px; border:1px solid var(--line-strong,#e0e0eb); border-radius:10px; background:var(--surface,#fff); color:var(--ink,#22253a); font:inherit; font-size:12px; }
     input:focus { outline:2px solid #8175df55; border-color:#8175df; }
     .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-    .actions button { min-height:40px; }
-    @media(max-width:520px){.settings{padding:15px}.actions{display:grid;grid-template-columns:1fr}.actions button{width:100%}}
+    .actions button { min-height:40px; }\n    .tertiary { color:var(--ink,#22253a);background:transparent;border:1px solid var(--line,#e9e9f1); }\n    .settings-help { margin-top:12px;color:var(--muted,#8b8da2);font-size:11px; }\n    .settings-help summary { width:fit-content;cursor:pointer;font-weight:700; }\n    .settings-help p { margin:7px 0 0;line-height:1.5; }
+    @media(max-width:520px){.settings{padding:15px}.settings-summary{align-items:flex-start;padding:12px}.summary-actions{flex-direction:column}.summary-actions button{min-height:40px}.actions{display:grid;grid-template-columns:1fr}.actions button{width:100%}}
     button { padding:9px 12px; border:0; border-radius:9px; color:#fff; background:#7165dc; font:inherit; font-size:11px; font-weight:700; cursor:pointer; }
     button.secondary { color:var(--ink,#22253a); background:var(--active,#f4f3fa); border:1px solid var(--line,#e9e9f1); }
     button:disabled { opacity:.45; cursor:not-allowed; }
@@ -67,7 +91,7 @@ import { ChatApi } from './chat/chat-api';
 })
 export class GeminiSettingsComponent {
   private readonly api = inject(ChatApi);
-  protected readonly apiKey = signal('');
+  protected readonly apiKey = signal('');\n  protected readonly expanded = signal(false);
   protected readonly configured = signal(false);
   protected readonly busy = signal(false);
   protected readonly message = signal('');
