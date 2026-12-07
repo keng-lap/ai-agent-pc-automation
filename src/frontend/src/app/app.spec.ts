@@ -2143,12 +2143,29 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('#gemini-key')).toBeNull();
     expect(view.querySelector('#workspace')).not.toBeNull();
     expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(0);
+    expect(view.querySelector('.rail-diagnostics-publish')).toBeNull();
+    const diagnosticsExpand = view.querySelector('.rail-diagnostics-expand') as HTMLButtonElement;
+    expect(diagnosticsExpand.getAttribute('aria-expanded')).toBe('false');
+    diagnosticsExpand.click();
+    fixture.detectChanges();
     expect(view.querySelector('.rail-diagnostics-publish')).not.toBeNull();
     expect(view.querySelector('.topbar-auth-badge')?.textContent).toContain('MASTER USER');
     expect(view.querySelector('.auth-card')).toBeNull();
     expect(view.querySelector('.rail-diagnostics')).not.toBeNull();
     expect(view.querySelector('.topbar-language-group')).not.toBeNull();
     expect(view.querySelector('.topbar-theme-group')).not.toBeNull();
+    expect(view.querySelector('.topbar-profile-menu')).not.toBeNull();
+    expect(view.querySelector('.security-more-info')).not.toBeNull();
+    expect(view.querySelector('.page-footer-info')?.textContent).toContain('บริบทแชตจัดเก็บชั่วคราว');
+    const railToggle = view.querySelector('.rail-collapse-button') as HTMLButtonElement;
+    expect(railToggle).not.toBeNull();
+    expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(false);
+    railToggle.click();
+    fixture.detectChanges();
+    expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(true);
+    railToggle.click();
+    fixture.detectChanges();
+    expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(false);
 
     const diagnosticsState = fixture.componentInstance as unknown as {
       diagnosticsPublishStatus: { set(value: 'failed'): void };
