@@ -50,6 +50,7 @@ for (const viewport of desktopViewports) {
 
 test('language switch is usable without invoking computer actions', async ({ page }) => {
   await page.goto('/');
+  await page.locator('.topbar-profile-menu > summary').click();
 
   const englishButton = page.getByRole('button', { name: 'EN', exact: true });
   await englishButton.click();
