@@ -165,14 +165,38 @@
     }
     <div [hidden]="activeView() !== 'chat' && activeView() !== 'settings'">
     @if (authEnabled() && !authenticated()) {
-    <section class="chat-card auth-card" aria-labelledby="auth-title">
-      <p class="eyebrow">MASTER USER</p>
-      <h2 id="auth-title">{{ language() === 'th' ? 'เข้าสู่ระบบก่อนใช้งาน' : 'Sign in to continue' }}</h2>
-      <p>{{ language() === 'th' ? 'ใช้บัญชี Google ที่กำหนดเป็น Master User เท่านั้น' : 'Only the enrolled Google Master User account can access this agent.' }}</p>
-      <button class="send-button" type="button" [disabled]="authBusy()" (click)="loginWithGoogle()">
-        {{ authBusy() ? (language() === 'th' ? 'กำลังดำเนินการ...' : 'Please wait...') : (language() === 'th' ? 'เข้าสู่ระบบด้วย Google' : 'Continue with Google') }}
-      </button>
-      @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
+    <section class="chat-card auth-card auth-card--welcome" aria-labelledby="auth-title">
+      <div class="auth-welcome-layout">
+        <div class="auth-welcome-hero">
+          <p class="eyebrow">LOCAL AI WORKSPACE</p>
+          <h2 id="auth-title">{{ language() === 'th' ? 'ยินดีต้อนรับสู่ Workspace' : 'Welcome to your Workspace' }}</h2>
+          <p class="auth-welcome-lead">{{ language() === 'th' ? 'ให้ AI ช่วยวางแผนและจัดการงานบน PC ของคุณ ภายใต้การควบคุมและการอนุมัติจากคุณ' : 'Plan and manage PC tasks with AI while keeping execution under your control and approval.' }}</p>
+          <div class="auth-master-label"><span aria-hidden="true"></span> MASTER USER ACCESS</div>
+          <button class="send-button auth-google-button" type="button" [disabled]="authBusy()" (click)="loginWithGoogle()">
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M19.6 10.2c0-.7-.1-1.3-.2-1.9H10v3.7h5.4a4.6 4.6 0 0 1-2 3v2.4h3.2c1.9-1.8 3-4.3 3-7.2Z"/><path fill="#34A853" d="M10 20c2.7 0 5-.9 6.6-2.6l-3.2-2.4c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H1.1v2.5A10 10 0 0 0 10 20Z"/><path fill="#FBBC05" d="M4.4 11.9a6 6 0 0 1 0-3.8V5.6H1.1a10 10 0 0 0 0 8.8l3.3-2.5Z"/><path fill="#EA4335" d="M10 4c1.5 0 2.8.5 3.8 1.5l2.8-2.8A9.4 9.4 0 0 0 10 0a10 10 0 0 0-8.9 5.6l3.3 2.5C5.2 5.8 7.4 4 10 4Z"/></svg>
+            {{ authBusy() ? (language() === 'th' ? 'กำลังดำเนินการ...' : 'Please wait...') : (language() === 'th' ? 'เข้าสู่ระบบด้วย Google' : 'Continue with Google') }}
+          </button>
+          @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
+          <p class="auth-welcome-footnote">{{ language() === 'th' ? 'จำกัดการเข้าถึงเฉพาะบัญชี Google ที่กำหนดเป็น Master User' : 'Access is limited to the enrolled Google Master User account.' }}</p>
+        </div>
+        <div class="auth-welcome-overview">
+          <section class="auth-quickstart" aria-labelledby="auth-quickstart-title">
+            <div class="auth-section-heading">
+              <div><span>{{ language() === 'th' ? 'เริ่มต้นใช้งาน' : 'GETTING STARTED' }}</span><h3 id="auth-quickstart-title">{{ language() === 'th' ? 'เริ่มต้นใน 3 ขั้นตอน' : 'Three steps to get started' }}</h3></div>
+              <span class="auth-step-count">3 STEPS</span>
+            </div>
+            <ol>
+              <li><span class="auth-step-number">01</span><div><strong>{{ language() === 'th' ? 'เข้าสู่ระบบด้วย Google' : 'Sign in with Google' }}</strong><p>{{ language() === 'th' ? 'ใช้บัญชีที่กำหนดเป็น Master User' : 'Use the enrolled Master User account.' }}</p></div></li>
+              <li><span class="auth-step-number">02</span><div><strong>{{ language() === 'th' ? 'ลงทะเบียน Authenticator' : 'Enroll an authenticator' }}</strong><p>{{ language() === 'th' ? 'ตั้งค่าเพื่อยืนยันคำสั่งที่ต้องอนุมัติ' : 'Set up verification for actions that require approval.' }}</p></div></li>
+              <li><span class="auth-step-number">03</span><div><strong>{{ language() === 'th' ? 'เริ่มสนทนากับ Agent' : 'Start chatting with the Agent' }}</strong><p>{{ language() === 'th' ? 'ตรวจทานแผนและอนุมัติก่อนติดตั้งจริง' : 'Review the plan and approve before a real installation.' }}</p></div></li>
+            </ol>
+          </section>
+          <section class="auth-backend-status" aria-labelledby="auth-backend-title">
+            <div class="auth-section-heading"><div><span>{{ language() === 'th' ? 'การเชื่อมต่อ' : 'CONNECTION' }}</span><h3 id="auth-backend-title">{{ language() === 'th' ? 'สถานะ Backend' : 'Backend status' }}</h3></div><span class="auth-status-unverified">{{ language() === 'th' ? 'ยังไม่ได้ตรวจสอบ' : 'NOT CHECKED' }}</span></div>
+            <p>{{ language() === 'th' ? 'หน้านี้ยังไม่มีผลตรวจสุขภาพ Backend แบบสด จึงไม่แสดงสถานะ Online หรือ Offline โดยคาดเดา' : 'A live backend health check is not available on this screen, so no online or offline state is assumed.' }}</p>
+          </section>
+        </div>
+      </div>
     </section>
   } @else {
     @if (activeView() === 'settings') {
