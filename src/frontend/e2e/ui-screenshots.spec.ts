@@ -236,6 +236,7 @@ test('uses the operating-system color scheme by default and follows changes', as
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.locator('.topbar-profile-menu > summary').click();
   await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
   await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
   await page.emulateMedia({ colorScheme: 'light' });
@@ -245,12 +246,14 @@ test('uses the operating-system color scheme by default and follows changes', as
 test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
+  await page.locator('.topbar-profile-menu > summary').click();
   const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
   await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.locator('.topbar-profile-menu > summary').click();
   await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
