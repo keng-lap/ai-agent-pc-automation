@@ -1080,7 +1080,8 @@ test('keeps Job Monitor controls readable and usable at 320px and 390px', async 
     for (const button of await refreshButtons.all()) {
       expect(await button.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
-    await expect(page.locator('app-job-monitor .jm-stats article')).toHaveCount(4);
+    await expect(page.locator('app-job-monitor .jm-stats article')).toHaveCount(5);
+    await expect(page.locator('app-job-monitor .jm-stat-card--total strong')).toHaveText('0');
     await page.screenshot({
       path: `${screenshotDirectory}/job-monitor-mobile-${width}x844.png`,
       fullPage: true,
