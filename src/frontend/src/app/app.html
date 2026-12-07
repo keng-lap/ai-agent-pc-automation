@@ -25,12 +25,6 @@
         <span class="rail-label-full">ตั้งค่า Gemini</span><span class="rail-label-short" aria-hidden="true">ตั้งค่า</span>
       </a>
     </nav>
-    <section class="rail-safety" aria-label="ขอบเขตความปลอดภัย">
-      <svg class="safety-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 8 3v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg>
-      <strong>ระบบป้องกันทำงานอยู่</strong>
-      <p>การติดตั้งจริงต้องตรวจสอบความถูกต้องของไฟล์ติดตั้งและยืนยัน TOTP ก่อน Worker ทำงานบนเครื่องนี้</p>
-      <span class="safety-mode">APPROVAL GATED</span>
-    </section>
     <div class="rail-bottom">
       @if (authReady() && authEnabled() && authenticated()) {
         <button type="button" class="rail-link" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
@@ -178,7 +172,14 @@
     <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())">
       @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
         <div class="settings-stack">
-          <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
+          <section class="security-control-card" aria-label="{{ language() === 'th' ? 'ขอบเขตความปลอดภัยและการติดตั้งจริง' : 'Security and live installation controls' }}">
+            <header class="security-control-heading">
+              <strong>{{ language() === 'th' ? 'ระบบป้องกันทำงานอยู่' : 'Protection is active' }}</strong>
+              <span>APPROVAL GATED</span>
+            </header>
+            <p>{{ language() === 'th' ? 'ทุก Bundle ต้องผ่านการอนุมัติด้วย TOTP และตรวจสอบไฟล์ก่อนเริ่มติดตั้ง' : 'Every bundle requires TOTP approval and installer integrity checks before execution.' }}</p>
+            <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
+          </section>
         </div>
       }
 
@@ -201,37 +202,47 @@
     }
     @if (recentInstallJobs().length > 0) {
       <details class="chat-install-status">
-        <summary class="chat-install-status-summary" aria-label="{{ language() === 'th' ? 'เปิดรายละเอียดสถานะงานติดตั้งล่าสุด' : 'Expand recent installation status' }}">
+        <summary class="chat-install-status-summary" aria-label="{{ language() === 'th' ? 'เปิดรายละเอียดงานติดตั้งล่าสุด' : 'Expand recent installation status' }}">
           <span class="chat-install-status-title">{{ language() === 'th' ? 'งานติดตั้งล่าสุด' : 'Recent installs' }}</span>
-          <span class="chat-install-status-count">{{ recentInstallJobs().length }}</span>
-          <span class="chat-install-status-preview">
-            @for (job of recentInstallJobs().slice(0, 2); track job.reservation_id) {
-              <span>{{ job.package_name }} · {{ installJobStateLabel(job.state) }}</span>
+          <span class="chat-install-status-summary-counts">
+            @if (recentInstallSummary().failed > 0) {
+              <span class="install-count-badge install-count-badge--failed">{{ language() === 'th' ? 'ล้มเหลว' : 'Failed' }} {{ recentInstallSummary().failed }}</span>
+            }
+            @if (recentInstallSummary().succeeded > 0) {
+              <span class="install-count-badge install-count-badge--success">{{ language() === 'th' ? 'สำเร็จ' : 'Succeeded' }} {{ recentInstallSummary().succeeded }}</span>
+            }
+            @if (recentInstallSummary().active > 0) {
+              <span class="install-count-badge install-count-badge--active">{{ language() === 'th' ? 'กำลังทำงาน' : 'In progress' }} {{ recentInstallSummary().active }}</span>
             }
           </span>
-          <span class="chat-install-status-expand">{{ language() === 'th' ? 'ดูรายละเอียด' : 'Details' }}</span>
+          <span class="chat-install-status-expand">{{ language() === 'th' ? 'ดูรายการ' : 'View list' }}</span>
         </summary>
         <div class="chat-install-status-content">
           @for (job of recentInstallJobs(); track job.reservation_id) {
             <div class="chat-install-status-item">
               <div class="chat-install-status-row">
-                <span><strong>{{ job.package_name }} {{ job.version }}</strong><small>{{ job.package_id }}</small></span>
-                <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
+                <span class="chat-install-package"><strong>{{ job.package_name }} {{ job.version }}</strong><small>{{ job.package_id }}</small></span>
+                <span class="chat-install-status-actions">
+                  <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
+                  @if ((job.state === 'FAILED' || job.state === 'UNKNOWN') && job.result_code) {
+                    <span class="install-failure-hint">{{ installJobFailureHint(job.result_code) }}</span>
+                  }
+                  @if (job.result_code) {
+                    <details class="chat-install-result">
+                      <summary>{{ language() === 'th' ? 'ดูรายละเอียดผลลัพธ์' : 'Result details' }}</summary>
+                      <code>{{ job.result_code }}</code>
+                    </details>
+                  }
+                </span>
               </div>
-              @if (job.result_code) {
-                <details class="chat-install-result">
-                  <summary>{{ language() === 'th' ? 'ดูรหัสผลลัพธ์' : 'View result code' }}</summary>
-                  <code>{{ job.result_code }}</code>
-                </details>
-              }
             </div>
           }
           <div class="chat-install-status-footer">
             @if (installJobStatusUnavailable()) {
-              <small role="status">{{ language() === 'th' ? 'อัปเดตสถานะไม่สำเร็จ กำลังลองใหม่' : 'Status refresh failed; retrying.' }}</small>
+              <small role="status">{{ language() === 'th' ? 'อัปเดตสถานะไม่ได้ · กำลังลองใหม่' : 'Status refresh unavailable · retrying.' }}</small>
             }
             <button type="button" class="new-chat-button" (click)="setActiveView('jobs')">
-              {{ language() === 'th' ? 'ดูงานทั้งหมด' : 'View all jobs' }}
+              {{ language() === 'th' ? 'เปิด Job Monitor' : 'Open Job Monitor' }}
             </button>
           </div>
         </div>
@@ -854,7 +865,11 @@
 
   <footer class="page-footer">
     <span class="footer-lock" aria-hidden="true">◇</span>
-    {{ storageNotice }}
+    <span>{{ language() === 'th' ? 'บริบทแชตจัดเก็บชั่วคราว' : 'Chat context is temporary' }}</span>
+    <details class="page-footer-info">
+      <summary>{{ language() === 'th' ? 'รายละเอียด' : 'Details' }}</summary>
+      <p>{{ storageNotice }}</p>
+    </details>
   </footer>
   </div>
 </main>

@@ -1338,7 +1338,7 @@ describe('App chat UI (T-202)', () => {
     sessionStorage.setItem('ai-agent-pc-automation.conversation-id', expiredId);
     api.historyError = { status: 404 };
     await render();
-    expect(fixture.nativeElement.textContent).toContain('บริบทเดิมหมดอายุ');
+    expect(fixture.nativeElement.textContent).toContain('เซสชันหมดอายุหรือ Backend รีสตาร์ต');
     expect(sessionStorage.getItem('ai-agent-pc-automation.conversation-id')).not.toBe(expiredId);
   });
 

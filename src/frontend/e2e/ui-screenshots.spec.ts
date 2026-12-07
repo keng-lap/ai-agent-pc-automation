@@ -39,10 +39,88 @@ test('captures the Thai dashboard for visual review', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
-  await expect(page.getByText('ตรวจสอบความถูกต้องของไฟล์ติดตั้งและยืนยัน TOTP ก่อน Worker ทำงานบนเครื่องนี้')).toBeVisible();
+  await expect(page.locator('.rail-safety')).toHaveCount(0);
+  await expect(page.locator('.chat-install-status')).toHaveCount(0);
 
   await page.screenshot({
     path: `${screenshotDirectory}/dashboard-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('groups safety controls and summarizes recent install outcomes with actionable failure hints', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true,
+      authenticated: true,
+      authenticator_enrolled: true,
+      authenticator_storage_available: true,
+    }),
+  }));
+  await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: false, available: true }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      checked_at: '2026-12-08T00:00:00Z',
+      jobs: [
+        {
+          reservation_id: 'ui-failed-postman-001',
+          plan_id: 'a'.repeat(32),
+          package_id: 'Postman.Postman',
+          package_name: 'Postman',
+          version: '12.40.0',
+          state: 'FAILED',
+          attempts: 1,
+          version_number: 2,
+          result_code: 'installer_manifest_hash_mismatch',
+          lease_expires_at: null,
+          created_at: '2026-12-08T00:00:00Z',
+          updated_at: '2026-12-08T00:01:00Z',
+          events: [],
+        },
+        {
+          reservation_id: 'ui-success-postman-002',
+          plan_id: 'b'.repeat(32),
+          package_id: 'Postman.Postman',
+          package_name: 'Postman',
+          version: '12.39.6',
+          state: 'SUCCEEDED',
+          attempts: 1,
+          version_number: 2,
+          result_code: null,
+          lease_expires_at: null,
+          created_at: '2026-12-08T00:00:00Z',
+          updated_at: '2026-12-08T00:01:00Z',
+          events: [],
+        },
+      ],
+    }),
+  }));
+
+  await page.goto('/');
+  const securityCard = page.locator('.security-control-card');
+  await expect(securityCard).toBeVisible();
+  await expect(securityCard).toContainText('ระบบป้องกันทำงานอยู่');
+  await expect(securityCard).toContainText('APPROVAL GATED');
+  await expect(securityCard).toContainText('อนุญาตให้ Bundle เริ่มติดตั้งจริง');
+
+  const installSummary = page.locator('.chat-install-status');
+  await expect(installSummary).toContainText('ล้มเหลว 1', { timeout: 10_000 });
+  await expect(installSummary).toContainText('สำเร็จ 1');
+  await installSummary.locator('.chat-install-status-summary').click();
+  await expect(installSummary).toContainText('Hash ไม่ตรงกับ Manifest');
+  await expect(installSummary.getByText('ดูรายละเอียดผลลัพธ์')).toBeVisible();
+
+  await page.screenshot({
+    path: `${screenshotDirectory}/install-status-and-safety-th-1440x900.png`,
     fullPage: true,
     animations: 'disabled',
   });

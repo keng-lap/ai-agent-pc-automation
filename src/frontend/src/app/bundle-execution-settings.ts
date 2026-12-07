@@ -51,7 +51,7 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
   `,
   styles: [`
     :host{display:block;min-width:0}
-    .execution-settings{padding:15px 16px;border:1px solid var(--line,#dfe8e3);border-radius:13px;background:var(--surface,#fff);color:var(--ink,#1d302d)}
+    .execution-settings{padding:0;border:0;border-radius:0;background:transparent;color:var(--ink,#1d302d)}
     .heading,.control-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
     .eyebrow{margin:0 0 5px;color:var(--muted,#71817b);font-size:10px;font-weight:800;letter-spacing:.13em}
     h2{margin:0;font-size:16px;letter-spacing:-.02em}
