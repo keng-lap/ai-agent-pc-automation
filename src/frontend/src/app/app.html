@@ -711,7 +711,7 @@
                       } @else if (discovery.status === 'source_check_unavailable') {
                         <span>{{ language() === 'th' ? 'ระบบตรวจสอบแหล่ง Release ทางการไม่ได้ จึงปฏิเสธการยืนยันความน่าเชื่อถือในครั้งนี้' : 'The official release source could not be verified, so this candidate remains blocked.' }}</span>
                       } @else {
-                        <span>{{ language() === 'th' ? 'ผลนี้เป็น CONDITIONAL เท่านั้น ยังต้องตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้งจริงก่อนสร้าง Approval' : "This result is CONDITIONAL only. The downloaded installer's Authenticode signature must still be verified before approval evidence can be created." }}</span>
+                        <span>{{ language() === 'th' ? 'ผลนี้เป็น CONDITIONAL เท่านั้น ยังไม่ใช่หลักฐานอนุญาตติดตั้ง ต้องตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้งจริงก่อนสร้าง Approval' : "This result is CONDITIONAL only and is not install authorization. The downloaded installer's Authenticode signature must still be verified before approval evidence can be created." }}</span>
                       }
                       @for (limitation of candidate.limitations; track $index) {
                         <small>{{ limitationLabel(limitation) }}</small>
