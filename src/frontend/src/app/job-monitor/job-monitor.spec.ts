@@ -85,7 +85,38 @@ describe('JobMonitorComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('ข้อมูลจำลอง');
   });
 
-  it('shows an unavailable state instead of fabricated jobs when the API fails', async () => {
+  it('renders the lifecycle status badge separately from the result code', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const installRequest = http.expectOne('/api/software/install/jobs?limit=50');
+    installRequest.flush({
+      checked_at: '2026-12-07T10:00:00Z',
+      jobs: [{
+        reservation_id: 'c'.repeat(32),
+        plan_id: 'd'.repeat(32),
+        package_id: 'Postman.Postman',
+        package_name: 'Postman',
+        version: '12.40.0',
+        state: 'FAILED',
+        attempts: 1,
+        version_number: 1,
+        result_code: 'INVALID_APPROVED_PAYLOAD',
+        lease_expires_at: null,
+        created_at: '2026-12-07T09:50:00Z',
+        updated_at: '2026-12-07T09:55:00Z',
+        events: [],
+      }],
+    });
+    const request = http.expectOne((req) => req.url === '/api/jobs' && req.params.get('limit') === '25');
+    request.flush({ checked_at: '2026-12-07T10:00:00Z', jobs: [] });
+    fixture.detectChanges();
+
+    const item = fixture.nativeElement.querySelector('.jm-install-item') as HTMLElement;
+    expect(item.querySelector('.status')?.textContent).toContain('ติดตั้งไม่สำเร็จ');
+    expect(item.querySelector('.jm-result-code code')?.textContent).toBe('INVALID_APPROVED_PAYLOAD');
+    expect(item.querySelector('.status')?.textContent).not.toContain('INVALID_APPROVED_PAYLOAD');
+  });
+
+
     await new Promise((resolve) => setTimeout(resolve, 0));
     const installRequest = http.expectOne('/api/software/install/jobs?limit=50');
     installRequest.flush({ checked_at: '2026-11-13T09:45:00Z', jobs: [] });
