@@ -801,8 +801,39 @@ describe('App chat UI (T-202)', () => {
     expect(fixture.nativeElement.textContent).toContain('DBeaver Corp');
     expect(fixture.nativeElement.textContent).toContain('github.com');
     expect(fixture.nativeElement.textContent).toContain('ยังไม่ใช่หลักฐานอนุญาตติดตั้ง');
-    expect(fixture.nativeElement.textContent).toContain('installer_authenticode_signature_not_yet_verified');
+    expect(fixture.nativeElement.textContent).toContain('ยังไม่ได้ตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้ง');
     expect(fixture.nativeElement.textContent).not.toContain('ยืนยันตัวตนเพื่ออนุมัติ');
+  });
+
+  it('renders only localized safe labels for backend limitations, never raw template expressions', async () => {
+    const originalDiscoveryResponder = api.discoveryResponder;
+    const rawTemplate = "{{ language() === 'th' ? 'ข้อความไทย' : 'English text' }}";
+    api.discoveryResponder = (packageId, version, scope) => originalDiscoveryResponder(packageId, version, scope).pipe(
+      map((result) => result.candidate
+        ? { ...result, candidate: { ...result.candidate, limitations: [rawTemplate] } }
+        : result),
+    );
+    await render();
+
+    send('ติดตั้ง DBeaver Community Edition');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const packageButton = fixture.nativeElement.querySelector('.software-candidate') as HTMLButtonElement;
+    packageButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const versionSelect = fixture.nativeElement.querySelector('.software-version-select') as HTMLSelectElement;
+    versionSelect.value = '25.3.0';
+    versionSelect.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const warning = fixture.nativeElement.querySelector('.installer-actions--blocked') as HTMLElement;
+    expect(warning).not.toBeNull();
+    expect(warning.textContent).toContain('มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้');
+    expect(warning.textContent).not.toContain('{{');
+    expect(warning.textContent).not.toContain('language()');
+    expect(warning.textContent).not.toContain('ข้อความไทย');
   });
 
   it('requires an explicit Machine Scope choice and exposes the normal install approval flow', async () => {
