@@ -10,7 +10,7 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
         <div>
           <p class="eyebrow">P6-612 · LIVE EXECUTION</p>
           <h2 id="bundle-execution-title">{{ isThai() ? 'ควบคุมการติดตั้งจริง' : 'Live installation control' }}</h2>
-          <p class="description">{{ isThai() ? 'เปิดหรือหยุดการส่งรายการติดตั้งจาก Bundle ได้ที่นี่' : 'Control whether approved bundles may dispatch installation jobs.' }}</p>
+          <p class="description">{{ isThai() ? 'ควบคุมการเริ่มติดตั้งจาก Bundle ที่อนุมัติแล้ว' : 'Allow or pause dispatch from approved bundles.' }}</p>
         </div>
         <span class="state" [class.state-on]="enabled() && available()" [class.state-unavailable]="!loading() && !available()">
           {{ loading() ? (isThai() ? 'กำลังโหลด' : 'Loading') : (!available() ? (enabled() ? (isThai() ? 'ON · ไม่พร้อม' : 'ON · Unavailable') : (isThai() ? 'ไม่พร้อมใช้งาน' : 'Unavailable')) : (enabled() ? 'ON' : 'OFF')) }}
@@ -43,8 +43,8 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
       @if (message()) { <p class="feedback" role="status" aria-live="polite">{{ message() }}</p> }
       <p class="safety-note">
         {{ isThai()
-          ? 'กดเปิดหรือปิดได้ทันที แต่ละ Bundle ยังต้องอนุมัติด้วย TOTP แยกต่างหาก พร้อมตรวจสอบ Publisher/Release ตามเดิม'
-          : 'The switch changes immediately. Each bundle still requires its own TOTP approval and existing publisher/release verification.' }}
+          ? 'สวิตช์มีผลทันที แต่ละ Bundle ยังต้องอนุมัติด้วย TOTP และตรวจสอบ Hash/ลายเซ็นไฟล์'
+          : 'Changes apply immediately. Each bundle still requires TOTP approval and installer hash/signature checks.' }}
       </p>
     </section>
   `,
@@ -107,11 +107,11 @@ export class BundleExecutionSettingsComponent {
     }
     return this.enabled()
       ? (this.isThai()
-        ? 'ระบบอนุญาตให้ Bundle ที่อนุมัติแล้วส่งรายการติดตั้งได้'
-        : 'Approved bundles may dispatch installation items.')
+        ? 'Bundle ที่อนุมัติแล้วเริ่มส่งรายการติดตั้งได้'
+        : 'Approved bundles can dispatch installation items.')
       : (this.isThai()
-        ? 'ระบบจะไม่เริ่มรายการติดตั้งจาก Bundle'
-        : 'Bundle items will not be dispatched.');
+        ? 'พักการส่งรายการติดตั้งจาก Bundle'
+        : 'Bundle dispatch is paused.');
   }
 
   protected isThai(): boolean { return this.language === 'th'; }
