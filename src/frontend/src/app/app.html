@@ -662,6 +662,9 @@
                     }
                     <details class="installer-technical-details">
                       <summary>{{ language() === 'th' ? 'ดูรายละเอียดทางเทคนิคเพิ่มเติม' : 'View technical details' }}</summary>
+                      @if (copyHashError()) {
+                        <small class="installer-error" role="alert">{{ language() === 'th' ? 'คัดลอก Hash ไม่สำเร็จ โปรดเลือกและคัดลอกข้อความด้วยตนเอง' : 'Could not copy the hash. Select and copy the text manually.' }}</small>
+                      }
                       <div class="program-review">
                         <span>Installer type: {{ candidate.installer_type }}</span>
                         <span>Installer domain: {{ candidate.installer_domain }}</span>
