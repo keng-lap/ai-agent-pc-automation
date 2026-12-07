@@ -50,7 +50,7 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
   `,
   styles: [`
     :host{display:block;min-width:0}
-    .execution-settings{padding:18px 20px;border:1px solid var(--line,#dfe8e3);border-radius:13px;background:var(--surface,#fff);color:var(--ink,#1d302d)}
+    .execution-settings{padding:15px 16px;border:1px solid var(--line,#dfe8e3);border-radius:13px;background:var(--surface,#fff);color:var(--ink,#1d302d)}
     .heading,.control-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
     .eyebrow{margin:0 0 5px;color:var(--muted,#71817b);font-size:10px;font-weight:800;letter-spacing:.13em}
     h2{margin:0;font-size:16px;letter-spacing:-.02em}
@@ -58,7 +58,7 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
     .state{flex:none;padding:5px 9px;border:1px solid var(--line,#dfe8e3);border-radius:6px;background:var(--active,#edf3ef);font-size:10px;font-weight:800;letter-spacing:.05em}
     .state-on{border-color:#b8d7c2;background:#eaf4ed;color:#28634b}
     .state-unavailable{border-color:#e5d6b8;background:#fbf5e8;color:#85652e}
-    .control-row{align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#dfe8e3)}
+    .control-row{align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line,#dfe8e3)}
     .control-copy{display:grid;gap:4px;min-width:0}
     .control-copy strong{font-size:13px}
     .control-copy small{color:var(--muted,#71817b);font-size:11px;line-height:1.5}
@@ -72,7 +72,7 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
     .feedback{margin:10px 0 0;font-size:11px;line-height:1.5}
     .retry{margin-top:10px;padding:8px 11px;border:1px solid var(--line,#dfe8e3);border-radius:7px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .error{color:#b54747}
-    .safety-note{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line,#dfe8e3)}
+    .safety-note{margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line,#dfe8e3)}
     @media(max-width:520px){.execution-settings{padding:15px}.heading{gap:8px}.control-copy strong{font-size:12px}}
     @media(prefers-reduced-motion:reduce){.switch-track,.switch-thumb{transition:none}}
     @media(prefers-color-scheme:dark){.state-on{border-color:#496a58;background:#2a4437;color:#bfe0cb}.state-unavailable{border-color:#665638;background:#3a3325;color:#e4c78f}}
@@ -100,8 +100,8 @@ export class BundleExecutionSettingsComponent {
     if (!this.available()) {
       if (this.enabled()) {
         return this.isThai()
-          ? 'ตั้งค่าเปิดอยู่ แต่ Coordinator ยังไม่พร้อม ระบบจึงยังไม่ส่งรายการติดตั้ง'
-          : 'The setting is ON, but the coordinator is unavailable; no items can dispatch.';
+          ? 'เปิดอยู่ แต่ Coordinator ยังไม่พร้อม จึงยังไม่ส่งงาน'
+          : 'ON, but the coordinator is unavailable; dispatch is paused.';
       }
       return this.isThai() ? 'Backend หรือ Coordinator ยังไม่พร้อม' : 'Backend or coordinator is not ready.';
     }
