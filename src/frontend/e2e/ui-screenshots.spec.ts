@@ -155,6 +155,14 @@ test('keeps the chat composer and send action inside desktop and mobile viewport
     const send = page.locator('form.composer button[type="submit"]');
     await expect(input).toBeVisible();
     await expect(send).toBeVisible();
+    const compactHeight = (await input.boundingBox())?.height;
+    expect(compactHeight).toBeGreaterThanOrEqual(44);
+    expect(compactHeight).toBeLessThanOrEqual(60);
+    await input.fill('บรรทัดแรก\nบรรทัดที่สอง\nบรรทัดที่สาม\nบรรทัดที่สี่');
+    const expandedHeight = (await input.boundingBox())?.height;
+    expect(expandedHeight).toBeGreaterThan(compactHeight! + 20);
+    expect(expandedHeight).toBeLessThanOrEqual(164);
+    await input.fill('');
     const inputBounds = await input.boundingBox();
     const sendBounds = await send.boundingBox();
     expect(inputBounds).not.toBeNull();
