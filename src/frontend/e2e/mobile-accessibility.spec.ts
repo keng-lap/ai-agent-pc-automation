@@ -48,6 +48,7 @@ for (const viewport of mobileViewports) {
 test('mobile controls expose accessible names and keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.locator('.topbar-profile-menu > summary').click();
 
   await expect(page.getByRole('group', { name: 'เลือกภาษา' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ไทย', exact: true })).toHaveAttribute('aria-pressed', 'true');
