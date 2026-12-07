@@ -517,6 +517,14 @@ export class App implements AfterViewChecked {
   protected readonly installJobs = signal<SoftwareInstallJobSummary[]>([]);
   protected readonly installJobStatusUnavailable = signal(false);
   protected readonly recentInstallJobs = computed(() => this.installJobs().slice(0, 3));
+  protected readonly recentInstallSummary = computed(() => {
+    const jobs = this.recentInstallJobs();
+    return {
+      failed: jobs.filter((job) => job.state === 'FAILED').length,
+      succeeded: jobs.filter((job) => job.state === 'SUCCEEDED').length,
+      active: jobs.filter((job) => ['QUEUED', 'CLAIMED', 'RUNNING', 'VERIFYING', 'REBOOT_REQUIRED'].includes(job.state)).length,
+    };
+  });
   protected readonly pending = signal(false);
   protected readonly planning = signal(false);
   protected readonly restoring = signal(false);
@@ -922,6 +930,23 @@ export class App implements AfterViewChecked {
       UNKNOWN: ['ไม่สามารถยืนยันผลได้', 'Outcome unknown'],
     };
     return labels[state][this.language() === 'th' ? 0 : 1];
+  }
+
+  protected installJobFailureHint(resultCode: string): string {
+    const hints: Record<string, [string, string]> = {
+      installer_manifest_hash_mismatch: ['Hash ไม่ตรงกับ Manifest', 'Manifest hash mismatch'],
+      authenticode_verification_failed: ['ตรวจสอบลายเซ็นไม่ผ่าน', 'Signature verification failed'],
+      installer_source_http_error: ['ดาวน์โหลดจากแหล่งติดตั้งไม่สำเร็จ', 'Installer source request failed'],
+      installer_size_mismatch: ['ขนาดไฟล์ไม่ตรง', 'Installer size mismatch'],
+      installer_content_type_mismatch: ['ชนิดไฟล์ไม่ตรง', 'Installer type mismatch'],
+      worker_timeout: ['หมดเวลารอ Worker', 'Worker timed out'],
+      installer_timeout: ['หมดเวลาติดตั้ง', 'Installer timed out'],
+      request_timeout: ['หมดเวลารอคำขอ', 'Request timed out'],
+    };
+    const hint = hints[resultCode.toLowerCase()];
+    return hint
+      ? hint[this.language() === 'th' ? 0 : 1]
+      : (this.language() === 'th' ? 'ต้องตรวจสอบรายละเอียดผลลัพธ์' : 'Review result details');
   }
 
   protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'): void {
@@ -2000,8 +2025,8 @@ export class App implements AfterViewChecked {
 
   protected get storageNotice(): string {
     return this.language() === 'th'
-      ? 'ระบบเก็บบริบท 10 คู่ล่าสุดไว้ในหน่วยความจำ Backend ชั่วคราว และส่งบริบทนี้ให้ Gemini; รีสตาร์ต Backend หรือไม่มีการใช้งาน 1 ชั่วโมงจะล้างข้อมูล'
-      : 'The backend temporarily keeps the 10 most recent exchanges in memory and sends this context to Gemini. Restarting the backend or 1 hour of inactivity clears it.';
+      ? 'Backend เก็บบริบท 10 คู่ล่าสุดไว้ในหน่วยความจำชั่วคราว และส่งให้ Gemini ข้อมูลจะถูกล้างเมื่อ Backend รีสตาร์ตหรือไม่มีการใช้งาน 1 ชั่วโมง'
+      : 'The backend temporarily stores the 10 most recent exchanges in memory and sends them to Gemini. Context is cleared when the backend restarts or after 1 hour of inactivity.';
   }
 
   protected errorText(entry: ChatEntry): string {
@@ -2065,8 +2090,8 @@ export class App implements AfterViewChecked {
             this.conversationId.set(globalThis.crypto.randomUUID());
             writeStoredConversationId(this.conversationId());
             this.conversationNotice.set(this.language() === 'th'
-              ? 'บริบทเดิมหมดอายุหรือ Backend ถูกเริ่มใหม่แล้ว เริ่มบทสนทนาใหม่'
-              : 'The previous context expired or the backend restarted. A new conversation has started.');
+              ? 'เซสชันหมดอายุหรือ Backend รีสตาร์ต — กดเริ่มแชตใหม่'
+              : 'Session expired or the backend restarted — start a new chat.');
             return;
           }
           this.conversationNotice.set(this.language() === 'th'
