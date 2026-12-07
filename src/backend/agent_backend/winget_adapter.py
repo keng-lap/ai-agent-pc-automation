@@ -81,7 +81,10 @@ def build_local_manifest_documents(
         or parsed_url.username is not None
         or parsed_url.password is not None
         or parsed_url.fragment
-        or Path(parsed_url.path).suffix.lower() != INSTALLER_SUFFIXES[evidence.installer_type]
+        or (
+            bool(Path(parsed_url.path).suffix)
+            and Path(parsed_url.path).suffix.lower() != INSTALLER_SUFFIXES[evidence.installer_type]
+        )
     ):
         raise WinGetAdapterError("approved installer URL does not match its verified installer type")
 
