@@ -1363,3 +1363,41 @@ html[data-theme="dark"] .install-count-badge--success{color:#bfe0cb;background:#
 html[data-theme="dark"] .install-count-badge--active{color:#e7ce9e;background:#423721}
 html[data-theme="dark"] .install-failure-hint{color:#edc39a;background:#493623}
 html[data-theme="dark"] .security-control-heading span{color:#e7ce9e;background:#423721}
+
+
+/* Install/chat UX polish: compact decision-first evidence and explicit recovery states. */
+.session-recovery-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;border:1px solid #c87935;border-left:4px solid #c87935;border-radius:9px;background:#fff4e7;color:#70451f;font-size:12px;font-weight:700}
+.session-recovery-action{flex:none;padding:7px 11px;border:1px solid #b66b2d;border-radius:7px;background:#fff;color:#70451f;font:inherit;font-size:11px;font-weight:750;cursor:pointer}
+.session-recovery-action:disabled{opacity:.55;cursor:wait}
+.install-decision-card{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:13px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}
+.install-decision-main{display:grid;gap:5px;min-width:0}
+.install-decision-main>strong{font-size:15px;line-height:1.35}
+.install-package-id{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.install-decision-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 18px;margin-top:5px}
+.install-decision-facts>span{display:grid;gap:2px;font-size:12px;overflow-wrap:anywhere}
+.install-decision-facts small{color:var(--muted);font-size:10px}
+.install-decision-status{flex:none;padding:6px 9px;border-radius:7px;background:var(--active);color:var(--ink);font-size:10px;font-weight:800}
+.install-integrity-explainer{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-surface-elevated,var(--surface));font-size:11px;line-height:1.5}
+.install-integrity-explainer strong{font-size:12px}
+.install-integrity-explainer span{color:var(--muted)}
+.installer-technical-details{margin-top:9px;border:1px solid var(--line);border-radius:8px;padding:0 11px;background:var(--surface)}
+.installer-technical-details>summary{padding:10px 0;cursor:pointer;color:var(--muted);font-size:11px;font-weight:750}
+.installer-technical-details[open]>.program-review{padding:0 0 11px;border:0;background:transparent}
+.scope-segmented-control{display:inline-flex;width:max-content;max-width:100%;gap:3px;padding:3px;border:1px solid var(--line-strong);border-radius:9px;background:var(--bg-surface-elevated,var(--surface))}
+.scope-segmented-control .scope-pill{display:grid;gap:2px;min-width:110px;padding:8px 12px;border:0;border-radius:6px;background:transparent;color:var(--ink);font-size:11px}
+.scope-segmented-control .scope-pill[aria-pressed="true"]{background:var(--active);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.scope-segmented-control .scope-pill small{font-size:9px;color:var(--muted)}
+.copy-hash-button{margin-left:6px;padding:2px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-size:9px;font-weight:700;cursor:pointer}
+.chat-install-status{margin-top:10px}
+html[data-theme="dark"] .session-recovery-banner{border-color:#9a6538;background:#3a2d22;color:#f0d0a6}
+html[data-theme="dark"] .session-recovery-action{border-color:#9a6538;background:#493522;color:#f0d0a6}
+html[data-theme="dark"] .install-decision-card{background:var(--bg-surface);border-color:var(--border-subtle)}
+html[data-theme="dark"] .install-integrity-explainer{background:var(--bg-surface-elevated);border-color:var(--border-subtle)}
+@media(max-width:600px){
+ .session-recovery-banner{align-items:flex-start;flex-direction:column}
+ .install-decision-card{flex-direction:column}
+ .install-decision-facts{grid-template-columns:minmax(0,1fr)}
+ .install-decision-status{align-self:flex-start}
+ .scope-segmented-control{width:100%}
+ .scope-segmented-control .scope-pill{flex:1;min-width:0}
+}
