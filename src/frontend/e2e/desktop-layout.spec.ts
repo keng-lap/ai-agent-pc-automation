@@ -169,6 +169,8 @@ test('workspace shell adapts at medium and compact widths without clipping the c
       workspace?.prepend(controlPanel);
       return {
         workspaceColumns: workspace ? getComputedStyle(workspace).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        conversationWidth: workspace?.querySelector<HTMLElement>('.workspace-card')?.getBoundingClientRect().width ?? 0,
+        controlWidth: workspace?.querySelector<HTMLElement>('.settings-stack')?.getBoundingClientRect().width ?? 0,
         railWidth: rail?.getBoundingClientRect().width ?? null,
         mainWidth: main?.getBoundingClientRect().width ?? 0,
         workspaceWidth: workspace?.getBoundingClientRect().width ?? 0,
@@ -180,6 +182,7 @@ test('workspace shell adapts at medium and compact widths without clipping the c
     expect(layout.mainWidth).toBeGreaterThan(0);
     expect(layout.workspaceWidth).toBeGreaterThan(0);
     expect(layout.workspaceColumns).toBe(viewport.width > 820 ? 2 : 1);
+    if (viewport.width > 820) expect(layout.conversationWidth).toBeGreaterThan(layout.controlWidth);
     if (viewport.railWidth !== null) {
       expect(layout.railWidth).toBe(viewport.railWidth);
     }
