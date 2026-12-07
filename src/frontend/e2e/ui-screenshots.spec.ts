@@ -115,7 +115,7 @@ test('groups safety controls and summarizes recent install outcomes with actiona
   const installSummary = page.locator('.chat-install-status');
   await expect(installSummary).toContainText('ล้มเหลว 1', { timeout: 10_000 });
   await expect(installSummary).toContainText('สำเร็จ 1');
-  await installSummary.locator('summary').click();
+  await installSummary.locator('.chat-install-status-summary').click();
   await expect(installSummary).toContainText('Hash ไม่ตรงกับ Manifest');
   await expect(installSummary.getByText('ดูรายละเอียดผลลัพธ์')).toBeVisible();
 
