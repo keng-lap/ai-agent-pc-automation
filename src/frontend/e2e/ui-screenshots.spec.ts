@@ -66,7 +66,7 @@ test('uses the operating-system color scheme by default and follows changes', as
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
-  await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(13, 18, 16)');
+  await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
@@ -844,7 +844,7 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
   });
   expect(ring.style).not.toBe('none');
   expect(ring.width).toBeGreaterThanOrEqual(3);
-  expect(ring.color).toBe('rgb(71, 123, 101)');
+  expect(ring.color).toBe('rgb(53, 111, 91)');
 });
 
 
