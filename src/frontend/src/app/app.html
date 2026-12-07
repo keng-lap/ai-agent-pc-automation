@@ -27,9 +27,13 @@
     </nav>
     <div class="rail-bottom">
       @if (authReady() && authEnabled() && authenticated()) {
-        <button type="button" class="rail-link" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
-          {{ !diagnosticsStorageAvailable() ? 'Diagnostics: UNAVAILABLE' : (diagnosticsBusy() ? 'กำลังเปลี่ยน Diagnostics...' : (diagnosticsEnabled() ? 'Diagnostics: ON' : 'Diagnostics: OFF')) }}
-        </button>
+        <div class="rail-diagnostics">
+          <span class="rail-diagnostics-label">DIAGNOSTICS</span>
+          <button type="button" class="rail-link rail-diagnostics-toggle" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
+            <span class="rail-diagnostics-indicator" [class.is-on]="diagnosticsEnabled()" aria-hidden="true"></span>
+            {{ !diagnosticsStorageAvailable() ? 'UNAVAILABLE' : (diagnosticsBusy() ? (language() === 'th' ? 'กำลังเปลี่ยน...' : 'Updating...') : (diagnosticsEnabled() ? 'ON' : 'OFF')) }}
+          </button>
+        </div>
       }
       <span class="rail-live-dot" aria-hidden="true"></span><span>ทำงานภายในเครื่องนี้</span>
     </div>
@@ -44,21 +48,40 @@
       </div>
     </div>
     <div class="topbar-controls">
-      <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
+      @if (authReady() && authEnabled() && authenticated()) {
+        <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
+          <span class="topbar-auth-badge">
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10 3.2 3.2L15.5 6"/></svg>
+            <span>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span>
+            <small>MASTER USER</small>
+          </span>
+          <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3H4.8A1.8 1.8 0 0 0 3 4.8v10.4A1.8 1.8 0 0 0 4.8 17H8M12 6l4 4-4 4M7 10h9"/></svg>
+            {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
+          </button>
+        </div>
+      }
+      <div class="topbar-control-group topbar-language-group">
+        <span>{{ language() === 'th' ? 'ภาษา' : 'Language' }}</span>
+        <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
         <button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button>
         <button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button>
+        </div>
       </div>
-      <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" [title]="language() === 'th' ? (themePreference() === 'system' ? 'ธีมตามการตั้งค่าระบบ' : (isDarkTheme() ? 'ธีมมืด' : 'ธีมสว่าง')) : (themePreference() === 'system' ? 'Using system theme' : (isDarkTheme() ? 'Dark theme' : 'Light theme'))" (click)="toggleTheme()">
+      <div class="topbar-control-group topbar-theme-group">
+        <span>{{ language() === 'th' ? 'ธีม' : 'Theme' }}</span>
+        <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" [title]="language() === 'th' ? (themePreference() === 'system' ? 'ธีมตามการตั้งค่าระบบ' : (isDarkTheme() ? 'ธีมมืด' : 'ธีมสว่าง')) : (themePreference() === 'system' ? 'Using system theme' : (isDarkTheme() ? 'Dark theme' : 'Light theme'))" (click)="toggleTheme()">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           @if (isDarkTheme()) { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/> }
           @else { <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/> }
         </svg>
         <span>{{ isDarkTheme() ? (language() === 'th' ? 'มืด' : 'Dark') : (language() === 'th' ? 'สว่าง' : 'Light') }}</span>
-      </button>
+        </button>
+      </div>
     </div>
   </header>
 
-  @if (authReady() && authEnabled() && authenticated()) {
+  @if (authReady() && authEnabled() && authenticated() && !diagnosticsBannerDismissed()) {
     <section class="diagnostics-status-banner"
       [class.diagnostics-status-banner--running]="diagnosticsPublishStatus() === 'running'"
       [class.diagnostics-status-banner--success]="diagnosticsPublishStatus() === 'succeeded'"
@@ -90,6 +113,12 @@
           <button type="button" class="new-chat-button" [disabled]="!diagnosticsStorageAvailable()" (click)="publishDiagnostics()">
             {{ language() === 'th' ? 'ส่ง Log ตอนนี้' : 'Send logs now' }}
           </button>
+        }
+        @if (!diagnosticsPublishBusy()) {
+          <button type="button" class="diagnostics-dismiss-button"
+            [attr.aria-label]="language() === 'th' ? 'ปิดการแจ้งเตือน Diagnostics' : 'Dismiss diagnostics notification'"
+            [title]="language() === 'th' ? 'ปิด' : 'Dismiss'"
+            (click)="dismissDiagnosticsBanner()">×</button>
         }
       </div>
     </section>
@@ -133,20 +162,8 @@
       </section>
     }
     @if (authEnabled()) {
-      <section class="chat-card auth-card" aria-labelledby="auth-status-title">
-        <div class="auth-status-heading">
-          <div class="auth-status-copy">
-            <span class="auth-status-indicator" id="auth-status-title">
-              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10 3.2 3.2L15.5 6"/></svg>
-              {{ language() === 'th' ? 'ยืนยันตัวตนแล้ว' : 'Authenticated' }}
-            </span>
-            <span class="auth-account-label">MASTER USER</span>
-          </div>
-          <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3H4.8A1.8 1.8 0 0 0 3 4.8v10.4A1.8 1.8 0 0 0 4.8 17H8M12 6l4 4-4 4M7 10h9"/></svg>
-            {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
-          </button>
-        </div>
+      @if (!authenticatorEnrolled() || qrDataUri() || !authenticatorStorageAvailable() || authError()) {
+      <section class="chat-card auth-card" aria-label="{{ language() === 'th' ? 'การตั้งค่า Authenticator' : 'Authenticator setup' }}">
         @if (qrDataUri()) {
           <p>{{ language() === 'th' ? 'สแกน QR ด้วยแอป Authenticator แล้วกรอกรหัส 6 หลัก' : 'Scan this QR with your authenticator app, then enter its six-digit code.' }}</p>
           <img [src]="qrDataUri()" width="220" alt="Authenticator enrollment QR code" />
@@ -172,6 +189,7 @@
         }
         @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
       </section>
+      }
     }
     <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())">
       @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
