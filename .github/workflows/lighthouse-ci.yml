@@ -79,7 +79,7 @@ jobs:
             const path = 'src/frontend/.lighthouseci';
             const marker = '<!-- lighthouse-ci-scorecard -->';
             const files = fs.existsSync(path)
-  ? fs.readdirSync(path).filter(name => name.endsWith('.report.json') || /^lhr-.*\\.json$/.test(name))
+  ? fs.readdirSync(path).filter(name => name.endsWith('.report.json') || (name.startsWith('lhr-') && name.endsWith('.json')))
               : [];
             const reports = files.map(name => JSON.parse(fs.readFileSync(`${path}/${name}`, 'utf8')));
             const median = values => {
