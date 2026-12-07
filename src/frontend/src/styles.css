@@ -1879,3 +1879,21 @@ main.app-frame .profile-rail-toggle {
   text-align:left;
   cursor:pointer;
 }
+
+
+/* Ensure the chat workspace wrapper fills the content stage instead of shrinking to intrinsic width. */
+main.app-frame .content-stage > div:not([hidden]) {
+  width:100%;
+  max-width:none;
+  box-sizing:border-box;
+}
+main.app-frame .content-stage .workspace-grid {
+  width:100%;
+  min-width:0;
+}
+@media (min-width:821px) and (max-width:1120px) {
+  main.app-frame .content-stage .workspace-grid {
+    grid-template-columns:minmax(0,2fr) minmax(0,1fr);
+    gap:14px;
+  }
+}
