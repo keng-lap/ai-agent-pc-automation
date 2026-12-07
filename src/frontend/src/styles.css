@@ -1229,3 +1229,6 @@ app-workflow-builder .library-tip {
 html[data-theme="dark"] app-workflow-builder .workflow-node {
   box-shadow: 0 3px 12px #00000020;
 }
+main.app-frame .content-stage .composer {
+  background: var(--bg-surface-elevated);
+}
