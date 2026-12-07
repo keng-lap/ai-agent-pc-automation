@@ -531,6 +531,7 @@ export class App implements AfterViewChecked {
   protected readonly clearing = signal(false);
   protected readonly conversationNotice = signal('');
   protected readonly copiedHash = signal<string | null>(null);
+  protected readonly copyHashError = signal(false);
   private readonly conversationId = signal('');
   protected readonly diagnosticsEnabled = signal(false);
   protected readonly diagnosticsBusy = signal(false);
@@ -1299,15 +1300,14 @@ export class App implements AfterViewChecked {
   }
 
   protected async copyHash(value: string): Promise<void> {
+    this.copyHashError.set(false);
     try {
       const clipboard = this.document.defaultView?.navigator.clipboard;
       if (!clipboard) throw new Error('Clipboard API unavailable');
       await clipboard.writeText(value);
       this.copiedHash.set(value);
     } catch {
-      this.conversationNotice.set(this.language() === 'th'
-        ? 'คัดลอก Hash ไม่สำเร็จ โปรดเลือกและคัดลอกข้อความด้วยตนเอง'
-        : 'Could not copy the hash. Select and copy the text manually.');
+      this.copyHashError.set(true);
     }
   }
 
