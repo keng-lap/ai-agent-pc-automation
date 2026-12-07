@@ -597,7 +597,7 @@
                       @if (candidate.homepage) { <span>Homepage metadata: {{ candidate.homepage }}</span> }
                       @if (candidate.description) { <span>{{ candidate.description }}</span> }
                       <ul class="secondary-candidate-limitations">
-                        @for (limitation of candidate.limitations; track limitation) { <li>{{ limitation }}</li> }
+                        @for (limitation of candidate.limitations; track limitation) { <li>{{ limitationLabel(limitation) }}</li> }
                       </ul>
                     </div>
                     <div class="tool-preview installer-actions--blocked" role="status">
@@ -703,7 +703,7 @@
                         <span>{{ language() === 'th' ? 'ผลนี้เป็น CONDITIONAL เท่านั้น ยังต้องตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้งจริงก่อนสร้าง Approval' : 'This result is CONDITIONAL only. The downloaded installer's Authenticode signature must still be verified before approval evidence can be created.' }}</span>
                       }
                       @for (limitation of candidate.limitations; track limitation) {
-                        <small>{{ limitation }}</small>
+                        <small>{{ limitationLabel(limitation) }}</small>
                       }
                     </div>
                   }
