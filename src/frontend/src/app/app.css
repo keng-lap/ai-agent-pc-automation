@@ -101,3 +101,13 @@ h1 { margin: 0; font-size: clamp(15px, 2.5vw, 19px); letter-spacing: -.025em; }
 .plan-review { min-width: 0; }
 .plan-review .detail-meta { overflow-wrap: anywhere; }
 
+
+
+/* Keep result codes visually distinct from lifecycle status badges. */
+.chat-install-result { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-top:6px; color:var(--muted); font-size:11px; }
+.chat-install-result code, .jm-result-code code { display:inline-block; padding:3px 7px; border:1px solid var(--line-strong); border-radius:6px; color:var(--ink); background:var(--surface-raised); font:600 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
+.provider-settings-page { width:min(100%, 760px); margin:0 auto; }
+
+
+.jm-result-code { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; color:var(--muted); font-size:11px; }
+.jm-result-code code { overflow-wrap:anywhere; }
