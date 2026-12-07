@@ -97,15 +97,15 @@ test('workflow builder remains available before sign-in while chat stays protect
   }));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบก่อนใช้งาน' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ยินดีต้อนรับสู่ Workspace' })).toBeVisible();
 
   await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();
   await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toBeVisible();
   await expect(page.getByText('PROTOTYPE · NO EXECUTION')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบก่อนใช้งาน' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'ยินดีต้อนรับสู่ Workspace' })).toHaveCount(0);
 
   await page.getByRole('link', { name: /สนทนากับ Agent/ }).click();
-  await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบก่อนใช้งาน' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ยินดีต้อนรับสู่ Workspace' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toHaveCount(0);
 });
 
