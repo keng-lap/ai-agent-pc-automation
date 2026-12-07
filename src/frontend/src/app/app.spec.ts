@@ -494,9 +494,14 @@ describe('App chat UI (T-202)', () => {
       authRequest.flush({ enabled: false, authenticated: false, authenticator_enrolled: false });
       await fixture.whenStable();
       fixture.detectChanges();
-      const statusRequest = httpTestingController.expectOne('/api/settings/gemini');
-      statusRequest.flush({ configured: false, model: 'gemini-3.1-flash-lite' });
     }
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  async function openProviderSettings(): Promise<void> {
+    const settingsLink = fixture.nativeElement.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
+    settingsLink.click();
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -1111,6 +1116,7 @@ describe('App chat UI (T-202)', () => {
     api.configured = true;
     api.testError = { status: 502, error: { detail: { code: 'quota_exceeded' } } };
     await render();
+    await openProviderSettings();
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
     buttons.find((button) => button.textContent?.includes('ทดสอบ Model ที่เลือก'))?.click();
     fixture.detectChanges();
