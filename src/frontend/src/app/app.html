@@ -118,10 +118,6 @@
       <app-software-uninstall [language]="language()"></app-software-uninstall>
     }
     <div [hidden]="activeView() !== 'chat' && activeView() !== 'settings'">
-    @if (activeView() === 'settings') {
-      <section class="provider-settings-page" aria-label="Gemini provider settings">
-      </section>
-    } @else {
     @if (authEnabled() && !authenticated()) {
     <section class="chat-card auth-card" aria-labelledby="auth-title">
       <p class="eyebrow">MASTER USER</p>
@@ -133,6 +129,11 @@
       @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
     </section>
   } @else {
+    @if (activeView() === 'settings') {
+      <section class="provider-settings-page" aria-label="Gemini provider settings">
+        <app-gemini-settings id="provider-settings"></app-gemini-settings>
+      </section>
+    } @else {
     @if (!authEnabled()) {
       <section class="chat-card auth-card" role="status">
         {{ language() === 'th' ? 'Google Login ยังไม่ได้ตั้งค่า · ดูข้อมูลได้ แต่ยังไม่สามารถอนุมัติหรือติดตั้งจริงได้' : 'Google sign-in is not configured. You can browse, but approvals and real installs are disabled.' }}
@@ -180,7 +181,6 @@
         @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
           <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
         }
-        <app-gemini-settings id="provider-settings"></app-gemini-settings>
       </div>
 
     <section class="chat-card workspace-card" id="workspace" aria-labelledby="chat-title">
