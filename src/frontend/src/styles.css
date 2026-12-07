@@ -1401,3 +1401,18 @@ html[data-theme="dark"] .install-integrity-explainer{background:var(--bg-surface
  .scope-segmented-control{width:100%}
  .scope-segmented-control .scope-pill{flex:1;min-width:0}
 }
+
+
+/* Compact authenticated-account controls */
+main.app-frame .content-stage .auth-card .auth-status-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;padding:0}
+.auth-status-copy{display:flex;align-items:center;gap:10px;min-width:0}
+.auth-status-indicator{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #c8e2d2;border-radius:999px;color:#286447;background:#edf7f0;font-size:12px;font-weight:750;line-height:1.2}
+.auth-status-indicator svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.auth-account-label{color:var(--muted,#64736b);font-size:9px;font-weight:750;letter-spacing:.1em}
+.auth-signout-button{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:5px 9px;border:1px solid var(--line-strong,#cbd9d2);border-radius:7px;color:var(--muted,#58665f);background:transparent;font-size:11px;font-weight:650;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.auth-signout-button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.auth-signout-button:hover:not(:disabled){border-color:#c78b84;color:#9b453d;background:#fff5f3}
+.auth-signout-button:disabled{opacity:.55;cursor:wait}
+html[data-theme="dark"] .auth-status-indicator{border-color:#365b46;color:#a9dfba;background:#20372a}
+html[data-theme="dark"] .auth-signout-button:hover:not(:disabled){border-color:#86534d;color:#f0b5ad;background:#392725}
+@media(max-width:520px){.auth-status-copy{align-items:flex-start;flex-direction:column;gap:4px}.auth-account-label{font-size:8px}.auth-signout-button{min-height:29px;padding:4px 7px}}
