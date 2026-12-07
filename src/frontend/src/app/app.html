@@ -620,7 +620,7 @@
                   @if (discovery.status === 'verifying_manifest') {
                     <p class="detail-meta" role="status">{{ language() === 'th' ? 'กำลังตรวจสอบ Manifest ของเวอร์ชันที่เลือก...' : 'Verifying the selected version manifest...' }}</p>
                   }
-                  @if ((discovery.status === 'source_mismatch' || discovery.status === 'source_check_unavailable' || (discovery.status === 'conditional' && !discovery.proposal && !discovery.approvalChallenge)) && discovery.result?.candidate; as candidate) {
+                  @if ((discovery.status === 'conditional' || discovery.status === 'source_mismatch' || discovery.status === 'source_check_unavailable') && discovery.result?.candidate; as candidate) {
                     <section class="install-decision-card" aria-label="Install decision summary">
                       <div class="install-decision-main">
                         <strong>{{ candidate.package_name }}</strong>
@@ -695,6 +695,7 @@
                       </div>
                     </details>
                     <div class="tool-preview installer-actions--blocked" role="status">
+                      @if (discovery.status !== 'conditional' || (!discovery.proposal && !discovery.approvalChallenge)) {
                       @if (discovery.status === 'source_mismatch') {
                         <strong>{{ language() === 'th' ? 'บล็อก: Manifest ไม่ตรงกับ Release ทางการ' : 'Blocked: manifest does not match the official release' }}</strong>
                       } @else if (discovery.status === 'source_check_unavailable') {
@@ -713,6 +714,7 @@
                         <small>{{ limitationLabel(limitation) }}</small>
                       }
                     </div>
+                    }
                   }
                   @if (discovery.status === 'conditional' && discovery.result?.candidate) {
                     <section class="tool-preview installer-actions" aria-label="Real WinGet install">
