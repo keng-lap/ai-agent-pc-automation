@@ -2295,7 +2295,7 @@ app-job-monitor .jm-install-actions>b {
 }
 app-job-monitor .jm-install-actions>b.connected { color:#39765d; border-color:#9bbda5; background:#edf6ef; }
 app-job-monitor .jm-refresh, app-job-monitor .jm-reconcile-button {
-  min-height:34px; padding:7px 11px; border:1px solid var(--line-strong);
+  min-height:44px; padding:7px 11px; border:1px solid var(--line-strong);
   border-radius:8px; color:var(--ink); background:var(--surface-raised);
   font-size:10px; font-weight:700; cursor:pointer;
 }
