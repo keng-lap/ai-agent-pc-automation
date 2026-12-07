@@ -541,6 +541,7 @@ export class App implements AfterViewChecked {
   protected readonly diagnosticsPublishMessage = signal('');
   protected readonly diagnosticsPublishUrl = signal('');
   protected readonly diagnosticsPublishBusy = signal(false);
+  protected readonly diagnosticsBannerDismissed = signal(false);
   protected readonly authReady = signal(false);
   protected readonly authEnabled = signal(false);
   protected readonly authenticated = signal(false);
@@ -647,8 +648,14 @@ export class App implements AfterViewChecked {
       });
   }
 
+  protected dismissDiagnosticsBanner(): void {
+    if (this.diagnosticsPublishBusy()) return;
+    this.diagnosticsBannerDismissed.set(true);
+  }
+
   protected toggleDiagnostics(): void {
     if (this.diagnosticsBusy() || !this.diagnosticsStorageAvailable()) return;
+    this.diagnosticsBannerDismissed.set(false);
     const nextValue = !this.diagnosticsEnabled();
     this.diagnosticsBusy.set(true);
     this.diagnosticsError.set('');
@@ -673,6 +680,7 @@ export class App implements AfterViewChecked {
 
   protected publishDiagnostics(): void {
     if (this.diagnosticsPublishBusy()) return;
+    this.diagnosticsBannerDismissed.set(false);
     this.diagnosticsPublishBusy.set(true);
     this.diagnosticsPublishStatus.set('running');
     this.diagnosticsPublishMessage.set(this.language() === 'th'
