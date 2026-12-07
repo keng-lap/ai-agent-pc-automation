@@ -213,10 +213,10 @@
             <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
           </div>
           @if (job.result_code) {
-            <div class="chat-install-result" aria-label="{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}">
-              <span>{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
+            <details class="chat-install-result">
+              <summary>{{ language() === 'th' ? 'ดูรหัสผลลัพธ์' : 'View result code' }}</summary>
               <code>{{ job.result_code }}</code>
-            </div>
+            </details>
           }
         }
         @if (installJobStatusUnavailable()) {
