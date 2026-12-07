@@ -833,8 +833,10 @@ describe('App chat UI (T-202)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const warning = fixture.nativeElement.querySelector('.installer-actions--blocked') as HTMLElement;
-    expect(warning).not.toBeNull();
+    const warning = Array.from(
+      fixture.nativeElement.querySelectorAll('.installer-actions--blocked') as NodeListOf<HTMLElement>,
+    ).find((element) => element.textContent?.includes('ยังไม่ใช่หลักฐานอนุญาตติดตั้ง'));
+    expect(warning).toBeDefined();
     expect(warning.textContent).toContain('มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้');
     expect(warning.textContent).not.toContain('{{');
     expect(warning.textContent).not.toContain('language()');
