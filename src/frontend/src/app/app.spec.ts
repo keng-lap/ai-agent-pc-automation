@@ -2157,7 +2157,7 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('.topbar-profile-menu')).not.toBeNull();
     expect(view.querySelector('.security-more-info')).not.toBeNull();
     expect(view.querySelector('.page-footer-info')?.textContent).toContain('บริบทแชตจัดเก็บชั่วคราว');
-    const railToggle = view.querySelector('.rail-collapse-button') as HTMLButtonElement;
+    const railToggle = view.querySelector('.profile-rail-toggle') as HTMLButtonElement;
     expect(railToggle).not.toBeNull();
     expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(false);
     railToggle.click();
