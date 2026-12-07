@@ -145,6 +145,16 @@ class FakeChatApi {
     return of({ enabled, storage_available: true });
   }
 
+  getDiagnosticsPublishStatus(): Observable<{
+    status: 'idle';
+    run_id: null;
+    reason: null;
+    url: null;
+    error_code: null;
+  }> {
+    return of({ status: 'idle', run_id: null, reason: null, url: null, error_code: null });
+  }
+
   recordBrowserDiagnostic(): Observable<{ recorded: boolean }> {
     return of({ recorded: true });
   }
