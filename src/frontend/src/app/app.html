@@ -716,8 +716,8 @@
                       @for (limitation of candidate.limitations; track $index) {
                         <small>{{ limitationLabel(limitation) }}</small>
                       }
-                    </div>
                     }
+                    </div>
                   }
                   @if (discovery.status === 'conditional' && discovery.result?.candidate) {
                     <section class="tool-preview installer-actions" aria-label="Real WinGet install">
