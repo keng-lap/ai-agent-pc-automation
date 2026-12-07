@@ -1776,7 +1776,7 @@ main.app-frame .workspace-grid > .workspace-card { min-width:0; min-height:0; }
 
 /* PR #234 follow-up: make the mobile workspace wrapper a vertical sizing chain.
    Every nested flex/grid item must be allowed to shrink; only the message log scrolls. */
-@media (min-width:821px) and (max-width:1120px) {
+@media (min-width:821px) and (max-width:1200px) {
   main.app-frame .workspace-grid {
     grid-template-columns:minmax(0,2fr) minmax(0,1fr);
     gap:14px;
@@ -1891,7 +1891,7 @@ main.app-frame .content-stage .workspace-grid {
   width:100%;
   min-width:0;
 }
-@media (min-width:821px) and (max-width:1120px) {
+@media (min-width:821px) and (max-width:1200px) {
   main.app-frame .content-stage .workspace-grid {
     grid-template-columns:minmax(0,2fr) minmax(0,1fr);
     gap:14px;
