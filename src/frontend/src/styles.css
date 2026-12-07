@@ -1709,3 +1709,60 @@ html[data-theme="dark"] main.app-frame .chat-actions .new-chat-button--action {
   main.app-frame .workspace-card > .chat-install-status { grid-area:install; }
   main.app-frame .workspace-card > .composer { grid-area:composer; }
 }
+
+
+/* Compact profile menu and collapsible workspace control rail. */
+main.app-frame .topbar { min-height:0; }
+main.app-frame .topbar-controls { gap:6px; flex-wrap:nowrap; }
+main.app-frame .topbar-profile-menu { position:relative; flex:0 0 auto; }
+main.app-frame .topbar-profile-menu > summary {
+  display:flex; align-items:center; gap:7px; min-height:38px; padding:5px 9px;
+  border:1px solid var(--border-strong); border-radius:10px; color:var(--text-primary);
+  background:var(--bg-surface); cursor:pointer; list-style:none;
+}
+main.app-frame .topbar-profile-menu > summary::-webkit-details-marker { display:none; }
+main.app-frame .topbar-profile-menu > summary > svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; }
+main.app-frame .topbar-profile-initial { display:grid; place-items:center; width:23px; height:23px; border-radius:50%; color:#fff; background:#285d50; font-size:10px; font-weight:800; }
+main.app-frame .topbar-profile-state { font-size:10px; font-weight:700; }
+main.app-frame .topbar-profile-chevron { color:var(--text-secondary); font-size:13px; }
+main.app-frame .topbar-profile-panel {
+  position:absolute; z-index:20; top:calc(100% + 8px); right:0; display:grid; gap:12px;
+  min-width:220px; padding:12px; border:1px solid var(--border-strong); border-radius:12px;
+  background:var(--bg-surface); box-shadow:0 12px 32px #10251d26;
+}
+main.app-frame .topbar-profile-panel .topbar-account { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+main.app-frame .topbar-profile-panel .topbar-control-group { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+main.app-frame .topbar-profile-panel .topbar-control-group > span { color:var(--text-secondary); font-size:10px; }
+main.app-frame .topbar-profile-panel .theme-toggle { min-height:34px; }
+main.app-frame .rail-diagnostics-expand {
+  display:flex; align-items:center; justify-content:space-between; width:100%; padding:2px 1px;
+  border:0; color:#d6e9df; background:transparent; font:inherit; font-size:10px; font-weight:800;
+  letter-spacing:.08em; cursor:pointer;
+}
+main.app-frame .rail-collapse-button {
+  min-height:32px; padding:6px 9px; border:1px solid var(--border-strong); border-radius:8px;
+  color:var(--text-primary); background:var(--bg-surface); font:inherit; font-size:10px; cursor:pointer;
+}
+main.app-frame .security-more-info { margin:5px 0 9px; color:var(--text-secondary); font-size:10px; line-height:1.55; }
+main.app-frame .security-more-info summary, main.app-frame .page-footer-info summary { cursor:pointer; font-weight:700; }
+main.app-frame .security-more-info p { margin:6px 0 0; }
+main.app-frame .workspace-grid.is-right-collapsed { grid-template-columns:minmax(0,1fr) 0; gap:0; }
+main.app-frame .workspace-grid.is-right-collapsed .settings-stack {
+  width:0; min-width:0; min-height:0; overflow:hidden; visibility:hidden;
+}
+main.app-frame .settings-stack, main.app-frame .workspace-card,
+main.app-frame .content-stage, main.app-frame .main-column { min-height:0; }
+main.app-frame .page-footer-info { display:flex; align-items:center; }
+main.app-frame .page-footer-info[open] { display:block; }
+@media (max-width:820px) {
+  main.app-frame .topbar-controls { flex-wrap:nowrap; }
+  main.app-frame .topbar-profile-panel { right:0; }
+  main.app-frame .workspace-grid.is-right-collapsed .settings-stack { display:none; }
+  main.app-frame .rail-collapse-button { min-height:30px; }
+}
+@media (max-width:600px) {
+  main.app-frame .topbar-profile-state { display:none; }
+  main.app-frame .topbar-profile-panel { min-width:205px; }
+  main.app-frame .chat-actions { gap:7px; }
+  main.app-frame .rail-collapse-button { font-size:9px; }
+}
