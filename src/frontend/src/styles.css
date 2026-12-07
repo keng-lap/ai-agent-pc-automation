@@ -1232,3 +1232,12 @@ html[data-theme="dark"] app-workflow-builder .workflow-node {
 main.app-frame .content-stage .composer {
   background: var(--bg-surface-elevated);
 }
+
+
+/* P6-614 contrast remediation: muted operational copy must remain AA-readable. */
+html[data-theme="light"] app-job-monitor .jm-connection p,
+html[data-theme="light"] app-software-uninstall .uninstall-page__intro,
+html[data-theme="light"] app-software-uninstall .uninstall-footnote,
+html[data-theme="light"] app-software-uninstall .uninstall-next p {
+  color: #4B5951;
+}
