@@ -78,13 +78,13 @@ const visualDesktopViewports = [
 
 function contrastRatio(foreground: string, background: string): number {
   const luminance = (color: string) => {
-    const values = color.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
-    if (!values || values.length !== 3) throw new Error(`Unable to parse color: ${color}`);
-    const channel = (value: number) => {
-      const normalized = value / 255;
-      return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-    };
-    return values.map(channel).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+    const channels = color.match(/[0-9a-f]{2}/gi);
+    if (!channels || channels.length < 3) throw new Error(`Unable to parse color: ${color}`);
+    const values = channels.slice(0, 3).map((channel) => Number.parseInt(channel, 16) / 255);
+    const linear = values.map((value) => value <= 0.04045
+      ? value / 12.92
+      : ((value + 0.055) / 1.055) ** 2.4);
+    return linear.reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
   };
   const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
   return (light + 0.05) / (dark + 0.05);
