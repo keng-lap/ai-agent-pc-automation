@@ -1225,6 +1225,12 @@ export class App implements AfterViewChecked {
   }
 
   protected limitationLabel(code: string): string {
+    const isSafeCode = typeof code === 'string' && /^[a-z][a-z0-9_]{0,127}$/.test(code);
+    if (!isSafeCode) {
+      return this.language() === 'th'
+        ? 'มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้'
+        : 'An additional limitation is present but its details cannot be displayed.';
+    }
     const labels: Record<string, readonly [string, string]> = {
       installer_authenticode_signature_not_yet_verified: [
         'ยังไม่ได้ตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้ง',
