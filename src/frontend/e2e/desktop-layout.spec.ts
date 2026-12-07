@@ -243,9 +243,14 @@ test('authenticated workspace controls and Gemini settings render at supported w
   }
 
   await page.getByRole('link', { name: /ตั้งค่า Gemini/ }).click();
-  await expect(page.locator('#provider-settings')).toBeVisible();
+  await expect(page.locator('#provider-settings .settings-summary')).toBeVisible();
+  await expect(page.getByText('ยังไม่ตั้งค่า')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ตั้งค่า Gemini' })).toBeVisible();
+  await expect(page.getByLabel('Gemini Model')).toHaveCount(0);
+  await page.getByRole('button', { name: 'ตั้งค่า Gemini' }).click();
   await expect(page.getByLabel('Gemini Model')).toBeVisible();
   await expect(page.getByRole('button', { name: 'บันทึก Model และ Key' })).toBeVisible();
+  await expect(page.locator('.settings-help')).not.toHaveAttribute('open', '');
   await page.screenshot({
     path: 'test-results/ui-review/gemini-settings-390.png',
     fullPage: true,
