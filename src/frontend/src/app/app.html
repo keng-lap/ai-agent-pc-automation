@@ -134,12 +134,16 @@
     }
     @if (authEnabled()) {
       <section class="chat-card auth-card" aria-labelledby="auth-status-title">
-        <div class="chat-heading">
-          <div>
-            <p class="eyebrow">MASTER USER</p>
-            <h2 id="auth-status-title">{{ language() === 'th' ? 'ยืนยันตัวตนแล้ว' : 'Authenticated' }}</h2>
+        <div class="auth-status-heading">
+          <div class="auth-status-copy">
+            <span class="auth-status-indicator" id="auth-status-title">
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10 3.2 3.2L15.5 6"/></svg>
+              {{ language() === 'th' ? 'ยืนยันตัวตนแล้ว' : 'Authenticated' }}
+            </span>
+            <span class="auth-account-label">MASTER USER</span>
           </div>
-          <button class="new-chat-button" type="button" [disabled]="authBusy()" (click)="logout()">
+          <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3H4.8A1.8 1.8 0 0 0 3 4.8v10.4A1.8 1.8 0 0 0 4.8 17H8M12 6l4 4-4 4M7 10h9"/></svg>
             {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
           </button>
         </div>
