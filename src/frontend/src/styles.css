@@ -1265,7 +1265,7 @@ html[data-theme="light"] app-software-uninstall .uninstall-next p {
 @media (min-width: 821px) and (max-width: 1120px) {
   main.app-frame { grid-template-columns: 204px minmax(0, 1fr); }
   .main-column { padding-inline: 18px; }
-  .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(224px, .72fr); gap: 14px; }
+  .workspace-grid { grid-template-columns: minmax(0, 1.6fr) minmax(210px, .7fr); gap: 14px; }
   .settings-stack { position: static; }
 }
 @media (max-width: 820px) {
