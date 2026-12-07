@@ -148,3 +148,36 @@ for (const theme of visualThemes) {
     }
   });
 }
+
+
+test('workspace shell adapts at medium and compact widths without clipping the conversation', async ({ page }) => {
+  for (const viewport of [
+    { width: 1120, height: 800, railWidth: 224 },
+    { width: 1024, height: 768, railWidth: 204 },
+    { width: 820, height: 900, railWidth: null },
+    { width: 390, height: 844, railWidth: null },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/');
+    const layout = await page.evaluate(() => {
+      const frame = document.querySelector('main.app-frame');
+      const rail = document.querySelector<HTMLElement>('.side-rail');
+      const main = document.querySelector<HTMLElement>('.main-column');
+      const workspace = document.querySelector<HTMLElement>('.workspace-grid');
+      return {
+        columns: frame ? getComputedStyle(frame).gridTemplateColumns : '',
+        railWidth: rail?.getBoundingClientRect().width ?? null,
+        mainWidth: main?.getBoundingClientRect().width ?? 0,
+        workspaceWidth: workspace?.getBoundingClientRect().width ?? 0,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+    expect(layout.mainWidth).toBeGreaterThan(0);
+    expect(layout.workspaceWidth).toBeGreaterThan(0);
+    if (viewport.railWidth !== null) {
+      expect(layout.railWidth).toBe(viewport.railWidth);
+    }
+  }
+});
