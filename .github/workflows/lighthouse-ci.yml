@@ -102,7 +102,7 @@ jobs:
               marker,
               '## Google Lighthouse — UI audit',
               '',
-              `- Commit: \`${context.sha.slice(0, 7)}\``,
+              `- Commit: \`${context.payload.pull_request.head.sha.slice(0, 7)}\``,
               `- Runs collected: **${reports.length}** (median score)`,
               `- Lighthouse CI: **${process.env.LHCI_OUTCOME || 'unknown'}**`,
               '',
