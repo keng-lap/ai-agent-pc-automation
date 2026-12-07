@@ -620,7 +620,7 @@
                   @if (discovery.status === 'verifying_manifest') {
                     <p class="detail-meta" role="status">{{ language() === 'th' ? 'กำลังตรวจสอบ Manifest ของเวอร์ชันที่เลือก...' : 'Verifying the selected version manifest...' }}</p>
                   }
-                  @if ((discovery.status === 'conditional' || discovery.status === 'source_mismatch' || discovery.status === 'source_check_unavailable') && discovery.result?.candidate; as candidate) {
+                  @if ((discovery.status === 'source_mismatch' || discovery.status === 'source_check_unavailable' || (discovery.status === 'conditional' && !discovery.proposal && !discovery.approvalChallenge)) && discovery.result?.candidate; as candidate) {
                     <section class="install-decision-card" aria-label="Install decision summary">
                       <div class="install-decision-main">
                         <strong>{{ candidate.package_name }}</strong>
@@ -666,7 +666,11 @@
                         <span>Installer type: {{ candidate.installer_type }}</span>
                         <span>Installer domain: {{ candidate.installer_domain }}</span>
                         @if (candidate.official_version) { <span>Official release version: {{ candidate.official_version }}</span> }
-                        @if (candidate.official_asset_sha256) { <span>Official release SHA-256: {{ candidate.official_asset_sha256 }}</span> }
+                        @if (candidate.official_asset_sha256) {
+                          <span>Official release SHA-256: {{ shortHash(candidate.official_asset_sha256) }}
+                            <button type="button" class="copy-hash-button" [attr.aria-label]="language() === 'th' ? 'คัดลอก Official release SHA-256' : 'Copy official release SHA-256'" (click)="copyHash(candidate.official_asset_sha256!)">{{ copiedHash() === candidate.official_asset_sha256 ? (language() === 'th' ? 'คัดลอกแล้ว' : 'Copied') : 'Copy' }}</button>
+                          </span>
+                        }
                         @if (candidate.official_release_url) {
                           <a [href]="candidate.official_release_url" target="_blank" rel="noopener noreferrer">{{ language() === 'th' ? 'เปิด Official Release' : 'Open official release' }}</a>
                         }
