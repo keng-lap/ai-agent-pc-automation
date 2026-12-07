@@ -177,11 +177,11 @@
       </section>
     }
     <div class="workspace-grid">
-      <div class="settings-stack">
-        @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+      @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+        <div class="settings-stack">
           <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
-        }
-      </div>
+        </div>
+      }
 
     <section class="chat-card workspace-card" id="workspace" aria-labelledby="chat-title">
     <div class="chat-heading">
