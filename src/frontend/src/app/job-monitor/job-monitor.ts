@@ -62,6 +62,7 @@ export class JobMonitorComponent implements OnInit {
     const rows = this.visibleJobs();
     return rows.find((job) => job.job_id === this.selectedId()) ?? rows[0] ?? null;
   });
+  protected readonly totalCount = computed(() => this.jobs().length);
   protected readonly runningCount = computed(() =>
     this.jobs().filter((job) => job.state === 'RUNNING' || job.state === 'STARTING').length,
   );
