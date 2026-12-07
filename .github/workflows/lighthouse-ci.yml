@@ -6,7 +6,7 @@ on:
       - "src/frontend/**"
       - ".github/workflows/lighthouse-ci.yml"
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "src/frontend/**"
       - ".github/workflows/lighthouse-ci.yml"
