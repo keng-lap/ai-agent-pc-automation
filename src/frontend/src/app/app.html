@@ -33,9 +33,26 @@
             <span class="rail-diagnostics-indicator" [class.is-on]="diagnosticsEnabled()" aria-hidden="true"></span>
             {{ !diagnosticsStorageAvailable() ? 'UNAVAILABLE' : (diagnosticsBusy() ? (language() === 'th' ? 'กำลังเปลี่ยน...' : 'Updating...') : (diagnosticsEnabled() ? 'ON' : 'OFF')) }}
           </button>
+          <button type="button" class="rail-diagnostics-publish" [disabled]="diagnosticsPublishBusy() || !diagnosticsStorageAvailable()" (click)="publishDiagnostics()">
+            {{ diagnosticsPublishBusy()
+              ? (language() === 'th' ? 'กำลังส่ง Log…' : 'Sending logs…')
+              : (diagnosticsPublishStatus() === 'failed'
+                ? (language() === 'th' ? 'ลองส่ง Log อีกครั้ง' : 'Retry log upload')
+                : (language() === 'th' ? 'ส่ง Log ตอนนี้' : 'Send logs now')) }}
+          </button>
+          @if (diagnosticsPublishStatus() === 'succeeded') {
+            <div class="rail-diagnostics-result" role="status">
+              <span>{{ language() === 'th' ? 'ส่ง Log แล้ว' : 'Logs sent' }}</span>
+              @if (diagnosticsPublishUrl()) {
+                <a [href]="diagnosticsPublishUrl()" target="_blank" rel="noopener noreferrer">
+                  {{ language() === 'th' ? 'เปิดบน GitHub' : 'View on GitHub' }}
+                </a>
+              }
+            </div>
+          }
         </div>
       }
-      <span class="rail-live-dot" aria-hidden="true"></span><span>ทำงานภายในเครื่องนี้</span>
+      <span class="rail-live-dot" aria-hidden="true"></span>
     </div>
   </aside>
   <div class="main-column" id="top">
@@ -43,7 +60,6 @@
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">A</div>
       <div>
-        <p class="eyebrow">LOCAL ASSISTANT</p>
         <h1>{{ title }}</h1>
       </div>
     </div>
@@ -81,7 +97,8 @@
     </div>
   </header>
 
-  @if (authReady() && authEnabled() && authenticated() && !diagnosticsBannerDismissed()) {
+  @if (authReady() && authEnabled() && authenticated() && !diagnosticsBannerDismissed()
+    && (diagnosticsPublishStatus() === 'running' || diagnosticsPublishStatus() === 'failed' || !!diagnosticsError())) {
     <section class="diagnostics-status-banner"
       [class.diagnostics-status-banner--running]="diagnosticsPublishStatus() === 'running'"
       [class.diagnostics-status-banner--success]="diagnosticsPublishStatus() === 'succeeded'"
@@ -99,21 +116,6 @@
         <span>{{ diagnosticsError() || diagnosticsPublishMessage() || (language() === 'th' ? 'ยังไม่มีสถานะการส่ง Log ในรอบนี้' : 'No log publishing activity in this session.') }}</span>
       </div>
       <div class="diagnostics-status-actions">
-        @if (diagnosticsPublishStatus() === 'failed') {
-          <button type="button" class="new-chat-button" [disabled]="diagnosticsPublishBusy()" (click)="publishDiagnostics()">
-            {{ language() === 'th' ? 'ลองส่งอีกครั้ง' : 'Retry' }}
-          </button>
-        }
-        @if (diagnosticsPublishStatus() === 'succeeded' && diagnosticsPublishUrl()) {
-          <a class="new-chat-button diagnostics-github-link" [href]="diagnosticsPublishUrl()" target="_blank" rel="noopener noreferrer">
-            {{ language() === 'th' ? 'เปิด Log บน GitHub' : 'View logs on GitHub' }}
-          </a>
-        }
-        @if (!diagnosticsPublishBusy() && diagnosticsPublishStatus() !== 'running' && diagnosticsPublishStatus() !== 'succeeded') {
-          <button type="button" class="new-chat-button" [disabled]="!diagnosticsStorageAvailable()" (click)="publishDiagnostics()">
-            {{ language() === 'th' ? 'ส่ง Log ตอนนี้' : 'Send logs now' }}
-          </button>
-        }
         @if (!diagnosticsPublishBusy()) {
           <button type="button" class="diagnostics-dismiss-button"
             [attr.aria-label]="language() === 'th' ? 'ปิดการแจ้งเตือน Diagnostics' : 'Dismiss diagnostics notification'"
@@ -213,7 +215,7 @@
       </div>
       <div class="chat-actions">
         <span class="status-pill"><span class="status-dot"></span>{{ language() === 'th' ? 'ทำงานในเครื่องนี้' : 'Runs locally' }}</span>
-        <button class="new-chat-button" type="button" [disabled]="newChatDisabled" (click)="startNewChat()">
+        <button class="new-chat-button new-chat-button--action" type="button" [disabled]="newChatDisabled" (click)="startNewChat()">
           {{ clearing() ? (language() === 'th' ? 'กำลังล้าง...' : 'Clearing...') : newChatLabel }}
         </button>
       </div>

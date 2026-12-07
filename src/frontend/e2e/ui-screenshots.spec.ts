@@ -147,6 +147,27 @@ test('groups safety controls and summarizes recent install outcomes with actiona
   });
 });
 
+test('keeps the chat composer and send action inside desktop and mobile viewports', async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const input = page.locator('#message-input');
+    const send = page.locator('form.composer button[type="submit"]');
+    await expect(input).toBeVisible();
+    await expect(send).toBeVisible();
+    const inputBounds = await input.boundingBox();
+    const sendBounds = await send.boundingBox();
+    expect(inputBounds).not.toBeNull();
+    expect(sendBounds).not.toBeNull();
+    expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
+    expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(viewport.height);
+    await expect(page.locator('.diagnostics-status-banner')).toHaveCount(0);
+    await expect(page.locator('.eyebrow').filter({ hasText: 'LOCAL ASSISTANT' })).toHaveCount(0);
+    await expect(page.locator('.chat-actions .status-pill')).toContainText('ทำงานในเครื่องนี้');
+    await expect(page.locator('.chat-actions .new-chat-button--action')).toBeVisible();
+  }
+});
+
 test('captures the workflow builder with its synthetic prototype canvas', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();

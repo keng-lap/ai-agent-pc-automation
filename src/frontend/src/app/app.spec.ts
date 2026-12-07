@@ -145,6 +145,16 @@ class FakeChatApi {
     return of({ enabled, storage_available: true });
   }
 
+  getDiagnosticsPublishStatus(): Observable<{
+    status: 'idle';
+    run_id: null;
+    reason: null;
+    url: null;
+    error_code: null;
+  }> {
+    return of({ status: 'idle', run_id: null, reason: null, url: null, error_code: null });
+  }
+
   recordBrowserDiagnostic(): Observable<{ recorded: boolean }> {
     return of({ recorded: true });
   }
@@ -2114,7 +2124,7 @@ describe('Structured Agent response (T-404)', () => {
     expect(api.catalogCalls).toEqual([]);
     fixture.destroy();
   });
-  it('keeps Gemini configuration on its settings view and shows diagnostics status only once', async () => {
+  it('keeps Gemini settings separate and keeps idle diagnostics compact', async () => {
     localStorage.clear();
     sessionStorage.clear();
     const api = new FakeChatApi();
@@ -2132,18 +2142,26 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('#gemini-model')).toBeNull();
     expect(view.querySelector('#gemini-key')).toBeNull();
     expect(view.querySelector('#workspace')).not.toBeNull();
-    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(1);
+    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(0);
+    expect(view.querySelector('.rail-diagnostics-publish')).not.toBeNull();
     expect(view.querySelector('.topbar-auth-badge')?.textContent).toContain('MASTER USER');
     expect(view.querySelector('.auth-card')).toBeNull();
     expect(view.querySelector('.rail-diagnostics')).not.toBeNull();
     expect(view.querySelector('.topbar-language-group')).not.toBeNull();
     expect(view.querySelector('.topbar-theme-group')).not.toBeNull();
 
-    const dismissDiagnostics = view.querySelector('.diagnostics-dismiss-button') as HTMLButtonElement;
-    expect(dismissDiagnostics).not.toBeNull();
-    dismissDiagnostics.click();
+    const diagnosticsState = fixture.componentInstance as unknown as {
+      diagnosticsPublishStatus: { set(value: 'failed'): void };
+      diagnosticsPublishMessage: { set(value: string): void };
+    };
+    diagnosticsState.diagnosticsPublishStatus.set('failed');
+    diagnosticsState.diagnosticsPublishMessage.set('synthetic publish failure');
     fixture.detectChanges();
-    expect(view.querySelector('.diagnostics-status-banner')).toBeNull();
+    const diagnosticsErrorBanner = view.querySelector('.diagnostics-status-banner');
+    expect(diagnosticsErrorBanner?.getAttribute('role')).toBe('alert');
+    expect(diagnosticsErrorBanner?.textContent).toContain('synthetic publish failure');
+    expect(diagnosticsErrorBanner?.querySelector('.new-chat-button')).toBeNull();
+    expect(view.querySelector('.rail-diagnostics-publish')?.textContent).toContain('ลองส่ง Log อีกครั้ง');
 
     const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
     settingsLink.click();
