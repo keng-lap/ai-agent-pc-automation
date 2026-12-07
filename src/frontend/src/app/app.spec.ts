@@ -836,7 +836,7 @@ describe('App chat UI (T-202)', () => {
     const warning = Array.from(
       fixture.nativeElement.querySelectorAll('.installer-actions--blocked') as NodeListOf<HTMLElement>,
     ).find((element) => element.textContent?.includes('ยังไม่ใช่หลักฐานอนุญาตติดตั้ง'));
-    expect(warning).toBeDefined();
+    if (!warning) throw new Error('Conditional warning was not rendered');
     expect(warning.textContent).toContain('มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้');
     expect(warning.textContent).not.toContain('{{');
     expect(warning.textContent).not.toContain('language()');
