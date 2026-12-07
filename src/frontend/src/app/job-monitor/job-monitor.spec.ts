@@ -117,6 +117,7 @@ describe('JobMonitorComponent', () => {
   });
 
 
+  it('shows an unavailable state instead of fabricated jobs when the API fails', async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const installRequest = http.expectOne('/api/software/install/jobs?limit=50');
     installRequest.flush({ checked_at: '2026-11-13T09:45:00Z', jobs: [] });
