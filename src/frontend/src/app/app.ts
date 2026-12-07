@@ -530,6 +530,7 @@ export class App implements AfterViewChecked {
   protected readonly restoring = signal(false);
   protected readonly clearing = signal(false);
   protected readonly conversationNotice = signal('');
+  protected readonly copiedHash = signal<string | null>(null);
   private readonly conversationId = signal('');
   protected readonly diagnosticsEnabled = signal(false);
   protected readonly diagnosticsBusy = signal(false);
@@ -1291,6 +1292,23 @@ export class App implements AfterViewChecked {
 
   protected sourceResultsHaveUnavailable(discovery: SoftwareDiscoveryUiState): boolean {
     return discovery.multiSource?.source_results.some((result) => result.status === 'UNAVAILABLE') ?? false;
+  }
+
+  protected shortHash(value: string): string {
+    return value.length > 20 ? `${value.slice(0, 8)}…${value.slice(-8)}` : value;
+  }
+
+  protected async copyHash(value: string): Promise<void> {
+    try {
+      const clipboard = this.document.defaultView?.navigator.clipboard;
+      if (!clipboard) throw new Error('Clipboard API unavailable');
+      await clipboard.writeText(value);
+      this.copiedHash.set(value);
+    } catch {
+      this.conversationNotice.set(this.language() === 'th'
+        ? 'คัดลอก Hash ไม่สำเร็จ โปรดเลือกและคัดลอกข้อความด้วยตนเอง'
+        : 'Could not copy the hash. Select and copy the text manually.');
+    }
   }
 
   protected selectSoftwareScope(entryId: number, scope: 'user' | 'machine'): void {
