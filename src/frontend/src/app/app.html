@@ -79,6 +79,11 @@
           <span class="topbar-profile-chevron" aria-hidden="true">⌄</span>
         </summary>
         <div class="topbar-profile-panel">
+          @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+            <button class="profile-rail-toggle" type="button" [attr.aria-expanded]="!isRightRailCollapsed()" (click)="isRightRailCollapsed.set(!isRightRailCollapsed())">
+              {{ isRightRailCollapsed() ? (language() === 'th' ? 'แสดงแผงควบคุม' : 'Show controls') : (language() === 'th' ? 'ซ่อนแผงควบคุม' : 'Hide controls') }}
+            </button>
+          }
           @if (authReady() && authEnabled() && authenticated()) {
             <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
               <span class="topbar-auth-badge">
@@ -236,11 +241,6 @@
       </div>
       <div class="chat-actions">
         <span class="status-pill"><span class="status-dot"></span>{{ language() === 'th' ? 'ทำงานในเครื่องนี้' : 'Runs locally' }}</span>
-        @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
-          <button class="rail-collapse-button" type="button" [attr.aria-expanded]="!isRightRailCollapsed()" (click)="isRightRailCollapsed.set(!isRightRailCollapsed())">
-            {{ isRightRailCollapsed() ? (language() === 'th' ? 'แสดงแผงควบคุม' : 'Show controls') : (language() === 'th' ? 'ซ่อนแผงควบคุม' : 'Hide controls') }}
-          </button>
-        }
         <button class="new-chat-button new-chat-button--action" type="button" [disabled]="newChatDisabled" (click)="startNewChat()">
           {{ clearing() ? (language() === 'th' ? 'กำลังล้าง...' : 'Clearing...') : newChatLabel }}
         </button>
