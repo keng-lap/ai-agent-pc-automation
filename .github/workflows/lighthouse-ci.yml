@@ -1,0 +1,163 @@
+name: Lighthouse UI Audit
+
+on:
+  pull_request:
+    paths:
+      - "src/frontend/**"
+      - ".github/workflows/lighthouse-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/frontend/**"
+      - ".github/workflows/lighthouse-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: lighthouse-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    name: Lighthouse (mobile baseline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: src/frontend
+        run: npm ci
+
+      - name: Install Chromium for Lighthouse
+        working-directory: src/frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Locate Chromium
+        shell: bash
+        run: |
+          CHROME_PATH="$(find "$HOME/.cache/ms-playwright" -type f -name chrome -print -quit)"
+          test -n "$CHROME_PATH"
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
+
+      - name: Run Lighthouse CI
+        id: lhci
+        working-directory: src/frontend
+        run: npx --yes @lhci/cli@0.16.1 autorun --config=lighthouserc.js
+
+      - name: Upload Lighthouse HTML and JSON reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: src/frontend/.lighthouseci/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish Lighthouse scorecard to PR
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        env:
+          LHCI_OUTCOME: ${{ steps.lhci.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'src/frontend/.lighthouseci';
+            const marker = '<!-- lighthouse-ci-scorecard -->';
+            const files = fs.existsSync(path)
+              ? fs.readdirSync(path).filter(name => /^lhr-.*\\.json$/.test(name))
+              : [];
+            const reports = files.map(name => JSON.parse(fs.readFileSync(`${path}/${name}`, 'utf8')));
+            const median = values => {
+              const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+              if (!sorted.length) return null;
+              const mid = Math.floor(sorted.length / 2);
+              return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            };
+            const categories = [
+              ['performance', 'Performance'],
+              ['accessibility', 'Accessibility'],
+              ['best-practices', 'Best Practices'],
+              ['seo', 'SEO'],
+            ];
+            const scoreRows = categories.map(([id, label]) => {
+              const score = median(reports.map(report => report.categories?.[id]?.score * 100));
+              return { id, label, score };
+            });
+            const lines = [
+              marker,
+              '## Google Lighthouse — UI audit',
+              '',
+              `- Commit: \`${context.sha.slice(0, 7)}\``,
+              `- Runs collected: **${reports.length}** (median score)`,
+              `- Lighthouse CI: **${process.env.LHCI_OUTCOME || 'unknown'}**`,
+              '',
+              '| Category | Score |',
+              '|---|---:|',
+              ...scoreRows.map(row => `|${row.label}|${row.score === null ? 'N/A' : `${Math.round(row.score)}/100`}|`),
+              '',
+              '> Baseline only: scores are informational and do not fail CI based on score thresholds. Reports are retained as a private GitHub Actions artifact; no Lighthouse Server or public report storage is used.',
+            ];
+            if (reports.length) {
+              const findings = new Map();
+              for (const report of reports) {
+                for (const [id, audit] of Object.entries(report.audits || {})) {
+                  if (audit.score !== null && audit.score < 1 &&
+                      audit.scoreDisplayMode !== 'notApplicable' &&
+                      (audit.details?.type === 'opportunity' || audit.details?.type === 'table')) {
+                    if (!findings.has(id)) findings.set(id, audit);
+                  }
+                }
+              }
+              const top = [...findings.values()].slice(0, 8);
+              if (top.length) {
+                lines.push('', '### Findings to inspect');
+                for (const audit of top) {
+                  const title = String(audit.title || audit.id).replace(/[|\r\n]/g, ' ').slice(0, 140);
+                  const detail = String(audit.displayValue || '').replace(/[|\r\n]/g, ' ').slice(0, 120);
+                  lines.push(`- **${title}** — ${detail}`);
+                }
+              }
+            } else {
+              lines.push('', '⚠️ No Lighthouse JSON report was produced. Inspect the workflow log; do not treat this run as a score.');
+            }
+            const body = lines.join('\n');
+            await core.summary.addRaw(body.replace(marker, ''), true).write();
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find(comment =>
+              comment.user?.type === 'Bot' && comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number,
+                body,
+              });
+            }
