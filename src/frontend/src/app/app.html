@@ -693,7 +693,7 @@
                       } @else {
                         <span>{{ language() === 'th' ? 'ผลนี้เป็น CONDITIONAL เท่านั้น ยังต้องตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้งจริงก่อนสร้าง Approval' : 'This result is CONDITIONAL only. The downloaded installer's Authenticode signature must still be verified before approval evidence can be created.' }}</span>
                       }
-                      @for (limitation of candidate.limitations; track limitation) {
+                      @for (limitation of candidate.limitations; track $index) {
                         <small>{{ limitationLabel(limitation) }}</small>
                       }
                     </div>
