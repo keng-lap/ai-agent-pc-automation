@@ -198,57 +198,13 @@
     </div>
 
     @if (conversationNotice()) {
-      <p class="conversation-notice" role="status">{{ conversationNotice() }}</p>
+      <div class="conversation-notice session-recovery-banner" role="alert" aria-live="assertive">
+        <span>{{ conversationNotice() }}</span>
+        <button type="button" class="session-recovery-action" [disabled]="clearing()" (click)="startNewChat()">
+          {{ language() === 'th' ? 'เริ่มแชตใหม่' : 'Start new chat' }}
+        </button>
+      </div>
     }
-    @if (recentInstallJobs().length > 0) {
-      <details class="chat-install-status">
-        <summary class="chat-install-status-summary" aria-label="{{ language() === 'th' ? 'เปิดรายละเอียดงานติดตั้งล่าสุด' : 'Expand recent installation status' }}">
-          <span class="chat-install-status-title">{{ language() === 'th' ? 'งานติดตั้งล่าสุด' : 'Recent installs' }}</span>
-          <span class="chat-install-status-summary-counts">
-            @if (recentInstallSummary().failed > 0) {
-              <span class="install-count-badge install-count-badge--failed">{{ language() === 'th' ? 'ล้มเหลว' : 'Failed' }} {{ recentInstallSummary().failed }}</span>
-            }
-            @if (recentInstallSummary().succeeded > 0) {
-              <span class="install-count-badge install-count-badge--success">{{ language() === 'th' ? 'สำเร็จ' : 'Succeeded' }} {{ recentInstallSummary().succeeded }}</span>
-            }
-            @if (recentInstallSummary().active > 0) {
-              <span class="install-count-badge install-count-badge--active">{{ language() === 'th' ? 'กำลังทำงาน' : 'In progress' }} {{ recentInstallSummary().active }}</span>
-            }
-          </span>
-          <span class="chat-install-status-expand">{{ language() === 'th' ? 'ดูรายการ' : 'View list' }}</span>
-        </summary>
-        <div class="chat-install-status-content">
-          @for (job of recentInstallJobs(); track job.reservation_id) {
-            <div class="chat-install-status-item">
-              <div class="chat-install-status-row">
-                <span class="chat-install-package"><strong>{{ job.package_name }} {{ job.version }}</strong><small>{{ job.package_id }}</small></span>
-                <span class="chat-install-status-actions">
-                  <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
-                  @if ((job.state === 'FAILED' || job.state === 'UNKNOWN') && job.result_code) {
-                    <span class="install-failure-hint">{{ installJobFailureHint(job.result_code) }}</span>
-                  }
-                  @if (job.result_code) {
-                    <details class="chat-install-result">
-                      <summary>{{ language() === 'th' ? 'ดูรายละเอียดผลลัพธ์' : 'Result details' }}</summary>
-                      <code>{{ job.result_code }}</code>
-                    </details>
-                  }
-                </span>
-              </div>
-            </div>
-          }
-          <div class="chat-install-status-footer">
-            @if (installJobStatusUnavailable()) {
-              <small role="status">{{ language() === 'th' ? 'อัปเดตสถานะไม่ได้ · กำลังลองใหม่' : 'Status refresh unavailable · retrying.' }}</small>
-            }
-            <button type="button" class="new-chat-button" (click)="setActiveView('jobs')">
-              {{ language() === 'th' ? 'เปิด Job Monitor' : 'Open Job Monitor' }}
-            </button>
-          </div>
-        </div>
-      </details>
-    }
-
     <div #messageLog class="message-log" role="log" aria-live="polite" aria-relevant="additions text" [attr.aria-label]="language() === 'th' ? 'ข้อความสนทนา' : 'Conversation messages'">
       @if (entries().length === 0) {
         <div class="empty-state">
@@ -554,7 +510,7 @@
                       <h3>{{ language() === 'th' ? 'ค้นหาซอฟต์แวร์จากหลายแหล่ง' : 'Multi-source software search' }}</h3>
                     </div>
                     <span class="status-pill installer-status--pending">
-                      {{ discovery.status === 'matches' ? (language() === 'th' ? 'พบ Candidate' : 'Candidates found') : discovery.status === 'not_found' ? (language() === 'th' ? 'ไม่พบรายการ' : 'No candidates') : discovery.status === 'searching' ? (language() === 'th' ? 'กำลังค้นหา' : 'Searching') : discovery.status === 'source_mismatch' ? 'SOURCE MISMATCH' : discovery.status === 'source_check_unavailable' ? 'SOURCE CHECK UNAVAILABLE' : discovery.status === 'conditional' ? 'CONDITIONAL' : discovery.status === 'error' ? (language() === 'th' ? 'ตรวจสอบไม่สำเร็จ' : 'Check failed') : (language() === 'th' ? 'กำลังตรวจสอบ' : 'Checking') }}
+                      {{ discovery.status === 'matches' ? (language() === 'th' ? 'พบ Candidate' : 'Candidates found') : discovery.status === 'not_found' ? (language() === 'th' ? 'ไม่พบรายการ' : 'No candidates') : discovery.status === 'searching' ? (language() === 'th' ? 'กำลังค้นหา' : 'Searching') : discovery.status === 'source_mismatch' ? 'SOURCE MISMATCH' : discovery.status === 'source_check_unavailable' ? 'SOURCE CHECK UNAVAILABLE' : discovery.status === 'conditional' ? 'CONDITIONAL · MANIFEST' : discovery.status === 'error' ? (language() === 'th' ? 'ตรวจสอบไม่สำเร็จ' : 'Check failed') : (language() === 'th' ? 'กำลังตรวจสอบ' : 'Checking') }}
                     </span>
                   </div>
                   <p class="detail-meta">{{ language() === 'th' ? 'คำค้น' : 'Search query' }}: {{ discovery.query }}</p>
@@ -665,50 +621,82 @@
                     <p class="detail-meta" role="status">{{ language() === 'th' ? 'กำลังตรวจสอบ Manifest ของเวอร์ชันที่เลือก...' : 'Verifying the selected version manifest...' }}</p>
                   }
                   @if ((discovery.status === 'conditional' || discovery.status === 'source_mismatch' || discovery.status === 'source_check_unavailable') && discovery.result?.candidate; as candidate) {
-                    <div class="detail-heading">{{ language() === 'th' ? 'รายละเอียดจาก Manifest' : 'Manifest details' }}</div>
-                    <div class="program-review">
-                      <strong>{{ candidate.package_name }}</strong>
-                      <span>Package ID: {{ candidate.package_id }}</span>
-                      <span>Publisher: {{ candidate.publisher }}</span>
-                      <span>Version: {{ candidate.version }}</span>
-                      <span>Architecture: {{ candidate.architecture }}</span>
-                      <span>Install scope: {{ candidate.scope }}</span>
-                      <span>Installer type: {{ candidate.installer_type }}</span>
-                      <span>Installer domain: {{ candidate.installer_domain }}</span>
-                      <span>Publisher verification: {{ candidate.publisher_verification }}</span>
-                      @if (candidate.official_version) {
-                        <span>Official release version: {{ candidate.official_version }}</span>
-                      }
-                      @if (candidate.official_asset_sha256) {
-                        <span>Official release SHA-256: {{ candidate.official_asset_sha256 }}</span>
-                      }
-                      @if (candidate.official_release_url) {
-                        <a [href]="candidate.official_release_url" target="_blank" rel="noopener noreferrer">{{ language() === 'th' ? 'เปิด Official Release' : 'Open official release' }}</a>
-                      }
-                      <span>Installer SHA-256: {{ candidate.installer_sha256 }}</span>
-                      <span>Manifest SHA-256: {{ candidate.manifest_sha256 }}</span>
-                      <span>Repository commit: {{ candidate.repository_commit }}</span>
-                      <a [href]="candidate.manifest_source_url" target="_blank" rel="noopener noreferrer">{{ language() === 'th' ? 'เปิด Manifest ต้นทาง' : 'Open source manifest' }}</a>
-                    </div>
-                    @if (discovery.result?.available_scopes?.length) {
-                      <div class="software-version-list" aria-label="Installer scope selection">
-                        @for (scope of discovery.result.available_scopes; track scope) {
-                          <button class="software-version" type="button" [disabled]="planning() || scope === candidate.scope"
-                            [attr.aria-pressed]="scope === candidate.scope"
-                            (click)="selectSoftwareScope(entry.id, scope)">
-                            <strong>{{ scope === 'user' ? 'User Scope' : 'Machine Scope' }}</strong>
-                            <small>{{ scope === candidate.scope ? (language() === 'th' ? 'กำลังเลือกอยู่' : 'Selected') : (language() === 'th' ? 'เลือกขอบเขตนี้' : 'Select this scope') }}</small>
-                          </button>
-                        }
+                    <section class="install-decision-card" aria-label="Install decision summary">
+                      <div class="install-decision-main">
+                        <strong>{{ candidate.package_name }}</strong>
+                        <span class="install-package-id">{{ candidate.package_id }}</span>
+                        <div class="install-decision-facts">
+                          <span><small>{{ language() === 'th' ? 'เวอร์ชัน' : 'Version' }}</small>{{ candidate.version }}</span>
+                          <span><small>Publisher</small>{{ candidate.publisher }} <small>({{ language() === 'th' ? 'ข้อมูลจาก Manifest · ไม่ได้ตรวจยืนยันผู้เผยแพร่' : 'Manifest metadata · not independently verified' }})</small></span>
+                          <span><small>{{ language() === 'th' ? 'ขอบเขต' : 'Scope' }}</small>{{ candidate.scope === 'user' ? 'User' : 'Machine' }}</span>
+                          <span><small>{{ language() === 'th' ? 'สถาปัตยกรรม' : 'Architecture' }}</small>{{ candidate.architecture }}</span>
+                        </div>
+                      </div>
+                      <span class="install-decision-status">{{ discovery.proposal || discovery.approvalChallenge
+                        ? (language() === 'th' ? 'ตรวจ Installer Integrity แล้ว' : 'Installer integrity verified')
+                        : (language() === 'th' ? 'CONDITIONAL · Manifest ผ่านแล้ว' : 'CONDITIONAL · Manifest checked') }}</span>
+                    </section>
+                    @if (discovery.status === 'conditional') {
+                      <div class="install-integrity-explainer" role="status">
+                        <strong>{{ discovery.proposal || discovery.approvalChallenge
+                          ? (language() === 'th' ? 'ผ่านการตรวจ Manifest และ Installer Integrity แล้ว' : 'Manifest and installer integrity checks passed')
+                          : (language() === 'th' ? 'ผ่านการตรวจ Manifest แล้ว · รอตรวจไฟล์ติดตั้งก่อนอนุมัติ' : 'Manifest checked · installer integrity verification is still required') }}</strong>
+                        <span>{{ discovery.proposal || discovery.approvalChallenge
+                          ? (language() === 'th' ? 'Backend ตรวจ SHA-256 และ Authenticode signature integrity ของไฟล์ติดตั้งแล้ว · ไม่ได้ตรวจยืนยันตัวตน Publisher' : 'Backend verified installer SHA-256 and Authenticode signature integrity · Publisher identity was not verified.')
+                          : (language() === 'th' ? 'สถานะ CONDITIONAL ยังไม่ใช่การอนุญาตติดตั้ง ต้องตรวจ SHA-256 และ Authenticode signature integrity ของไฟล์จริงก่อนสร้าง Approval' : 'CONDITIONAL is not install authorization. The actual installer SHA-256 and Authenticode signature integrity must pass before approval can be created.') }}</span>
                       </div>
                     }
+                    @if (discovery.status !== 'source_mismatch' && discovery.status !== 'source_check_unavailable') {
+                      @if (discovery.result?.available_scopes?.length) {
+                        <div class="software-version-list scope-segmented-control" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกขอบเขตการติดตั้ง' : 'Choose installation scope'">
+                          @for (scope of discovery.result.available_scopes; track scope) {
+                            <button class="software-version scope-pill" type="button" [disabled]="planning() || scope === candidate.scope"
+                              [attr.aria-pressed]="scope === candidate.scope"
+                              (click)="selectSoftwareScope(entry.id, scope)">
+                              {{ scope === 'user' ? 'User Scope' : 'Machine Scope' }}
+                              <small>{{ scope === candidate.scope ? (language() === 'th' ? 'เลือกอยู่' : 'Selected') : (language() === 'th' ? 'เลือก' : 'Select') }}</small>
+                            </button>
+                          }
+                        </div>
+                      }
+                    }
+                    <details class="installer-technical-details">
+                      <summary>{{ language() === 'th' ? 'ดูรายละเอียดทางเทคนิคเพิ่มเติม' : 'View technical details' }}</summary>
+                      <div class="program-review">
+                        <span>Installer type: {{ candidate.installer_type }}</span>
+                        <span>Installer domain: {{ candidate.installer_domain }}</span>
+                        @if (candidate.official_version) { <span>Official release version: {{ candidate.official_version }}</span> }
+                        @if (candidate.official_asset_sha256) { <span>Official release SHA-256: {{ candidate.official_asset_sha256 }}</span> }
+                        @if (candidate.official_release_url) {
+                          <a [href]="candidate.official_release_url" target="_blank" rel="noopener noreferrer">{{ language() === 'th' ? 'เปิด Official Release' : 'Open official release' }}</a>
+                        }
+                        @if (discovery.approvalChallenge; as verified) {
+                          <span>{{ language() === 'th' ? 'Installer SHA-256 ที่ตรวจแล้ว' : 'Verified installer SHA-256' }}: {{ shortHash(verified.installer_sha256) }}
+                            <button type="button" class="copy-hash-button" [attr.aria-label]="language() === 'th' ? 'คัดลอก Installer SHA-256' : 'Copy installer SHA-256'" (click)="copyHash(verified.installer_sha256)">{{ copiedHash() === verified.installer_sha256 ? (language() === 'th' ? 'คัดลอกแล้ว' : 'Copied') : 'Copy' }}</button>
+                          </span>
+                          <span>{{ language() === 'th' ? 'แหล่ง Installer' : 'Installer source' }}: {{ verified.installer_url }}</span>
+                          <span>{{ language() === 'th' ? 'แหล่ง Manifest' : 'Manifest source' }}: {{ verified.manifest_source_url }}</span>
+                          @if (verified.installer_silent_switch) { <span>Manifest silent switch: {{ verified.installer_silent_switch }}</span> }
+                        } @else {
+                          <span>{{ language() === 'th' ? 'Installer SHA-256 จาก Manifest' : 'Manifest installer SHA-256' }}: {{ shortHash(candidate.installer_sha256) }}
+                            <button type="button" class="copy-hash-button" [attr.aria-label]="language() === 'th' ? 'คัดลอก Installer SHA-256' : 'Copy installer SHA-256'" (click)="copyHash(candidate.installer_sha256)">{{ copiedHash() === candidate.installer_sha256 ? (language() === 'th' ? 'คัดลอกแล้ว' : 'Copied') : 'Copy' }}</button>
+                          </span>
+                          <span>{{ language() === 'th' ? 'แหล่ง Installer' : 'Installer source' }}: {{ candidate.installer_url }}</span>
+                        }
+                        <span>Manifest SHA-256: {{ shortHash(candidate.manifest_sha256) }}
+                          <button type="button" class="copy-hash-button" [attr.aria-label]="language() === 'th' ? 'คัดลอก Manifest SHA-256' : 'Copy manifest SHA-256'" (click)="copyHash(candidate.manifest_sha256)">{{ copiedHash() === candidate.manifest_sha256 ? (language() === 'th' ? 'คัดลอกแล้ว' : 'Copied') : 'Copy' }}</button>
+                        </span>
+                        <span>Repository commit: {{ candidate.repository_commit }}</span>
+                        <a [href]="candidate.manifest_source_url" target="_blank" rel="noopener noreferrer">{{ language() === 'th' ? 'เปิด Manifest ต้นทาง' : 'Open source manifest' }}</a>
+                      </div>
+                    </details>
                     <div class="tool-preview installer-actions--blocked" role="status">
                       @if (discovery.status === 'source_mismatch') {
                         <strong>{{ language() === 'th' ? 'บล็อก: Manifest ไม่ตรงกับ Release ทางการ' : 'Blocked: manifest does not match the official release' }}</strong>
                       } @else if (discovery.status === 'source_check_unavailable') {
                         <strong>{{ language() === 'th' ? 'บล็อก: ตรวจสอบ Release ทางการไม่ได้' : 'Blocked: official release could not be checked' }}</strong>
                       } @else {
-                        <strong>{{ language() === 'th' ? 'ยังไม่ใช่หลักฐานอนุญาตติดตั้ง' : 'Not installation authorization evidence' }}</strong>
+                        <strong>{{ language() === 'th' ? 'รอตรวจ Installer Integrity ก่อนอนุมัติ' : 'Awaiting installer integrity verification' }}</strong>
                       }
                       @if (discovery.status === 'source_mismatch') {
                         <span>{{ language() === 'th' ? 'เวอร์ชันจาก WinGet ไม่พบ Release ทางการที่ตรงกัน จึงห้ามนำรายการนี้ไปอนุมัติหรือติดตั้ง' : 'The WinGet manifest version has no matching official vendor release. This candidate must not be approved or installed.' }}</span>
@@ -740,14 +728,7 @@
                           </button>
                         }
                         @if (discovery.proposal) {
-                          <div class="program-review">
-                            <strong>{{ discovery.proposal.package_name }}</strong>
-                            <span>Package ID: {{ discovery.proposal.package_id }}</span>
-                            <span>Publisher: {{ discovery.proposal.publisher }}</span>
-                            <span>Version: {{ discovery.proposal.version }}</span>
-                            <span>{{ language() === 'th' ? 'ขอบเขต' : 'Scope' }}: {{ discovery.proposal.scope }}</span>
-                            <span>{{ language() === 'th' ? 'ข้อเสนอหมดอายุ' : 'Proposal expires' }}: {{ discovery.proposal.expires_at }}</span>
-                          </div>
+                          <p class="detail-meta">{{ language() === 'th' ? 'ข้อเสนอหมดอายุ' : 'Proposal expires' }}: {{ discovery.proposal.expires_at }}</p>
                           @if (discovery.proposalStatus === 'queued') {
                             <div role="status">
                               <strong>{{ language() === 'th' ? 'อนุมัติแล้วและเข้าคิวติดตั้งจริง' : 'Approved and queued for real installation' }}</strong>
@@ -773,19 +754,6 @@
                               {{ language() === 'th' ? 'ตรวจสอบ Reservation อีกครั้ง' : 'Retry reservation recovery' }}
                             </button>
                           } @else if (discovery.approvalChallenge && !discovery.reservationRecoveryPending && discovery.readiness?.real_install_enabled === true) {
-                            <div class="program-review" aria-label="Verified installer approval evidence">
-                              <strong>{{ language() === "th" ? "หลักฐานไฟล์ติดตั้งที่ตรวจสอบแล้ว" : "Verified installer evidence" }}</strong>
-                              <span>Package ID: {{ discovery.approvalChallenge.package_id }}</span>
-                              <span>Publisher: {{ discovery.approvalChallenge.publisher }}</span>
-                              <span>Version: {{ discovery.approvalChallenge.version }} · {{ discovery.approvalChallenge.architecture }}</span>
-                              <span>{{ language() === "th" ? "ขอบเขต" : "Scope" }}: {{ discovery.approvalChallenge.scope }} · {{ discovery.approvalChallenge.installer_type }}</span>
-                              <span>{{ language() === "th" ? "แหล่งไฟล์" : "Installer source" }}: {{ discovery.approvalChallenge.installer_url }}</span>
-                              <span>SHA-256: {{ discovery.approvalChallenge.installer_sha256 }}</span>
-                              <span>{{ language() === "th" ? "แหล่ง Manifest" : "Manifest source" }}: {{ discovery.approvalChallenge.manifest_source_url }}</span>
-                              @if (discovery.approvalChallenge.installer_silent_switch) {
-                                <span>{{ language() === "th" ? "คำสั่ง Silent จาก Manifest" : "Manifest silent switch" }}: {{ discovery.approvalChallenge.installer_silent_switch }}</span>
-                              }
-                            </div>
                             <label [for]="'install-totp-' + entry.id">{{ language() === 'th' ? 'รหัส Authenticator 6 หลัก' : 'Six-digit authenticator code' }}</label>
                             <input [id]="'install-totp-' + entry.id" inputmode="numeric" autocomplete="one-time-code" maxlength="6" [value]="discovery.totpCode ?? ''" (input)="onSoftwareProposalTotpInput(entry.id, $event)" />
                             <button class="send-button" type="button" [disabled]="planning() || (discovery.totpCode ?? '').length !== 6" (click)="confirmSoftwareInstall(entry.id)">
@@ -831,6 +799,55 @@
         </div>
       }
     </div>
+
+    @if (recentInstallJobs().length > 0) {
+      <details class="chat-install-status">
+        <summary class="chat-install-status-summary" aria-label="{{ language() === 'th' ? 'เปิดรายละเอียดงานติดตั้งล่าสุด' : 'Expand recent installation status' }}">
+          <span class="chat-install-status-title">{{ language() === 'th' ? 'งานติดตั้งล่าสุด' : 'Recent installs' }}</span>
+          <span class="chat-install-status-summary-counts">
+            @if (recentInstallSummary().failed > 0) {
+              <span class="install-count-badge install-count-badge--failed">{{ language() === 'th' ? 'ล้มเหลว' : 'Failed' }} {{ recentInstallSummary().failed }}</span>
+            }
+            @if (recentInstallSummary().succeeded > 0) {
+              <span class="install-count-badge install-count-badge--success">{{ language() === 'th' ? 'สำเร็จ' : 'Succeeded' }} {{ recentInstallSummary().succeeded }}</span>
+            }
+            @if (recentInstallSummary().active > 0) {
+              <span class="install-count-badge install-count-badge--active">{{ language() === 'th' ? 'กำลังทำงาน' : 'In progress' }} {{ recentInstallSummary().active }}</span>
+            }
+          </span>
+          <span class="chat-install-status-expand">{{ language() === 'th' ? 'ดูรายการ' : 'View list' }}</span>
+        </summary>
+        <div class="chat-install-status-content">
+          @for (job of recentInstallJobs(); track job.reservation_id) {
+            <div class="chat-install-status-item">
+              <div class="chat-install-status-row">
+                <span class="chat-install-package"><strong>{{ job.package_name }} {{ job.version }}</strong><small>{{ job.package_id }}</small></span>
+                <span class="chat-install-status-actions">
+                  <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
+                  @if ((job.state === 'FAILED' || job.state === 'UNKNOWN') && job.result_code) {
+                    <span class="install-failure-hint">{{ installJobFailureHint(job.result_code) }}</span>
+                  }
+                  @if (job.result_code) {
+                    <details class="chat-install-result">
+                      <summary>{{ language() === 'th' ? 'ดูรายละเอียดผลลัพธ์' : 'Result details' }}</summary>
+                      <code>{{ job.result_code }}</code>
+                    </details>
+                  }
+                </span>
+              </div>
+            </div>
+          }
+          <div class="chat-install-status-footer">
+            @if (installJobStatusUnavailable()) {
+              <small role="status">{{ language() === 'th' ? 'อัปเดตสถานะไม่ได้ · กำลังลองใหม่' : 'Status refresh unavailable · retrying.' }}</small>
+            }
+            <button type="button" class="new-chat-button" (click)="setActiveView('jobs')">
+              {{ language() === 'th' ? 'เปิด Job Monitor' : 'Open Job Monitor' }}
+            </button>
+          </div>
+        </div>
+      </details>
+    }
 
     <form class="composer" (submit)="onSubmit($event)">
       <label for="message-input">{{ language() === 'th' ? 'ข้อความของคุณ' : 'Your message' }}</label>
