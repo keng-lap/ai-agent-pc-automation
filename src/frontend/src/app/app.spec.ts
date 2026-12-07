@@ -1120,7 +1120,7 @@ describe('App chat UI (T-202)', () => {
     await render();
     await openProviderSettings();
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
-    buttons.find((button) => button.textContent?.includes('ทดสอบ Model ที่เลือก'))?.click();
+    buttons.find((button) => button.textContent?.trim() === 'ทดสอบ')?.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('โควตา Gemini เต็มหรือเกินขีดจำกัด');
   });
@@ -2136,6 +2136,12 @@ describe('Structured Agent response (T-404)', () => {
 
     const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
     settingsLink.click();
+    fixture.detectChanges();
+    expect(view.querySelector('#gemini-model')).toBeNull();
+    const openSettingsButton = Array.from(view.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'ตั้งค่า Gemini') as HTMLButtonElement;
+    expect(openSettingsButton).not.toBeNull();
+    openSettingsButton.click();
     fixture.detectChanges();
     expect(view.querySelector('#gemini-model')).not.toBeNull();
     expect(view.querySelector('#gemini-key')).not.toBeNull();

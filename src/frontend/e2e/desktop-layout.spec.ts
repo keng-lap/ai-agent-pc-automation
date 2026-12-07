@@ -148,3 +148,112 @@ for (const theme of visualThemes) {
     }
   });
 }
+
+
+test('workspace shell adapts at medium and compact widths without clipping the conversation', async ({ page }) => {
+  for (const viewport of [
+    { width: 1121, height: 800, railWidth: 224 },
+    { width: 1024, height: 768, railWidth: 204 },
+    { width: 820, height: 900, railWidth: null },
+    { width: 390, height: 844, railWidth: null },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/');
+    const layout = await page.evaluate(() => {
+      const rail = document.querySelector<HTMLElement>('.side-rail');
+      const main = document.querySelector<HTMLElement>('.main-column');
+      const workspace = document.querySelector<HTMLElement>('.workspace-grid');
+      workspace?.classList.remove('workspace-grid--focused');
+      const controlPanel = document.createElement('aside');
+      controlPanel.className = 'settings-stack';
+      workspace?.prepend(controlPanel);
+      return {
+        workspaceColumns: workspace ? getComputedStyle(workspace).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        conversationWidth: workspace?.querySelector<HTMLElement>('.workspace-card')?.getBoundingClientRect().width ?? 0,
+        controlWidth: workspace?.querySelector<HTMLElement>('.settings-stack')?.getBoundingClientRect().width ?? 0,
+        railWidth: rail?.getBoundingClientRect().width ?? null,
+        mainWidth: main?.getBoundingClientRect().width ?? 0,
+        workspaceWidth: workspace?.getBoundingClientRect().width ?? 0,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+    expect(layout.mainWidth).toBeGreaterThan(0);
+    expect(layout.workspaceWidth).toBeGreaterThan(0);
+    expect(layout.workspaceColumns).toBe(viewport.width > 820 ? 2 : 1);
+    if (viewport.width > 820) expect(layout.conversationWidth).toBeGreaterThan(layout.controlWidth);
+    if (viewport.railWidth !== null) {
+      expect(layout.railWidth).toBe(viewport.railWidth);
+    }
+  }
+});
+
+
+test('authenticated workspace controls and Gemini settings render at supported widths', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true,
+      authenticated: true,
+      authenticator_enrolled: true,
+      authenticator_storage_available: true,
+    }),
+  }));
+  await page.route('**/api/diagnostics', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: false, storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics/publish/status', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'idle' }),
+  }));
+  await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: false, available: true }),
+  }));
+  await page.route('**/api/settings/gemini', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ configured: false, model: 'gemini-3.1-flash-lite', models: ['gemini-3.1-flash-lite'] }),
+  }));
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 820, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/');
+    await expect(page.locator('app-bundle-execution-settings .execution-settings')).toBeVisible();
+    const columns = await page.locator('.workspace-grid').evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.split(' ').filter(Boolean).length);
+    expect(columns).toBe(viewport.width > 820 ? 2 : 1);
+    await expect(page.getByRole('switch', { name: 'เปิดหรือปิดการติดตั้งจริงของ Bundle' })).toBeVisible();
+    await page.screenshot({
+      path: `test-results/ui-review/workspace-controls-${viewport.width}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+
+  await page.getByRole('link', { name: /ตั้งค่า Gemini/ }).click();
+  await expect(page.locator('#provider-settings .settings-summary')).toBeVisible();
+  await expect(page.getByText('ยังไม่ตั้งค่า')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ตั้งค่า Gemini' })).toBeVisible();
+  await expect(page.getByLabel('Gemini Model')).toHaveCount(0);
+  await page.getByRole('button', { name: 'ตั้งค่า Gemini' }).click();
+  await expect(page.getByLabel('Gemini Model')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'บันทึก Model และ Key' })).toBeVisible();
+  await expect(page.locator('.settings-help')).not.toHaveAttribute('open', '');
+  await page.screenshot({
+    path: 'test-results/ui-review/gemini-settings-390.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
+});

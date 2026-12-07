@@ -50,17 +50,32 @@
             </div>
             <b [class]="'status ' + installStateClass(job.state)">{{ installStateLabel(job.state) }}</b>
           </header>
-          <div class="jm-install-meta">
-            <span>Plan: {{ job.plan_id }}</span>
-            <span>Reservation: {{ job.reservation_id }}</span>
-            <span>{{ isThai() ? 'อัปเดตล่าสุด' : 'Last update' }}: {{ formatTime(job.updated_at) }}</span>
-            @if (job.result_code) {
-              <div class="jm-result-code">
-                <span>{{ isThai() ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
-                <code>{{ job.result_code }}</code>
-              </div>
-            }
-          </div>
+          <details class="jm-install-details">
+            <summary>{{ isThai() ? 'ดูรายละเอียดงาน' : 'View job details' }}</summary>
+            <div class="jm-install-meta">
+              <span>Plan: {{ job.plan_id }}</span>
+              <span>Reservation: {{ job.reservation_id }}</span>
+              <span>{{ isThai() ? 'อัปเดตล่าสุด' : 'Last update' }}: {{ formatTime(job.updated_at) }}</span>
+              @if (job.result_code) {
+                <div class="jm-result-code">
+                  <span>{{ isThai() ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
+                  <code>{{ job.result_code }}</code>
+                </div>
+              }
+            </div>
+            <ol class="jm-install-events">
+              @for (event of job.events; track event.sequence) {
+                <li>
+                  <time>{{ formatTime(event.occurred_at) }}</time>
+                  <span>{{ installStateLabel(event.state) }}</span>
+                  @if (event.result_code) { <code>{{ event.result_code }}</code> }
+                  <small>{{ event.outcome }}</small>
+                </li>
+              } @empty {
+                <li>{{ isThai() ? 'ยังไม่มีเหตุการณ์เพิ่มเติม' : 'No additional lifecycle events recorded.' }}</li>
+              }
+            </ol>
+          </details>
           @if (job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED' || job.state === 'SUCCEEDED') {
             <aside class="jm-next-action jm-next-action--compact"
               [class.jm-next-action--warning]="job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED'"
@@ -102,18 +117,7 @@
               </div>
             }
           }
-          <ol class="jm-install-events">
-            @for (event of job.events; track event.sequence) {
-              <li>
-                <time>{{ formatTime(event.occurred_at) }}</time>
-                <span>{{ installStateLabel(event.state) }}</span>
-                @if (event.result_code) { <code>{{ event.result_code }}</code> }
-                <small>{{ event.outcome }}</small>
-              </li>
-            } @empty {
-              <li>{{ isThai() ? 'ยังไม่มีเหตุการณ์เพิ่มเติม' : 'No additional lifecycle events recorded.' }}</li>
-            }
-          </ol>
+
         </article>
       }
     }

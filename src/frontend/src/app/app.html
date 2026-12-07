@@ -200,29 +200,42 @@
       <p class="conversation-notice" role="status">{{ conversationNotice() }}</p>
     }
     @if (recentInstallJobs().length > 0) {
-      <section class="chat-install-status" aria-label="{{ language() === 'th' ? 'สถานะงานติดตั้งล่าสุด' : 'Recent installation status' }}" aria-live="polite">
-        <div class="chat-install-status-heading">
-          <strong>{{ language() === 'th' ? 'สถานะงานติดตั้ง' : 'Installation status' }}</strong>
-          <button type="button" class="new-chat-button" (click)="setActiveView('jobs')">
-            {{ language() === 'th' ? 'ดูงานทั้งหมด' : 'View all jobs' }}
-          </button>
-        </div>
-        @for (job of recentInstallJobs(); track job.reservation_id) {
-          <div class="chat-install-status-row">
-            <span><strong>{{ job.package_name }} {{ job.version }}</strong><small>{{ job.package_id }}</small></span>
-            <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
-          </div>
-          @if (job.result_code) {
-            <div class="chat-install-result" aria-label="{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}">
-              <span>{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
-              <code>{{ job.result_code }}</code>
+      <details class="chat-install-status">
+        <summary class="chat-install-status-summary" aria-label="{{ language() === 'th' ? 'เปิดรายละเอียดสถานะงานติดตั้งล่าสุด' : 'Expand recent installation status' }}">
+          <span class="chat-install-status-title">{{ language() === 'th' ? 'งานติดตั้งล่าสุด' : 'Recent installs' }}</span>
+          <span class="chat-install-status-count">{{ recentInstallJobs().length }}</span>
+          <span class="chat-install-status-preview">
+            @for (job of recentInstallJobs().slice(0, 2); track job.reservation_id) {
+              <span>{{ job.package_name }} · {{ installJobStateLabel(job.state) }}</span>
+            }
+          </span>
+          <span class="chat-install-status-expand">{{ language() === 'th' ? 'ดูรายละเอียด' : 'Details' }}</span>
+        </summary>
+        <div class="chat-install-status-content">
+          @for (job of recentInstallJobs(); track job.reservation_id) {
+            <div class="chat-install-status-item">
+              <div class="chat-install-status-row">
+                <span><strong>{{ job.package_name }} {{ job.version }}</strong><small>{{ job.package_id }}</small></span>
+                <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
+              </div>
+              @if (job.result_code) {
+                <details class="chat-install-result">
+                  <summary>{{ language() === 'th' ? 'ดูรหัสผลลัพธ์' : 'View result code' }}</summary>
+                  <code>{{ job.result_code }}</code>
+                </details>
+              }
             </div>
           }
-        }
-        @if (installJobStatusUnavailable()) {
-          <small role="status">{{ language() === 'th' ? 'อัปเดตสถานะจาก Backend ไม่สำเร็จ กำลังลองใหม่' : 'Could not refresh backend status; retrying.' }}</small>
-        }
-      </section>
+          <div class="chat-install-status-footer">
+            @if (installJobStatusUnavailable()) {
+              <small role="status">{{ language() === 'th' ? 'อัปเดตสถานะไม่สำเร็จ กำลังลองใหม่' : 'Status refresh failed; retrying.' }}</small>
+            }
+            <button type="button" class="new-chat-button" (click)="setActiveView('jobs')">
+              {{ language() === 'th' ? 'ดูงานทั้งหมด' : 'View all jobs' }}
+            </button>
+          </div>
+        </div>
+      </details>
     }
 
     <div #messageLog class="message-log" role="log" aria-live="polite" aria-relevant="additions text" [attr.aria-label]="language() === 'th' ? 'ข้อความสนทนา' : 'Conversation messages'">
