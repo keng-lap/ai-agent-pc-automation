@@ -91,7 +91,8 @@ import { ChatApi } from './chat/chat-api';
 })
 export class GeminiSettingsComponent {
   private readonly api = inject(ChatApi);
-  protected readonly apiKey = signal('');\n  protected readonly expanded = signal(false);
+  protected readonly apiKey = signal('');
+  protected readonly expanded = signal(false);
   protected readonly configured = signal(false);
   protected readonly busy = signal(false);
   protected readonly message = signal('');
