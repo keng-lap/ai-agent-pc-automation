@@ -2114,7 +2114,7 @@ describe('Structured Agent response (T-404)', () => {
     expect(api.catalogCalls).toEqual([]);
     fixture.destroy();
   });
-  it('keeps Gemini configuration on its settings view and shows diagnostics status only once', async () => {
+  it('keeps Gemini settings separate and keeps idle diagnostics compact', async () => {
     localStorage.clear();
     sessionStorage.clear();
     const api = new FakeChatApi();
@@ -2132,18 +2132,13 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('#gemini-model')).toBeNull();
     expect(view.querySelector('#gemini-key')).toBeNull();
     expect(view.querySelector('#workspace')).not.toBeNull();
-    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(1);
+    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(0);
+    expect(view.querySelector('.rail-diagnostics-publish')).not.toBeNull();
     expect(view.querySelector('.topbar-auth-badge')?.textContent).toContain('MASTER USER');
     expect(view.querySelector('.auth-card')).toBeNull();
     expect(view.querySelector('.rail-diagnostics')).not.toBeNull();
     expect(view.querySelector('.topbar-language-group')).not.toBeNull();
     expect(view.querySelector('.topbar-theme-group')).not.toBeNull();
-
-    const dismissDiagnostics = view.querySelector('.diagnostics-dismiss-button') as HTMLButtonElement;
-    expect(dismissDiagnostics).not.toBeNull();
-    dismissDiagnostics.click();
-    fixture.detectChanges();
-    expect(view.querySelector('.diagnostics-status-banner')).toBeNull();
 
     const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
     settingsLink.click();
