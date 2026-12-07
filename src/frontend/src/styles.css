@@ -62,7 +62,7 @@ main.app-frame .content-stage .message-avatar--error{background:#b65e53}
 main.app-frame .content-stage .user-avatar{color:#285d50;background:#e5f0e9}
 main.app-frame .content-stage .message-bubble{border-radius:12px 12px 12px 4px}
 main.app-frame .content-stage .message-row--user .message-bubble{border-color:#326a58;border-radius:12px 12px 4px 12px;background:#326a58}
-main.app-frame .content-stage .composer{padding:18px 20px 20px;background:#fbfcfb}
+main.app-frame .content-stage .composer{padding:18px 20px 20px;background:var(--bg-surface-elevated)}
 main.app-frame .content-stage .composer textarea{border-radius:9px}
 main.app-frame .content-stage .composer textarea:focus{border-color:#6b9c83;box-shadow:0 0 0 3px #6b9c831c}
 main.app-frame .content-stage .send-button{border-radius:8px;background:#285d50}
@@ -724,30 +724,31 @@ app-job-monitor .jm-reconciliation-result small {
 }
 
 
-/* P6-614 — semantic theme system. The system preference is applied by App; an
-   explicit user choice is reflected on html[data-theme] and always wins. */
+/* P6-614 — semantic theme system. Desktop visual refinement follows NN/g:
+   restrained palette, clear hierarchy, purposeful accents, and balanced surfaces. */
 :root {
   color-scheme: light;
-  --bg-app: #edf2ef;
-  --bg-surface: #ffffff;
-  --bg-surface-elevated: #f5f8f6;
-  --bg-input: #ffffff;
-  --bg-sidebar: #193b35;
-  --bg-active: #e8f1ec;
-  --border-subtle: #dfe8e3;
-  --border-strong: #cbd9d2;
-  --text-primary: #1d302d;
-  --text-secondary: #58665f;
-  --text-muted: #687a72;
-  --text-disabled: #7b8982;
-  --action-primary: #285d50;
-  --action-primary-hover: #1d493e;
-  --action-secondary: #f5f8f6;
-  --action-secondary-text: #29463b;
-  --status-success: #16794f;
-  --status-warning: #8a5b13;
-  --status-error: #a33f3b;
-  --focus-ring: #477b65;
+  --bg-app: #E7E5DE;
+  --bg-canvas: #E2E0D9;
+  --bg-surface: #F3F1EB;
+  --bg-surface-elevated: #EBE9E2;
+  --bg-input: #F8F7F2;
+  --bg-sidebar: #203B35;
+  --bg-active: #E1EAE3;
+  --border-subtle: #D4D1C8;
+  --border-strong: #B8B5AA;
+  --text-primary: #26332F;
+  --text-secondary: #52615A;
+  --text-muted: #59675F;
+  --text-disabled: #66736D;
+  --action-primary: #285D50;
+  --action-primary-hover: #1D493E;
+  --action-secondary: #EAEDE7;
+  --action-secondary-text: #29463B;
+  --status-success: #16794F;
+  --status-warning: #8A5B13;
+  --status-error: #A33F3B;
+  --focus-ring: #356F5B;
   --ink: var(--text-primary);
   --muted: var(--text-secondary);
   --line: var(--border-subtle);
@@ -755,32 +756,31 @@ app-job-monitor .jm-reconciliation-result small {
   --surface: var(--bg-surface);
   --surface-raised: var(--bg-surface-elevated);
   --active: var(--bg-active);
-  --error-surface: #fff5f2;
+  --error-surface: #F8EAE6;
 }
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg-app: #0D1210;
-  --bg-surface: #161E1B;
-  --bg-surface-elevated: #1D2723;
-  --bg-input: #0B0F0E;
-  --bg-sidebar: #11221C;
-  --bg-active: #22302A;
-  --border-subtle: #24322C;
-  --border-strong: #354940;
-  --text-primary: #EDF2EF;
-  --text-secondary: #9EB0A8;
-  /* #5E7068 is reserved for non-essential decoration; this lighter value
-     keeps muted informational text above WCAG AA on the specified surfaces. */
-  --text-muted: #91A39A;
-  --text-disabled: #74857D;
-  --action-primary: #236B53;
-  --action-primary-hover: #2B8265;
-  --action-secondary: #1C2622;
-  --action-secondary-text: #D4E0DA;
-  --status-success: #34D399;
-  --status-warning: #FBBF24;
-  --status-error: #FDA4AF;
-  --focus-ring: #34D399;
+  --bg-app: #141B18;
+  --bg-canvas: #111815;
+  --bg-surface: #1C2622;
+  --bg-surface-elevated: #24312B;
+  --bg-input: #17211D;
+  --bg-sidebar: #101D19;
+  --bg-active: #2B3C33;
+  --border-subtle: #34463D;
+  --border-strong: #50665A;
+  --text-primary: #E8EEE9;
+  --text-secondary: #B5C2BA;
+  --text-muted: #A7B5AC;
+  --text-disabled: #87958C;
+  --action-primary: #34745B;
+  --action-primary-hover: #408568;
+  --action-secondary: #25322B;
+  --action-secondary-text: #D5E1D9;
+  --status-success: #65C995;
+  --status-warning: #E7B86A;
+  --status-error: #F0A19B;
+  --focus-ring: #83CDA6;
   --ink: var(--text-primary);
   --muted: var(--text-secondary);
   --line: var(--border-subtle);
@@ -788,7 +788,7 @@ html[data-theme="dark"] {
   --surface: var(--bg-surface);
   --surface-raised: var(--bg-surface-elevated);
   --active: var(--bg-active);
-  --error-surface: #2B1D1D;
+  --error-surface: #382522;
 }
 html, body { min-height: 100%; background: var(--bg-app); color: var(--text-primary); }
 body { background: var(--bg-app); color: var(--text-primary); }
@@ -1188,4 +1188,44 @@ app-workflow-builder .canvas-state { font-size: 12px; }
   app-job-monitor .jm-tabs button { font-size: 12px; }
   app-job-monitor .jm-run small { font-size: 12px; }
   app-job-monitor .jm-logs p { grid-template-columns: 58px 48px minmax(0,1fr); font-size: 12px; line-height: 1.5; }
+}
+
+
+/* Desktop visual refinement: surfaces are layered by tone, not by pure white. */
+main.app-frame .content-stage .chat-card,
+main.app-frame .content-stage .composer,
+app-gemini-settings .settings,
+app-setup-list .setup,
+app-setup-list .storage-panel,
+app-bundle-monitor .bundle-card,
+app-job-monitor .jm-card,
+app-job-monitor .jm-install-history,
+app-software-uninstall .uninstall-card,
+app-software-uninstall .inventory-panel,
+app-software-uninstall .proposal-panel {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+app-workflow-builder .node-library,
+app-workflow-builder .properties-panel,
+app-workflow-builder .canvas-panel,
+app-workflow-builder .builder-toolbar {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+app-workflow-builder .library-item,
+app-workflow-builder .workflow-node {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-strong);
+}
+app-workflow-builder .canvas-viewport {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--border-strong) .8px, transparent .8px);
+}
+app-workflow-builder .library-tip {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+}
+html[data-theme="dark"] app-workflow-builder .workflow-node {
+  box-shadow: 0 3px 12px #00000020;
 }
