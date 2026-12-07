@@ -116,21 +116,6 @@
         <span>{{ diagnosticsError() || diagnosticsPublishMessage() || (language() === 'th' ? 'ยังไม่มีสถานะการส่ง Log ในรอบนี้' : 'No log publishing activity in this session.') }}</span>
       </div>
       <div class="diagnostics-status-actions">
-        @if (diagnosticsPublishStatus() === 'failed') {
-          <button type="button" class="new-chat-button" [disabled]="diagnosticsPublishBusy()" (click)="publishDiagnostics()">
-            {{ language() === 'th' ? 'ลองส่งอีกครั้ง' : 'Retry' }}
-          </button>
-        }
-        @if (diagnosticsPublishStatus() === 'succeeded' && diagnosticsPublishUrl()) {
-          <a class="new-chat-button diagnostics-github-link" [href]="diagnosticsPublishUrl()" target="_blank" rel="noopener noreferrer">
-            {{ language() === 'th' ? 'เปิด Log บน GitHub' : 'View logs on GitHub' }}
-          </a>
-        }
-        @if (!diagnosticsPublishBusy() && diagnosticsPublishStatus() !== 'running' && diagnosticsPublishStatus() !== 'succeeded') {
-          <button type="button" class="new-chat-button" [disabled]="!diagnosticsStorageAvailable()" (click)="publishDiagnostics()">
-            {{ language() === 'th' ? 'ส่ง Log ตอนนี้' : 'Send logs now' }}
-          </button>
-        }
         @if (!diagnosticsPublishBusy()) {
           <button type="button" class="diagnostics-dismiss-button"
             [attr.aria-label]="language() === 'th' ? 'ปิดการแจ้งเตือน Diagnostics' : 'Dismiss diagnostics notification'"
