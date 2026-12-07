@@ -236,9 +236,11 @@
       </div>
       <div class="chat-actions">
         <span class="status-pill"><span class="status-dot"></span>{{ language() === 'th' ? 'ทำงานในเครื่องนี้' : 'Runs locally' }}</span>
-        <button class="rail-collapse-button" type="button" [attr.aria-expanded]="!isRightRailCollapsed()" (click)="isRightRailCollapsed.set(!isRightRailCollapsed())">
-          {{ isRightRailCollapsed() ? (language() === 'th' ? 'แสดงแผงควบคุม' : 'Show controls') : (language() === 'th' ? 'ซ่อนแผงควบคุม' : 'Hide controls') }}
-        </button>
+        @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+          <button class="rail-collapse-button" type="button" [attr.aria-expanded]="!isRightRailCollapsed()" (click)="isRightRailCollapsed.set(!isRightRailCollapsed())">
+            {{ isRightRailCollapsed() ? (language() === 'th' ? 'แสดงแผงควบคุม' : 'Show controls') : (language() === 'th' ? 'ซ่อนแผงควบคุม' : 'Hide controls') }}
+          </button>
+        }
         <button class="new-chat-button new-chat-button--action" type="button" [disabled]="newChatDisabled" (click)="startNewChat()">
           {{ clearing() ? (language() === 'th' ? 'กำลังล้าง...' : 'Clearing...') : newChatLabel }}
         </button>
