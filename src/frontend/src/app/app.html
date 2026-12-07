@@ -36,7 +36,6 @@
         <button type="button" class="rail-link" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
           {{ !diagnosticsStorageAvailable() ? 'Diagnostics: UNAVAILABLE' : (diagnosticsBusy() ? 'กำลังเปลี่ยน Diagnostics...' : (diagnosticsEnabled() ? 'Diagnostics: ON' : 'Diagnostics: OFF')) }}
         </button>
-        @if (diagnosticsError()) { <small role="alert">{{ diagnosticsError() }}</small> }
       }
       <span class="rail-live-dot" aria-hidden="true"></span><span>ทำงานภายในเครื่องนี้</span>
     </div>
@@ -176,7 +175,7 @@
         @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
       </section>
     }
-    <div class="workspace-grid">
+    <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())">
       @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
         <div class="settings-stack">
           <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
