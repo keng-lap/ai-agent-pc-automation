@@ -163,7 +163,12 @@ test('workspace shell adapts at medium and compact widths without clipping the c
       const rail = document.querySelector<HTMLElement>('.side-rail');
       const main = document.querySelector<HTMLElement>('.main-column');
       const workspace = document.querySelector<HTMLElement>('.workspace-grid');
+      workspace?.classList.remove('workspace-grid--focused');
+      const controlPanel = document.createElement('aside');
+      controlPanel.className = 'settings-stack';
+      workspace?.prepend(controlPanel);
       return {
+        workspaceColumns: workspace ? getComputedStyle(workspace).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
         railWidth: rail?.getBoundingClientRect().width ?? null,
         mainWidth: main?.getBoundingClientRect().width ?? 0,
         workspaceWidth: workspace?.getBoundingClientRect().width ?? 0,
@@ -174,6 +179,7 @@ test('workspace shell adapts at medium and compact widths without clipping the c
     expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
     expect(layout.mainWidth).toBeGreaterThan(0);
     expect(layout.workspaceWidth).toBeGreaterThan(0);
+    expect(layout.workspaceColumns).toBe(viewport.width > 820 ? 2 : 1);
     if (viewport.railWidth !== null) {
       expect(layout.railWidth).toBe(viewport.railWidth);
     }
