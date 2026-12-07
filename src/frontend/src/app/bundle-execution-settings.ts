@@ -41,11 +41,12 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
       }
       @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
       @if (message()) { <p class="feedback" role="status" aria-live="polite">{{ message() }}</p> }
-      <p class="safety-note">
-        {{ isThai()
-          ? 'สวิตช์มีผลทันที แต่ละ Bundle ยังต้องอนุมัติด้วย TOTP และตรวจสอบ Hash/ลายเซ็นไฟล์'
-          : 'Changes apply immediately. Each bundle still requires TOTP approval and installer hash/signature checks.' }}
-      </p>
+      <details class="safety-help">
+        <summary aria-label="{{ isThai() ? 'ข้อมูลความปลอดภัยเพิ่มเติม' : 'More safety information' }}">? <span>{{ isThai() ? 'ข้อมูลเพิ่มเติม' : 'More info' }}</span></summary>
+        <p>{{ isThai()
+          ? 'สวิตช์มีผลทันที แต่ละ Bundle ยังต้องอนุมัติด้วย TOTP และตรวจสอบ Hash/ลายเซ็นไฟล์ก่อนเริ่มงาน'
+          : 'Changes apply immediately. Each bundle still requires TOTP approval and installer hash/signature checks before execution.' }}</p>
+      </details>
     </section>
   `,
   styles: [`
@@ -72,7 +73,7 @@ import { ChatApi, BundleExecutionSettings, UiLanguage } from './chat/chat-api';
     .feedback{margin:10px 0 0;font-size:11px;line-height:1.5}
     .retry{margin-top:10px;padding:8px 11px;border:1px solid var(--line,#dfe8e3);border-radius:7px;background:var(--surface,#fff);color:var(--ink,#1d302d);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .error{color:#b54747}
-    .safety-note{margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line,#dfe8e3)}
+    .safety-help{margin:8px 0 0;padding-top:7px;border-top:1px solid var(--line,#dfe8e3);color:var(--muted,#71817b);font-size:10px}\n    .safety-help summary{width:fit-content;cursor:pointer;font-weight:700}\n    .safety-help summary span{margin-left:4px}\n    .safety-help p{margin:6px 0 0;line-height:1.5}
     @media(max-width:520px){.execution-settings{padding:15px}.heading{gap:8px}.control-copy strong{font-size:12px}}
     @media(prefers-reduced-motion:reduce){.switch-track,.switch-thumb{transition:none}}
     @media(prefers-color-scheme:dark){.state-on{border-color:#496a58;background:#2a4437;color:#bfe0cb}.state-unavailable{border-color:#665638;background:#3a3325;color:#e4c78f}}
