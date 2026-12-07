@@ -1766,3 +1766,9 @@ main.app-frame .page-footer-info[open] { display:block; }
   main.app-frame .chat-actions { gap:7px; }
   main.app-frame .rail-collapse-button { font-size:9px; }
 }
+
+main.app-frame .content-stage > div:not([hidden]) {
+  display:flex; flex:1 1 auto; min-width:0; min-height:0; overflow:hidden;
+}
+main.app-frame .workspace-grid > .settings-stack,
+main.app-frame .workspace-grid > .workspace-card { min-width:0; min-height:0; }
