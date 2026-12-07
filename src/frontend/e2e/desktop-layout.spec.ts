@@ -185,3 +185,67 @@ test('workspace shell adapts at medium and compact widths without clipping the c
     }
   }
 });
+
+
+test('authenticated workspace controls and Gemini settings render at supported widths', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true,
+      authenticated: true,
+      authenticator_enrolled: true,
+      authenticator_storage_available: true,
+    }),
+  }));
+  await page.route('**/api/diagnostics', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: false, storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics/publish/status', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'idle' }),
+  }));
+  await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: false, available: true }),
+  }));
+  await page.route('**/api/settings/gemini', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ configured: false, model: 'gemini-3.1-flash-lite', models: ['gemini-3.1-flash-lite'] }),
+  }));
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 820, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/');
+    await expect(page.locator('app-bundle-execution-settings .execution-settings')).toBeVisible();
+    const columns = await page.locator('.workspace-grid').evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.split(' ').filter(Boolean).length);
+    expect(columns).toBe(viewport.width > 820 ? 2 : 1);
+    await expect(page.getByRole('switch', { name: 'เปิดหรือปิดการติดตั้งจริงของ Bundle' })).toBeVisible();
+    await page.screenshot({
+      path: `test-results/ui-review/workspace-controls-${viewport.width}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+
+  await page.getByRole('link', { name: /ตั้งค่า Gemini/ }).click();
+  await expect(page.locator('#provider-settings')).toBeVisible();
+  await expect(page.getByLabel('Gemini Model')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'บันทึก Model และ Key' })).toBeVisible();
+  await page.screenshot({
+    path: 'test-results/ui-review/gemini-settings-390.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
