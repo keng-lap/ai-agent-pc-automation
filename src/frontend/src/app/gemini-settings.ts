@@ -55,7 +55,8 @@ import { ChatApi } from './chat/chat-api';
     select { box-sizing:border-box; width:100%; margin-bottom:12px; padding:10px 12px; border:1px solid var(--line-strong,#e0e0eb); border-radius:10px; background:var(--surface,#fff); color:var(--ink,#22253a); font:inherit; font-size:12px; }
     input { box-sizing:border-box; width:100%; padding:11px 12px; border:1px solid var(--line-strong,#e0e0eb); border-radius:10px; background:var(--surface,#fff); color:var(--ink,#22253a); font:inherit; font-size:12px; }
     input:focus { outline:2px solid #8175df55; border-color:#8175df; }
-    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }\n    .actions button { min-height:40px; }\n    @media(max-width:520px){.settings{padding:15px}.actions{display:grid;grid-template-columns:1fr}.actions button{width:100%}}
+    .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .actions button { min-height:40px; }\n    @media(max-width:520px){.settings{padding:15px}.actions{display:grid;grid-template-columns:1fr}.actions button{width:100%}}
     button { padding:9px 12px; border:0; border-radius:9px; color:#fff; background:#7165dc; font:inherit; font-size:11px; font-weight:700; cursor:pointer; }
     button.secondary { color:var(--ink,#22253a); background:var(--active,#f4f3fa); border:1px solid var(--line,#e9e9f1); }
     button:disabled { opacity:.45; cursor:not-allowed; }
