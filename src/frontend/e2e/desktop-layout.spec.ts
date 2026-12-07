@@ -165,7 +165,7 @@ test('workspace shell adapts at medium and compact widths without clipping the c
       const main = document.querySelector<HTMLElement>('.main-column');
       const workspace = document.querySelector<HTMLElement>('.workspace-grid');
       return {
-                railWidth: rail?.getBoundingClientRect().width ?? null,
+        railWidth: rail?.getBoundingClientRect().width ?? null,
         mainWidth: main?.getBoundingClientRect().width ?? 0,
         workspaceWidth: workspace?.getBoundingClientRect().width ?? 0,
         documentWidth: document.documentElement.scrollWidth,
