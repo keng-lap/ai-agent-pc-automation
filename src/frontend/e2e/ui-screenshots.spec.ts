@@ -168,6 +168,57 @@ test('keeps the chat composer and send action inside desktop and mobile viewport
   }
 });
 
+test('supports compact profile controls and a collapsible security rail without losing the composer', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true,
+      authenticated: true,
+      authenticator_enrolled: true,
+      authenticator_storage_available: true,
+    }),
+  }));
+  await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: false, available: true }),
+  }));
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const profile = page.locator('.topbar-profile-menu');
+    await profile.locator('summary').click();
+    await expect(profile.locator('.topbar-profile-panel')).toBeVisible();
+    await expect(profile.locator('.topbar-language-group')).toBeVisible();
+    await expect(profile.locator('.topbar-theme-group')).toBeVisible();
+    await expect(profile.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+
+    const railToggle = page.getByRole('button', { name: 'ซ่อนแผงควบคุม' });
+    await expect(railToggle).toBeVisible();
+    await expect(page.locator('.security-control-card')).toBeVisible();
+    await railToggle.click();
+    await expect(page.locator('.workspace-grid')).toHaveClass(/is-right-collapsed/);
+    await expect(page.locator('.settings-stack')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'แสดงแผงควบคุม' })).toBeVisible();
+
+    const input = page.locator('#message-input');
+    const send = page.locator('form.composer button[type="submit"]');
+    const inputBounds = await input.boundingBox();
+    const sendBounds = await send.boundingBox();
+    expect(inputBounds).not.toBeNull();
+    expect(sendBounds).not.toBeNull();
+    expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
+    expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(viewport.height);
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+  }
+});
+
 test('captures the workflow builder with its synthetic prototype canvas', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();
