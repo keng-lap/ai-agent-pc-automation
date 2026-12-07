@@ -1251,3 +1251,45 @@ html[data-theme="light"] app-software-uninstall .uninstall-next p {
 .chat-install-result{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:6px;color:var(--muted);font-size:11px}
 .chat-install-result code{display:inline-block;padding:3px 7px;border:1px solid var(--line-strong);border-radius:6px;color:var(--ink);background:var(--surface-raised);font:600 10px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
 .provider-settings-page{width:min(100%,760px);margin:0 auto}
+
+
+/* Workspace layout refinement: prioritize conversation space and compact controls. */
+@media (min-width: 821px) {
+  main.app-frame { grid-template-columns: 224px minmax(0, 1fr); }
+  .main-column { padding-inline: clamp(20px, 3vw, 44px); }
+  .content-stage { width: min(100%, 1500px); }
+  .workspace-grid { grid-template-columns: minmax(0, 2.15fr) minmax(248px, .78fr); gap: 24px; }
+  .settings-stack { gap: 10px; }
+  .workspace-card { min-width: 0; }
+}
+@media (min-width: 821px) and (max-width: 1120px) {
+  main.app-frame { grid-template-columns: 204px minmax(0, 1fr); }
+  .main-column { padding-inline: 18px; }
+  .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(224px, .72fr); gap: 14px; }
+  .settings-stack { position: static; }
+}
+@media (max-width: 820px) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .settings-stack, .workspace-card { grid-column: 1; grid-row: auto; }
+  .settings-stack { position: static; }
+}
+.chat-install-status-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
+.chat-install-status-row > span { min-width:0; display:grid; gap:2px; }
+.chat-install-status-row > span strong { overflow-wrap:anywhere; }
+.chat-install-result { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.chat-install-result summary { cursor:pointer; color:var(--text-secondary); font-size:11px; font-weight:650; }
+.chat-install-result code { margin-top:5px; }
+app-job-monitor .jm-install-item > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+app-job-monitor .jm-install-item > header > div { min-width:0; display:grid; gap:3px; }
+app-job-monitor .jm-install-item > header strong { overflow-wrap:anywhere; }
+app-job-monitor .jm-install-details { margin-top:7px; }
+app-job-monitor .jm-install-details > summary { width:fit-content; cursor:pointer; color:var(--text-secondary); font-size:11px; font-weight:650; }
+app-job-monitor .jm-install-meta { display:flex; flex-wrap:wrap; gap:6px 12px; padding-top:8px; }
+app-job-monitor .jm-install-events { margin-top:8px; }
+@media (max-width: 520px) {
+  .chat-install-status-row { align-items:flex-start; }
+  .chat-install-status-row > span strong { font-size:12px; line-height:1.4; }
+  .chat-install-status-row .chat-install-state { flex:0 0 auto; }
+  app-job-monitor .jm-install-item > header { align-items:flex-start; }
+  app-job-monitor .jm-install-item > header strong { font-size:12px; }
+}
