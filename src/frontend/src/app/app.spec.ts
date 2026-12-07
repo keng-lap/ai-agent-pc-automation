@@ -494,9 +494,14 @@ describe('App chat UI (T-202)', () => {
       authRequest.flush({ enabled: false, authenticated: false, authenticator_enrolled: false });
       await fixture.whenStable();
       fixture.detectChanges();
-      const statusRequest = httpTestingController.expectOne('/api/settings/gemini');
-      statusRequest.flush({ configured: false, model: 'gemini-3.1-flash-lite' });
     }
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  async function openProviderSettings(): Promise<void> {
+    const settingsLink = fixture.nativeElement.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
+    settingsLink.click();
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -801,8 +806,41 @@ describe('App chat UI (T-202)', () => {
     expect(fixture.nativeElement.textContent).toContain('DBeaver Corp');
     expect(fixture.nativeElement.textContent).toContain('github.com');
     expect(fixture.nativeElement.textContent).toContain('ยังไม่ใช่หลักฐานอนุญาตติดตั้ง');
-    expect(fixture.nativeElement.textContent).toContain('installer_authenticode_signature_not_yet_verified');
+    expect(fixture.nativeElement.textContent).toContain('ยังไม่ได้ตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้ง');
     expect(fixture.nativeElement.textContent).not.toContain('ยืนยันตัวตนเพื่ออนุมัติ');
+  });
+
+  it('renders only localized safe labels for backend limitations, never raw template expressions', async () => {
+    const originalDiscoveryResponder = api.discoveryResponder;
+    const rawTemplate = "{{ language() === 'th' ? 'ข้อความไทย' : 'English text' }}";
+    api.discoveryResponder = (packageId, version, scope) => originalDiscoveryResponder(packageId, version, scope).pipe(
+      map((result) => result.candidate
+        ? { ...result, candidate: { ...result.candidate, limitations: [rawTemplate] } }
+        : result),
+    );
+    await render();
+
+    send('ติดตั้ง DBeaver Community Edition');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const packageButton = fixture.nativeElement.querySelector('.software-candidate') as HTMLButtonElement;
+    packageButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const versionSelect = fixture.nativeElement.querySelector('.software-version-select') as HTMLSelectElement;
+    versionSelect.value = '25.3.0';
+    versionSelect.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const warning = Array.from(
+      fixture.nativeElement.querySelectorAll('.installer-actions--blocked') as NodeListOf<HTMLElement>,
+    ).find((element) => element.textContent?.includes('ยังไม่ใช่หลักฐานอนุญาตติดตั้ง'));
+    if (!warning) throw new Error('Conditional warning was not rendered');
+    expect(warning.textContent).toContain('มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้');
+    expect(warning.textContent).not.toContain('{{');
+    expect(warning.textContent).not.toContain('language()');
+    expect(warning.textContent).not.toContain('ข้อความไทย');
   });
 
   it('requires an explicit Machine Scope choice and exposes the normal install approval flow', async () => {
@@ -1080,6 +1118,7 @@ describe('App chat UI (T-202)', () => {
     api.configured = true;
     api.testError = { status: 502, error: { detail: { code: 'quota_exceeded' } } };
     await render();
+    await openProviderSettings();
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
     buttons.find((button) => button.textContent?.includes('ทดสอบ Model ที่เลือก'))?.click();
     fixture.detectChanges();
@@ -2075,6 +2114,35 @@ describe('Structured Agent response (T-404)', () => {
     expect(api.catalogCalls).toEqual([]);
     fixture.destroy();
   });
+  it('keeps Gemini configuration on its settings view and shows diagnostics status only once', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const api = new FakeChatApi();
+    api.authSession = { enabled: true, authenticated: true, authenticator_enrolled: true };
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [{ provide: ChatApi, useValue: api }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const view = fixture.nativeElement as HTMLElement;
+    expect(view.querySelector('#gemini-model')).toBeNull();
+    expect(view.querySelector('#gemini-key')).toBeNull();
+    expect(view.querySelector('#workspace')).not.toBeNull();
+    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(1);
+
+    const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
+    settingsLink.click();
+    fixture.detectChanges();
+    expect(view.querySelector('#gemini-model')).not.toBeNull();
+    expect(view.querySelector('#gemini-key')).not.toBeNull();
+    expect(view.querySelector('#workspace')).toBeNull();
+    fixture.destroy();
+  });
+
   it('Q30: controls have accessible names, labels, and non-positive tab order', async () => {
     localStorage.clear();
     sessionStorage.clear();

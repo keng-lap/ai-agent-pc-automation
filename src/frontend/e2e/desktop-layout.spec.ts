@@ -58,14 +58,24 @@ test('language switch is usable without invoking computer actions', async ({ pag
   await expect(englishButton).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('dashboard navigation links point to the existing workspace panels', async ({ page }) => {
+test('dashboard navigation opens Workspace and Gemini Settings as separate views', async ({ page }) => {
   await page.goto('/');
 
   await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /สนทนากับ Agent/ })).toHaveAttribute('href', '#workspace');
-  await expect(page.getByRole('link', { name: /ตั้งค่า Gemini/ })).toHaveAttribute('href', '#provider-settings');
+  const workspaceLink = page.getByRole('link', { name: /สนทนากับ Agent/ });
+  const settingsLink = page.getByRole('link', { name: /ตั้งค่า Gemini/ });
+  await expect(workspaceLink).toHaveAttribute('href', '#workspace');
+  await expect(settingsLink).toHaveAttribute('href', '#provider-settings');
   await expect(page.locator('#workspace')).toBeVisible();
+  await expect(page.locator('#provider-settings')).toHaveCount(0);
+
+  await settingsLink.click();
   await expect(page.locator('#provider-settings')).toBeVisible();
+  await expect(page.locator('#workspace')).toHaveCount(0);
+
+  await workspaceLink.click();
+  await expect(page.locator('#workspace')).toBeVisible();
+  await expect(page.locator('#provider-settings')).toHaveCount(0);
 });
 
 

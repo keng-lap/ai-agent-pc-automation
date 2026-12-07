@@ -1241,3 +1241,13 @@ html[data-theme="light"] app-software-uninstall .uninstall-footnote,
 html[data-theme="light"] app-software-uninstall .uninstall-next p {
   color: #4B5951;
 }
+
+/* Let the conversation use the full workspace width when the optional bundle panel is absent. */
+.workspace-grid--focused { grid-template-columns:minmax(0,1fr); }
+.workspace-grid--focused .workspace-card { grid-column:1; }
+
+
+/* Workspace status and provider settings layout. */
+.chat-install-result{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:6px;color:var(--muted);font-size:11px}
+.chat-install-result code{display:inline-block;padding:3px 7px;border:1px solid var(--line-strong);border-radius:6px;color:var(--ink);background:var(--surface-raised);font:600 10px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.provider-settings-page{width:min(100%,760px);margin:0 auto}

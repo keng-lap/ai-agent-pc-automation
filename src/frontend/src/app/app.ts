@@ -1224,6 +1224,46 @@ export class App implements AfterViewChecked {
     return source === 'scoop' ? 'Scoop Main' : source === 'npm' ? 'npm Registry' : source;
   }
 
+  protected limitationLabel(code: string): string {
+    const isSafeCode = typeof code === 'string' && /^[a-z][a-z0-9_]{0,127}$/.test(code);
+    if (!isSafeCode) {
+      return this.language() === 'th'
+        ? 'มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้'
+        : 'An additional limitation is present but its details cannot be displayed.';
+    }
+    const labels: Record<string, readonly [string, string]> = {
+      installer_authenticode_signature_not_yet_verified: [
+        'ยังไม่ได้ตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้ง',
+        'Installer Authenticode signature has not yet been verified',
+      ],
+      publisher_official_source_not_yet_cross_checked: [
+        'ยังไม่ได้ตรวจสอบแหล่งข้อมูลผู้เผยแพร่อย่างอิสระ',
+        'Publisher source has not been independently cross-checked',
+      ],
+      publisher_official_release_mismatch: [
+        'ข้อมูล Release ทางการไม่ตรงกับ Manifest',
+        'Official release does not match the manifest',
+      ],
+      manifest_not_fetched: [
+        'ยังไม่ได้ดึง Manifest มาตรวจสอบ',
+        'Manifest has not been fetched',
+      ],
+      not_install_authorized: [
+        'Candidate นี้ยังไม่ได้รับอนุญาตให้ติดตั้ง',
+        'This candidate is not authorized for installation',
+      ],
+      registry_metadata_only: [
+        'มีเฉพาะข้อมูล Metadata จาก Registry',
+        'Registry metadata only',
+      ],
+    };
+    const label = labels[code];
+    if (label) return label[this.language() === 'th' ? 0 : 1];
+    return this.language() === 'th'
+      ? 'มีข้อจำกัดเพิ่มเติมที่ระบบไม่สามารถแสดงรายละเอียดได้'
+      : 'An additional limitation is present but its details cannot be displayed.';
+  }
+
   protected sourceResultsHaveUnavailable(discovery: SoftwareDiscoveryUiState): boolean {
     return discovery.multiSource?.source_results.some((result) => result.status === 'UNAVAILABLE') ?? false;
   }
@@ -1338,6 +1378,17 @@ export class App implements AfterViewChecked {
       }
       loadReadiness = value.status === 'CONDITIONAL'
         && ['VERIFIED', 'NOT_CHECKED'].includes(value.candidate?.publisher_verification ?? '');
+      const safeValue: SoftwareDiscoveryResponse = value.candidate
+        ? {
+          ...value,
+          candidate: {
+            ...value.candidate,
+            limitations: value.candidate.limitations.map((code) =>
+              /^[a-z][a-z0-9_]{0,127}$/.test(code) ? code : 'unknown_limitation',
+            ),
+          },
+        }
+        : value;
       return {
         ...entry,
         discovery: {
@@ -1351,8 +1402,8 @@ export class App implements AfterViewChecked {
               : value.status === 'SOURCE_CHECK_UNAVAILABLE'
                 ? 'source_check_unavailable'
                 : 'conditional',
-          result: value,
-          packageId: value.package_id,
+          result: safeValue,
+          packageId: safeValue.package_id,
           readiness: undefined,
           readinessChecking: loadReadiness,
           readinessError: undefined,

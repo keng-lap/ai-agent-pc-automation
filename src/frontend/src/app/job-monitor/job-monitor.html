@@ -54,7 +54,12 @@
             <span>Plan: {{ job.plan_id }}</span>
             <span>Reservation: {{ job.reservation_id }}</span>
             <span>{{ isThai() ? 'อัปเดตล่าสุด' : 'Last update' }}: {{ formatTime(job.updated_at) }}</span>
-            <span>{{ isThai() ? 'ผลลัพธ์' : 'Result' }}: {{ job.result_code || '—' }}</span>
+            @if (job.result_code) {
+              <div class="jm-result-code">
+                <span>{{ isThai() ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
+                <code>{{ job.result_code }}</code>
+              </div>
+            }
           </div>
           @if (job.state === 'FAILED' || job.state === 'UNKNOWN' || job.state === 'REBOOT_REQUIRED' || job.state === 'SUCCEEDED') {
             <aside class="jm-next-action jm-next-action--compact"

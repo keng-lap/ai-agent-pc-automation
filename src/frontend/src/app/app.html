@@ -36,22 +36,6 @@
         <button type="button" class="rail-link" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
           {{ !diagnosticsStorageAvailable() ? 'Diagnostics: UNAVAILABLE' : (diagnosticsBusy() ? 'กำลังเปลี่ยน Diagnostics...' : (diagnosticsEnabled() ? 'Diagnostics: ON' : 'Diagnostics: OFF')) }}
         </button>
-        @if (diagnosticsError()) { <small role="alert">{{ diagnosticsError() }}</small> }
-        @if (diagnosticsPublishStatus() !== 'idle') {
-          <small [attr.role]="diagnosticsPublishStatus() === 'failed' ? 'alert' : 'status'" aria-live="polite">
-            {{ diagnosticsPublishMessage() }}
-          </small>
-          @if (diagnosticsPublishStatus() === 'succeeded' && diagnosticsPublishUrl()) {
-            <a class="rail-link" [href]="diagnosticsPublishUrl()" target="_blank" rel="noopener noreferrer">
-              เปิด Log บน GitHub
-            </a>
-          }
-          @if (diagnosticsPublishStatus() === 'failed') {
-            <button type="button" class="rail-link" [disabled]="diagnosticsPublishBusy()" (click)="publishDiagnostics()">
-              ลองส่ง Log อีกครั้ง
-            </button>
-          }
-        }
       }
       <span class="rail-live-dot" aria-hidden="true"></span><span>ทำงานภายในเครื่องนี้</span>
     </div>
@@ -144,6 +128,11 @@
       @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
     </section>
   } @else {
+    @if (activeView() === 'settings') {
+      <section class="provider-settings-page" aria-label="Gemini provider settings">
+        <app-gemini-settings id="provider-settings"></app-gemini-settings>
+      </section>
+    } @else {
     @if (!authEnabled()) {
       <section class="chat-card auth-card" role="status">
         {{ language() === 'th' ? 'Google Login ยังไม่ได้ตั้งค่า · ดูข้อมูลได้ แต่ยังไม่สามารถอนุมัติหรือติดตั้งจริงได้' : 'Google sign-in is not configured. You can browse, but approvals and real installs are disabled.' }}
@@ -186,13 +175,12 @@
         @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
       </section>
     }
-    <div class="workspace-grid">
-      <div class="settings-stack">
-        @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+    <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())">
+      @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+        <div class="settings-stack">
           <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
-        }
-        <app-gemini-settings id="provider-settings"></app-gemini-settings>
-      </div>
+        </div>
+      }
 
     <section class="chat-card workspace-card" id="workspace" aria-labelledby="chat-title">
     <div class="chat-heading">
@@ -225,7 +213,10 @@
             <b [class]="'chat-install-state chat-install-state--' + job.state.toLowerCase()">{{ installJobStateLabel(job.state) }}</b>
           </div>
           @if (job.result_code) {
-            <small class="chat-install-result">{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}: {{ job.result_code }}</small>
+            <div class="chat-install-result" aria-label="{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}">
+              <span>{{ language() === 'th' ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
+              <code>{{ job.result_code }}</code>
+            </div>
           }
         }
         @if (installJobStatusUnavailable()) {
@@ -597,7 +588,7 @@
                       @if (candidate.homepage) { <span>Homepage metadata: {{ candidate.homepage }}</span> }
                       @if (candidate.description) { <span>{{ candidate.description }}</span> }
                       <ul class="secondary-candidate-limitations">
-                        @for (limitation of candidate.limitations; track limitation) { <li>{{ limitation }}</li> }
+                        @for (limitation of candidate.limitations; track limitation) { <li>{{ limitationLabel(limitation) }}</li> }
                       </ul>
                     </div>
                     <div class="tool-preview installer-actions--blocked" role="status">
@@ -700,10 +691,10 @@
                       } @else if (discovery.status === 'source_check_unavailable') {
                         <span>{{ language() === 'th' ? 'ระบบตรวจสอบแหล่ง Release ทางการไม่ได้ จึงปฏิเสธการยืนยันความน่าเชื่อถือในครั้งนี้' : 'The official release source could not be verified, so this candidate remains blocked.' }}</span>
                       } @else {
-                        <span>{{ language() === 'th' ? 'ผลนี้เป็น CONDITIONAL เท่านั้น ยังต้องตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้งจริงก่อนสร้าง Approval' : 'This result is CONDITIONAL only. The downloaded installer's Authenticode signature must still be verified before approval evidence can be created.' }}</span>
+                        <span>{{ language() === 'th' ? 'ผลนี้เป็น CONDITIONAL เท่านั้น ยังต้องตรวจสอบลายเซ็น Authenticode ของไฟล์ติดตั้งจริงก่อนสร้าง Approval' : "This result is CONDITIONAL only. The downloaded installer's Authenticode signature must still be verified before approval evidence can be created." }}</span>
                       }
-                      @for (limitation of candidate.limitations; track limitation) {
-                        <small>{{ limitation }}</small>
+                      @for (limitation of candidate.limitations; track $index) {
+                        <small>{{ limitationLabel(limitation) }}</small>
                       }
                     </div>
                   }
@@ -842,6 +833,7 @@
     </form>
     </section>
     </div>
+    }
     }
     </div>
   }

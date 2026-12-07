@@ -22,6 +22,10 @@ const ACTIVE_STATES = new Set<JobState>([
   selector: 'app-job-monitor',
   standalone: true,
   templateUrl: './job-monitor.html',
+  styles: [`
+    .jm-result-code { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; color:var(--text-secondary,#68736d); font-size:11px; }
+    .jm-result-code code { display:inline-block; max-width:100%; padding:3px 7px; border:1px solid var(--border-strong,#dfe8e3); border-radius:6px; color:var(--text-primary,#1d302d); background:var(--bg-surface-elevated,#f6f8f6); font:600 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
+  `],
 })
 export class JobMonitorComponent implements OnInit {
   @Input() language: UiLanguage = 'th';
