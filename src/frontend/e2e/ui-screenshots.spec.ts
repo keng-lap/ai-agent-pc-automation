@@ -76,12 +76,6 @@ test('groups safety controls and summarizes recent install outcomes with actiona
       authenticator_storage_available: true,
     }),
   }));
-  await page.route('**/api/diagnostics', (route) => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, storage_available: true }),
-  }));
-  await page.route('**/api/diagnostics/publish/status', (route) => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'idle' }),
-  }));
   await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -189,6 +183,12 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ enabled: true, authenticated: true, authenticator_enrolled: true, authenticator_storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics/publish/status', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'idle' }),
   }));
   await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, available: true }),
