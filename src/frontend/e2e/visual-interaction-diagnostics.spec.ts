@@ -180,7 +180,7 @@ test('captures and safely exercises every non-workflow application view', async 
       await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeVisible();
       await captureScreen(page, 'chat', viewport.name, 'profile-open');
       await checkpoint(`profile-close-start ${viewport.name}`);
-      await page.locator('.profile-popover-close').click({ force: true, timeout: 5_000 });
+      await page.locator('.profile-popover-close').click({ timeout: 5_000 });
       await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeHidden({ timeout: 5_000 });
       diagnostics.interactions.push({ view: 'chat', viewport: viewport.name, control: 'profile menu open/close', result: 'PASS', before: 'closed', after: 'closed' });
     }
