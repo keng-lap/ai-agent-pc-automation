@@ -52,7 +52,12 @@ test('shows a prominent recovery action when the backend conversation has expire
 });
 
 test('renders the floating text composer on desktop and mobile without voice controls', async ({ page }) => {
-  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  for (const viewport of [
+    { width: 1920, height: 1080 }, { width: 1600, height: 900 }, { width: 1440, height: 900 },
+    { width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 1024, height: 768 },
+    { width: 820, height: 900 }, { width: 768, height: 1024 }, { width: 600, height: 900 },
+    { width: 430, height: 932 }, { width: 390, height: 844 }, { width: 360, height: 800 },
+  ]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
     const composer = page.locator('form.composer--floating');
@@ -67,11 +72,23 @@ test('renders the floating text composer on desktop and mobile without voice con
     expect(sendBounds).not.toBeNull();
     expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
     expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(viewport.height);
-    const dimensions = await page.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      content: document.documentElement.scrollWidth,
-    }));
-    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+    const dimensions = await page.evaluate(() => {
+      const composerRect = document.querySelector<HTMLElement>('form.composer--floating')?.getBoundingClientRect();
+      const chatRect = document.querySelector<HTMLElement>('.chat-card')?.getBoundingClientRect();
+      return {
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+        composerLeft: composerRect?.left ?? -1,
+        composerRight: composerRect?.right ?? Number.POSITIVE_INFINITY,
+        chatLeft: chatRect?.left ?? -1,
+        chatRight: chatRect?.right ?? Number.POSITIVE_INFINITY,
+      };
+    });
+    expect(dimensions.content, 'no horizontal document overflow').toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.composerLeft, 'composer stays inside viewport').toBeGreaterThanOrEqual(0);
+    expect(dimensions.composerRight, 'composer stays inside viewport').toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.chatLeft, 'chat card stays inside viewport').toBeGreaterThanOrEqual(0);
+    expect(dimensions.chatRight, 'chat card stays inside viewport').toBeLessThanOrEqual(dimensions.viewport);
     await page.screenshot({
       path: `${screenshotDirectory}/floating-composer-${viewport.width}x${viewport.height}.png`,
       fullPage: true,
