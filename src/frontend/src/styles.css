@@ -2406,3 +2406,39 @@ app-job-monitor .jm-install-actions button.jm-refresh {
   height:auto;
 }
 html[data-theme="dark"] app-job-monitor .jm-connection p { color:#e8d7ad; }
+
+
+/* PR 237: explicit foreground/background pairs for AA contrast in both themes. */
+app-job-monitor .jm-connection {
+  color:#40331f;
+  background:#fbf8ef;
+}
+app-job-monitor .jm-connection p,
+html[data-theme="light"] app-job-monitor .jm-connection p {
+  color:#40331f;
+}
+app-job-monitor .jm-next-action--warning {
+  color:#46351d;
+  background:#fbf6eb;
+}
+app-job-monitor .jm-next-action--warning p { color:#46351d; }
+html[data-theme="dark"] app-job-monitor .jm-connection {
+  color:#f0dfbd;
+  background:#382f1e;
+}
+html[data-theme="dark"] app-job-monitor .jm-connection p { color:#f0dfbd; }
+html[data-theme="dark"] app-job-monitor .jm-next-action--warning {
+  color:#f5e7cb;
+  background:#342d23;
+}
+html[data-theme="dark"] app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme="light"]) app-job-monitor .jm-connection {
+    color:#f0dfbd; background:#382f1e;
+  }
+  html:not([data-theme="light"]) app-job-monitor .jm-connection p { color:#f0dfbd; }
+  html:not([data-theme="light"]) app-job-monitor .jm-next-action--warning {
+    color:#f5e7cb; background:#342d23;
+  }
+  html:not([data-theme="light"]) app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
+}
