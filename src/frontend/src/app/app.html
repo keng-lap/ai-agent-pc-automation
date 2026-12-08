@@ -1,4 +1,4 @@
-<main class="app-frame" [class.is-sidebar-collapsed]="isSidebarCollapsed()" [class.mobile-nav-open]="isMobileNavOpen()">
+<main class="app-frame" [class.is-sidebar-collapsed]="isSidebarCollapsed()" [class.mobile-nav-open]="isMobileNavOpen()" (keydown.escape)="closeMobileNav()">
   @if (isMobileNavOpen()) {
     <button class="rail-backdrop" type="button" aria-label="ปิดเมนูนำทาง" (click)="closeMobileNav()"></button>
   }
