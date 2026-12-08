@@ -2586,12 +2586,12 @@ main.app-frame .rail-profile-menu .profile-menu-backdrop {
   display:none;
 }
 main.app-frame .rail-profile-menu[open] .profile-menu-backdrop {
-  display:block; position:fixed; z-index:1000; inset:0; width:100vw; height:100dvh;
+  display:block; position:fixed; z-index:999; inset:0; width:100vw; height:100dvh;
   padding:0; border:0; border-radius:0; background:rgb(0 0 0 / 54%); cursor:default;
   animation:profile-backdrop-in .16s ease-out both;
 }
 main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
-  position:fixed; z-index:1001; top:50%; left:50%; right:auto;
+  position:fixed; z-index:1003; top:50%; left:50%; right:auto;
   display:flex; flex-direction:column; gap:0;
   width:min(340px, calc(100vw - 32px)); min-width:0; max-height:min(80dvh, 620px);
   overflow-y:auto; padding:0; transform:translate(-50%,-50%);
@@ -2610,6 +2610,7 @@ main.app-frame .profile-popover-brand-mark {
   color:#fff; background:#285d50; font-size:14px; font-weight:800;
 }
 main.app-frame .profile-popover-close {
+  position:relative; z-index:1004; pointer-events:auto;
   display:grid; place-items:center; width:34px; height:34px; padding:0;
   border:0; border-radius:50%; color:var(--text-secondary); background:transparent;
   font:inherit; font-size:24px; line-height:1; cursor:pointer;
