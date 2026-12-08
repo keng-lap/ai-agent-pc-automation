@@ -248,7 +248,6 @@ test('authenticated workspace controls and Gemini settings render at supported w
     });
   }
 
-  await page.getByRole('link', { name: /ตั้งค่า Gemini/ }).click();
   await expect(page.locator('#provider-settings .settings-summary')).toBeVisible();
   await expect(page.getByText('ยังไม่ตั้งค่า')).toBeVisible();
   await expect(page.getByRole('button', { name: 'ตั้งค่า Gemini' })).toBeVisible();
