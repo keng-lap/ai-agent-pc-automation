@@ -12,6 +12,7 @@ const diagnostics: {
 } = {
   startedAt: new Date().toISOString(),
   viewports: [
+    { name: 'desktop-1920x1080', width: 1920, height: 1080 },
     { name: 'desktop-1440x900', width: 1440, height: 900 },
     { name: 'mobile-390x844', width: 390, height: 844 },
   ],
@@ -143,8 +144,16 @@ test('captures and safely exercises every non-workflow application view', async 
       diagnostics.interactions.push({ view: 'navigation-menu', viewport: viewport.name, control: 'collapse/expand sidebar', result: 'PASS', before: 'expanded', after: 'expanded' });
     }
 
-    // Chat / dashboard view.
-    await expect(page.getByRole('heading', { name: /คุยกับ Agent|Chat with your Agent/ })).toBeVisible();
+    // Return to Chat explicitly after traversing every safe navigation destination.
+    if (isMobile) {
+      const menuToggle = page.locator('.mobile-nav-toggle');
+      if ((await menuToggle.getAttribute('aria-expanded')) !== 'true') await menuToggle.click();
+    }
+    const chatNav = page.locator('.rail-nav .rail-link[aria-label="สนทนากับ Agent"]');
+    await chatNav.click();
+    await expect(chatNav).toHaveAttribute('aria-current', 'page');
+
+    // Chat / dashboard view. The app's visible h1 is the workspace brand, not the Chat navigation label.
     await captureScreen(page, 'chat', viewport.name, 'before');
     const profile = page.locator('.rail-profile-menu summary');
     if (await profile.isVisible()) {
