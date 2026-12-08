@@ -2394,3 +2394,15 @@ app-job-monitor .jm-empty { color:var(--muted); }
   app-job-monitor .jm-next-action--success { border-color:#42634c; background:#263d2d; }
   app-job-monitor .jm-connection { border-color:#665638; background:#3a3325; }
 }
+
+
+/* PR 237 E2E remediation: enforce readable type, AA contrast and 44px touch targets. */
+app-job-monitor .jm-head span { font-size:12px; }
+app-job-monitor .jm-stats .jm-stat-card small { font-size:12px; }
+app-job-monitor .jm-connection p { color:#55452b; font-size:12px; }
+app-job-monitor .jm-tabs button.jm-refresh,
+app-job-monitor .jm-install-actions button.jm-refresh {
+  min-height:44px;
+  height:auto;
+}
+html[data-theme="dark"] app-job-monitor .jm-connection p { color:#e8d7ad; }
