@@ -198,6 +198,7 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     await profile.locator('summary').click();
     await expect(profile.locator('.topbar-profile-panel')).toBeVisible();
     await expect(profile.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+    await profile.locator('summary').click();
 
     await page.locator('a[href="#provider-settings"]').click();
     await expect(page.locator('#settings-center')).toBeVisible();
@@ -205,12 +206,22 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     await expect(page.locator('.settings-theme-group')).toBeVisible();
     await expect(page.locator('.security-control-card')).toBeVisible();
     await expect(page.locator('.settings-diagnostics-controls')).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/settings-center-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
 
     if (viewport.width >= 821) {
       const collapse = page.getByRole('button', { name: 'ย่อเมนู' });
       await collapse.click();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
+      await page.screenshot({
+        path: `${screenshotDirectory}/sidebar-collapsed-1440x900.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
       await page.reload();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await page.getByRole('button', { name: 'ขยายเมนู' }).click();
