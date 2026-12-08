@@ -390,6 +390,7 @@ test('keeps dark-theme text and primary action colors at WCAG AA contrast', asyn
       primary: style.getPropertyValue('--text-primary').trim(),
       secondary: style.getPropertyValue('--text-secondary').trim(),
       muted: style.getPropertyValue('--text-muted').trim(),
+      disabled: style.getPropertyValue('--text-disabled').trim(),
       app: style.getPropertyValue('--bg-app').trim(),
       surface: style.getPropertyValue('--bg-surface').trim(),
       elevated: style.getPropertyValue('--bg-surface-elevated').trim(),
@@ -400,8 +401,17 @@ test('keeps dark-theme text and primary action colors at WCAG AA contrast', asyn
     expect(contrastRatio(tokens.primary, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.secondary, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.muted, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.disabled, background)).toBeGreaterThanOrEqual(4.5);
   }
   expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+
+  const composer = page.locator('form.composer--floating');
+  const composerBounds = await composer.boundingBox();
+  expect(composerBounds).not.toBeNull();
+  expect(composerBounds!.width).toBeGreaterThanOrEqual(950);
+  await expect(composer.locator('textarea')).toHaveCSS('font-size', '15px');
+  await expect(page.locator('.empty-state h3')).toHaveCSS('font-size', '20px');
+  await expect(page.locator('.empty-state p')).toHaveCSS('font-size', '14px');
 });
 
 test('captures the dark dashboard at a mobile viewport without horizontal overflow', async ({ page }) => {
