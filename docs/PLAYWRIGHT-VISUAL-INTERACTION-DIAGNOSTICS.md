@@ -40,9 +40,9 @@ Controls outside the safe allowlist are reported as `NOT TESTED` with a reason. 
 
 Evidence is written under `src/frontend/test-results/ui-review/`:
 - `<view>__<viewport>__<state>.png`
-- `visual-interaction-diagnostics.json`
+- `visual-interaction-diagnostics.json` (written incrementally and again in `finally`, including on failure)\n- Playwright failure context and `trace.zip` under `test-results/`
 
-The existing CI artifact named `ui-review-screenshots` retains these files for the current run. The artifact and report are tied to the workflow commit.
+The CI artifact named `ui-review-screenshots` uploads the complete Playwright `test-results/` directory, including screenshots, incremental diagnostics JSON, failure context, and retained-on-failure traces. The artifact and report are tied to the workflow commit.
 
 ## Analysis and limitations
 
