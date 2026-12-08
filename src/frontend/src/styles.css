@@ -2471,7 +2471,7 @@ main.app-frame.is-sidebar-collapsed{grid-template-columns:76px minmax(0,1fr)}
 .rail-profile-copy small{color:#b7cfc2;font-size:10px}
 .rail-profile-guest{background:#e2eee7!important;color:#245744!important}
 .rail-profile-note{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
-.rail-profile-menu .topbar-profile-panel{position:absolute;z-index:40;left:0;bottom:calc(100% + 9px);width:calc(100% - 2px);padding:13px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 12px 35px #0c211b2b}
+.rail-profile-menu .topbar-profile-panel{position:absolute;z-index:1001;left:0;bottom:calc(100% + 9px);width:calc(100% - 2px);padding:13px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 12px 35px #0c211b2b}
 .is-sidebar-collapsed .rail-profile-menu .topbar-profile-panel{left:60px;bottom:0;width:220px}
 .rail-profile-menu .topbar-account{display:grid;gap:12px}
 .rail-profile-menu .auth-signout-button{width:100%;justify-content:center}
