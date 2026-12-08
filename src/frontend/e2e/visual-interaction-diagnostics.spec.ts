@@ -115,10 +115,12 @@ test('captures and safely exercises every non-workflow application view', async 
 
   await mkdir(outputDirectory, { recursive: true });
 
-  try {\n  for (const viewport of viewportResults) {
+  try {
+  for (const viewport of viewportResults) {
     const isMobile = viewport.width < 600;
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await checkpoint(`viewport-start ${viewport.name}`);\n    await page.goto('/');
+    await checkpoint(`viewport-start ${viewport.name}`);
+    await page.goto('/');
     await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
 
     // Exercise the complete primary navigation menu, excluding Workflow Builder by request.
@@ -170,16 +172,20 @@ test('captures and safely exercises every non-workflow application view', async 
     await captureScreen(page, 'chat', viewport.name, 'before');
     const profile = page.locator('.rail-profile-menu summary');
     if (await profile.isVisible()) {
-      await checkpoint(`profile-open-start ${viewport.name}`);\n      await profile.click();
-      await checkpoint(`profile-opened ${viewport.name}`);\n      await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeVisible();
+      await checkpoint(`profile-open-start ${viewport.name}`);
+      await profile.click();
+      await checkpoint(`profile-opened ${viewport.name}`);
+      await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeVisible();
       await captureScreen(page, 'chat', viewport.name, 'profile-open');
-      await checkpoint(`profile-close-start ${viewport.name}`);\n      await page.locator('.profile-popover-close').click();
+      await checkpoint(`profile-close-start ${viewport.name}`);
+      await page.locator('.profile-popover-close').click();
       diagnostics.interactions.push({ view: 'chat', viewport: viewport.name, control: 'profile menu open/close', result: 'PASS', before: 'closed', after: 'closed' });
     }
 
     // Settings view: only local presentation controls and expansion are clicked.
     if (isMobile) await page.locator('.mobile-nav-toggle').click();
-    await checkpoint(`settings-navigation-start ${viewport.name}`);\n    const settingsNav = page.locator('.rail-nav .rail-link').filter({ hasText: /การตั้งค่า|Settings/ });
+    await checkpoint(`settings-navigation-start ${viewport.name}`);
+    const settingsNav = page.locator('.rail-nav .rail-link').filter({ hasText: /การตั้งค่า|Settings/ });
     await expect(settingsNav).toBeVisible();
     await settingsNav.click();
     await expect(page.locator('#settings-center')).toBeVisible();
