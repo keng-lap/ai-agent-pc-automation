@@ -1073,7 +1073,9 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
       scrollWidth: element.scrollWidth,
       heights: Array.from(element.querySelectorAll<HTMLElement>('.rail-link')).map((link) => link.getBoundingClientRect().height),
     }));
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width);
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(Math.ceil(metrics.width));
+    const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(documentWidth).toBeLessThanOrEqual(width);
     expect(metrics.heights.every((height) => height >= 44)).toBe(true);
     await expect(page.locator('.rail-profile-menu')).toBeVisible();
     await expect(page.locator('main.app-frame')).toHaveClass(/mobile-nav-open/);
