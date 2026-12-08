@@ -360,7 +360,6 @@ test('captures the job monitor empty and unavailable states without real job dat
   }));
 
   await page.goto('/');
-  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
@@ -398,7 +397,6 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   }));
 
   await page.goto('/');
-  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
   await expect(page.getByRole('option', { name: /Sample Development Tool/ })).toBeAttached();
@@ -633,6 +631,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
   }));
 
   await page.goto('/');
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expectMinimumFont('app-job-monitor .jm-connection p', 12);
@@ -645,6 +644,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
     animations: 'disabled',
   });
 
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
   await expectMinimumFont('app-software-uninstall .uninstall-footnote', 11);
