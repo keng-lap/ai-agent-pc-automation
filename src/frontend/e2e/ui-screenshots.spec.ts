@@ -51,6 +51,35 @@ test('shows a prominent recovery action when the backend conversation has expire
   await expect(recoveryBanner.getByRole('button', { name: 'เริ่มแชตใหม่' })).toBeVisible();
 });
 
+test('renders the floating text composer on desktop and mobile without voice controls', async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const composer = page.locator('form.composer--floating');
+    await expect(composer).toBeVisible();
+    await expect(composer.locator('.composer-input-shell')).toBeVisible();
+    await expect(composer.locator('.composer-toolbar')).toBeVisible();
+    await expect(composer.locator('button[type="submit"]')).toBeVisible();
+    await expect(composer.locator('.voice-mode-button, .voice-status, .voice-error')).toHaveCount(0);
+    const inputBounds = await composer.locator('#message-input').boundingBox();
+    const sendBounds = await composer.locator('button[type="submit"]').boundingBox();
+    expect(inputBounds).not.toBeNull();
+    expect(sendBounds).not.toBeNull();
+    expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
+    expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(viewport.height);
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+    await page.screenshot({
+      path: `${screenshotDirectory}/floating-composer-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
+
 test('captures the Thai dashboard for visual review', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
