@@ -59,6 +59,8 @@ async function captureScreen(page: Page, view: string, viewport: string, state: 
     buttons: inventory.buttons,
     links: inventory.links,
   });
+  await persistDiagnostics();
+  console.log(`[visual-diagnostics] captured ${filename}`);
   return path;
 }
 
@@ -257,6 +259,9 @@ test('captures and safely exercises every non-workflow application view', async 
     expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
   }
 
-  await writeFile(`${outputDirectory}/visual-interaction-diagnostics.json`, JSON.stringify(diagnostics, null, 2), 'utf8');
   expect(diagnostics.screens.length).toBeGreaterThanOrEqual(8);
+  } finally {
+    await persistDiagnostics();
+    console.log('[visual-diagnostics] final report persisted');
+  }
 });
