@@ -52,7 +52,7 @@ test('shows a prominent recovery action when the backend conversation has expire
 });
 
 test('renders the floating text composer on desktop and mobile without voice controls', async ({ page }) => {
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
     const composer = page.locator('form.composer--floating');
@@ -78,6 +78,50 @@ test('renders the floating text composer on desktop and mobile without voice con
       animations: 'disabled',
     });
   }
+});
+
+test('sends a chat message to the backend and renders the Agent response', async ({ page }) => {
+  const message = 'ช่วยอธิบายสถานะของระบบ';
+  let requestBody: { message?: string; conversation_id?: string } | undefined;
+
+  await page.route('**/api/chat', async (route) => {
+    requestBody = route.request().postDataJSON() as { message?: string; conversation_id?: string };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        request_id: '22222222-2222-4222-8222-222222222222',
+        gemini_raw_json: '{"message":"ระบบพร้อมให้ตรวจสอบ"}',
+        provider: 'gemini',
+        model: 'test-model',
+        provider_connected: true,
+        gemini_response: {
+          schema_version: '1.0',
+          message: 'ระบบพร้อมให้ตรวจสอบ',
+          intent: 'conversation.chat',
+          status: 'completed',
+          needs_clarification: false,
+          clarification: null,
+          data: { packages: [], environment: null, checks: [], notes: [] },
+        },
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/');
+  const composer = page.locator('form.composer--floating');
+  const input = composer.locator('#message-input');
+  await expect(input).toBeVisible();
+  await input.fill(message);
+  await composer.getByRole('button', { name: 'ส่งข้อความ' }).click();
+
+  await expect(page.locator('.message-row--user .message-bubble')).toContainText(message);
+  await expect(page.locator('.message-row:not(.message-row--user):not(.message-row--error) .message-bubble'))
+    .toContainText('ระบบพร้อมให้ตรวจสอบ');
+  expect(requestBody?.message).toBe(message);
+  expect(requestBody?.conversation_id).toMatch(/^[0-9a-f-]{36}$/i);
+  await expect(input).toHaveValue('');
 });
 
 test('captures the Thai dashboard for visual review', async ({ page }) => {
