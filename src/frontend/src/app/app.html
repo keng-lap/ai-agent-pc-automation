@@ -27,7 +27,7 @@
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
         <span class="rail-label-full">ถอนโปรแกรม</span><span class="rail-label-short" aria-hidden="true">ถอน</span>
       </button>
-      <a class="rail-link" href="#provider-settings" aria-label="ตั้งค่า Gemini" [class.active]="activeView() === 'settings'" [attr.aria-current]="activeView() === 'settings' ? 'page' : null" (click)="setActiveView('settings')">
+      <a class="rail-link" href="#provider-settings" aria-label="ตั้งค่า Gemini" [title]="language() === 'th' ? 'การตั้งค่า' : 'Settings'" [class.active]="activeView() === 'settings'" [attr.aria-current]="activeView() === 'settings' ? 'page' : null" (click)="setActiveView('settings')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#193b35"/><circle cx="15" cy="12" r="2" fill="#193b35"/><circle cx="8" cy="18" r="2" fill="#193b35"/></svg>
         <span class="rail-label-full">{{ language() === 'th' ? 'การตั้งค่า' : 'Settings' }}</span><span class="rail-label-short" aria-hidden="true">⚙</span>
       </a>
