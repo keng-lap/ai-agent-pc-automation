@@ -2723,3 +2723,96 @@ main.app-frame .content-stage .composer--floating .composer-label {
   main.app-frame .content-stage .composer-toolbar { align-items:flex-end; }
   main.app-frame .content-stage .composer-hint { max-width:145px; line-height:1.4; }
 }
+
+
+/* Modern dark dashboard shell and true desktop off-canvas collapse. */
+.sidebar-expand-toggle {
+  display:none;
+  flex:0 0 38px;
+  width:38px;
+  height:38px;
+  align-items:center;
+  justify-content:center;
+  padding:0;
+  border:1px solid var(--border-subtle);
+  border-radius:11px;
+  color:var(--text-primary);
+  background:var(--bg-surface);
+  cursor:pointer;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+.sidebar-expand-toggle svg { width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+.sidebar-expand-toggle:hover { background:var(--bg-surface-elevated);border-color:var(--border-strong); }
+.sidebar-expand-toggle:focus-visible { outline:3px solid var(--focus-ring);outline-offset:3px; }
+.rail-header { display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0; }
+.rail-header .rail-brand { min-width:0; }
+.rail-header .rail-collapse-toggle { flex:0 0 36px;width:36px;min-height:36px;margin:0;padding:0;justify-content:center; }
+.rail-header .rail-collapse-toggle .rail-collapse-label { display:none; }
+
+@media (min-width:821px) {
+  main.app-frame {
+    grid-template-columns:250px minmax(0,1fr);
+    transition:grid-template-columns .24s cubic-bezier(.2,.75,.25,1);
+  }
+  main.app-frame.is-sidebar-collapsed {
+    grid-template-columns:0 minmax(0,1fr);
+  }
+  main.app-frame > .side-rail {
+    box-sizing:border-box;
+    width:auto;
+    min-width:0;
+    padding:18px 16px 16px;
+    overflow:hidden;
+    transition:padding .24s ease,opacity .16s ease,border-color .24s ease;
+  }
+  main.app-frame.is-sidebar-collapsed > .side-rail {
+    width:0;
+    min-width:0;
+    padding-left:0;
+    padding-right:0;
+    border-right-color:transparent;
+    opacity:0;
+    pointer-events:none;
+  }
+  main.app-frame.is-sidebar-collapsed > .main-column { grid-column:2;min-width:0; }
+  main.app-frame.is-sidebar-collapsed .sidebar-expand-toggle { display:inline-flex; }
+  main.app-frame:not(.is-sidebar-collapsed) .sidebar-expand-toggle { display:none; }
+  main.app-frame .topbar { align-items:center;gap:12px; }
+}
+@media (max-width:820px) {
+  .rail-header { width:100%; }
+  .rail-header .rail-collapse-toggle { display:none; }
+  .sidebar-expand-toggle { display:none!important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  main.app-frame,main.app-frame > .side-rail,.sidebar-expand-toggle { transition:none!important; }
+}
+
+/* Match the approved reference palette without changing light-theme preferences. */
+html[data-theme="dark"] {
+  --bg-app:#131314;
+  --bg-canvas:#131314;
+  --bg-sidebar:#1E1F20;
+  --bg-surface:#1E1F20;
+  --bg-surface-elevated:#292A2C;
+  --bg-input:#18191A;
+  --bg-active:#36383A;
+  --border-subtle:#343638;
+  --border-strong:#55585C;
+  --text-primary:#F3F4F6;
+  --text-secondary:#C0C2C6;
+  --text-muted:#9A9DA3;
+  --text-disabled:#777A80;
+  --action-primary:#477C69;
+  --action-primary-hover:#568D79;
+  --focus-ring:#8CC5A8;
+}
+html[data-theme="dark"] .side-rail { background:#1E1F20;border-right-color:#343638; }
+html[data-theme="dark"] main.app-frame { background:#131314; }
+html[data-theme="dark"] main.app-frame .rail-link { color:#D7D9DD;border-radius:10px; }
+html[data-theme="dark"] main.app-frame .rail-link:hover { background:#2A2B2D; }
+html[data-theme="dark"] main.app-frame .rail-link.active { color:#FFFFFF;background:#36383A; }
+html[data-theme="dark"] main.app-frame .rail-caption { color:#92959B;letter-spacing:.08em;text-transform:uppercase; }
+html[data-theme="dark"] main.app-frame .rail-header .rail-collapse-toggle { color:#D7D9DD;background:transparent;border-color:transparent; }
+html[data-theme="dark"] main.app-frame .rail-header .rail-collapse-toggle:hover { background:#343638; }
+html[data-theme="dark"] main.app-frame .topbar { border-color:#343638; }
