@@ -274,8 +274,7 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       await expect(page.locator('.side-rail')).toHaveCSS('opacity', '0');
       await expect(page.locator('.side-rail')).toHaveCSS('pointer-events', 'none');
       await expect(page.locator('.rail-brand')).toHaveCount(1);
-      const collapsedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
-      expect(collapsedRailWidth).toBe(0);
+      await expect.poll(() => page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width), { timeout: 2000 }).toBe(0);
       const expand = page.getByRole('button', { name: 'ขยายเมนู' });
       await expect(expand).toBeVisible();
       await page.screenshot({
@@ -352,7 +351,14 @@ test('persists an explicit light theme choice and keeps a visible focus ring in 
     const element = document.activeElement;
     return element ? getComputedStyle(element).outlineColor : '';
   });
-  const expectedFocusColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--focus-ring').trim());
+  const expectedFocusColor = await page.locator('html').evaluate((element) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--focus-ring)';
+    element.appendChild(probe);
+    const normalized = getComputedStyle(probe).color;
+    probe.remove();
+    return normalized;
+  });
   expect(focusColor).toBe(expectedFocusColor);
 });
 
