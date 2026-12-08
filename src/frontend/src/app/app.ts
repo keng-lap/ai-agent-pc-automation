@@ -553,8 +553,6 @@ export class App implements AfterViewChecked {
   protected readonly diagnosticsPublishUrl = signal('');
   protected readonly diagnosticsPublishBusy = signal(false);
   protected readonly diagnosticsBannerDismissed = signal(false);
-  protected readonly isRightRailCollapsed = signal(false);
-  protected readonly isDiagnosticsExpanded = signal(false);
   protected readonly authReady = signal(false);
   protected readonly authEnabled = signal(false);
   protected readonly authenticated = signal(false);
