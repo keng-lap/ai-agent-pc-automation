@@ -763,7 +763,7 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
-  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-head > b')).toHaveText('เชื่อมต่อแล้ว');
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'รอคิว' })).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'กำลังทำงาน' })).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-stats article').filter({ hasText: 'ล้มเหลว / ไม่ทราบผล' })).toBeVisible();
@@ -1080,7 +1080,8 @@ test('keeps Job Monitor controls readable and usable at 320px and 390px', async 
     for (const button of await refreshButtons.all()) {
       expect(await button.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
-    await expect(page.locator('app-job-monitor .jm-stats article')).toHaveCount(4);
+    await expect(page.locator('app-job-monitor .jm-stats article')).toHaveCount(5);
+    await expect(page.locator('app-job-monitor .jm-stat-card--total strong')).toHaveText('0');
     await page.screenshot({
       path: `${screenshotDirectory}/job-monitor-mobile-${width}x844.png`,
       fullPage: true,

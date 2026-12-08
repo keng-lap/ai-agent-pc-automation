@@ -6,7 +6,7 @@
       <span>{{ isThai() ? 'สถานะงานและประวัติจาก Backend' : 'Live job status and history from the backend' }}</span>
     </div>
     <b [class.connected]="apiStatus() === 'connected'">
-      {{ apiStatus() === 'connected' ? (isThai() ? 'LIVE STATUS' : 'LIVE STATUS') : (isThai() ? 'API ยังไม่พร้อม' : 'API unavailable') }}
+      {{ apiStatus() === 'connected' ? (isThai() ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (apiStatus() === 'loading' ? (isThai() ? 'กำลังเชื่อมต่อ' : 'CONNECTING') : (isThai() ? 'API ยังไม่พร้อม' : 'API unavailable')) }}
     </b>
   </header>
 
@@ -17,6 +17,18 @@
       <p class="jm-next-step">{{ isThai() ? 'ขั้นตอนถัดไป: กด “รีเฟรช” เพื่อลองเชื่อมต่ออีกครั้ง หรือตรวจสอบ Backend' : 'Next step: select “Refresh” to retry, or check the backend service.' }}</p>
     </div>
   }
+
+
+
+  <section class="jm-overview" aria-label="Job summary">
+    <div class="jm-stats">
+      <article class="jm-stat-card jm-stat-card--total"><small>{{ isThai() ? 'งานทั้งหมด' : 'Total jobs' }}</small><strong>{{ totalCount() }}</strong><span>{{ isThai() ? 'จากข้อมูลที่โหลดได้' : 'Loaded from backend' }}</span></article>
+      <article class="jm-stat-card jm-stat-card--running"><small>{{ isThai() ? 'กำลังทำงาน' : 'Running' }}</small><strong>{{ runningCount() }}</strong><span>{{ isThai() ? 'เริ่มหรือกำลังทำงาน' : 'Starting or running' }}</span></article>
+      <article class="jm-stat-card jm-stat-card--queued"><small>{{ isThai() ? 'รอคิว' : 'Queued' }}</small><strong>{{ queuedCount() }}</strong><span>{{ isThai() ? 'รอเริ่มดำเนินการ' : 'Waiting to start' }}</span></article>
+      <article class="jm-stat-card jm-stat-card--verifying"><small>{{ isThai() ? 'กำลังตรวจสอบ' : 'Verifying' }}</small><strong>{{ verifyingCount() }}</strong><span>{{ isThai() ? 'รวมรอรีสตาร์ต' : 'Including reboot checks' }}</span></article>
+      <article class="jm-stat-card jm-stat-card--failed"><small>{{ isThai() ? 'ล้มเหลว / ไม่ทราบผล' : 'Failed / Unknown' }}</small><strong>{{ failedCount() }}</strong><span>{{ isThai() ? 'ต้องตรวจสอบผล' : 'Needs attention' }}</span></article>
+    </div>
+  </section>
 
   <section class="jm-install-history" aria-labelledby="jm-install-title">
     <header>
@@ -125,13 +137,6 @@
       <footer>{{ isThai() ? 'ตรวจสอบสถานะติดตั้งล่าสุด' : 'Install status checked' }}: {{ formatTime(installLastCheckedAt()) }}</footer>
     }
   </section>
-
-  <div class="jm-stats">
-    <article><small>{{ isThai() ? 'กำลังทำงาน' : 'Running' }}</small><strong>{{ runningCount() }}</strong></article>
-    <article><small>{{ isThai() ? 'รอคิว' : 'Queued' }}</small><strong>{{ queuedCount() }}</strong></article>
-    <article><small>{{ isThai() ? 'กำลังตรวจสอบ' : 'Verifying' }}</small><strong>{{ verifyingCount() }}</strong></article>
-    <article><small>{{ isThai() ? 'ล้มเหลว / ไม่ทราบผล' : 'Failed / Unknown' }}</small><strong>{{ failedCount() }}</strong></article>
-  </div>
 
   <div class="jm-tabs">
     <button [class.active]="tab() === 'active'" (click)="setTab('active')">

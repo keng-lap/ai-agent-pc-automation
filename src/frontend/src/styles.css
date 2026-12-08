@@ -2235,3 +2235,210 @@ html[data-theme="dark"] main.app-frame .auth-quickstart,
 html[data-theme="dark"] main.app-frame .auth-backend-status {
   color-scheme:dark;
 }
+
+
+/* Job Monitor visual refresh — preserve backend data and existing interactions. */
+app-job-monitor .job-monitor { gap:16px; }
+app-job-monitor .jm-head {
+  align-items:flex-end;
+  padding:4px 2px 14px;
+  border-bottom:1px solid var(--line);
+}
+app-job-monitor .jm-head p { color:#6f927d; font-size:9px; font-weight:800; letter-spacing:.16em; }
+app-job-monitor .jm-head h2 { color:var(--ink); font-size:clamp(22px,2.2vw,28px); font-weight:800; letter-spacing:-.04em; }
+app-job-monitor .jm-head span { color:var(--muted); font-size:11px; line-height:1.6; }
+app-job-monitor .jm-head>b {
+  display:inline-flex; align-items:center; gap:7px;
+  border-color:var(--line-strong); border-radius:999px;
+  color:var(--muted); background:var(--surface-raised);
+  font-size:9px; font-weight:800; letter-spacing:.06em;
+}
+app-job-monitor .jm-head>b.connected { border-color:#8eb99b; color:#39765d; background:#edf6ef; }
+app-job-monitor .jm-overview { min-width:0; }
+app-job-monitor .jm-stats { grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+app-job-monitor .jm-stats .jm-stat-card {
+  position:relative; min-width:0; min-height:112px; align-content:space-between;
+  gap:8px; padding:14px 15px; overflow:hidden;
+  border:1px solid var(--line); border-radius:12px;
+  background:var(--surface); box-shadow:0 4px 14px #173b3008;
+}
+app-job-monitor .jm-stat-card:before {
+  position:absolute; inset:0 auto 0 0; width:3px; content:""; background:#7caa8b;
+}
+app-job-monitor .jm-stat-card--running:before { background:#4d9870; }
+app-job-monitor .jm-stat-card--queued:before { background:#c49a53; }
+app-job-monitor .jm-stat-card--verifying:before { background:#7194a1; }
+app-job-monitor .jm-stat-card--failed:before { background:#bd7469; }
+app-job-monitor .jm-stats .jm-stat-card small {
+  color:var(--muted); font-size:10px; font-weight:700; line-height:1.4;
+}
+app-job-monitor .jm-stats .jm-stat-card strong {
+  color:var(--ink); font-size:27px; font-weight:800; line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+app-job-monitor .jm-stats .jm-stat-card span {
+  color:var(--muted); font-size:9px; line-height:1.45;
+}
+app-job-monitor .jm-install-history {
+  display:grid; gap:10px; min-width:0; padding:15px;
+  border:1px solid var(--line); border-radius:12px; background:var(--surface);
+}
+app-job-monitor .jm-install-history>header {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+app-job-monitor .jm-install-history>header h3 { margin:0; color:var(--ink); font-size:13px; font-weight:800; }
+app-job-monitor .jm-install-history>header span { display:block; margin-top:4px; color:var(--muted); font-size:10px; line-height:1.5; }
+app-job-monitor .jm-install-actions { display:flex; align-items:center; gap:8px; }
+app-job-monitor .jm-install-actions>b {
+  padding:5px 8px; border:1px solid var(--line); border-radius:999px;
+  color:var(--muted); background:var(--surface-raised); font-size:8px; white-space:nowrap;
+}
+app-job-monitor .jm-install-actions>b.connected { color:#39765d; border-color:#9bbda5; background:#edf6ef; }
+app-job-monitor .jm-refresh, app-job-monitor .jm-reconcile-button {
+  min-height:44px; padding:7px 11px; border:1px solid var(--line-strong);
+  border-radius:8px; color:var(--ink); background:var(--surface-raised);
+  font-size:10px; font-weight:700; cursor:pointer;
+}
+app-job-monitor .jm-refresh:hover:not(:disabled), app-job-monitor .jm-reconcile-button:hover:not(:disabled) {
+  border-color:#78a58a; background:var(--active);
+}
+app-job-monitor .jm-refresh:disabled, app-job-monitor .jm-reconcile-button:disabled { opacity:.6; cursor:wait; }
+app-job-monitor .jm-install-item {
+  min-width:0; padding:12px; border:1px solid var(--line);
+  border-radius:9px; background:var(--surface-raised);
+}
+app-job-monitor .jm-install-item>header { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+app-job-monitor .jm-install-item>header strong { display:block; color:var(--ink); font-size:11px; overflow-wrap:anywhere; }
+app-job-monitor .jm-install-item>header small { display:block; margin-top:4px; color:var(--muted); font-size:9px; overflow-wrap:anywhere; }
+app-job-monitor .jm-install-details { margin-top:9px; color:var(--muted); font-size:10px; }
+app-job-monitor .jm-install-details summary { width:max-content; max-width:100%; padding:5px 0; color:#659276; font-weight:750; cursor:pointer; }
+app-job-monitor .jm-install-meta { display:grid; gap:5px; padding:9px 0; overflow-wrap:anywhere; }
+app-job-monitor .jm-install-events { display:grid; gap:7px; margin:0; padding:0; list-style:none; }
+app-job-monitor .jm-install-events li { display:grid; grid-template-columns:minmax(110px,auto) auto minmax(0,1fr); gap:8px; align-items:start; font-size:9px; }
+app-job-monitor .jm-install-events time { color:var(--muted); }
+app-job-monitor .jm-install-events small { grid-column:1/-1; color:var(--muted); overflow-wrap:anywhere; }
+app-job-monitor .jm-next-action { margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface-raised); }
+app-job-monitor .jm-next-action strong { color:var(--ink); font-size:10px; }
+app-job-monitor .jm-next-action p { margin:4px 0 0; color:var(--muted); font-size:10px; line-height:1.6; }
+app-job-monitor .jm-next-action--warning { border-color:#d9b98a; background:color-mix(in srgb,#c49a53 9%,var(--surface)); }
+app-job-monitor .jm-next-action--success { border-color:#9bbda5; background:color-mix(in srgb,#4d9870 8%,var(--surface)); }
+app-job-monitor .jm-tabs { flex-wrap:wrap; gap:6px; padding:8px; }
+app-job-monitor .jm-tabs button { min-height:34px; padding:8px 11px; color:var(--muted); font-size:10px; font-weight:650; }
+app-job-monitor .jm-tabs button.active { color:#285d50; background:#e8f2eb; }
+app-job-monitor .jm-tabs label { min-height:34px; }
+app-job-monitor .jm-tabs input { min-width:150px; color:var(--ink); }
+app-job-monitor .jm-layout { grid-template-columns:minmax(260px,.78fr) minmax(0,1.55fr); gap:12px; align-items:start; }
+app-job-monitor .jm-list, app-job-monitor .jm-detail { border-radius:12px; box-shadow:0 4px 14px #173b3008; }
+app-job-monitor .jm-list>header { padding:14px; }
+app-job-monitor .jm-list>header strong { color:var(--ink); font-size:11px; }
+app-job-monitor .jm-run { align-items:center; min-height:64px; gap:10px; padding:12px 14px; }
+app-job-monitor .jm-run strong { color:var(--ink); font-size:10px; line-height:1.45; overflow-wrap:anywhere; }
+app-job-monitor .jm-run small { color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
+app-job-monitor .jm-run.selected, app-job-monitor .jm-run:hover { background:var(--active); }
+app-job-monitor .jm-run:focus-visible, app-job-monitor .jm-tabs button:focus-visible {
+  outline:3px solid var(--focus-ring,#477b65); outline-offset:2px;
+}
+app-job-monitor .jm-detail { padding:18px; }
+app-job-monitor .jm-detail h3 { color:var(--ink); font-size:17px; }
+app-job-monitor .jm-detail header small, app-job-monitor .jm-detail header p { color:var(--muted); line-height:1.6; overflow-wrap:anywhere; }
+app-job-monitor .jm-progress { padding:14px; border-radius:10px; background:var(--surface-raised); }
+app-job-monitor .jm-progress>div { gap:10px; color:var(--ink); }
+app-job-monitor .jm-progress>p { margin:0; color:var(--muted); font-size:10px; line-height:1.6; }
+app-job-monitor .jm-progress>small { color:var(--muted); font-size:9px; }
+app-job-monitor .jm-columns { gap:16px; }
+app-job-monitor .jm-columns h4 { color:var(--ink); font-size:11px; }
+app-job-monitor .jm-metadata { display:grid; gap:7px; margin:0; }
+app-job-monitor .jm-metadata>div { display:grid; grid-template-columns:minmax(90px,.8fr) minmax(0,1.2fr); gap:8px; padding:7px 0; border-bottom:1px solid var(--line); }
+app-job-monitor .jm-metadata dt { color:var(--muted); font-size:9px; }
+app-job-monitor .jm-metadata dd { margin:0; color:var(--ink); font:9px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
+app-job-monitor .jm-safety-note { color:var(--muted); font-size:9px; line-height:1.6; }
+app-job-monitor .jm-logs { border:1px solid #2b4036; }
+app-job-monitor .jm-columns>section>small, app-job-monitor footer { color:var(--muted); font-size:9px; line-height:1.6; }
+app-job-monitor .jm-connection { padding:13px 15px; border:1px solid #d9b98a; border-radius:10px; background:color-mix(in srgb,#c49a53 9%,var(--surface)); color:var(--ink); }
+app-job-monitor .jm-connection p { color:var(--muted); font-size:10px; line-height:1.65; }
+app-job-monitor .jm-empty { color:var(--muted); }
+@media (max-width:1100px) {
+  app-job-monitor .jm-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  app-job-monitor .jm-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:650px) {
+  app-job-monitor .job-monitor { gap:12px; }
+  app-job-monitor .jm-head { align-items:flex-start; flex-direction:column; }
+  app-job-monitor .jm-head>b { align-self:flex-start; }
+  app-job-monitor .jm-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  app-job-monitor .jm-stats .jm-stat-card { min-height:98px; padding:12px; }
+  app-job-monitor .jm-stats .jm-stat-card strong { font-size:24px; }
+  app-job-monitor .jm-install-history { padding:12px; }
+  app-job-monitor .jm-install-history>header { align-items:flex-start; flex-direction:column; }
+  app-job-monitor .jm-install-actions { width:100%; justify-content:space-between; }
+  app-job-monitor .jm-install-item { padding:10px; }
+  app-job-monitor .jm-install-events li { grid-template-columns:1fr auto; }
+  app-job-monitor .jm-install-events li small { grid-column:1/-1; }
+  app-job-monitor .jm-tabs { display:grid; grid-template-columns:1fr 1fr; }
+  app-job-monitor .jm-tabs button { min-width:0; padding-inline:7px; }
+  app-job-monitor .jm-tabs label { grid-column:1/-1; width:100%; min-width:0; }
+  app-job-monitor .jm-tabs input { width:100%; min-width:0; }
+  app-job-monitor .jm-tabs>.jm-refresh { grid-column:1/-1; width:100%; }
+  app-job-monitor .jm-detail { padding:13px; }
+  app-job-monitor .jm-columns { grid-template-columns:minmax(0,1fr); }
+}
+@media (prefers-color-scheme:dark) {
+  app-job-monitor .jm-stats .jm-stat-card, app-job-monitor .jm-install-history,
+  app-job-monitor .jm-install-item, app-job-monitor .jm-list, app-job-monitor .jm-detail,
+  app-job-monitor .jm-tabs { border-color:var(--line); background:var(--surface); }
+  app-job-monitor .jm-head>b.connected, app-job-monitor .jm-install-actions>b.connected {
+    border-color:#42634c; color:#bce0c5; background:#263d2d;
+  }
+  app-job-monitor .jm-tabs button.active { color:#c6e2d1; background:#2a4437; }
+  app-job-monitor .jm-next-action--warning { border-color:#665638; background:#3a3325; }
+  app-job-monitor .jm-next-action--success { border-color:#42634c; background:#263d2d; }
+  app-job-monitor .jm-connection { border-color:#665638; background:#3a3325; }
+}
+
+
+/* PR 237 E2E remediation: enforce readable type, AA contrast and 44px touch targets. */
+app-job-monitor .jm-head span { font-size:12px; }
+app-job-monitor .jm-stats .jm-stat-card small { font-size:12px; }
+app-job-monitor .jm-connection p { color:#55452b; font-size:12px; }
+app-job-monitor .jm-tabs button.jm-refresh,
+app-job-monitor .jm-install-actions button.jm-refresh {
+  min-height:44px;
+  height:auto;
+}
+html[data-theme="dark"] app-job-monitor .jm-connection p { color:#e8d7ad; }
+
+
+/* PR 237: explicit foreground/background pairs for AA contrast in both themes. */
+app-job-monitor .jm-connection {
+  color:#40331f;
+  background:#fbf8ef;
+}
+app-job-monitor .jm-connection p,
+html[data-theme="light"] app-job-monitor .jm-connection p {
+  color:#40331f;
+}
+app-job-monitor .jm-next-action--warning {
+  color:#46351d;
+  background:#fbf6eb;
+}
+app-job-monitor .jm-next-action--warning p { color:#46351d; }
+html[data-theme="dark"] app-job-monitor .jm-connection {
+  color:#f0dfbd;
+  background:#382f1e;
+}
+html[data-theme="dark"] app-job-monitor .jm-connection p { color:#f0dfbd; }
+html[data-theme="dark"] app-job-monitor .jm-next-action--warning {
+  color:#f5e7cb;
+  background:#342d23;
+}
+html[data-theme="dark"] app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme="light"]) app-job-monitor .jm-connection {
+    color:#f0dfbd; background:#382f1e;
+  }
+  html:not([data-theme="light"]) app-job-monitor .jm-connection p { color:#f0dfbd; }
+  html:not([data-theme="light"]) app-job-monitor .jm-next-action--warning {
+    color:#f5e7cb; background:#342d23;
+  }
+  html:not([data-theme="light"]) app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
+}
