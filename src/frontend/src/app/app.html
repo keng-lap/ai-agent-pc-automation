@@ -930,6 +930,7 @@
     }
 
     <form class="composer composer--floating" (submit)="onSubmit($event)">
+      <label class="composer-label" for="message-input">{{ language() === 'th' ? 'ข้อความของคุณ' : 'Your message' }}</label>
       <div class="composer-input-shell">
         <textarea
           id="message-input"

@@ -123,3 +123,8 @@ main.app-frame .content-stage .composer--floating .send-button:focus-visible { o
   main.app-frame .content-stage .composer-toolbar { align-items:flex-end; }
   main.app-frame .content-stage .composer-hint { max-width:145px; line-height:1.4; }
 }
+
+main.app-frame .content-stage .composer--floating .composer-label {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+  clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
