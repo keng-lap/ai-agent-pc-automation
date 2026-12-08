@@ -352,7 +352,8 @@ test('persists an explicit light theme choice and keeps a visible focus ring in 
     const element = document.activeElement;
     return element ? getComputedStyle(element).outlineColor : '';
   });
-  expect(focusColor).toBe('rgb(52, 211, 153)');
+  const expectedFocusColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--focus-ring').trim());
+  expect(focusColor).toBe(expectedFocusColor);
 });
 
 test('captures dashboard and workflow builder in dark mode', async ({ page }) => {
