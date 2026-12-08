@@ -51,16 +51,6 @@ async function captureScreen(page: Page, view: string, viewport: string, state: 
   return path;
 }
 
-async function openView(page: Page, name: 'สนทนากับ Agent' | 'ติดตามงาน' | 'ถอนโปรแกรม' | 'การตั้งค่า', mobile: boolean): Promise<void> {
-  if (mobile) {
-    const toggle = page.locator('.mobile-nav-toggle');
-    if (await toggle.isVisible()) await toggle.click();
-  }
-  await page.getByRole('link', { name: name === 'สนทนากับ Agent' ? /สนทนากับ Agent/ : name === 'การตั้งค่า' ? /ตั้งค่า Gemini|การตั้งค่า/ : /$^/ }).click().catch(async () => {
-    await page.getByRole('button', { name }).click();
-  });
-}
-
 test('captures and safely exercises every non-workflow application view', async ({ page }) => {
   const viewportResults = diagnostics.viewports;
 
@@ -125,7 +115,7 @@ test('captures and safely exercises every non-workflow application view', async 
       await profile.click();
       await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeVisible();
       await captureScreen(page, 'chat', viewport.name, 'profile-open');
-      await page.getByRole('button', { name: /ปิด$|Close/ }).last().click().catch(() => profile.click());
+      await page.locator('.profile-popover-close').click();
       diagnostics.interactions.push({ view: 'chat', viewport: viewport.name, control: 'profile menu open/close', result: 'PASS', before: 'closed', after: 'closed' });
     }
 
