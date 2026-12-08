@@ -1054,7 +1054,9 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
 test('uses an accessible mobile navigation drawer at narrow widths', async ({ page }) => {
   await page.goto('/');
   for (const width of [320, 360, 390]) {
+    await page.evaluate(() => localStorage.setItem('ai-agent-pc-automation.sidebar-collapsed', 'true'));
     await page.setViewportSize({ width, height: 844 });
+    await page.reload();
     const toggle = page.locator('.mobile-nav-toggle');
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -1064,6 +1066,8 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
     await expect(navigation).toBeVisible();
     const items = navigation.locator('.rail-link');
     await expect(items).toHaveCount(5);
+    await expect(navigation.locator('.rail-label-full').first()).toBeVisible();
+    await expect(page.locator('.rail-profile-copy')).toBeVisible();
     const metrics = await navigation.evaluate((element) => ({
       width: element.getBoundingClientRect().width,
       scrollWidth: element.scrollWidth,
