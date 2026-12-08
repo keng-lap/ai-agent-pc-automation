@@ -537,6 +537,13 @@ describe('App chat UI (T-202)', () => {
     if (previousView !== 'settings') {
       app.setActiveView('settings');
       fixture.detectChanges();
+      if (httpTestingController) {
+        const settingsRequests = httpTestingController.match('/api/settings/gemini');
+        for (const request of settingsRequests) {
+          request.flush({ configured: false, model: 'gemini-3.1-flash-lite', models: ['gemini-3.1-flash-lite'] });
+        }
+        fixture.detectChanges();
+      }
     }
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('.settings-language-group button')) as HTMLButtonElement[];
     const match = buttons.find((btn) => btn.textContent?.trim() === label);
