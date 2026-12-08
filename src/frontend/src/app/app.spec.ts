@@ -529,10 +529,25 @@ describe('App chat UI (T-202)', () => {
   }
 
   function languageButton(label: 'ไทย' | 'EN'): HTMLButtonElement {
-    const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+    const app = fixture.componentInstance as unknown as {
+      activeView: () => 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings';
+      setActiveView: (view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings') => void;
+    };
+    const previousView = app.activeView();
+    if (previousView !== 'settings') {
+      app.setActiveView('settings');
+      fixture.detectChanges();
+    }
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('.settings-language-group button')) as HTMLButtonElement[];
     const match = buttons.find((btn) => btn.textContent?.trim() === label);
     if (!match) {
-      throw new Error(`Button "${label}" not found`);
+      throw new Error(`Button "${label}" not found in Settings Center`);
+    }
+    if (previousView !== 'settings') {
+      match.addEventListener('click', () => {
+        app.setActiveView(previousView);
+        fixture.detectChanges();
+      }, { once: true });
     }
     return match;
   }
