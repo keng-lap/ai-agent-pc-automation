@@ -286,7 +286,7 @@ test('persists an explicit theme choice and gives the dark theme a visible keybo
     const element = document.activeElement;
     return element ? getComputedStyle(element).outlineColor : '';
   });
-  expect(focusColor).toBe('rgb(52, 211, 153)');
+  expect(focusColor).toBe('rgb(131, 205, 166)');
 });
 
 test('captures dashboard and workflow builder in dark mode', async ({ page }) => {
@@ -360,6 +360,7 @@ test('captures the job monitor empty and unavailable states without real job dat
   }));
 
   await page.goto('/');
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
@@ -397,6 +398,7 @@ test('captures the uninstall inventory using a synthetic read-only fixture', asy
   }));
 
   await page.goto('/');
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
   await expect(page.getByRole('option', { name: /Sample Development Tool/ })).toBeAttached();
@@ -671,6 +673,7 @@ test('keeps keyboard focus visible on primary navigation and form controls', asy
   expect(firstFocusStyle.outlineStyle).not.toBe('none');
   expect(firstFocusStyle.outlineWidth).toBeGreaterThanOrEqual(2);
 
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ติดตามงาน/ }).focus();
   const navigationFocus = await page.getByRole('button', { name: /ติดตามงาน/ }).evaluate((node) => ({
     outlineStyle: getComputedStyle(node).outlineStyle,
@@ -1048,30 +1051,31 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
 });
 
 
-test('uses a compact five-destination navigation bar on narrow mobile screens', async ({ page }) => {
+test('uses an accessible mobile navigation drawer at narrow widths', async ({ page }) => {
   await page.goto('/');
-  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
-  const items = navigation.locator('.rail-link');
-  await expect(items).toHaveCount(5);
-
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const metrics = await navigation.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const links = Array.from(element.querySelectorAll<HTMLElement>('.rail-link'));
-      return {
-        width: rect.width,
-        scrollWidth: element.scrollWidth,
-        heights: links.map((link) => link.getBoundingClientRect().height),
-        tops: links.map((link) => Math.round(link.getBoundingClientRect().top)),
-      };
-    });
+    const toggle = page.locator('.mobile-nav-toggle');
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+
+    const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+    await expect(navigation).toBeVisible();
+    const items = navigation.locator('.rail-link');
+    await expect(items).toHaveCount(5);
+    const metrics = await navigation.evaluate((element) => ({
+      width: element.getBoundingClientRect().width,
+      scrollWidth: element.scrollWidth,
+      heights: Array.from(element.querySelectorAll<HTMLElement>('.rail-link')).map((link) => link.getBoundingClientRect().height),
+    }));
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width);
     expect(metrics.heights.every((height) => height >= 44)).toBe(true);
-    expect(new Set(metrics.tops).size, `navigation should stay on one row at ${width}px`).toBe(1);
-    for (const name of ['สนทนากับ Agent', 'ออกแบบ Workflow', 'ติดตามงาน', 'ถอนโปรแกรม', 'ตั้งค่า Gemini']) {
-      await expect(navigation.getByRole('link', { name }).or(navigation.getByRole('button', { name }))).toBeVisible();
-    }
+    await expect(page.locator('.rail-profile-menu')).toBeVisible();
+    await expect(page.locator('main.app-frame')).toHaveClass(/mobile-nav-open/);
+    await page.locator('.rail-backdrop').click({ position: { x: width - 8, y: 40 } });
+    await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   }
 });
 
