@@ -2829,7 +2829,7 @@ main.app-frame .workspace-grid--focused .workspace-card {
 /* UI Quality Gate follow-up: improve desktop chat balance, readability and disabled-state contrast. */
 html[data-theme="dark"] {
   /* Disabled text must remain legible against the #131314 canvas. */
-  --text-disabled:#8B8E94;
+  --text-disabled:#92959B;
 }
 main.app-frame .content-stage .composer--floating {
   width:min(calc(100% - 40px),1120px);
