@@ -55,6 +55,7 @@ test('renders the floating text composer on desktop and mobile without voice con
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const composer = page.locator('form.composer--floating');
     await expect(composer).toBeVisible();
     await expect(composer.locator('.composer-input-shell')).toBeVisible();
