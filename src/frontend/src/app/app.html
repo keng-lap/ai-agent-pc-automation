@@ -169,7 +169,6 @@
           <section class="settings-section" aria-labelledby="settings-security-title">
             <div class="settings-section-heading"><span class="settings-section-icon" aria-hidden="true">◇</span><div><h3 id="settings-security-title">{{ language() === 'th' ? 'ความปลอดภัยและการติดตั้ง' : 'Security and installation' }}</h3><p>{{ language() === 'th' ? 'สถานะการยืนยันตัวตนและการควบคุมการทำงานจริง' : 'Authentication and live execution controls' }}</p></div></div>
             @if (authEnabled()) {
-@if (authEnabled()) {
       @if (!authenticatorEnrolled() || qrDataUri() || !authenticatorStorageAvailable() || authError()) {
       <section class="chat-card auth-card" aria-label="{{ language() === 'th' ? 'การตั้งค่า Authenticator' : 'Authenticator setup' }}">
         @if (qrDataUri()) {
@@ -198,7 +197,6 @@
         @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
       </section>
       }
-    }
             }
             @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
               <div class="settings-stack"><section class="security-control-card" aria-label="{{ language() === 'th' ? 'ขอบเขตความปลอดภัยและการติดตั้งจริง' : 'Security and live installation controls' }}"><header class="security-control-heading"><strong>{{ language() === 'th' ? 'ระบบป้องกันทำงานอยู่' : 'Protection is active' }}</strong><span>APPROVAL GATED</span></header><p>{{ language() === 'th' ? 'ทุก Bundle ต้องได้รับอนุมัติ ก่อนเริ่มติดตั้งจริง' : 'Bundle execution requires approval before real installation.' }}</p><details class="security-more-info"><summary>{{ language() === 'th' ? 'ข้อมูลเพิ่มเติม' : 'More information' }}</summary><p>{{ language() === 'th' ? 'ระบบตรวจสอบความถูกต้องของไฟล์ติดตั้งก่อนเรียกใช้งาน โดยไม่ตรวจสอบตัวตน Publisher' : 'Installer integrity is checked before execution. Publisher identity verification is not performed.' }}</p></details><app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings></section></div>
