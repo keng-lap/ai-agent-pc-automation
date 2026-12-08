@@ -1,62 +1,61 @@
-<main class="app-frame">
+<main class="app-frame" [class.is-sidebar-collapsed]="isSidebarCollapsed()" [class.mobile-nav-open]="isMobileNavOpen()">
+  @if (isMobileNavOpen()) {
+    <button class="rail-backdrop" type="button" aria-label="ปิดเมนูนำทาง" (click)="closeMobileNav()"></button>
+  }
   <aside class="side-rail" aria-label="เมนูหลัก">
     <a class="rail-brand" href="#top" aria-label="AI Agent หน้าหลัก"><span class="rail-mark" aria-hidden="true">A</span><span class="rail-brand-copy"><strong>LOCAL AGENT</strong><small>PC AUTOMATION</small></span></a>
+    <button class="rail-collapse-toggle" type="button" (click)="toggleSidebar()" [attr.aria-expanded]="!isSidebarCollapsed()" [attr.aria-label]="isSidebarCollapsed() ? (language() === 'th' ? 'ขยายเมนู' : 'Expand navigation') : (language() === 'th' ? 'ย่อเมนู' : 'Collapse navigation')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 8l-3 4 3 4"/></svg>
+      <span class="rail-collapse-label">{{ isSidebarCollapsed() ? (language() === 'th' ? 'ขยายเมนู' : 'Expand menu') : (language() === 'th' ? 'ย่อเมนู' : 'Collapse menu') }}</span>
+    </button>
     <div class="rail-rule"></div>
     <p class="rail-caption">พื้นที่ทำงาน</p>
     <nav class="rail-nav" aria-label="นำทาง" aria-orientation="vertical">
-      <a class="rail-link" href="#workspace" aria-label="สนทนากับ Agent" [class.active]="activeView() === 'chat'" [attr.aria-current]="activeView() === 'chat' ? 'page' : null" (click)="setActiveView('chat')">
+      <a class="rail-link" href="#workspace" aria-label="สนทนากับ Agent" title="{{ language() === 'th' ? 'สนทนากับ Agent' : 'Chat with Agent' }}" [class.active]="activeView() === 'chat'" [attr.aria-current]="activeView() === 'chat' ? 'page' : null" (click)="setActiveView('chat')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z"/></svg>
         <span class="rail-label-full">สนทนากับ Agent</span><span class="rail-label-short" aria-hidden="true">คุย</span>
       </a>
-      <button type="button" class="rail-link" aria-label="ออกแบบ Workflow" [class.active]="activeView() === 'workflow'" [attr.aria-current]="activeView() === 'workflow' ? 'page' : null" (click)="setActiveView('workflow')">
+      <button type="button" class="rail-link" aria-label="ออกแบบ Workflow" title="{{ language() === 'th' ? 'ออกแบบ Workflow' : 'Workflow builder' }}" [class.active]="activeView() === 'workflow'" [attr.aria-current]="activeView() === 'workflow' ? 'page' : null" (click)="setActiveView('workflow')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h3a3 3 0 0 1 3 3v6"/></svg>
         <span class="rail-label-full">ออกแบบ Workflow</span><span class="rail-label-short" aria-hidden="true">โฟลว์</span>
       </button>
-      <button type="button" class="rail-link" aria-label="ติดตามงาน" [class.active]="activeView() === 'jobs'" [attr.aria-current]="activeView() === 'jobs' ? 'page' : null" (click)="setActiveView('jobs')">
+      <button type="button" class="rail-link" aria-label="ติดตามงาน" title="{{ language() === 'th' ? 'ติดตามงาน' : 'Job monitor' }}" [class.active]="activeView() === 'jobs'" [attr.aria-current]="activeView() === 'jobs' ? 'page' : null" (click)="setActiveView('jobs')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
         <span class="rail-label-full">ติดตามงาน</span><span class="rail-label-short" aria-hidden="true">งาน</span>
       </button>
-      <button type="button" class="rail-link" aria-label="ถอนโปรแกรม" [class.active]="activeView() === 'uninstall'" [attr.aria-current]="activeView() === 'uninstall' ? 'page' : null" (click)="setActiveView('uninstall')">
+      <button type="button" class="rail-link" aria-label="ถอนโปรแกรม" title="{{ language() === 'th' ? 'ถอนโปรแกรม' : 'Uninstall software' }}" [class.active]="activeView() === 'uninstall'" [attr.aria-current]="activeView() === 'uninstall' ? 'page' : null" (click)="setActiveView('uninstall')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
         <span class="rail-label-full">ถอนโปรแกรม</span><span class="rail-label-short" aria-hidden="true">ถอน</span>
       </button>
       <a class="rail-link" href="#provider-settings" aria-label="ตั้งค่า Gemini" [class.active]="activeView() === 'settings'" [attr.aria-current]="activeView() === 'settings' ? 'page' : null" (click)="setActiveView('settings')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#193b35"/><circle cx="15" cy="12" r="2" fill="#193b35"/><circle cx="8" cy="18" r="2" fill="#193b35"/></svg>
-        <span class="rail-label-full">ตั้งค่า Gemini</span><span class="rail-label-short" aria-hidden="true">ตั้งค่า</span>
+        <span class="rail-label-full">{{ language() === 'th' ? 'การตั้งค่า' : 'Settings' }}</span><span class="rail-label-short" aria-hidden="true">⚙</span>
       </a>
     </nav>
     <div class="rail-bottom">
-      @if (authReady() && authEnabled() && authenticated()) {
-        <div class="rail-diagnostics">
-          <button type="button" class="rail-diagnostics-expand" [attr.aria-expanded]="isDiagnosticsExpanded()" (click)="isDiagnosticsExpanded.set(!isDiagnosticsExpanded())">
-            <span class="rail-diagnostics-label">DIAGNOSTICS</span><span aria-hidden="true">{{ isDiagnosticsExpanded() ? '−' : '+' }}</span>
-          </button>
-          @if (isDiagnosticsExpanded()) {
-          <button type="button" class="rail-link rail-diagnostics-toggle" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">
-            <span class="rail-diagnostics-indicator" [class.is-on]="diagnosticsEnabled()" aria-hidden="true"></span>
-            {{ !diagnosticsStorageAvailable() ? 'UNAVAILABLE' : (diagnosticsBusy() ? (language() === 'th' ? 'กำลังเปลี่ยน...' : 'Updating...') : (diagnosticsEnabled() ? 'ON' : 'OFF')) }}
-          </button>
-          <button type="button" class="rail-diagnostics-publish" [disabled]="diagnosticsPublishBusy() || !diagnosticsStorageAvailable()" (click)="publishDiagnostics()">
-            {{ diagnosticsPublishBusy()
-              ? (language() === 'th' ? 'กำลังส่ง Log…' : 'Sending logs…')
-              : (diagnosticsPublishStatus() === 'failed'
-                ? (language() === 'th' ? 'ลองส่ง Log อีกครั้ง' : 'Retry log upload')
-                : (language() === 'th' ? 'ส่ง Log ตอนนี้' : 'Send logs now')) }}
-          </button>
-          @if (diagnosticsPublishStatus() === 'succeeded') {
-            <div class="rail-diagnostics-result" role="status">
-              <span>{{ language() === 'th' ? 'ส่ง Log แล้ว' : 'Logs sent' }}</span>
-              @if (diagnosticsPublishUrl()) {
-                <a [href]="diagnosticsPublishUrl()" target="_blank" rel="noopener noreferrer">
-                  {{ language() === 'th' ? 'เปิดบน GitHub' : 'View on GitHub' }}
-                </a>
-              }
+      <details class="topbar-profile-menu rail-profile-menu">
+        <summary [attr.aria-label]="language() === 'th' ? 'บัญชีผู้ใช้' : 'User profile'" [title]="language() === 'th' ? 'บัญชีผู้ใช้' : 'User profile'">
+          @if (authReady() && authEnabled() && authenticated()) {
+            <span class="topbar-profile-initial" aria-hidden="true">M</span>
+            <span class="rail-profile-copy"><strong>MASTER USER</strong><small>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</small></span>
+          } @else {
+            <span class="topbar-profile-initial rail-profile-guest" aria-hidden="true">◎</span>
+            <span class="rail-profile-copy"><strong>{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'User account' }}</strong><small>{{ language() === 'th' ? 'ยังไม่ได้เข้าสู่ระบบ' : 'Not signed in' }}</small></span>
+          }
+          <span class="topbar-profile-chevron" aria-hidden="true">⌃</span>
+        </summary>
+        <div class="topbar-profile-panel">
+          @if (authReady() && authEnabled() && authenticated()) {
+            <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
+              <span class="topbar-auth-badge"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15.5 6"/></svg><span>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span><small>MASTER USER</small></span>
+              <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">{{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}</button>
             </div>
+          } @else {
+            <p class="rail-profile-note">{{ language() === 'th' ? 'เข้าสู่ระบบจากหน้า Workspace เพื่อเปิดใช้การอนุมัติ' : 'Sign in from the Workspace to enable approvals.' }}</p>
           }
-          }
+          @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
         </div>
-      }
-      <span class="rail-live-dot" aria-hidden="true"></span>
+      </details>
     </div>
   </aside>
   <div class="main-column" id="top">
@@ -68,54 +67,9 @@
       </div>
     </div>
     <div class="topbar-controls">
-      <details class="topbar-profile-menu">
-        <summary aria-label="{{ language() === 'th' ? 'เมนูบัญชีและการแสดงผล' : 'Account and display settings' }}" [title]="language() === 'th' ? 'บัญชีและการแสดงผล' : 'Account and display settings'">
-          @if (authReady() && authEnabled() && authenticated()) {
-            <span class="topbar-profile-initial" aria-hidden="true">M</span>
-            <span class="topbar-profile-state">{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span>
-          } @else {
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
-          }
-          <span class="topbar-profile-chevron" aria-hidden="true">⌄</span>
-        </summary>
-        <div class="topbar-profile-panel">
-          @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
-            <button class="profile-rail-toggle" type="button" [attr.aria-expanded]="!isRightRailCollapsed()" (click)="isRightRailCollapsed.set(!isRightRailCollapsed())">
-              {{ isRightRailCollapsed() ? (language() === 'th' ? 'แสดงแผงควบคุม' : 'Show controls') : (language() === 'th' ? 'ซ่อนแผงควบคุม' : 'Hide controls') }}
-            </button>
-          }
-          @if (authReady() && authEnabled() && authenticated()) {
-            <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
-              <span class="topbar-auth-badge">
-                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 10 3.2 3.2L15.5 6"/></svg>
-                <span>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span>
-                <small>MASTER USER</small>
-              </span>
-              <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">
-                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8 3H4.8A1.8 1.8 0 0 0 3 4.8v10.4A1.8 1.8 0 0 0 4.8 17H8M12 6l4 4-4 4M7 10h9"/></svg>
-                {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
-              </button>
-            </div>
-          }
-          <div class="topbar-control-group topbar-language-group">
-            <span>{{ language() === 'th' ? 'ภาษา' : 'Language' }}</span>
-            <div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'">
-              <button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button>
-              <button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button>
-            </div>
-          </div>
-          <div class="topbar-control-group topbar-theme-group">
-            <span>{{ language() === 'th' ? 'ธีม' : 'Theme' }}</span>
-            <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" [title]="language() === 'th' ? (themePreference() === 'system' ? 'ธีมตามการตั้งค่าระบบ' : (isDarkTheme() ? 'ธีมมืด' : 'ธีมสว่าง')) : (themePreference() === 'system' ? 'Using system theme' : (isDarkTheme() ? 'Dark theme' : 'Light theme'))" (click)="toggleTheme()">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                @if (isDarkTheme()) { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/> }
-                @else { <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/> }
-              </svg>
-              <span>{{ isDarkTheme() ? (language() === 'th' ? 'มืด' : 'Dark') : (language() === 'th' ? 'สว่าง' : 'Light') }}</span>
-            </button>
-          </div>
-        </div>
-      </details>
+      <button class="mobile-nav-toggle" type="button" [attr.aria-expanded]="isMobileNavOpen()" [attr.aria-label]="isMobileNavOpen() ? (language() === 'th' ? 'ปิดเมนู' : 'Close navigation') : (language() === 'th' ? 'เปิดเมนู' : 'Open navigation')" (click)="toggleMobileNav()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
     </div>
   </header>
 
@@ -200,16 +154,22 @@
     </section>
   } @else {
     @if (activeView() === 'settings') {
-      <section class="provider-settings-page" aria-label="Gemini provider settings">
-        <app-gemini-settings id="provider-settings"></app-gemini-settings>
-      </section>
-    } @else {
-    @if (!authEnabled()) {
-      <section class="chat-card auth-card" role="status">
-        {{ language() === 'th' ? 'Google Login ยังไม่ได้ตั้งค่า · ดูข้อมูลได้ แต่ยังไม่สามารถอนุมัติหรือติดตั้งจริงได้' : 'Google sign-in is not configured. You can browse, but approvals and real installs are disabled.' }}
-      </section>
-    }
-    @if (authEnabled()) {
+      <section class="settings-center" id="settings-center" aria-labelledby="settings-center-title">
+        <header class="settings-center-heading"><p class="eyebrow">WORKSPACE PREFERENCES</p><h2 id="settings-center-title">{{ language() === 'th' ? 'การตั้งค่า' : 'Settings' }}</h2><p>{{ language() === 'th' ? 'จัดการ AI, ความปลอดภัย และการแสดงผลจากที่เดียว' : 'Manage your AI provider, security, and display preferences in one place.' }}</p></header>
+        <div class="settings-center-grid">
+          <section class="settings-section settings-section--wide" aria-labelledby="settings-ai-title">
+            <div class="settings-section-heading"><span class="settings-section-icon" aria-hidden="true">✦</span><div><h3 id="settings-ai-title">{{ language() === 'th' ? 'ผู้ให้บริการ AI' : 'AI provider' }}</h3><p>{{ language() === 'th' ? 'Model และการเชื่อมต่อ Gemini' : 'Gemini model and connection' }}</p></div></div>
+            <app-gemini-settings id="provider-settings"></app-gemini-settings>
+          </section>
+          <section class="settings-section" aria-labelledby="settings-display-title">
+            <div class="settings-section-heading"><span class="settings-section-icon" aria-hidden="true">◐</span><div><h3 id="settings-display-title">{{ language() === 'th' ? 'การแสดงผล' : 'Display' }}</h3><p>{{ language() === 'th' ? 'ภาษาและธีมของ Workspace' : 'Workspace language and theme' }}</p></div></div>
+            <div class="topbar-control-group topbar-language-group settings-language-group"><span>{{ language() === 'th' ? 'ภาษา' : 'Language' }}</span><div class="language-switch" role="group" [attr.aria-label]="language() === 'th' ? 'เลือกภาษา' : 'Choose language'"><button type="button" [class.active]="language() === 'th'" [attr.aria-pressed]="language() === 'th'" (click)="setLanguage('th')">ไทย</button><button type="button" [class.active]="language() === 'en'" [attr.aria-pressed]="language() === 'en'" (click)="setLanguage('en')">EN</button></div></div>
+            <div class="topbar-control-group topbar-theme-group settings-theme-group"><span>{{ language() === 'th' ? 'ธีม' : 'Theme' }}</span><button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="isDarkTheme()" [attr.aria-label]="language() === 'th' ? (isDarkTheme() ? 'ปิดธีมมืด' : 'เปิดธีมมืด') : (isDarkTheme() ? 'Switch to light theme' : 'Switch to dark theme')" (click)="toggleTheme()"><svg viewBox="0 0 24 24" aria-hidden="true">@if (isDarkTheme()) { <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2"/> } @else { <path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/> }</svg><span>{{ isDarkTheme() ? (language() === 'th' ? 'มืด' : 'Dark') : (language() === 'th' ? 'สว่าง' : 'Light') }}</span></button></div>
+          </section>
+          <section class="settings-section" aria-labelledby="settings-security-title">
+            <div class="settings-section-heading"><span class="settings-section-icon" aria-hidden="true">◇</span><div><h3 id="settings-security-title">{{ language() === 'th' ? 'ความปลอดภัยและการติดตั้ง' : 'Security and installation' }}</h3><p>{{ language() === 'th' ? 'สถานะการยืนยันตัวตนและการควบคุมการทำงานจริง' : 'Authentication and live execution controls' }}</p></div></div>
+            @if (authEnabled()) {
+@if (authEnabled()) {
       @if (!authenticatorEnrolled() || qrDataUri() || !authenticatorStorageAvailable() || authError()) {
       <section class="chat-card auth-card" aria-label="{{ language() === 'th' ? 'การตั้งค่า Authenticator' : 'Authenticator setup' }}">
         @if (qrDataUri()) {
@@ -239,23 +199,36 @@
       </section>
       }
     }
-    <div class="workspace-grid" [class.workspace-grid--focused]="!(authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable())" [class.is-right-collapsed]="isRightRailCollapsed()">
-      @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
-        <div class="settings-stack">
-          <section class="security-control-card" aria-label="{{ language() === 'th' ? 'ขอบเขตความปลอดภัยและการติดตั้งจริง' : 'Security and live installation controls' }}">
-            <header class="security-control-heading">
-              <strong>{{ language() === 'th' ? 'ระบบป้องกันทำงานอยู่' : 'Protection is active' }}</strong>
-              <span>APPROVAL GATED</span>
-            </header>
-            <p>{{ language() === 'th' ? 'ทุก Bundle ต้องได้รับอนุมัติ ก่อนเริ่มติดตั้งจริง' : 'Bundle execution requires approval before real installation.' }}</p>
-            <details class="security-more-info">
-              <summary>{{ language() === 'th' ? 'ข้อมูลเพิ่มเติม' : 'More information' }}</summary>
-              <p>{{ language() === 'th' ? 'ระบบตรวจสอบความถูกต้องของไฟล์ติดตั้งก่อนเรียกใช้งาน โดยไม่ตรวจสอบตัวตน Publisher' : 'Installer integrity is checked before execution. Publisher identity verification is not performed.' }}</p>
-            </details>
-            <app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings>
+            }
+            @if (authReady() && authEnabled() && authenticated() && authenticatorEnrolled() && authenticatorStorageAvailable()) {
+              <div class="settings-stack"><section class="security-control-card" aria-label="{{ language() === 'th' ? 'ขอบเขตความปลอดภัยและการติดตั้งจริง' : 'Security and live installation controls' }}"><header class="security-control-heading"><strong>{{ language() === 'th' ? 'ระบบป้องกันทำงานอยู่' : 'Protection is active' }}</strong><span>APPROVAL GATED</span></header><p>{{ language() === 'th' ? 'ทุก Bundle ต้องได้รับอนุมัติ ก่อนเริ่มติดตั้งจริง' : 'Bundle execution requires approval before real installation.' }}</p><details class="security-more-info"><summary>{{ language() === 'th' ? 'ข้อมูลเพิ่มเติม' : 'More information' }}</summary><p>{{ language() === 'th' ? 'ระบบตรวจสอบความถูกต้องของไฟล์ติดตั้งก่อนเรียกใช้งาน โดยไม่ตรวจสอบตัวตน Publisher' : 'Installer integrity is checked before execution. Publisher identity verification is not performed.' }}</p></details><app-bundle-execution-settings [language]="language()"></app-bundle-execution-settings></section></div>
+            } @else if (!authEnabled()) {
+              <p class="settings-muted">{{ language() === 'th' ? 'ยังไม่ได้เปิดใช้ Google Login จึงยังไม่มีการควบคุมการติดตั้งจริง' : 'Google sign-in is not enabled; live installation controls are unavailable.' }}</p>
+            } @else if (!authenticated()) {
+              <p class="settings-muted">{{ language() === 'th' ? 'เข้าสู่ระบบก่อนจัดการการตั้งค่าความปลอดภัย' : 'Sign in to manage security settings.' }}</p>
+            }
+          </section>
+          <section class="settings-section settings-section--wide" aria-labelledby="settings-diagnostics-title">
+            <div class="settings-section-heading"><span class="settings-section-icon" aria-hidden="true">⌁</span><div><h3 id="settings-diagnostics-title">{{ language() === 'th' ? 'Diagnostics และ Logs' : 'Diagnostics and logs' }}</h3><p>{{ language() === 'th' ? 'เปิด/ปิดการเก็บ Runtime Logs และส่ง Log เมื่อจำเป็น' : 'Control runtime logging and submit diagnostics when needed.' }}</p></div></div>
+            @if (authReady() && authEnabled() && authenticated()) {
+              <div class="settings-diagnostics-controls"><div class="settings-diagnostics-row"><div><strong>{{ language() === 'th' ? 'Runtime Logs' : 'Runtime logs' }}</strong><small>{{ diagnosticsStorageAvailable() ? (diagnosticsEnabled() ? (language() === 'th' ? 'กำลังเก็บ Log' : 'Logging enabled') : (language() === 'th' ? 'ปิดการเก็บ Log' : 'Logging disabled')) : (language() === 'th' ? 'พื้นที่จัดเก็บไม่พร้อม' : 'Storage unavailable') }}</small></div><button type="button" class="settings-switch" [disabled]="diagnosticsBusy() || !diagnosticsStorageAvailable()" [attr.aria-pressed]="diagnosticsEnabled()" (click)="toggleDiagnostics()">{{ diagnosticsBusy() ? (language() === 'th' ? 'กำลังเปลี่ยน...' : 'Updating...') : (diagnosticsEnabled() ? 'ON' : 'OFF') }}</button></div>
+                <button type="button" class="settings-submit-logs" [disabled]="diagnosticsPublishBusy() || !diagnosticsStorageAvailable()" (click)="publishDiagnostics()">{{ diagnosticsPublishBusy() ? (language() === 'th' ? 'กำลังส่ง Log…' : 'Sending logs…') : (diagnosticsPublishStatus() === 'failed' ? (language() === 'th' ? 'ลองส่ง Log อีกครั้ง' : 'Retry log upload') : (language() === 'th' ? 'ส่ง Diagnostics Log' : 'Submit diagnostics logs')) }}</button>
+                @if (diagnosticsError()) { <p class="settings-feedback" role="alert">{{ diagnosticsError() }}</p> }
+                @if (diagnosticsPublishMessage()) { <p class="settings-feedback" role="status">{{ diagnosticsPublishMessage() }}</p> }
+                @if (diagnosticsPublishStatus() === 'succeeded' && diagnosticsPublishUrl()) { <a [href]="diagnosticsPublishUrl()" target="_blank" rel="noopener noreferrer">{{ language() === 'th' ? 'เปิด Log บน GitHub' : 'View logs on GitHub' }}</a> }
+              </div>
+            } @else { <p class="settings-muted">{{ language() === 'th' ? 'เข้าสู่ระบบเพื่อจัดการ Runtime Logs และส่ง Diagnostics' : 'Sign in to manage runtime logs and submit diagnostics.' }}</p> }
           </section>
         </div>
-      }
+      </section>
+    } @else {
+    @if (!authEnabled()) {
+      <section class="chat-card auth-card" role="status">
+        {{ language() === 'th' ? 'Google Login ยังไม่ได้ตั้งค่า · ดูข้อมูลได้ แต่ยังไม่สามารถอนุมัติหรือติดตั้งจริงได้' : 'Google sign-in is not configured. You can browse, but approvals and real installs are disabled.' }}
+      </section>
+    }
+        <div class="workspace-grid" [class.workspace-grid--focused]="true">
+
 
     <section class="chat-card workspace-card" id="workspace" aria-labelledby="chat-title">
     <div class="chat-heading">
