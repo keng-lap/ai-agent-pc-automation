@@ -204,6 +204,11 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     await profile.locator('summary').click();
     await expect(profile.locator('.topbar-profile-panel')).toBeVisible();
     await expect(profile.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/profile-menu-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
     await profile.locator('summary').click();
 
     await page.locator('a[href="#provider-settings"]').click();
@@ -1080,6 +1085,11 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
     await expect(items).toHaveCount(5);
     await expect(navigation.locator('.rail-label-full').first()).toBeVisible();
     await expect(page.locator('.rail-profile-copy')).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/sidebar-mobile-drawer-${width}x844.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
     const metrics = await navigation.evaluate((element) => ({
       width: element.getBoundingClientRect().width,
       scrollWidth: element.scrollWidth,
