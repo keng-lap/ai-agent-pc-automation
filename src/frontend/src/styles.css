@@ -2580,6 +2580,10 @@ main.app-frame.is-sidebar-collapsed .rail-profile-menu .topbar-profile-panel{lef
 
 
 /* Account popover inspired by Google AI Studio's focused account switcher. */
+/* A sticky sidebar establishes its own stacking context. Raise that context while the
+   account dialog is open so its fixed backdrop and panel can cover the main column. */
+main.app-frame:has(.rail-profile-menu[open]) > .side-rail { z-index:1005; }
+
 main.app-frame .rail-profile-menu[open] { position:static; }
 main.app-frame .rail-profile-menu[open] > summary { position:relative; z-index:1002; }
 main.app-frame .rail-profile-menu .profile-menu-backdrop {
