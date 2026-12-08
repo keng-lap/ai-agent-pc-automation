@@ -33,28 +33,54 @@
       </a>
     </nav>
     <div class="rail-bottom">
-      <details class="topbar-profile-menu rail-profile-menu">
+      <details class="topbar-profile-menu rail-profile-menu" (keydown.escape)="closeProfileMenu($event)">
         <summary [attr.aria-label]="language() === 'th' ? 'บัญชีผู้ใช้' : 'User profile'" [title]="language() === 'th' ? 'บัญชีผู้ใช้' : 'User profile'">
           @if (authReady() && authEnabled() && authenticated()) {
             <span class="topbar-profile-initial" aria-hidden="true">M</span>
-            <span class="rail-profile-copy"><strong>MASTER USER</strong><small>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</small></span>
+            <span class="rail-profile-copy"><strong>MASTER USER</strong><small>{{ language() === 'th' ? 'บัญชีหลัก' : 'Primary account' }}</small></span>
           } @else {
             <span class="topbar-profile-initial rail-profile-guest" aria-hidden="true">◎</span>
             <span class="rail-profile-copy"><strong>{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'User account' }}</strong><small>{{ language() === 'th' ? 'ยังไม่ได้เข้าสู่ระบบ' : 'Not signed in' }}</small></span>
           }
           <span class="topbar-profile-chevron" aria-hidden="true">⌃</span>
         </summary>
-        <div class="topbar-profile-panel">
+        <button class="profile-menu-backdrop" type="button"
+          [attr.aria-label]="language() === 'th' ? 'ปิดเมนูบัญชี' : 'Close account menu'"
+          (click)="closeProfileMenu($event)"></button>
+        <section class="topbar-profile-panel" role="dialog"
+          [attr.aria-label]="language() === 'th' ? 'บัญชีผู้ใช้' : 'User account'">
+          <header class="profile-popover-heading">
+            <div class="profile-popover-brand"><span class="profile-popover-brand-mark" aria-hidden="true">A</span><strong>AI Agent</strong></div>
+            <button class="profile-popover-close" type="button"
+              [attr.aria-label]="language() === 'th' ? 'ปิด' : 'Close'"
+              (click)="closeProfileMenu($event)">×</button>
+          </header>
           @if (authReady() && authEnabled() && authenticated()) {
-            <div class="topbar-account" aria-label="{{ language() === 'th' ? 'บัญชีผู้ใช้' : 'Account' }}">
-              <span class="topbar-auth-badge"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15.5 6"/></svg><span>{{ language() === 'th' ? 'ยืนยันแล้ว' : 'Verified' }}</span><small>MASTER USER</small></span>
-              <button class="auth-signout-button" type="button" [disabled]="authBusy()" (click)="logout()">{{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}</button>
+            <div class="profile-account-card">
+              <span class="profile-account-avatar" aria-hidden="true">M</span>
+              <div class="profile-account-copy">
+                <strong>MASTER USER</strong>
+                <small>{{ language() === 'th' ? 'บัญชีหลักที่ยืนยันแล้ว' : 'Verified primary account' }}</small>
+              </div>
+              <span class="profile-account-check" aria-label="Verified">✓</span>
             </div>
+            <a class="profile-popover-action" href="#provider-settings"
+              (click)="setActiveView('settings'); closeProfileMenu($event)">
+              <span class="profile-popover-action-icon" aria-hidden="true">⚙</span>
+              {{ language() === 'th' ? 'การตั้งค่า' : 'Settings' }}
+              <span aria-hidden="true">›</span>
+            </a>
+            <button class="profile-popover-signout" type="button" [disabled]="authBusy()" (click)="logout()">
+              {{ language() === 'th' ? 'ออกจากระบบ' : 'Sign out' }}
+            </button>
           } @else {
             <p class="rail-profile-note">{{ language() === 'th' ? 'เข้าสู่ระบบจากหน้า Workspace เพื่อเปิดใช้การอนุมัติ' : 'Sign in from the Workspace to enable approvals.' }}</p>
           }
           @if (authError()) { <p class="conversation-notice" role="alert">{{ authError() }}</p> }
-        </div>
+          <footer class="profile-popover-footer">
+            <span>{{ language() === 'th' ? 'การควบคุมอยู่บนเครื่องของคุณ' : 'Your controls stay on this device' }}</span>
+          </footer>
+        </section>
       </details>
     </div>
   </aside>
