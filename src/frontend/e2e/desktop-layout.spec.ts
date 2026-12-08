@@ -48,15 +48,17 @@ for (const viewport of desktopViewports) {
   });
 }
 
-test('language switch is usable without invoking computer actions', async ({ page }) => {
+test('language switch in Settings Center is usable without invoking computer actions', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
 
   const englishButton = page.getByRole('button', { name: 'EN', exact: true });
   await englishButton.click();
 
-  await expect(page.getByRole('heading', { name: 'Chat with your Agent' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await expect(englishButton).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('a[href="#workspace"]').click();
+  await expect(page.getByRole('heading', { name: 'Chat with your Agent' })).toBeVisible();
 });
 
 test('dashboard navigation opens Workspace and Gemini Settings as separate views', async ({ page }) => {
@@ -231,13 +233,16 @@ test('authenticated workspace controls and Gemini settings render at supported w
   ]) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
+    if (viewport.width <= 820) await page.locator('.mobile-nav-toggle').click();
+    await page.locator('a[href="#provider-settings"]').click();
+    await expect(page.locator('#settings-center')).toBeVisible();
     await expect(page.locator('app-bundle-execution-settings .execution-settings')).toBeVisible();
-    const columns = await page.locator('.workspace-grid').evaluate((element) =>
+    const columns = await page.locator('.settings-center-grid').evaluate((element) =>
       getComputedStyle(element).gridTemplateColumns.split(' ').filter(Boolean).length);
     expect(columns).toBe(viewport.width > 820 ? 2 : 1);
     await expect(page.getByRole('switch', { name: 'เปิดหรือปิดการติดตั้งจริงของ Bundle' })).toBeVisible();
     await page.screenshot({
-      path: `test-results/ui-review/workspace-controls-${viewport.width}.png`,
+      path: `test-results/ui-review/settings-center-controls-${viewport.width}.png`,
       fullPage: true,
       animations: 'disabled',
     });
