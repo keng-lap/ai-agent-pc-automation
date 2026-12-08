@@ -269,7 +269,7 @@ def test_exe_evidence_without_manifest_silent_switch_is_rejected():
     [
         (
             "exe",
-            "https://dl.pstmn.io/download/version/12.39.6/windows_64",
+            "https://dl.pstmn.io/download/version/12.40.0/windows_64",
             {"installer_silent_switch": "--silent"},
         ),
         (
