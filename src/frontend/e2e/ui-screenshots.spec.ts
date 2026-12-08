@@ -189,7 +189,8 @@ test('keeps the chat composer and send action inside desktop and mobile viewport
     await expect(send).toBeVisible();
     const compactHeight = (await input.boundingBox())?.height;
     expect(compactHeight).toBeGreaterThanOrEqual(44);
-    expect(compactHeight).toBeLessThanOrEqual(60);
+    // Desktop composer typography/padding was increased for readability; mobile remains compact.
+    expect(compactHeight).toBeLessThanOrEqual(viewport.width < 600 ? 60 : 68);
     await input.fill('บรรทัดแรก\nบรรทัดที่สอง\nบรรทัดที่สาม\nบรรทัดที่สี่');
     const expandedHeight = (await input.boundingBox())?.height;
     expect(expandedHeight).toBeGreaterThan(compactHeight! + 20);
