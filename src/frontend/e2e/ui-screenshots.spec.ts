@@ -55,6 +55,7 @@ test('renders the floating text composer on desktop and mobile without voice con
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const composer = page.locator('form.composer--floating');
     await expect(composer).toBeVisible();
     await expect(composer.locator('.composer-input-shell')).toBeVisible();
@@ -188,7 +189,8 @@ test('keeps the chat composer and send action inside desktop and mobile viewport
     await expect(send).toBeVisible();
     const compactHeight = (await input.boundingBox())?.height;
     expect(compactHeight).toBeGreaterThanOrEqual(44);
-    expect(compactHeight).toBeLessThanOrEqual(60);
+    // Desktop composer typography/padding was increased for readability; mobile remains compact.
+    expect(compactHeight).toBeLessThanOrEqual(viewport.width < 600 ? 60 : 68);
     await input.fill('บรรทัดแรก\nบรรทัดที่สอง\nบรรทัดที่สาม\nบรรทัดที่สี่');
     const expandedHeight = (await input.boundingBox())?.height;
     expect(expandedHeight).toBeGreaterThan(compactHeight! + 20);
@@ -262,18 +264,20 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     await page.locator('.settings-center-heading').scrollIntoViewIfNeeded();
 
     if (viewport.width >= 821) {
+      const expandedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
+      expect(expandedRailWidth).toBeGreaterThanOrEqual(240);
+      expect(expandedRailWidth).toBeLessThanOrEqual(260);
       const collapse = page.getByRole('button', { name: 'ย่อเมนู' });
       await collapse.click();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
-      await expect(page.locator('.rail-brand')).toBeHidden();
-      await expect(page.locator('.rail-rule')).toBeHidden();
-      await expect(page.locator('.rail-caption')).toBeHidden();
-      await expect(page.locator('.rail-nav')).toBeHidden();
-      await expect(page.locator('.rail-bottom')).toBeHidden();
-      await expect(page.locator('.rail-collapse-toggle')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'ขยายเมนู' })).toBeVisible();
-      await expect(page.locator('.rail-collapse-label')).toBeHidden();
+      await expect(page.locator('.side-rail')).toHaveAttribute('inert', '');
+      await expect(page.locator('.side-rail')).toHaveCSS('opacity', '0');
+      await expect(page.locator('.side-rail')).toHaveCSS('pointer-events', 'none');
+      await expect(page.locator('.rail-brand')).toHaveCount(1);
+      await expect.poll(() => page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width), { timeout: 2000 }).toBe(0);
+      const expand = page.locator('.sidebar-expand-toggle');
+      await expect(expand).toBeVisible();
       await page.screenshot({
         path: `${screenshotDirectory}/sidebar-collapsed-1440x900.png`,
         fullPage: true,
@@ -281,8 +285,12 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       });
       await page.reload();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
-      await page.getByRole('button', { name: 'ขยายเมนู' }).click();
+      await page.locator('.sidebar-expand-toggle').click();
       await expect(page.locator('main.app-frame')).not.toHaveClass(/is-sidebar-collapsed/);
+      await expect.poll(() => page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width), { timeout: 3000 }).toBeGreaterThanOrEqual(240);
+      const reopenedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
+      expect(reopenedRailWidth).toBeGreaterThanOrEqual(240);
+      expect(reopenedRailWidth).toBeLessThanOrEqual(260);
     }
 
     if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
@@ -315,35 +323,45 @@ test('captures the workflow builder with its synthetic prototype canvas', async 
   });
 });
 
-test('uses the operating-system color scheme by default and follows changes', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('.rail-nav a[href="#provider-settings"]').click();
-  await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
-  await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+test('defaults to the dark dashboard theme regardless of the operating-system color scheme', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(19, 19, 20)');
+    await page.evaluate(() => localStorage.removeItem('ai-agent-pc-automation.theme'));
+  }
 });
 
-test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
+test('persists an explicit light theme choice and keeps a visible focus ring in dark mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.locator('.rail-nav a[href="#provider-settings"]').click();
-  const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
-  await toggle.click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
+  const darkToggle = page.getByRole('switch', { name: 'ปิดธีมมืด' });
+  await expect(darkToggle).toBeVisible();
+  await darkToggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('light');
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.locator('.rail-nav a[href="#provider-settings"]').click();
+  await page.getByRole('switch', { name: 'เปิดธีมมืด' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
     const element = document.activeElement;
     return element ? getComputedStyle(element).outlineColor : '';
   });
-  expect(focusColor).toBe('rgb(131, 205, 166)');
+  const expectedFocusColor = await page.locator('html').evaluate((element) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--focus-ring)';
+    element.appendChild(probe);
+    const normalized = getComputedStyle(probe).color;
+    probe.remove();
+    return normalized;
+  });
+  expect(focusColor).toBe(expectedFocusColor);
 });
 
 test('captures dashboard and workflow builder in dark mode', async ({ page }) => {
@@ -373,6 +391,7 @@ test('keeps dark-theme text and primary action colors at WCAG AA contrast', asyn
       primary: style.getPropertyValue('--text-primary').trim(),
       secondary: style.getPropertyValue('--text-secondary').trim(),
       muted: style.getPropertyValue('--text-muted').trim(),
+      disabled: style.getPropertyValue('--text-disabled').trim(),
       app: style.getPropertyValue('--bg-app').trim(),
       surface: style.getPropertyValue('--bg-surface').trim(),
       elevated: style.getPropertyValue('--bg-surface-elevated').trim(),
@@ -383,8 +402,17 @@ test('keeps dark-theme text and primary action colors at WCAG AA contrast', asyn
     expect(contrastRatio(tokens.primary, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.secondary, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(tokens.muted, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(tokens.disabled, background)).toBeGreaterThanOrEqual(4.5);
   }
   expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+
+  const composer = page.locator('form.composer--floating');
+  const composerBounds = await composer.boundingBox();
+  expect(composerBounds).not.toBeNull();
+  expect(composerBounds!.width).toBeGreaterThanOrEqual(950);
+  await expect(composer.locator('textarea')).toHaveCSS('font-size', '15px');
+  await expect(page.locator('.empty-state h3')).toHaveCSS('font-size', '20px');
+  await expect(page.locator('.empty-state p')).toHaveCSS('font-size', '14px');
 });
 
 test('captures the dark dashboard at a mobile viewport without horizontal overflow', async ({ page }) => {
@@ -1105,7 +1133,7 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
   });
   expect(ring.style).not.toBe('none');
   expect(ring.width).toBeGreaterThanOrEqual(3);
-  expect(ring.color).toBe('rgb(53, 111, 91)');
+  expect(ring.color).toBe('rgb(52, 211, 153)');
 });
 
 

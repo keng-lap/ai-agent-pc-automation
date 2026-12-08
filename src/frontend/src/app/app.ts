@@ -460,11 +460,11 @@ function readStoredLanguage(): UiLanguage {
 
 function readStoredThemePreference(): ThemePreference {
   try {
-    if (typeof window === 'undefined') return 'system';
+    if (typeof window === 'undefined') return 'dark';
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return saved === 'light' || saved === 'dark' ? saved : 'system';
+    return saved === 'light' || saved === 'dark' ? saved : 'dark';
   } catch {
-    return 'system';
+    return 'dark';
   }
 }
 

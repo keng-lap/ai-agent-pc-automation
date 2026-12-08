@@ -156,8 +156,8 @@ for (const theme of visualThemes) {
 
 test('workspace shell adapts at medium and compact widths without clipping the conversation', async ({ page }) => {
   for (const viewport of [
-    { width: 1121, height: 800, railWidth: 224 },
-    { width: 1024, height: 768, railWidth: 204 },
+    { width: 1121, height: 800, railWidth: 250 },
+    { width: 1024, height: 768, railWidth: 250 },
     { width: 820, height: 900, railWidth: null },
     { width: 390, height: 844, railWidth: null },
   ]) {

@@ -2189,9 +2189,13 @@ describe('Structured Agent response (T-404)', () => {
     fixture.detectChanges();
     expect(view.querySelector('main.app-frame')?.classList.contains('is-sidebar-collapsed')).toBe(true);
     expect(localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed')).toBe('true');
-    sidebarToggle.click();
+    expect(view.querySelector('.side-rail')?.hasAttribute('inert')).toBe(true);
+    const sidebarExpandToggle = view.querySelector('.sidebar-expand-toggle') as HTMLButtonElement;
+    expect(sidebarExpandToggle).not.toBeNull();
+    sidebarExpandToggle.click();
     fixture.detectChanges();
     expect(view.querySelector('main.app-frame')?.classList.contains('is-sidebar-collapsed')).toBe(false);
+    expect(view.querySelector('.side-rail')?.hasAttribute('inert')).toBe(false);
 
     const diagnosticsState = fixture.componentInstance as unknown as {
       diagnosticsPublishStatus: { set(value: 'failed'): void };
