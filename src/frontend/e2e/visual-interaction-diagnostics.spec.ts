@@ -169,7 +169,9 @@ test('captures and safely exercises every non-workflow application view', async 
 
     // Settings view: only local presentation controls and expansion are clicked.
     if (isMobile) await page.locator('.mobile-nav-toggle').click();
-    await page.getByRole('link', { name: /ตั้งค่า Gemini|การตั้งค่า|Settings/ }).click();
+    const settingsNav = page.locator('.rail-nav .rail-link').filter({ hasText: /การตั้งค่า|Settings/ });
+    await expect(settingsNav).toBeVisible();
+    await settingsNav.click();
     await expect(page.locator('#settings-center')).toBeVisible();
     await captureScreen(page, 'settings', viewport.name, 'before');
     const languageButton = page.getByRole('button', { name: 'EN', exact: true });
