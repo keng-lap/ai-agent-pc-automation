@@ -1094,12 +1094,19 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
       width: element.getBoundingClientRect().width,
       scrollWidth: element.scrollWidth,
       heights: Array.from(element.querySelectorAll<HTMLElement>('.rail-link')).map((link) => link.getBoundingClientRect().height),
+      flexDirection: getComputedStyle(element.querySelector<HTMLElement>('.rail-link')!).flexDirection,
     }));
     expect(metrics.scrollWidth).toBeLessThanOrEqual(Math.ceil(metrics.width));
     const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(documentWidth).toBeLessThanOrEqual(width);
     expect(metrics.heights.every((height) => height >= 44)).toBe(true);
+    expect(metrics.flexDirection).toBe('row');
     await expect(page.locator('.rail-profile-menu')).toBeVisible();
+    const railBounds = await page.locator('.side-rail').boundingBox();
+    const profileBounds = await page.locator('.rail-bottom').boundingBox();
+    expect(railBounds).not.toBeNull();
+    expect(profileBounds).not.toBeNull();
+    expect(railBounds!.y + railBounds!.height - (profileBounds!.y + profileBounds!.height)).toBeLessThanOrEqual(24);
     await expect(page.locator('main.app-frame')).toHaveClass(/mobile-nav-open/);
     await page.locator('.rail-backdrop').click({ position: { x: width - 8, y: 40 } });
     await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
