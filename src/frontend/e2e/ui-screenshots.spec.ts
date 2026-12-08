@@ -298,7 +298,8 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     const send = page.locator('form.composer button[type="submit"]');
     await expect(input).toBeVisible();
     await expect(send).toBeVisible();
-    const inputBounds = await input.boundingBox();    const sendBounds = await send.boundingBox();
+    const inputBounds = await input.boundingBox();
+    const sendBounds = await send.boundingBox();
     expect(inputBounds).not.toBeNull();
     expect(sendBounds).not.toBeNull();
     expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
@@ -598,6 +599,7 @@ test('keeps every navigation destination visible at a narrow mobile viewport', a
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'คุยกับ Agent' })).toBeVisible();
+
   const navigation = page.getByRole('navigation', { name: 'นำทาง' });
   const items = navigation.locator('.rail-link');
   await expect(items).toHaveCount(5);
@@ -896,7 +898,8 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
   expect(mobileDimensions.content).toBeLessThanOrEqual(mobileDimensions.viewport);
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-failed-next-action-th-390x844.png`,
-    fullPage: true,    animations: 'disabled',
+    fullPage: true,
+    animations: 'disabled',
   });
 });
 
