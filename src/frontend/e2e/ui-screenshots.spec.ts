@@ -237,6 +237,14 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       await collapse.click();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
+      await expect(page.locator('.rail-brand')).toBeHidden();
+      await expect(page.locator('.rail-rule')).toBeHidden();
+      await expect(page.locator('.rail-caption')).toBeHidden();
+      await expect(page.locator('.rail-nav')).toBeHidden();
+      await expect(page.locator('.rail-bottom')).toBeHidden();
+      await expect(page.locator('.rail-collapse-toggle')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'ขยายเมนู' })).toBeVisible();
+      await expect(page.locator('.rail-collapse-label')).toBeHidden();
       await page.screenshot({
         path: `${screenshotDirectory}/sidebar-collapsed-1440x900.png`,
         fullPage: true,
