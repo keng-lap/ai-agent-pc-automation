@@ -275,7 +275,7 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       await expect(page.locator('.side-rail')).toHaveCSS('pointer-events', 'none');
       await expect(page.locator('.rail-brand')).toHaveCount(1);
       await expect.poll(() => page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width), { timeout: 2000 }).toBe(0);
-      const expand = page.getByRole('button', { name: 'ขยายเมนู' });
+      const expand = page.locator('.sidebar-expand-toggle');
       await expect(expand).toBeVisible();
       await page.screenshot({
         path: `${screenshotDirectory}/sidebar-collapsed-1440x900.png`,
@@ -284,7 +284,7 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       });
       await page.reload();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
-      await page.getByRole('button', { name: 'ขยายเมนู' }).click();
+      await page.locator('.sidebar-expand-toggle').click();
       await expect(page.locator('main.app-frame')).not.toHaveClass(/is-sidebar-collapsed/);
       const reopenedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
       expect(reopenedRailWidth).toBeGreaterThanOrEqual(240);
