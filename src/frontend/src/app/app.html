@@ -2,12 +2,14 @@
   @if (isMobileNavOpen()) {
     <button class="rail-backdrop" type="button" aria-label="ปิดเมนูนำทาง" (click)="closeMobileNav()"></button>
   }
-  <aside class="side-rail" aria-label="เมนูหลัก">
-    <a class="rail-brand" href="#top" aria-label="AI Agent หน้าหลัก"><span class="rail-mark" aria-hidden="true">A</span><span class="rail-brand-copy"><strong>LOCAL AGENT</strong><small>PC AUTOMATION</small></span></a>
-    <button class="rail-collapse-toggle" type="button" (click)="toggleSidebar()" [attr.aria-expanded]="!isSidebarCollapsed()" [attr.aria-label]="isSidebarCollapsed() ? (language() === 'th' ? 'ขยายเมนู' : 'Expand navigation') : (language() === 'th' ? 'ย่อเมนู' : 'Collapse navigation')">
+  <aside class="side-rail" aria-label="เมนูหลัก" [attr.inert]="isSidebarCollapsed() && !isMobileNavOpen() ? '' : null">
+    <div class="rail-header">
+      <a class="rail-brand" href="#top" aria-label="AI Agent หน้าหลัก"><span class="rail-mark" aria-hidden="true">A</span><span class="rail-brand-copy"><strong>LOCAL AGENT</strong><small>PC AUTOMATION</small></span></a>
+      <button class="rail-collapse-toggle" type="button" (click)="toggleSidebar()" [attr.aria-expanded]="!isSidebarCollapsed()" [attr.aria-label]="isSidebarCollapsed() ? (language() === 'th' ? 'ขยายเมนู' : 'Expand navigation') : (language() === 'th' ? 'ย่อเมนู' : 'Collapse navigation')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 8l-3 4 3 4"/></svg>
       <span class="rail-collapse-label">{{ isSidebarCollapsed() ? (language() === 'th' ? 'ขยายเมนู' : 'Expand menu') : (language() === 'th' ? 'ย่อเมนู' : 'Collapse menu') }}</span>
-    </button>
+      </button>
+    </div>
     <div class="rail-rule"></div>
     <p class="rail-caption">พื้นที่ทำงาน</p>
     <nav class="rail-nav" aria-label="นำทาง" aria-orientation="vertical">
@@ -86,6 +88,13 @@
   </aside>
   <div class="main-column" id="top">
   <header class="topbar">
+    @if (isSidebarCollapsed()) {
+      <button class="sidebar-expand-toggle" type="button" (click)="toggleSidebar()"
+        [attr.aria-label]="language() === 'th' ? 'ขยายเมนู' : 'Expand navigation'"
+        [attr.title]="language() === 'th' ? 'ขยายเมนู' : 'Expand navigation'">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    }
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">A</div>
       <div>
