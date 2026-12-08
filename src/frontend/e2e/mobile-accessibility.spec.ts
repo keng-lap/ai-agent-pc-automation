@@ -48,11 +48,14 @@ for (const viewport of mobileViewports) {
 test('mobile controls expose accessible names and keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('.mobile-nav-toggle').click();
+  await page.locator('a[href="#provider-settings"]').click();
 
   await expect(page.getByRole('group', { name: 'เลือกภาษา' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ไทย', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'EN', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('.mobile-nav-toggle').click();
+  await page.locator('a[href="#workspace"]').click();
   await expect(page.getByRole('log', { name: 'ข้อความสนทนา' })).toBeVisible();
 
   const messageBox = page.getByRole('textbox', { name: 'ข้อความของคุณ' });
@@ -69,6 +72,8 @@ test('mobile controls expose accessible names and keyboard focus', async ({ page
 test('mobile dashboard keeps the primary navigation available', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
+  await expect(page.locator('.mobile-nav-toggle')).toBeVisible();
+  await page.locator('.mobile-nav-toggle').click();
 
   await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
   await expect(page.getByRole('link', { name: /สนทนากับ Agent/ })).toBeVisible();
