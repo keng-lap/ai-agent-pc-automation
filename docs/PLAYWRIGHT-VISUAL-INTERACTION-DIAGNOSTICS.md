@@ -11,6 +11,8 @@ Included views:
 - Settings Center (including local language/theme controls and the expandable Gemini settings form)
 - Job Monitor
 - Software Uninstall (read-only empty synthetic inventory)
+- Primary sidebar navigation: visit every safe destination, verify active state, and explicitly exclude Workflow Builder
+- Sidebar states: expanded/collapsed desktop rail, mobile navigation drawer open/close, and profile popover open/close
 
 Explicitly excluded:
 - Workflow Builder (Product Owner request)
@@ -22,13 +24,15 @@ Explicitly excluded:
 
 The Playwright test runs against the local Angular app using the existing E2E web server. It stubs authentication, provider status, job lists, and uninstall inventory with synthetic data. It must never connect to the user's live WinGet inventory or invoke a machine-changing endpoint.
 
-For each included view and viewport (desktop 1440x900 and mobile 390x844), the test:
-1. Navigates to the view.
-2. Captures a before-state screenshot.
-3. Inventories visible buttons and links by accessible name.
-4. Clicks only approved safe controls (profile open/close, language, theme, expand/collapse provider settings, read-only job history tab).
-5. Captures screenshots after safe interactions.
-6. Records browser errors, failed requests, HTTP errors, URL, headings, control inventory, and action outcomes in `visual-interaction-diagnostics.json`.
+For each included view and viewport (desktop 1920x1080, desktop 1440x900, and mobile 390x844), the test:
+1. Opens the sidebar/drawer and captures its expanded state.
+2. Clicks each safe navigation destination, verifies the active destination, and captures the selected state; Workflow Builder is recorded as excluded.
+3. Tests desktop sidebar collapse/expand and mobile drawer close/reopen behavior.
+4. Navigates to the view and captures a before-state screenshot.
+5. Inventories visible buttons and links by accessible name.
+6. Clicks only approved safe controls (profile open/close, language, theme, expand/collapse provider settings, read-only job history tab).
+7. Captures screenshots after safe interactions.
+8. Records browser errors, failed requests, HTTP errors, URL, headings, control inventory, and action outcomes in `visual-interaction-diagnostics.json`.
 
 Controls outside the safe allowlist are reported as `NOT TESTED` with a reason. A test must never click a button merely because it is visible.
 
