@@ -203,6 +203,10 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     await expect(profile).toBeVisible();
     await profile.locator('summary').click();
     await expect(profile.locator('.topbar-profile-panel')).toBeVisible();
+    await expect(profile.locator('.profile-menu-backdrop')).toBeVisible();
+    await expect(profile.getByRole('dialog', { name: 'บัญชีผู้ใช้' })).toBeVisible();
+    await expect(profile.getByText('บัญชีหลักที่ยืนยันแล้ว')).toBeVisible();
+    await expect(profile.getByRole('link', { name: /การตั้งค่า/ })).toBeVisible();
     await expect(profile.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
     await page.screenshot({
       path: `${screenshotDirectory}/profile-menu-${viewport.width}x${viewport.height}.png`,
