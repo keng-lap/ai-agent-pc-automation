@@ -763,7 +763,7 @@ test('captures a connected job lifecycle with queued, running, failed, and unkno
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
-  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(page.locator('app-job-monitor .jm-head > b')).toHaveText('เชื่อมต่อแล้ว');
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'รอคิว' })).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-run .status').filter({ hasText: 'กำลังทำงาน' })).toBeVisible();
   await expect(page.locator('app-job-monitor .jm-stats article').filter({ hasText: 'ล้มเหลว / ไม่ทราบผล' })).toBeVisible();
