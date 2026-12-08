@@ -122,12 +122,14 @@ test('groups safety controls and summarizes recent install outcomes with actiona
   }));
 
   await page.goto('/');
+  await page.locator('a[href="#provider-settings"]').click();
   const securityCard = page.locator('.security-control-card');
   await expect(securityCard).toBeVisible();
   await expect(securityCard).toContainText('ระบบป้องกันทำงานอยู่');
   await expect(securityCard).toContainText('APPROVAL GATED');
   await expect(securityCard).toContainText('อนุญาตให้ Bundle เริ่มติดตั้งจริง');
 
+  await page.locator('a[href="#workspace"]').click();
   const installSummary = page.locator('.chat-install-status');
   await expect(installSummary).toContainText('ล้มเหลว 1', { timeout: 10_000 });
   await expect(installSummary).toContainText('สำเร็จ 1');
@@ -176,53 +178,58 @@ test('keeps the chat composer and send action inside desktop and mobile viewport
   }
 });
 
-test('supports compact profile controls and a collapsible security rail without losing the composer', async ({ page }) => {
+test('supports bottom-anchored profile, Settings Center, collapsible desktop rail, and mobile drawer', async ({ page }) => {
   await page.route('**/api/auth/session', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({
-      enabled: true,
-      authenticated: true,
-      authenticator_enrolled: true,
-      authenticator_storage_available: true,
-    }),
+    body: JSON.stringify({ enabled: true, authenticated: true, authenticator_enrolled: true, authenticator_storage_available: true }),
   }));
   await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ enabled: false, available: true }),
+    status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, available: true }),
   }));
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    const profile = page.locator('.topbar-profile-menu');
+    if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
+
+    const profile = page.locator('.rail-profile-menu');
+    await expect(profile).toBeVisible();
     await profile.locator('summary').click();
     await expect(profile.locator('.topbar-profile-panel')).toBeVisible();
-    await expect(profile.locator('.topbar-language-group')).toBeVisible();
-    await expect(profile.locator('.topbar-theme-group')).toBeVisible();
     await expect(profile.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
 
-    const railToggle = page.getByRole('button', { name: 'ซ่อนแผงควบคุม' });
-    await expect(railToggle).toBeVisible();
+    await page.locator('a[href="#provider-settings"]').click();
+    await expect(page.locator('#settings-center')).toBeVisible();
+    await expect(page.locator('.settings-language-group')).toBeVisible();
+    await expect(page.locator('.settings-theme-group')).toBeVisible();
     await expect(page.locator('.security-control-card')).toBeVisible();
-    await railToggle.click();
-    await expect(page.locator('.workspace-grid')).toHaveClass(/is-right-collapsed/);
-    await expect(page.locator('.settings-stack')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'แสดงแผงควบคุม' })).toBeVisible();
+    await expect(page.locator('.settings-diagnostics-controls')).toBeVisible();
 
+    if (viewport.width >= 821) {
+      const collapse = page.getByRole('button', { name: 'ย่อเมนู' });
+      await collapse.click();
+      await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
+      await page.reload();
+      await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
+      await page.getByRole('button', { name: 'ขยายเมนู' }).click();
+      await expect(page.locator('main.app-frame')).not.toHaveClass(/is-sidebar-collapsed/);
+    }
+
+    if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
+    await page.locator('a[href="#workspace"]').click();
     const input = page.locator('#message-input');
     const send = page.locator('form.composer button[type="submit"]');
+    await expect(input).toBeVisible();
+    await expect(send).toBeVisible();
     const inputBounds = await input.boundingBox();
     const sendBounds = await send.boundingBox();
     expect(inputBounds).not.toBeNull();
     expect(sendBounds).not.toBeNull();
     expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
     expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(viewport.height);
-    const dimensions = await page.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      content: document.documentElement.scrollWidth,
-    }));
+    const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
   }
 });
@@ -244,7 +251,7 @@ test('uses the operating-system color scheme by default and follows changes', as
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
   await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
   await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
   await page.emulateMedia({ colorScheme: 'light' });
@@ -254,14 +261,14 @@ test('uses the operating-system color scheme by default and follows changes', as
 test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
   const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
   await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
   await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
