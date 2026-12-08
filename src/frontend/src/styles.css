@@ -2768,8 +2768,8 @@ main.app-frame .content-stage .composer--floating .composer-label {
   main.app-frame.is-sidebar-collapsed > .side-rail {
     width:0;
     min-width:0;
-    padding-left:0;
-    padding-right:0;
+    padding:0;
+    border-right-width:0;
     border-right-color:transparent;
     opacity:0;
     pointer-events:none;
