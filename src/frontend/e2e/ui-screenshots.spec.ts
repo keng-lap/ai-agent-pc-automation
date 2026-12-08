@@ -271,10 +271,9 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
       await expect(page.locator('.side-rail')).toHaveAttribute('inert', '');
-      await expect(page.locator('.rail-brand')).toBeHidden();
-      await expect(page.locator('.rail-nav')).toBeHidden();
-      await expect(page.locator('.rail-bottom')).toBeHidden();
-      await expect(page.locator('.rail-collapse-toggle')).toBeHidden();
+      await expect(page.locator('.side-rail')).toHaveCSS('opacity', '0');
+      await expect(page.locator('.side-rail')).toHaveCSS('pointer-events', 'none');
+      await expect(page.locator('.rail-brand')).toHaveCount(1);
       const collapsedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
       expect(collapsedRailWidth).toBe(0);
       const expand = page.getByRole('button', { name: 'ขยายเมนู' });
@@ -323,35 +322,37 @@ test('captures the workflow builder with its synthetic prototype canvas', async 
   });
 });
 
-test('uses the operating-system color scheme by default and follows changes', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('.rail-nav a[href="#provider-settings"]').click();
-  await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
-  await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+test('defaults to the dark dashboard theme regardless of the operating-system color scheme', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(19, 19, 20)');
+    await page.evaluate(() => localStorage.removeItem('ai-agent-pc-automation.theme'));
+  }
 });
 
-test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
+test('persists an explicit light theme choice and keeps a visible focus ring in dark mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.locator('.rail-nav a[href="#provider-settings"]').click();
-  const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
-  await toggle.click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
+  const darkToggle = page.getByRole('switch', { name: 'ปิดธีมมืด' });
+  await expect(darkToggle).toBeVisible();
+  await darkToggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('light');
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.locator('.rail-nav a[href="#provider-settings"]').click();
+  await page.getByRole('switch', { name: 'เปิดธีมมืด' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
     const element = document.activeElement;
     return element ? getComputedStyle(element).outlineColor : '';
   });
-  expect(focusColor).toBe('rgb(131, 205, 166)');
+  expect(focusColor).toBe('rgb(52, 211, 153)');
 });
 
 test('captures dashboard and workflow builder in dark mode', async ({ page }) => {
@@ -1113,7 +1114,7 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
   });
   expect(ring.style).not.toBe('none');
   expect(ring.width).toBeGreaterThanOrEqual(3);
-  expect(ring.color).toBe('rgb(53, 111, 91)');
+  expect(ring.color).toBe('rgb(52, 211, 153)');
 });
 
 
