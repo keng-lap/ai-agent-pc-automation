@@ -674,6 +674,7 @@ test('keeps keyboard focus visible on primary navigation and form controls', asy
   expect(firstFocusStyle.outlineWidth).toBeGreaterThanOrEqual(2);
 
   await page.locator('.mobile-nav-toggle').click();
+  await page.keyboard.press('Tab');
   await page.getByRole('button', { name: /ติดตามงาน/ }).focus();
   const navigationFocus = await page.getByRole('button', { name: /ติดตามงาน/ }).evaluate((node) => ({
     outlineStyle: getComputedStyle(node).outlineStyle,
