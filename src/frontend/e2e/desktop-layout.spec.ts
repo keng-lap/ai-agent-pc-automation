@@ -67,6 +67,7 @@ test('dashboard navigation opens Workspace and Gemini Settings as separate views
   await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
   const workspaceLink = page.getByRole('link', { name: /สนทนากับ Agent/ });
   const settingsLink = page.getByRole('link', { name: /ตั้งค่า Gemini/ });
+  await expect(settingsLink).toHaveAttribute('title', 'การตั้งค่า');
   await expect(workspaceLink).toHaveAttribute('href', '#workspace');
   await expect(settingsLink).toHaveAttribute('href', '#provider-settings');
   await expect(page.locator('#workspace')).toBeVisible();
