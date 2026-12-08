@@ -262,18 +262,22 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     await page.locator('.settings-center-heading').scrollIntoViewIfNeeded();
 
     if (viewport.width >= 821) {
+      const expandedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
+      expect(expandedRailWidth).toBeGreaterThanOrEqual(240);
+      expect(expandedRailWidth).toBeLessThanOrEqual(260);
       const collapse = page.getByRole('button', { name: 'ย่อเมนู' });
       await collapse.click();
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
+      await expect(page.locator('.side-rail')).toHaveAttribute('inert', '');
       await expect(page.locator('.rail-brand')).toBeHidden();
-      await expect(page.locator('.rail-rule')).toBeHidden();
-      await expect(page.locator('.rail-caption')).toBeHidden();
       await expect(page.locator('.rail-nav')).toBeHidden();
       await expect(page.locator('.rail-bottom')).toBeHidden();
-      await expect(page.locator('.rail-collapse-toggle')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'ขยายเมนู' })).toBeVisible();
-      await expect(page.locator('.rail-collapse-label')).toBeHidden();
+      await expect(page.locator('.rail-collapse-toggle')).toBeHidden();
+      const collapsedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
+      expect(collapsedRailWidth).toBe(0);
+      const expand = page.getByRole('button', { name: 'ขยายเมนู' });
+      await expect(expand).toBeVisible();
       await page.screenshot({
         path: `${screenshotDirectory}/sidebar-collapsed-1440x900.png`,
         fullPage: true,
@@ -283,6 +287,9 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
       await page.getByRole('button', { name: 'ขยายเมนู' }).click();
       await expect(page.locator('main.app-frame')).not.toHaveClass(/is-sidebar-collapsed/);
+      const reopenedRailWidth = await page.locator('.side-rail').evaluate((rail) => rail.getBoundingClientRect().width);
+      expect(reopenedRailWidth).toBeGreaterThanOrEqual(240);
+      expect(reopenedRailWidth).toBeLessThanOrEqual(260);
     }
 
     if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
