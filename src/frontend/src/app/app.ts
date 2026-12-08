@@ -921,6 +921,10 @@ export class App implements AfterViewChecked {
     this.authCode.set('');
   }
 
+  protected closeProfileMenu(event: Event): void {
+    (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+  }
+
   protected logout(): void {
     if (this.authBusy()) return;
     this.authBusy.set(true);

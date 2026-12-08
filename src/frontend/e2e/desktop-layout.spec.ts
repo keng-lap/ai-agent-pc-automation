@@ -50,7 +50,7 @@ for (const viewport of desktopViewports) {
 
 test('language switch in Settings Center is usable without invoking computer actions', async ({ page }) => {
   await page.goto('/');
-  await page.locator('a[href="#provider-settings"]').click();
+  await page.locator('.rail-nav a[href="#provider-settings"]').click();
 
   const englishButton = page.getByRole('button', { name: 'EN', exact: true });
   await englishButton.click();
@@ -235,7 +235,7 @@ test('authenticated workspace controls and Gemini settings render at supported w
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
     if (viewport.width <= 820) await page.locator('.mobile-nav-toggle').click();
-    await page.locator('a[href="#provider-settings"]').click();
+    await page.locator('.rail-nav a[href="#provider-settings"]').click();
     await expect(page.locator('#settings-center')).toBeVisible();
     await expect(page.locator('app-bundle-execution-settings .execution-settings')).toBeVisible();
     const columns = await page.locator('.settings-center-grid').evaluate((element) =>

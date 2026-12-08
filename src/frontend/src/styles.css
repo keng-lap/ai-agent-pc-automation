@@ -2577,3 +2577,122 @@ main.app-frame.is-sidebar-collapsed .rail-profile-menu .topbar-profile-panel{lef
   main.app-frame.mobile-nav-open>.side-rail .rail-bottom{display:block;margin-top:auto;padding-top:14px}
   main.app-frame.mobile-nav-open>.side-rail .rail-profile-menu{margin-top:0}
 }
+
+
+/* Account popover inspired by Google AI Studio's focused account switcher. */
+main.app-frame .rail-profile-menu[open] { position:static; }
+main.app-frame .rail-profile-menu[open] > summary { position:relative; z-index:1002; }
+main.app-frame .rail-profile-menu .profile-menu-backdrop {
+  display:none;
+}
+main.app-frame .rail-profile-menu[open] .profile-menu-backdrop {
+  display:block; position:fixed; z-index:1000; inset:0; width:100vw; height:100dvh;
+  padding:0; border:0; border-radius:0; background:rgb(0 0 0 / 54%); cursor:default;
+  animation:profile-backdrop-in .16s ease-out both;
+}
+main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
+  position:fixed; z-index:1001; top:50%; left:50%; right:auto;
+  display:flex; flex-direction:column; gap:0;
+  width:min(340px, calc(100vw - 32px)); min-width:0; max-height:min(80dvh, 620px);
+  overflow-y:auto; padding:0; transform:translate(-50%,-50%);
+  border:1px solid color-mix(in srgb, var(--border-strong) 72%, transparent);
+  border-radius:22px; background:var(--bg-surface);
+  box-shadow:0 24px 80px rgb(0 0 0 / 32%);
+  animation:profile-popover-in .18s cubic-bezier(.2,.8,.2,1) both;
+}
+main.app-frame .profile-popover-heading {
+  display:flex; align-items:center; justify-content:space-between; min-height:58px;
+  padding:12px 18px; border-bottom:1px solid var(--line);
+}
+main.app-frame .profile-popover-brand { display:flex; align-items:center; gap:10px; color:var(--text-primary); font-size:15px; }
+main.app-frame .profile-popover-brand-mark {
+  display:grid; place-items:center; width:28px; height:28px; border-radius:9px;
+  color:#fff; background:#285d50; font-size:14px; font-weight:800;
+}
+main.app-frame .profile-popover-close {
+  display:grid; place-items:center; width:34px; height:34px; padding:0;
+  border:0; border-radius:50%; color:var(--text-secondary); background:transparent;
+  font:inherit; font-size:24px; line-height:1; cursor:pointer;
+}
+main.app-frame .profile-popover-close:hover { color:var(--text-primary); background:var(--bg-surface-elevated); }
+main.app-frame .profile-account-card {
+  display:flex; align-items:center; gap:12px; margin:16px 16px 12px; padding:16px 14px;
+  border:1px solid var(--line); border-radius:16px; background:var(--bg-surface-elevated);
+}
+main.app-frame .profile-account-avatar {
+  display:grid; flex:0 0 42px; place-items:center; width:42px; height:42px;
+  border-radius:50%; color:#fff; background:#159b9e; font-size:18px; font-weight:650;
+}
+main.app-frame .profile-account-copy { display:grid; flex:1; min-width:0; gap:4px; }
+main.app-frame .profile-account-copy strong { color:var(--text-primary); font-size:13px; }
+main.app-frame .profile-account-copy small { color:var(--text-secondary); font-size:11px; }
+main.app-frame .profile-account-check {
+  display:grid; place-items:center; width:22px; height:22px; border-radius:50%;
+  color:#24734a; background:#e3f3e9; font-size:13px; font-weight:800;
+}
+main.app-frame .profile-popover-action {
+  display:flex; align-items:center; gap:12px; min-height:44px; margin:2px 16px;
+  padding:0 12px; border:1px solid transparent; border-radius:12px;
+  color:var(--text-primary); text-decoration:none; font-size:12px; font-weight:650;
+}
+main.app-frame .profile-popover-action:hover { border-color:var(--line); background:var(--bg-surface-elevated); }
+main.app-frame .profile-popover-action > span:last-child { margin-left:auto; color:var(--text-secondary); font-size:20px; }
+main.app-frame .profile-popover-action-icon { display:grid; place-items:center; width:28px; height:28px; border-radius:9px; background:var(--bg-surface-elevated); }
+main.app-frame .profile-popover-signout {
+  min-height:44px; margin:8px 16px 16px; padding:0 14px;
+  border:1px solid var(--line); border-radius:999px; color:var(--text-primary);
+  background:transparent; font:inherit; font-size:12px; font-weight:700; cursor:pointer;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+main.app-frame .profile-popover-signout:hover:not(:disabled) { border-color:var(--border-strong); background:var(--bg-surface-elevated); }
+main.app-frame .profile-popover-signout:disabled { opacity:.55; cursor:wait; }
+main.app-frame .profile-popover-footer {
+  padding:12px 16px 16px; border-top:1px solid var(--line);
+  color:var(--text-secondary); text-align:center; font-size:10px;
+}
+main.app-frame .rail-profile-menu[open] .profile-popover-close:focus-visible,
+main.app-frame .rail-profile-menu[open] .profile-popover-action:focus-visible,
+main.app-frame .rail-profile-menu[open] .profile-popover-signout:focus-visible {
+  outline:2px solid #5b9a78; outline-offset:3px;
+}
+@keyframes profile-backdrop-in { from { opacity:0; } to { opacity:1; } }
+@keyframes profile-popover-in { from { opacity:0; transform:translate(-50%,-48%) scale(.98); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
+@media (max-width:600px) {
+  main.app-frame .rail-profile-menu[open] .topbar-profile-panel { width:min(340px, calc(100vw - 28px)); border-radius:20px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  main.app-frame .rail-profile-menu[open] .profile-menu-backdrop,
+  main.app-frame .rail-profile-menu[open] .topbar-profile-panel { animation:none; }
+}
+
+
+/* Product Owner requirement: collapsed desktop navigation is a single expand control. */
+@media (min-width:821px) {
+  main.app-frame.is-sidebar-collapsed {
+    grid-template-columns:56px minmax(0,1fr);
+  }
+  main.app-frame.is-sidebar-collapsed > .side-rail {
+    align-items:center;
+    padding:16px 8px;
+    overflow:hidden;
+  }
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-brand,
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-rule,
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-caption,
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-nav,
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-bottom {
+    display:none;
+  }
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-collapse-toggle {
+    display:grid;
+    place-items:center;
+    flex:0 0 40px;
+    width:40px;
+    min-height:40px;
+    margin:0;
+    padding:0;
+  }
+  main.app-frame.is-sidebar-collapsed > .side-rail > .rail-collapse-toggle .rail-collapse-label {
+    display:none;
+  }
+}

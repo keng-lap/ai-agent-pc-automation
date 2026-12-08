@@ -2166,7 +2166,7 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('#workspace')).not.toBeNull();
     expect(view.querySelector('.rail-diagnostics-publish')).toBeNull();
     expect(view.querySelector('.rail-diagnostics-expand')).toBeNull();
-    expect(view.querySelector('.topbar-auth-badge')?.textContent).toContain('MASTER USER');
+    expect(view.querySelector('.profile-account-card')?.textContent).toContain('MASTER USER');
     expect(view.querySelector('.auth-card')).toBeNull();
     expect(view.querySelector('.topbar-profile-menu')).not.toBeNull();
     expect(view.querySelector('.rail-profile-menu')).not.toBeNull();
