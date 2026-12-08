@@ -529,10 +529,32 @@ describe('App chat UI (T-202)', () => {
   }
 
   function languageButton(label: 'ไทย' | 'EN'): HTMLButtonElement {
-    const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+    const app = fixture.componentInstance as unknown as {
+      activeView: () => 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings';
+      setActiveView: (view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings') => void;
+    };
+    const previousView = app.activeView();
+    if (previousView !== 'settings') {
+      app.setActiveView('settings');
+      fixture.detectChanges();
+      if (httpTestingController) {
+        const settingsRequests = httpTestingController.match('/api/settings/gemini');
+        for (const request of settingsRequests) {
+          request.flush({ configured: false, model: 'gemini-3.1-flash-lite', models: ['gemini-3.1-flash-lite'] });
+        }
+        fixture.detectChanges();
+      }
+    }
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('.settings-language-group button')) as HTMLButtonElement[];
     const match = buttons.find((btn) => btn.textContent?.trim() === label);
     if (!match) {
-      throw new Error(`Button "${label}" not found`);
+      throw new Error(`Button "${label}" not found in Settings Center`);
+    }
+    if (previousView !== 'settings') {
+      match.addEventListener('click', () => {
+        app.setActiveView(previousView);
+        fixture.detectChanges();
+      }, { once: true });
     }
     return match;
   }
@@ -2124,7 +2146,7 @@ describe('Structured Agent response (T-404)', () => {
     expect(api.catalogCalls).toEqual([]);
     fixture.destroy();
   });
-  it('keeps Gemini settings separate and keeps idle diagnostics compact', async () => {
+  it('groups AI, display, security, and diagnostics settings in Settings Center', async () => {
     localStorage.clear();
     sessionStorage.clear();
     const api = new FakeChatApi();
@@ -2142,30 +2164,34 @@ describe('Structured Agent response (T-404)', () => {
     expect(view.querySelector('#gemini-model')).toBeNull();
     expect(view.querySelector('#gemini-key')).toBeNull();
     expect(view.querySelector('#workspace')).not.toBeNull();
-    expect(view.querySelectorAll('.diagnostics-status-banner')).toHaveLength(0);
     expect(view.querySelector('.rail-diagnostics-publish')).toBeNull();
-    const diagnosticsExpand = view.querySelector('.rail-diagnostics-expand') as HTMLButtonElement;
-    expect(diagnosticsExpand.getAttribute('aria-expanded')).toBe('false');
-    diagnosticsExpand.click();
-    fixture.detectChanges();
-    expect(view.querySelector('.rail-diagnostics-publish')).not.toBeNull();
+    expect(view.querySelector('.rail-diagnostics-expand')).toBeNull();
     expect(view.querySelector('.topbar-auth-badge')?.textContent).toContain('MASTER USER');
     expect(view.querySelector('.auth-card')).toBeNull();
-    expect(view.querySelector('.rail-diagnostics')).not.toBeNull();
-    expect(view.querySelector('.topbar-language-group')).not.toBeNull();
-    expect(view.querySelector('.topbar-theme-group')).not.toBeNull();
     expect(view.querySelector('.topbar-profile-menu')).not.toBeNull();
+    expect(view.querySelector('.rail-profile-menu')).not.toBeNull();
+    expect(view.querySelector('.rail-collapse-toggle')).not.toBeNull();
+    expect(view.querySelector('.security-more-info')).toBeNull();
+
+    const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
+    settingsLink.click();
+    fixture.detectChanges();
+    expect(view.querySelector('#settings-center')).not.toBeNull();
+    expect(view.querySelector('.settings-language-group')).not.toBeNull();
+    expect(view.querySelector('.settings-theme-group')).not.toBeNull();
+    expect(view.querySelector('.settings-diagnostics-controls')).not.toBeNull();
+    expect(view.querySelector('.settings-submit-logs')).not.toBeNull();
     expect(view.querySelector('.security-more-info')).not.toBeNull();
-    expect(view.querySelector('.page-footer-info')?.textContent).toContain('บริบทแชตจัดเก็บชั่วคราว');
-    const railToggle = view.querySelector('.profile-rail-toggle') as HTMLButtonElement;
-    expect(railToggle).not.toBeNull();
-    expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(false);
-    railToggle.click();
+    expect(view.querySelector('#gemini-model')).toBeNull();
+
+    const sidebarToggle = view.querySelector('.rail-collapse-toggle') as HTMLButtonElement;
+    sidebarToggle.click();
     fixture.detectChanges();
-    expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(true);
-    railToggle.click();
+    expect(view.querySelector('main.app-frame')?.classList.contains('is-sidebar-collapsed')).toBe(true);
+    expect(localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed')).toBe('true');
+    sidebarToggle.click();
     fixture.detectChanges();
-    expect(view.querySelector('.workspace-grid')?.classList.contains('is-right-collapsed')).toBe(false);
+    expect(view.querySelector('main.app-frame')?.classList.contains('is-sidebar-collapsed')).toBe(false);
 
     const diagnosticsState = fixture.componentInstance as unknown as {
       diagnosticsPublishStatus: { set(value: 'failed'): void };
@@ -2177,13 +2203,8 @@ describe('Structured Agent response (T-404)', () => {
     const diagnosticsErrorBanner = view.querySelector('.diagnostics-status-banner');
     expect(diagnosticsErrorBanner?.getAttribute('role')).toBe('alert');
     expect(diagnosticsErrorBanner?.textContent).toContain('synthetic publish failure');
-    expect(diagnosticsErrorBanner?.querySelector('.new-chat-button')).toBeNull();
-    expect(view.querySelector('.rail-diagnostics-publish')?.textContent).toContain('ลองส่ง Log อีกครั้ง');
+    expect(view.querySelector('.settings-submit-logs')?.textContent).toContain('ลองส่ง Log อีกครั้ง');
 
-    const settingsLink = view.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
-    settingsLink.click();
-    fixture.detectChanges();
-    expect(view.querySelector('#gemini-model')).toBeNull();
     const openSettingsButton = Array.from(view.querySelectorAll('button'))
       .find((button) => button.textContent?.trim() === 'ตั้งค่า Gemini') as HTMLButtonElement;
     expect(openSettingsButton).not.toBeNull();

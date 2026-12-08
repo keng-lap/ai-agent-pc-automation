@@ -52,6 +52,7 @@ test('workflow builder supports node creation, connection, editing, keyboard mov
 test('workflow builder keeps the page within a narrow mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ออกแบบ Workflow/ }).click();
 
   await expect(page.getByRole('heading', { name: 'ออกแบบ Workflow' })).toBeVisible();

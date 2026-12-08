@@ -122,12 +122,14 @@ test('groups safety controls and summarizes recent install outcomes with actiona
   }));
 
   await page.goto('/');
+  await page.locator('a[href="#provider-settings"]').click();
   const securityCard = page.locator('.security-control-card');
   await expect(securityCard).toBeVisible();
   await expect(securityCard).toContainText('ระบบป้องกันทำงานอยู่');
   await expect(securityCard).toContainText('APPROVAL GATED');
   await expect(securityCard).toContainText('อนุญาตให้ Bundle เริ่มติดตั้งจริง');
 
+  await page.locator('a[href="#workspace"]').click();
   const installSummary = page.locator('.chat-install-status');
   await expect(installSummary).toContainText('ล้มเหลว 1', { timeout: 10_000 });
   await expect(installSummary).toContainText('สำเร็จ 1');
@@ -176,53 +178,85 @@ test('keeps the chat composer and send action inside desktop and mobile viewport
   }
 });
 
-test('supports compact profile controls and a collapsible security rail without losing the composer', async ({ page }) => {
+test('supports bottom-anchored profile, Settings Center, collapsible desktop rail, and mobile drawer', async ({ page }) => {
   await page.route('**/api/auth/session', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({
-      enabled: true,
-      authenticated: true,
-      authenticator_enrolled: true,
-      authenticator_storage_available: true,
-    }),
+    body: JSON.stringify({ enabled: true, authenticated: true, authenticator_enrolled: true, authenticator_storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics/publish/status', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'idle' }),
   }));
   await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ enabled: false, available: true }),
+    status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, available: true }),
   }));
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    const profile = page.locator('.topbar-profile-menu');
+    if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
+
+    const profile = page.locator('.rail-profile-menu');
+    await expect(profile).toBeVisible();
     await profile.locator('summary').click();
     await expect(profile.locator('.topbar-profile-panel')).toBeVisible();
-    await expect(profile.locator('.topbar-language-group')).toBeVisible();
-    await expect(profile.locator('.topbar-theme-group')).toBeVisible();
     await expect(profile.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/profile-menu-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await profile.locator('summary').click();
 
-    const railToggle = page.getByRole('button', { name: 'ซ่อนแผงควบคุม' });
-    await expect(railToggle).toBeVisible();
+    await page.locator('a[href="#provider-settings"]').click();
+    await expect(page.locator('#settings-center')).toBeVisible();
+    await expect(page.locator('.settings-language-group')).toBeVisible();
+    await expect(page.locator('.settings-theme-group')).toBeVisible();
     await expect(page.locator('.security-control-card')).toBeVisible();
-    await railToggle.click();
-    await expect(page.locator('.workspace-grid')).toHaveClass(/is-right-collapsed/);
-    await expect(page.locator('.settings-stack')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'แสดงแผงควบคุม' })).toBeVisible();
+    await expect(page.locator('.settings-diagnostics-controls')).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/settings-center-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.locator('[aria-labelledby="settings-diagnostics-title"]').screenshot({
+      path: `${screenshotDirectory}/settings-diagnostics-${viewport.width}x${viewport.height}.png`,
+      animations: 'disabled',
+    });
+    await page.locator('.settings-center-heading').scrollIntoViewIfNeeded();
 
+    if (viewport.width >= 821) {
+      const collapse = page.getByRole('button', { name: 'ย่อเมนู' });
+      await collapse.click();
+      await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.sidebar-collapsed'))).toBe('true');
+      await page.screenshot({
+        path: `${screenshotDirectory}/sidebar-collapsed-1440x900.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+      await page.reload();
+      await expect(page.locator('main.app-frame')).toHaveClass(/is-sidebar-collapsed/);
+      await page.getByRole('button', { name: 'ขยายเมนู' }).click();
+      await expect(page.locator('main.app-frame')).not.toHaveClass(/is-sidebar-collapsed/);
+    }
+
+    if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
+    await page.locator('a[href="#workspace"]').click();
     const input = page.locator('#message-input');
     const send = page.locator('form.composer button[type="submit"]');
+    await expect(input).toBeVisible();
+    await expect(send).toBeVisible();
     const inputBounds = await input.boundingBox();
     const sendBounds = await send.boundingBox();
     expect(inputBounds).not.toBeNull();
     expect(sendBounds).not.toBeNull();
     expect(inputBounds!.y + inputBounds!.height).toBeLessThanOrEqual(viewport.height);
     expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(viewport.height);
-    const dimensions = await page.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      content: document.documentElement.scrollWidth,
-    }));
+    const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
   }
 });
@@ -244,7 +278,7 @@ test('uses the operating-system color scheme by default and follows changes', as
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
   await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
   await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
   await page.emulateMedia({ colorScheme: 'light' });
@@ -254,21 +288,21 @@ test('uses the operating-system color scheme by default and follows changes', as
 test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
   const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
   await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('.topbar-profile-menu > summary').click();
+  await page.locator('a[href="#provider-settings"]').click();
   await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
     const element = document.activeElement;
     return element ? getComputedStyle(element).outlineColor : '';
   });
-  expect(focusColor).toBe('rgb(52, 211, 153)');
+  expect(focusColor).toBe('rgb(131, 205, 166)');
 });
 
 test('captures dashboard and workflow builder in dark mode', async ({ page }) => {
@@ -613,6 +647,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
   }));
 
   await page.goto('/');
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expectMinimumFont('app-job-monitor .jm-connection p', 12);
@@ -625,6 +660,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
     animations: 'disabled',
   });
 
+  await page.locator('.mobile-nav-toggle').click();
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
   await expectMinimumFont('app-software-uninstall .uninstall-footnote', 11);
@@ -653,6 +689,8 @@ test('keeps keyboard focus visible on primary navigation and form controls', asy
   expect(firstFocusStyle.outlineStyle).not.toBe('none');
   expect(firstFocusStyle.outlineWidth).toBeGreaterThanOrEqual(2);
 
+  await page.locator('.mobile-nav-toggle').click();
+  await page.keyboard.press('Tab');
   await page.getByRole('button', { name: /ติดตามงาน/ }).focus();
   const navigationFocus = await page.getByRole('button', { name: /ติดตามงาน/ }).evaluate((node) => ({
     outlineStyle: getComputedStyle(node).outlineStyle,
@@ -1030,30 +1068,49 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
 });
 
 
-test('uses a compact five-destination navigation bar on narrow mobile screens', async ({ page }) => {
+test('uses an accessible mobile navigation drawer at narrow widths', async ({ page }) => {
   await page.goto('/');
-  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
-  const items = navigation.locator('.rail-link');
-  await expect(items).toHaveCount(5);
-
   for (const width of [320, 360, 390]) {
+    await page.evaluate(() => localStorage.setItem('ai-agent-pc-automation.sidebar-collapsed', 'true'));
     await page.setViewportSize({ width, height: 844 });
-    const metrics = await navigation.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const links = Array.from(element.querySelectorAll<HTMLElement>('.rail-link'));
-      return {
-        width: rect.width,
-        scrollWidth: element.scrollWidth,
-        heights: links.map((link) => link.getBoundingClientRect().height),
-        tops: links.map((link) => Math.round(link.getBoundingClientRect().top)),
-      };
+    await page.reload();
+    const toggle = page.locator('.mobile-nav-toggle');
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+
+    const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+    await expect(navigation).toBeVisible();
+    const items = navigation.locator('.rail-link');
+    await expect(items).toHaveCount(5);
+    await expect(navigation.locator('.rail-label-full').first()).toBeVisible();
+    await expect(page.locator('.rail-profile-copy')).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/sidebar-mobile-drawer-${width}x844.png`,
+      fullPage: true,
+      animations: 'disabled',
     });
-    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.width);
+    const metrics = await navigation.evaluate((element) => ({
+      width: element.getBoundingClientRect().width,
+      scrollWidth: element.scrollWidth,
+      heights: Array.from(element.querySelectorAll<HTMLElement>('.rail-link')).map((link) => link.getBoundingClientRect().height),
+      flexDirection: getComputedStyle(element.querySelector<HTMLElement>('.rail-link')!).flexDirection,
+    }));
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(Math.ceil(metrics.width));
+    const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(documentWidth).toBeLessThanOrEqual(width);
     expect(metrics.heights.every((height) => height >= 44)).toBe(true);
-    expect(new Set(metrics.tops).size, `navigation should stay on one row at ${width}px`).toBe(1);
-    for (const name of ['สนทนากับ Agent', 'ออกแบบ Workflow', 'ติดตามงาน', 'ถอนโปรแกรม', 'ตั้งค่า Gemini']) {
-      await expect(navigation.getByRole('link', { name }).or(navigation.getByRole('button', { name }))).toBeVisible();
-    }
+    expect(metrics.flexDirection).toBe('row');
+    await expect(page.locator('.rail-profile-menu')).toBeVisible();
+    const railBounds = await page.locator('.side-rail').boundingBox();
+    const profileBounds = await page.locator('.rail-bottom').boundingBox();
+    expect(railBounds).not.toBeNull();
+    expect(profileBounds).not.toBeNull();
+    expect(railBounds!.y + railBounds!.height - (profileBounds!.y + profileBounds!.height)).toBeLessThanOrEqual(24);
+    await expect(page.locator('main.app-frame')).toHaveClass(/mobile-nav-open/);
+    await page.locator('.rail-backdrop').click({ position: { x: width - 8, y: 40 } });
+    await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   }
 });
 
