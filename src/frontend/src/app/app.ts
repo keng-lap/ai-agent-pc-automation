@@ -84,6 +84,7 @@ interface ChatEntry {
 
 const LANGUAGE_STORAGE_KEY = 'ai-agent-pc-automation.language';
 const THEME_STORAGE_KEY = 'ai-agent-pc-automation.theme';
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'ai-agent-pc-automation.sidebar-collapsed';
 type ThemePreference = 'system' | 'light' | 'dark';
 const CONVERSATION_STORAGE_KEY = 'ai-agent-pc-automation.conversation-id';
 const CHAT_SESSION_STORAGE_KEY = 'ai-agent-pc-automation.chat-session';
@@ -467,6 +468,14 @@ function readStoredThemePreference(): ThemePreference {
   }
 }
 
+function readStoredSidebarCollapsed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function readStoredConversationId(): string | null {
   try {
     if (typeof window === 'undefined') return null;
@@ -507,6 +516,8 @@ export class App implements AfterViewChecked {
 
   protected readonly title = 'AI Agent PC Automation';
   protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'>('chat');
+  protected readonly isSidebarCollapsed = signal(readStoredSidebarCollapsed());
+  protected readonly isMobileNavOpen = signal(false);
   protected readonly language = signal<UiLanguage>(readStoredLanguage());
   protected readonly themePreference = signal<ThemePreference>(readStoredThemePreference());
   private readonly systemPrefersDark = signal(false);
@@ -961,9 +972,28 @@ export class App implements AfterViewChecked {
       : (this.language() === 'th' ? 'ต้องตรวจสอบรายละเอียดผลลัพธ์' : 'Review result details');
   }
 
+  protected toggleSidebar(): void {
+    const collapsed = !this.isSidebarCollapsed();
+    this.isSidebarCollapsed.set(collapsed);
+    try {
+      this.document.defaultView?.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
+    } catch {
+      // Keep the sidebar usable for this session when browser storage is blocked.
+    }
+  }
+
+  protected toggleMobileNav(): void {
+    this.isMobileNavOpen.update((open) => !open);
+  }
+
+  protected closeMobileNav(): void {
+    this.isMobileNavOpen.set(false);
+  }
+
   protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'): void {
     this.persistChatSession();
     this.activeView.set(view);
+    this.closeMobileNav();
   }
 
   private persistChatSession(): void {
