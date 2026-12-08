@@ -107,6 +107,42 @@ test('captures and safely exercises every non-workflow application view', async 
     await page.goto('/');
     await expect(page.getByRole('complementary', { name: 'เมนูหลัก' })).toBeVisible();
 
+    // Exercise the complete primary navigation menu, excluding Workflow Builder by request.
+    if (isMobile) {
+      await expect(page.locator('.mobile-nav-toggle')).toHaveAttribute('aria-expanded', 'true');
+    }
+    await captureScreen(page, 'navigation-menu', viewport.name, 'expanded');
+    const navigationItems = page.locator('.rail-nav .rail-link');
+    const navigationCount = await navigationItems.count();
+    for (let index = 0; index < navigationCount; index += 1) {
+      const item = navigationItems.nth(index);
+      const label = (await item.getAttribute('aria-label')) ?? (await item.innerText()).trim();
+      if (/workflow|ออกแบบ/i.test(label)) {
+        diagnostics.interactions.push({ view: 'navigation-menu', viewport: viewport.name, control: label, result: 'NOT TESTED', before: 'visible', note: 'Workflow Builder is explicitly excluded.' });
+        continue;
+      }
+      if (isMobile && !(await item.isVisible())) {
+        await page.locator('.mobile-nav-toggle').click();
+      }
+      await item.click();
+      await expect(item).toHaveAttribute('aria-current', 'page');
+      await captureScreen(page, 'navigation-menu', viewport.name, `selected-${index + 1}`);
+      diagnostics.interactions.push({ view: 'navigation-menu', viewport: viewport.name, control: label, result: 'PASS', before: 'not selected', after: 'selected destination rendered' });
+      if (isMobile) {
+        await expect(page.locator('.mobile-nav-toggle')).toHaveAttribute('aria-expanded', 'false');
+      }
+    }
+    if (!isMobile) {
+      const collapse = page.locator('.rail-collapse-toggle');
+      await collapse.click();
+      await expect(page.locator('.side-rail')).toHaveCSS('width', '0px');
+      await captureScreen(page, 'navigation-menu', viewport.name, 'collapsed');
+      await page.locator('.sidebar-expand-toggle').click();
+      await expect(page.locator('.side-rail')).not.toHaveCSS('width', '0px');
+      await captureScreen(page, 'navigation-menu', viewport.name, 'expanded-again');
+      diagnostics.interactions.push({ view: 'navigation-menu', viewport: viewport.name, control: 'collapse/expand sidebar', result: 'PASS', before: 'expanded', after: 'expanded' });
+    }
+
     // Chat / dashboard view.
     await expect(page.getByRole('heading', { name: /คุยกับ Agent|Chat with your Agent/ })).toBeVisible();
     await captureScreen(page, 'chat', viewport.name, 'before');
