@@ -2816,3 +2816,11 @@ html[data-theme="dark"] main.app-frame .rail-caption { color:#92959B;letter-spac
 html[data-theme="dark"] main.app-frame .rail-header .rail-collapse-toggle { color:#D7D9DD;background:transparent;border-color:transparent; }
 html[data-theme="dark"] main.app-frame .rail-header .rail-collapse-toggle:hover { background:#343638; }
 html[data-theme="dark"] main.app-frame .topbar { border-color:#343638; }
+
+/* P6-610: the focused chat view has no secondary settings column. */
+main.app-frame .workspace-grid--focused {
+  grid-template-columns: minmax(0, 1fr);
+}
+main.app-frame .workspace-grid--focused .workspace-card {
+  grid-column: 1 / -1;
+}
