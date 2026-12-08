@@ -76,6 +76,12 @@ test('groups safety controls and summarizes recent install outcomes with actiona
       authenticator_storage_available: true,
     }),
   }));
+  await page.route('**/api/diagnostics', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, storage_available: true }),
+  }));
+  await page.route('**/api/diagnostics/publish/status', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'idle' }),
+  }));
   await page.route('**/api/software/install/bundles/settings', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -211,6 +217,11 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
       fullPage: true,
       animations: 'disabled',
     });
+    await page.locator('[aria-labelledby="settings-diagnostics-title"]').screenshot({
+      path: `${screenshotDirectory}/settings-diagnostics-${viewport.width}x${viewport.height}.png`,
+      animations: 'disabled',
+    });
+    await page.locator('.settings-center-heading').scrollIntoViewIfNeeded();
 
     if (viewport.width >= 821) {
       const collapse = page.getByRole('button', { name: 'ย่อเมนู' });
