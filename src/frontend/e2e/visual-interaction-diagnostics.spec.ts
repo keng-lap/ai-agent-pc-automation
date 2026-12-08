@@ -53,6 +53,9 @@ async function captureScreen(page: Page, view: string, viewport: string, state: 
 }
 
 test('captures and safely exercises every non-workflow application view', async ({ page }) => {
+  // This is a multi-viewport evidence run with repeated full-page screenshots.
+  // Keep it isolated from the default 30s E2E timeout to avoid false failures.
+  test.setTimeout(180_000);
   const viewportResults = diagnostics.viewports;
 
   page.on('pageerror', (error) => diagnostics.browserErrors.push({ type: 'pageerror', message: error.message }));
