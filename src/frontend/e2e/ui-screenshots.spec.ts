@@ -122,7 +122,7 @@ test('groups safety controls and summarizes recent install outcomes with actiona
   }));
 
   await page.goto('/');
-  await page.locator('a[href="#provider-settings"]').click();
+  await page.locator('.rail-nav a[href="#provider-settings"]').click();
   const securityCard = page.locator('.security-control-card');
   await expect(securityCard).toBeVisible();
   await expect(securityCard).toContainText('ระบบป้องกันทำงานอยู่');
@@ -215,7 +215,7 @@ test('supports bottom-anchored profile, Settings Center, collapsible desktop rai
     });
     await profile.locator('summary').click();
 
-    await page.locator('a[href="#provider-settings"]').click();
+    await page.locator('.rail-nav a[href="#provider-settings"]').click();
     await expect(page.locator('#settings-center')).toBeVisible();
     await expect(page.locator('.settings-language-group')).toBeVisible();
     await expect(page.locator('.settings-theme-group')).toBeVisible();
@@ -290,7 +290,7 @@ test('uses the operating-system color scheme by default and follows changes', as
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('a[href="#provider-settings"]').click();
+  await page.locator('.rail-nav a[href="#provider-settings"]').click();
   await expect(page.getByRole('switch', { name: 'ปิดธีมมืด' })).toBeVisible();
   await expect(page.locator('main.app-frame')).toHaveCSS('background-color', 'rgb(20, 27, 24)');
   await page.emulateMedia({ colorScheme: 'light' });
@@ -300,14 +300,14 @@ test('uses the operating-system color scheme by default and follows changes', as
 test('persists an explicit theme choice and gives the dark theme a visible keyboard focus ring', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
-  await page.locator('a[href="#provider-settings"]').click();
+  await page.locator('.rail-nav a[href="#provider-settings"]').click();
   const toggle = page.getByRole('switch', { name: 'เปิดธีมมืด' });
   await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('a[href="#provider-settings"]').click();
+  await page.locator('.rail-nav a[href="#provider-settings"]').click();
   await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
