@@ -30,7 +30,7 @@ h1 { margin: 0; font-size: clamp(15px, 2.5vw, 19px); letter-spacing: -.025em; }
 .new-chat-button { min-height: 34px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--ink); background: var(--surface); font: inherit; font-size: 11px; cursor: pointer; }
 .new-chat-button:disabled { cursor: not-allowed; opacity: .5; }
 .conversation-notice { margin: 0; padding: 10px 28px; color: var(--muted); background: var(--surface-raised); font-size: 11px; line-height: 1.5; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6cb99a; box-shadow: 0 0 0 3px #6cb99a1e; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--status-success); box-shadow: 0 0 0 3px var(--bg-status-success); }
 .message-log { display: flex; flex-direction: column; gap: 18px; min-height: 360px; max-height: min(55vh, 560px); overflow-y: auto; padding: 26px 28px; scroll-behavior: smooth; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 300px; text-align: center; }
 .empty-icon { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 16px; border: 1px solid var(--border-strong); border-radius: 20px; color: var(--action-primary); background: var(--bg-surface-elevated); }
@@ -41,14 +41,14 @@ h1 { margin: 0; font-size: clamp(15px, 2.5vw, 19px); letter-spacing: -.025em; }
 .message-row { align-items: flex-end; gap: 10px; }
 .message-row--user { justify-content: flex-end; }
 .message-avatar, .user-avatar { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 10px; color: #fff; background: var(--action-primary); font-size: 12px; font-weight: 750; }
-.message-avatar--error { background: #c35e62; }
+.message-avatar--error { background: var(--status-error); }
 .user-avatar { color: var(--action-primary); background: var(--bg-surface-elevated); font-size: 10px; }
 .message-bubble { max-width: min(80%, 590px); padding: 12px 15px; border: 1px solid var(--line); border-radius: 15px 15px 15px 5px; background: var(--surface-raised); }
 .message-row--user .message-bubble { border-color: var(--action-primary); border-radius: 15px 15px 5px 15px; color: var(--text-inverse); background: var(--action-primary); }
-.message-row--error .message-bubble { border-color: #f0d1d1; background: var(--error-surface); }
+.message-row--error .message-bubble { border-color: var(--status-error); background: var(--error-surface); }
 .message-label { display: block; margin-bottom: 5px; color: var(--muted); font-size: 10px; font-weight: 750; }
 .message-row--user .message-label { color: var(--text-inverse); }
-.message-row--error .message-label { color: #b9565c; }
+.message-row--error .message-label { color: var(--status-error); }
 .message-bubble p { margin: 0; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .pending-row { gap: 10px; align-self: flex-start; color: var(--muted); font-size: 12px; }
 .typing-indicator { display: flex; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--active); }
@@ -61,7 +61,7 @@ h1 { margin: 0; font-size: clamp(15px, 2.5vw, 19px); letter-spacing: -.025em; }
 .composer-footer { gap: 14px; margin-top: 12px; }
 .composer-hint, .character-count { color: var(--muted); font-size: 10px; }
 .send-controls { gap: 13px; }
-.send-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 39px; padding: 0 15px; border: 0; border-radius: 11px; color: #fff; background: var(--action-primary, #236b53); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .15s, transform .15s; }
+.send-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 39px; padding: 0 15px; border: 0; border-radius: 11px; color: var(--text-inverse); background: var(--action-primary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .15s, transform .15s; }
 .send-button svg { width: 15px; height: 15px; }
 .send-button:not(:disabled):hover { background: var(--action-primary-hover); transform: translateY(-1px); }
 .send-button:disabled { cursor: not-allowed; opacity: .45; }
