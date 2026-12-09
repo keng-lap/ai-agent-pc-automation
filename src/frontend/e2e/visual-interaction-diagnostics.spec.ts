@@ -197,10 +197,10 @@ test('captures and safely exercises every non-workflow application view', async 
       await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeVisible();
       await captureScreen(page, 'chat', viewport.name, 'profile-open');
       await checkpoint(`profile-close-start ${viewport.name}`);
-      // Close the native details popover through its summary control. This works
-      // consistently on desktop and mobile, where the panel close icon can be
-      // clipped by the off-canvas rail/viewport.
-      await profile.click({ timeout: 5_000 });
+      // Escape is the supported keyboard dismissal for this native details
+      // popover and invokes the app's closeProfileMenu handler. It avoids
+      // clicking a summary that can be covered by the mobile off-canvas layer.
+      await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeHidden({ timeout: 5_000 });
       diagnostics.interactions.push({ view: 'chat', viewport: viewport.name, control: 'profile menu open/close', result: 'PASS', before: 'closed', after: 'closed' });
     }
