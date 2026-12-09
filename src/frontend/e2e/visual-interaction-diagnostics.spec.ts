@@ -250,7 +250,7 @@ test('captures and safely exercises every non-workflow application view', async 
       await expect(page.locator('#gemini-key')).toBeVisible();
       await captureScreen(page, 'settings', viewport.name, 'gemini-form-expanded');
       diagnostics.interactions.push({ view: 'settings', viewport: viewport.name, control: 'expand Gemini settings form', result: 'PASS', before: 'summary', after: 'form expanded' });
-      await page.getByRole('button', { name: 'ย่อ' }).click();
+      await page.locator('#settings-center').getByRole('button', { name: 'ย่อ', exact: true }).click();
     }
     // Save/test, credentials, authenticator, diagnostics publishing and execution switches are inventoried but not clicked.
     const unsafeSettings = await page.locator('#settings-center button').evaluateAll((elements) => elements.map((element) => {
