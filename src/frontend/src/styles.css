@@ -3060,3 +3060,22 @@ main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
     animation:none;
   }
 }
+
+
+/* Desktop Best View: use the available canvas on 1920x1080 without stretching
+   individual controls or leaving the settings workspace unnecessarily narrow. */
+@media (min-width:1440px) and (min-height:900px) {
+  main.app-frame .content-stage #settings-center {
+    width:min(100%,1360px);
+    margin-inline:auto;
+  }
+  main.app-frame .content-stage #settings-center .settings-center-grid {
+    gap:20px;
+  }
+  main.app-frame .content-stage #settings-center .settings-section {
+    padding:22px;
+  }
+  main.app-frame .content-stage #settings-center .settings-center-heading {
+    margin-bottom:26px;
+  }
+}
