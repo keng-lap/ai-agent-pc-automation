@@ -2490,14 +2490,14 @@ html[data-theme="dark"] app-job-monitor .jm-next-action--warning {
 }
 html[data-theme="dark"] app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
 
-  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-connection {
+  html[data-theme="dark"] app-job-monitor .jm-connection {
     color:#f0dfbd; background:#382f1e;
   }
-  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-connection p { color:#f0dfbd; }
-  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-next-action--warning {
+  html[data-theme="dark"] app-job-monitor .jm-connection p { color:#f0dfbd; }
+  html[data-theme="dark"] app-job-monitor .jm-next-action--warning {
     color:#f5e7cb; background:#342d23;
   }
-  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
+  html[data-theme="dark"] app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
 
 
 
