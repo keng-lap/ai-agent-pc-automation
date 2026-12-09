@@ -2528,11 +2528,11 @@ describe('App theme preference (P6-615-B)', () => {
   it('keeps theme selection usable when browser storage reads and writes fail', async () => {
     const originalGetItem = Storage.prototype.getItem;
     const originalSetItem = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (key: string) {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
       if (key === 'ai-agent-pc-automation.theme') throw new Error('storage unavailable');
       return originalGetItem.call(this, key);
     });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key: string, value: string) {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
       if (key === 'ai-agent-pc-automation.theme') throw new Error('storage unavailable');
       return originalSetItem.call(this, key, value);
     });
