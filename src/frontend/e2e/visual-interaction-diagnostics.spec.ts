@@ -180,6 +180,15 @@ test('captures and safely exercises every non-workflow application view', async 
 
     // Chat / dashboard view. The app's visible h1 is the workspace brand, not the Chat navigation label.
     await captureScreen(page, 'chat', viewport.name, 'before');
+    // On mobile the profile menu lives inside the off-canvas rail. Reopen the rail
+    // before interacting; Playwright visibility alone does not mean it is on-screen.
+    if (isMobile) {
+      const mobileNavToggle = page.locator('.mobile-nav-toggle');
+      if ((await mobileNavToggle.getAttribute('aria-expanded')) !== 'true') {
+        await mobileNavToggle.click();
+        await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'true');
+      }
+    }
     const profile = page.locator('.rail-profile-menu summary');
     if (await profile.isVisible()) {
       await checkpoint(`profile-open-start ${viewport.name}`);
