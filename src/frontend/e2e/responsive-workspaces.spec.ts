@@ -145,6 +145,12 @@ test('Profile popover stays anchored beside its trigger on desktop and inside th
   expect(Math.abs(desktop[1]!.x - desktop[0]!.x)).toBeLessThanOrEqual(2);
   expect(desktop[1]!.y + desktop[1]!.height).toBeLessThanOrEqual(desktop[0]!.y + 1);
   expect(desktop[1]!.x + desktop[1]!.width).toBeLessThanOrEqual(1440);
+  expect(desktop[1]!.width).toBeLessThanOrEqual(360);
+  const desktopContent = await panel.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(desktopContent.scrollWidth).toBeLessThanOrEqual(desktopContent.clientWidth + 1);
 
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -158,4 +164,10 @@ test('Profile popover stays anchored beside its trigger on desktop and inside th
   expect(mobileBounds!.y).toBeGreaterThanOrEqual(0);
   expect(mobileBounds!.x + mobileBounds!.width).toBeLessThanOrEqual(390);
   expect(mobileBounds!.y + mobileBounds!.height).toBeLessThanOrEqual(844);
+  expect(mobileBounds!.width).toBeLessThanOrEqual(360);
+  const mobileContent = await page.locator('.rail-profile-menu .topbar-profile-panel').evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(mobileContent.scrollWidth).toBeLessThanOrEqual(mobileContent.clientWidth + 1);
 });
