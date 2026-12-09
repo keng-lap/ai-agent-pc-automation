@@ -206,7 +206,7 @@
                 <button type="button" class="theme-preference-option" data-theme-preference="light" [class.active]="themePreference() === 'light'" [attr.aria-pressed]="themePreference() === 'light'" (click)="setThemePreference('light')">{{ language() === 'th' ? 'สว่าง' : 'Light' }}</button>
                 <button type="button" class="theme-preference-option" data-theme-preference="system" [class.active]="themePreference() === 'system'" [attr.aria-pressed]="themePreference() === 'system'" (click)="setThemePreference('system')">{{ language() === 'th' ? 'ตามระบบ' : 'System' }}</button>
               </div>
-              <span class="theme-current-state" role="status" aria-live="polite">{{ themePreferenceLabel() }}</span>
+              <span class="theme-current-state" aria-live="polite">{{ themePreferenceLabel() }}</span>
             </div>
           </section>
           <section class="settings-section" aria-labelledby="settings-security-title">
