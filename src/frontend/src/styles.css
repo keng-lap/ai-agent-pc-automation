@@ -2955,8 +2955,10 @@ main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
   right:auto;
   bottom:calc(100% + 10px);
   left:0;
-  width:min(320px,calc(100vw - 32px));
+  width:max-content;
   min-width:0;
+  max-width:min(360px,calc(100vw - 32px));
+  box-sizing:border-box;
   max-height:min(72dvh,620px);
   min-height:0;
   overflow-y:auto;
@@ -2982,7 +2984,8 @@ main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
     right:auto;
     bottom:calc(100% + 10px);
     left:0;
-    width:calc(100% - 2px);
+    width:max-content;
+    max-width:min(360px,calc(100vw - 28px));
     max-height:min(72dvh,620px);
     transform:none;
   }
