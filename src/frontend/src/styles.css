@@ -973,7 +973,7 @@ html[data-theme="dark"] app-workflow-builder .edge-preview { stroke: #5EEAD4; }
 html[data-theme="dark"] app-workflow-builder .edge-label { fill: var(--text-secondary); stroke: #0E1412; }
 html[data-theme="dark"] app-workflow-builder .canvas-tools button { color: var(--text-primary); background: var(--bg-surface-elevated); border-color: var(--border-strong); }
 html[data-theme="dark"] :is(button, input, select, textarea, a, [tabindex]):focus-visible {
-  outline: 3px solid #34D399 !important; outline-offset: 3px;
+  outline: 3px solid var(--focus-ring) !important; outline-offset: 3px;
 }
 html[data-theme="light"] :is(button, input, select, textarea, a, [tabindex]):focus-visible {
   outline: 3px solid var(--focus-ring) !important; outline-offset: 3px;
