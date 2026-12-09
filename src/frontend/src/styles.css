@@ -31,7 +31,7 @@
   --status-neutral: var(--text-muted);
   --status-info: #315f8b;
   --status-success: #2f7654;
-  --status-warning: #98713a;
+  --status-warning: #815b2c;
   --status-error: #a45d55;
   --status-blocked: var(--status-error);
   --status-running: #315f8b;
