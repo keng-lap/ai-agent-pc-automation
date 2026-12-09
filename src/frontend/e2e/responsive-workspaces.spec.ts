@@ -43,7 +43,7 @@ async function expectOperationalScrollPane(page: import('@playwright/test').Page
 }
 
 for (const viewport of [
-  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },\n  { width: 1440, height: 900 },
   { width: 1024, height: 768 },
   { width: 820, height: 900 },
   { width: 390, height: 844 },
@@ -60,6 +60,17 @@ for (const viewport of [
     await page.getByRole('link', { name: 'ตั้งค่า Gemini' }).click();
     await expect(page.locator('#settings-center')).toBeVisible();
     await expectOperationalScrollPane(page, viewport.width);
+    if (viewport.width === 1920) {
+      const settingsBounds = await page.locator('#settings-center').boundingBox();
+      expect(settingsBounds).not.toBeNull();
+      expect(settingsBounds!.width).toBeGreaterThanOrEqual(1280);
+      expect(settingsBounds!.width).toBeLessThanOrEqual(1360);
+      expect(Math.abs((settingsBounds!.x + settingsBounds!.width / 2) - 1920 / 2)).toBeLessThanOrEqual(2);
+      const columns = await page.locator('.settings-center-grid').evaluate((element) =>
+        getComputedStyle(element).gridTemplateColumns.split(' ').filter(Boolean).length,
+      );
+      expect(columns).toBe(2);
+    }
 
     await page.screenshot({
       path: `test-results/ui-review/issue-244-settings-${viewport.width}.png`,
