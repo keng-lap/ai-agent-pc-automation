@@ -27,3 +27,10 @@
 .flow-node--blocked { border-color: var(--status-error); background: var(--bg-status-error, var(--bg-surface-elevated)); }
 .flow-node--blocked .flow-state { color: var(--status-error); }
 .flow-safety-note { margin: 13px 0 0; color: var(--text-secondary); font-size: 10px; line-height: 1.6; }
+@media (max-width: 760px) {
+  .execution-flow { padding: 12px; }
+  .execution-flow-nodes { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .flow-node { min-height: 0; flex-direction: row; align-items: flex-start; gap: 11px; padding: 10px; }
+  .flow-node:not(:last-child)::after { top: auto; right: auto; bottom: -12px; left: 19px; width: 12px; content: "⌄"; font-size: 16px; }
+  .flow-node-copy { flex: 1; }
+}
