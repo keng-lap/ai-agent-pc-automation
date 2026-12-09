@@ -337,17 +337,19 @@ test('persists an explicit light theme choice and keeps a visible focus ring in 
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.locator('.rail-nav a[href="#provider-settings"]').click();
-  const darkToggle = page.getByRole('switch', { name: 'ปิดธีมมืด' });
-  await expect(darkToggle).toBeVisible();
-  await darkToggle.click();
+  const lightTheme = page.locator('.theme-preference-switch [data-theme-preference="light"]');
+  await expect(lightTheme).toBeVisible();
+  await lightTheme.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ai-agent-pc-automation.theme'))).toBe('light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.locator('.rail-nav a[href="#provider-settings"]').click();
-  await page.getByRole('switch', { name: 'เปิดธีมมืด' }).click();
+  const darkTheme = page.locator('.theme-preference-switch [data-theme-preference="dark"]');
+  await darkTheme.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('switch', { name: 'ปิดธีมมืด' }).focus();
+  await expect(darkTheme).toHaveAttribute('aria-pressed', 'true');
+  await darkTheme.focus();
   await page.keyboard.press('Tab');
   const focusColor = await page.evaluate(() => {
     const element = document.activeElement;
@@ -1129,11 +1131,21 @@ test('meets AA contrast for shared muted text and keeps a high-contrast focus in
   await navigation.focus();
   const ring = await navigation.evaluate((node) => {
     const style = getComputedStyle(node);
-    return { color: style.outlineColor, width: Number.parseFloat(style.outlineWidth), style: style.outlineStyle };
+    const tokenProbe = document.createElement('span');
+    tokenProbe.style.color = 'var(--focus-ring)';
+    document.body.append(tokenProbe);
+    const expectedColor = getComputedStyle(tokenProbe).color;
+    tokenProbe.remove();
+    return {
+      color: style.outlineColor,
+      expectedColor,
+      width: Number.parseFloat(style.outlineWidth),
+      style: style.outlineStyle,
+    };
   });
   expect(ring.style).not.toBe('none');
   expect(ring.width).toBeGreaterThanOrEqual(3);
-  expect(ring.color).toBe('rgb(52, 211, 153)');
+  expect(ring.color).toBe(ring.expectedColor);
 });
 
 

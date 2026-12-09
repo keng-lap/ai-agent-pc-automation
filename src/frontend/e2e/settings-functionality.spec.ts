@@ -26,6 +26,39 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
+test('Settings: theme preference is keyboard accessible and System follows Windows changes', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  await openSettings(page);
+  const group = page.getByRole('group', { name: 'เลือกธีม' });
+  const dark = group.getByRole('button', { name: 'มืด' });
+  const light = group.getByRole('button', { name: 'สว่าง' });
+  const system = group.getByRole('button', { name: 'ตามระบบ' });
+
+  await expect(dark).toHaveAttribute('aria-pressed', 'true');
+  await system.focus();
+  await page.keyboard.press('Enter');
+  await expect(system).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.theme-current-state')).toHaveText('กำลังใช้ธีมตามการตั้งค่า Windows');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await openSettings(page);
+  await expect(system).toHaveAttribute('aria-pressed', 'true');
+
+  await light.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
 test('Settings: tests a changed Gemini model and saves the API key only after success', async ({ page }) => {
   let testedPayload: Record<string, unknown> | undefined;
   let savedPayload: Record<string, unknown> | undefined;

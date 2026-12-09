@@ -462,7 +462,7 @@ function readStoredThemePreference(): ThemePreference {
   try {
     if (typeof window === 'undefined') return 'dark';
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return saved === 'light' || saved === 'dark' ? saved : 'dark';
+    return saved === 'system' || saved === 'light' || saved === 'dark' ? saved : 'dark';
   } catch {
     return 'dark';
   }
@@ -1075,15 +1075,26 @@ export class App implements AfterViewChecked {
     }
   }
 
-  protected toggleTheme(): void {
-    const next: ThemePreference = this.isDarkTheme() ? 'light' : 'dark';
-    this.themePreference.set(next);
+  protected setThemePreference(preference: ThemePreference): void {
+    this.themePreference.set(preference);
     try {
-      this.document.defaultView?.localStorage.setItem(THEME_STORAGE_KEY, next);
+      this.document.defaultView?.localStorage.setItem(THEME_STORAGE_KEY, preference);
     } catch {
-      // Theme remains available for this session when browser storage is blocked.
+      // Keep the selected theme active for this session when browser storage is blocked.
     }
     this.applyTheme();
+  }
+
+  protected themePreferenceLabel(): string {
+    const preference = this.themePreference();
+    if (this.language() === 'th') {
+      return preference === 'dark' ? 'กำลังใช้ธีมมืด'
+        : preference === 'light' ? 'กำลังใช้ธีมสว่าง'
+          : 'กำลังใช้ธีมตามการตั้งค่า Windows';
+    }
+    return preference === 'dark' ? 'Using Dark theme'
+      : preference === 'light' ? 'Using Light theme'
+        : 'Following Windows theme';
   }
 
   private applyTheme(): void {
