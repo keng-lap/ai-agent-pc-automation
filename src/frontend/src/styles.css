@@ -31,8 +31,8 @@
   --status-neutral: var(--text-muted);
   --status-info: #315f8b;
   --status-success: #2f7654;
-  --status-warning: var(--status-warning);
-  --status-error: var(--status-error);
+  --status-warning: #98713a;
+  --status-error: #a45d55;
   --status-blocked: var(--status-error);
   --status-running: #315f8b;
   --workflow-canvas: #f7faf8;
@@ -2781,7 +2781,7 @@ main.app-frame .content-stage .composer-input-shell { display:grid; gap:8px; pad
 main.app-frame .content-stage .composer--floating textarea { min-height:54px; max-height:140px; resize:vertical; padding:10px 8px; border:0; border-radius:12px; background:transparent; box-shadow:none; }
 main.app-frame .content-stage .composer-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 3px 2px; }
 main.app-frame .content-stage .composer-toolbar .send-controls { display:flex; align-items:center; gap:10px; }
-main.app-frame .content-stage .composer--floating textarea:focus-visible { outline:2px solid #8b80e8; outline-offset:2px; }
+main.app-frame .content-stage .composer--floating textarea:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 main.app-frame .content-stage .composer--floating .send-button:focus-visible { outline:3px solid #72b48b; outline-offset:3px; }
 main.app-frame .content-stage .composer--floating .composer-label {
   position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
