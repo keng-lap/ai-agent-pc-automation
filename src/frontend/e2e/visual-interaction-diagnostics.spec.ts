@@ -221,14 +221,16 @@ test('captures and safely exercises every non-workflow application view', async 
       diagnostics.interactions.push({ view: 'settings', viewport: viewport.name, control: 'language EN', result: 'PASS', before: 'Thai', after: 'English' });
       await page.getByRole('button', { name: 'ไทย', exact: true }).click();
     }
-    const themeToggle = page.locator('.settings-theme-group button[role="switch"]');
-    if (await themeToggle.isVisible()) {
-      const before = await themeToggle.getAttribute('aria-checked');
-      await themeToggle.click();
-      const after = await themeToggle.getAttribute('aria-checked');
-      await captureScreen(page, 'settings', viewport.name, 'theme-toggled');
-      diagnostics.interactions.push({ view: 'settings', viewport: viewport.name, control: 'theme toggle', result: before !== after ? 'PASS' : 'FAIL', before: before ?? 'unknown', after: after ?? 'unknown' });
-      await themeToggle.click();
+    const lightTheme = page.locator('.theme-preference-switch [data-theme-preference="light"]');
+    const darkTheme = page.locator('.theme-preference-switch [data-theme-preference="dark"]');
+    if (await lightTheme.isVisible() && await darkTheme.isVisible()) {
+      await lightTheme.click();
+      const lightApplied = await page.locator('html').getAttribute('data-theme') === 'light';
+      await captureScreen(page, 'settings', viewport.name, 'theme-light-selected');
+      await darkTheme.click();
+      const darkApplied = await page.locator('html').getAttribute('data-theme') === 'dark';
+      await captureScreen(page, 'settings', viewport.name, 'theme-dark-selected');
+      diagnostics.interactions.push({ view: 'settings', viewport: viewport.name, control: 'theme preference Light / Dark', result: lightApplied && darkApplied ? 'PASS' : 'FAIL', before: 'Dark', after: 'Light then Dark' });
     }
     const geminiExpand = page.getByRole('button', { name: 'ตั้งค่า Gemini' });
     if (await geminiExpand.isVisible()) {
