@@ -142,10 +142,15 @@ test('captures and safely exercises every non-workflow application view', async 
         diagnostics.interactions.push({ view: 'navigation-menu', viewport: viewport.name, control: label, result: 'NOT TESTED', before: 'visible', note: 'Workflow Builder is explicitly excluded.' });
         continue;
       }
-      if (isMobile && !(await item.isVisible())) {
-        await page.locator('.mobile-nav-toggle').click();
+      if (isMobile) {
+        const mobileNavToggle = page.locator('.mobile-nav-toggle');
+        if ((await mobileNavToggle.getAttribute('aria-expanded')) !== 'true') {
+          await mobileNavToggle.click();
+          await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'true');
+        }
+        await expect(item).toBeVisible();
       }
-      await item.click();
+      await item.click({ timeout: 5_000 });
       await expect(item).toHaveAttribute('aria-current', 'page');
       await captureScreen(page, 'navigation-menu', viewport.name, `selected-${index + 1}`);
       diagnostics.interactions.push({ view: 'navigation-menu', viewport: viewport.name, control: label, result: 'PASS', before: 'not selected', after: 'selected destination rendered' });
