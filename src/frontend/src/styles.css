@@ -2892,3 +2892,194 @@ main.app-frame .content-stage .empty-state .mock-note {
   main.app-frame .content-stage .empty-state h3 { font-size:18px; }
   main.app-frame .content-stage .empty-state p { font-size:13px; }
 }
+
+
+/* Issue #244 — viewport-aware workspaces and anchored navigation controls. */
+@media (min-width:821px) {
+  main.app-frame.is-sidebar-collapsed .sidebar-expand-toggle {
+    position:fixed;
+    top:12px;
+    left:12px;
+    z-index:1100;
+    margin:0;
+  }
+  main.app-frame.is-sidebar-collapsed > .main-column .topbar {
+    padding-left:48px;
+  }
+}
+
+/* Keep the shell header/footer stable while long operational views scroll in their
+   own content pane. The chat canvas retains its existing internal message scrolling. */
+main.app-frame:has(.content-stage app-job-monitor) > .main-column,
+main.app-frame:has(.content-stage #settings-center) > .main-column,
+main.app-frame:has(.content-stage app-software-uninstall) > .main-column {
+  display:flex;
+  flex-direction:column;
+  height:100dvh;
+  min-height:0;
+  overflow:hidden;
+}
+main.app-frame:has(.content-stage app-job-monitor) .content-stage,
+main.app-frame:has(.content-stage #settings-center) .content-stage,
+main.app-frame:has(.content-stage app-software-uninstall) .content-stage {
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+}
+main.app-frame:has(.content-stage app-job-monitor) .content-stage > div:not([hidden]),
+main.app-frame:has(.content-stage #settings-center) .content-stage > div:not([hidden]),
+main.app-frame:has(.content-stage app-software-uninstall) .content-stage > div:not([hidden]) {
+  flex:0 0 auto;
+  min-height:min-content;
+  overflow:visible;
+}
+main.app-frame:has(.content-stage app-job-monitor) .page-footer,
+main.app-frame:has(.content-stage #settings-center) .page-footer,
+main.app-frame:has(.content-stage app-software-uninstall) .page-footer {
+  flex:0 0 auto;
+}
+
+/* Anchor the account menu to its actual Profile trigger instead of the viewport
+   center; preserve the dismiss backdrop and its existing keyboard behavior. */
+main.app-frame .rail-profile-menu[open] {
+  position:relative;
+}
+main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
+  position:absolute;
+  top:auto;
+  right:auto;
+  bottom:calc(100% + 10px);
+  left:0;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  max-height:min(72dvh,620px);
+  min-height:0;
+  overflow-y:auto;
+  transform:none;
+  border-radius:16px;
+  animation:issue-244-profile-popover-in .16s ease-out both;
+}
+@keyframes issue-244-profile-popover-in {
+  from { opacity:0; transform:translateY(6px); }
+  to { opacity:1; transform:translateY(0); }
+}
+@media (max-width:820px) {
+  main.app-frame:has(.content-stage app-job-monitor) > .main-column,
+  main.app-frame:has(.content-stage #settings-center) > .main-column,
+  main.app-frame:has(.content-stage app-software-uninstall) > .main-column {
+    height:100dvh;
+    min-height:0;
+    overflow:hidden;
+  }
+  main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
+    position:absolute;
+    top:auto;
+    right:auto;
+    bottom:calc(100% + 10px);
+    left:0;
+    width:100%;
+    max-width:100%;
+    box-sizing:border-box;
+    max-height:min(72dvh,620px);
+    transform:none;
+  }
+}
+@media (max-width:600px) {
+  app-job-monitor .jm-head,
+  app-job-monitor .jm-install-history>header {
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  app-job-monitor .jm-stats {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  app-job-monitor .jm-layout {
+    grid-template-columns:minmax(0,1fr);
+  }
+  app-job-monitor .jm-tabs label {
+    min-width:0;
+  }
+  app-job-monitor .jm-tabs input {
+    min-width:0;
+    width:100%;
+  }
+  app-job-monitor .jm-install-item>header {
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  app-job-monitor .jm-install-meta,
+  app-job-monitor .jm-install-events li {
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+  app-software-uninstall .uninstall-page {
+    gap:12px;
+  }
+  app-software-uninstall .uninstall-layout {
+    grid-template-columns:minmax(0,1fr);
+    gap:12px;
+  }
+  app-software-uninstall .uninstall-side {
+    grid-template-columns:minmax(0,1fr);
+    gap:12px;
+  }
+  app-software-uninstall .uninstall-page__header>button {
+    width:100%;
+    justify-content:center;
+  }
+  app-software-uninstall .uninstall-panel {
+    padding:13px;
+  }
+  app-software-uninstall .uninstall-package__top {
+    align-items:flex-start;
+  }
+  app-software-uninstall .uninstall-source {
+    max-width:100%;
+    overflow-wrap:anywhere;
+  }
+  app-software-uninstall .uninstall-facts {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media (min-width:601px) and (max-width:920px) {
+  app-software-uninstall .uninstall-layout {
+    grid-template-columns:minmax(0,1fr);
+  }
+  app-software-uninstall .uninstall-side {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  app-software-uninstall .uninstall-job {
+    grid-column:1/-1;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
+    animation:none;
+  }
+}
+
+
+/* Desktop Best View: use the available canvas on 1920x1080 without stretching
+   individual controls or leaving the settings workspace unnecessarily narrow. */
+@media (min-width:1440px) and (min-height:900px) {
+  main.app-frame .content-stage #settings-center {
+    width:min(100%,1360px);
+    margin-inline:auto;
+  }
+  main.app-frame .content-stage #settings-center .settings-center-grid {
+    gap:20px;
+  }
+  main.app-frame .content-stage #settings-center .settings-section {
+    padding:22px;
+  }
+  main.app-frame .content-stage #settings-center .settings-center-heading {
+    margin-bottom:26px;
+  }
+}
