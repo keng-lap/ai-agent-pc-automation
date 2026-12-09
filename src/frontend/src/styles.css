@@ -2977,12 +2977,12 @@ main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
     overflow:hidden;
   }
   main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
-    position:fixed;
+    position:absolute;
     top:auto;
     right:auto;
-    bottom:16px;
-    left:16px;
-    width:min(340px,calc(100vw - 32px));
+    bottom:calc(100% + 10px);
+    left:0;
+    width:calc(100% - 2px);
     max-height:min(72dvh,620px);
     transform:none;
   }
