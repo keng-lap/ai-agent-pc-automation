@@ -147,11 +147,11 @@ test('Settings: live installation switch updates only after backend confirmation
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByRole('status')).toContainText('เปิดการติดตั้งจริงแล้ว');
+  await expect(page.locator('p.feedback[role="status"]')).toHaveText('เปิดการติดตั้งจริงแล้ว');
   await expect(toggle).toBeEnabled();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByRole('status')).toContainText('ปิดการติดตั้งจริงแล้ว');
+  await expect(page.locator('p.feedback[role="status"]')).toHaveText('ปิดการติดตั้งจริงแล้ว');
   expect(putCount).toBe(2);
 });
 
@@ -175,7 +175,7 @@ test('Settings: keeps live installation disabled when backend cannot provide its
 
   await openSettings(page);
   const toggle = page.getByRole('switch', { name: 'เปิดหรือปิดการติดตั้งจริงของ Bundle' });
-  await expect(page.getByRole('alert')).toContainText('อ่านสถานะการติดตั้งจริงไม่ได้');
+  await expect(page.locator('p.feedback.error[role="alert"]')).toContainText('อ่านสถานะการติดตั้งจริงไม่ได้');
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await expect(toggle).toBeDisabled();
 });
