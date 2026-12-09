@@ -127,7 +127,10 @@ test('captures and safely exercises every non-workflow application view', async 
 
     // Exercise the complete primary navigation menu, excluding Workflow Builder by request.
     if (isMobile) {
-      await expect(page.locator('.mobile-nav-toggle')).toHaveAttribute('aria-expanded', 'true');
+      const mobileNavToggle = page.locator('.mobile-nav-toggle');
+      await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'false');
+      await mobileNavToggle.click();
+      await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'true');
     }
     await captureScreen(page, 'navigation-menu', viewport.name, 'expanded');
     const navigationItems = page.locator('.rail-nav .rail-link');
