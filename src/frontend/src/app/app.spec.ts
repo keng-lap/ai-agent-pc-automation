@@ -2438,3 +2438,114 @@ describe('Structured Agent response (T-404)', () => {
 
 
 });
+
+describe('App theme preference (P6-615-B)', () => {
+  let fixture: ComponentFixture<App> | undefined;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [{ provide: ChatApi, useClass: FakeChatApi }],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
+    fixture = undefined;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function render(): Promise<void> {
+    fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  async function openSettings(): Promise<void> {
+    const link = fixture?.nativeElement.querySelector('a[href="#provider-settings"]') as HTMLAnchorElement;
+    link.click();
+    await fixture?.whenStable();
+    fixture?.detectChanges();
+  }
+
+  it('defaults to Dark on first run and exposes all three accessible preferences', async () => {
+    await render();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(localStorage.getItem('ai-agent-pc-automation.theme')).toBeNull();
+
+    await openSettings();
+    const group = fixture?.nativeElement.querySelector('.theme-preference-switch') as HTMLElement;
+    expect(group.getAttribute('role')).toBe('group');
+    expect(group.getAttribute('aria-label')).toBe('เลือกธีม');
+    expect(group.querySelector('[data-theme-preference="dark"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(group.querySelector('[data-theme-preference="light"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(group.querySelector('[data-theme-preference="system"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(fixture?.nativeElement.querySelector('.theme-current-state')?.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('persists an explicit Light choice across a fresh app instance', async () => {
+    await render();
+    await openSettings();
+    const light = fixture?.nativeElement.querySelector('[data-theme-preference="light"]') as HTMLButtonElement;
+    light.click();
+    fixture?.detectChanges();
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('ai-agent-pc-automation.theme')).toBe('light');
+
+    fixture?.destroy();
+    fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('follows Windows color-scheme changes while System is selected', async () => {
+    localStorage.setItem('ai-agent-pc-automation.theme', 'system');
+    let onChange: ((event: MediaQueryListEvent) => void) | undefined;
+    const mediaQuery = {
+      matches: false,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { onChange = listener; },
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList;
+    vi.stubGlobal('matchMedia', vi.fn(() => mediaQuery));
+
+    await render();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    onChange?.({ matches: true } as MediaQueryListEvent);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    onChange?.({ matches: false } as MediaQueryListEvent);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('keeps theme selection usable when browser storage reads and writes fail', async () => {
+    const originalGetItem = Storage.prototype.getItem;
+    const originalSetItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (key: string) {
+      if (key === 'ai-agent-pc-automation.theme') throw new Error('storage unavailable');
+      return originalGetItem.call(this, key);
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key: string, value: string) {
+      if (key === 'ai-agent-pc-automation.theme') throw new Error('storage unavailable');
+      return originalSetItem.call(this, key, value);
+    });
+
+    await render();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    await openSettings();
+    const light = fixture?.nativeElement.querySelector('[data-theme-preference="light"]') as HTMLButtonElement;
+    light.click();
+    fixture?.detectChanges();
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(fixture?.nativeElement.querySelector('.theme-current-state')?.textContent).toContain('กำลังใช้ธีมสว่าง');
+  });
+});
+
