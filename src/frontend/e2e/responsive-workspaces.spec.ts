@@ -56,6 +56,7 @@ for (const viewport of [
     await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
     await expectOperationalScrollPane(page, viewport.width);
 
+    await openMobileNavigation(page, viewport.width);
     await page.getByRole('link', { name: 'ตั้งค่า Gemini' }).click();
     await expect(page.locator('#settings-center')).toBeVisible();
     await expectOperationalScrollPane(page, viewport.width);
