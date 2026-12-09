@@ -182,12 +182,38 @@ test('captures and safely exercises every non-workflow application view', async 
       await checkpoint(`profile-close-start ${viewport.name}`);
       const closeButton = page.locator('.profile-popover-close');
       await expect(closeButton).toBeVisible();
-      const closeReceivesPointer = await closeButton.evaluate((element) => {
+      const closeHitTest = await closeButton.evaluate((element) => {
         const rect = element.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        return hit === element || (hit instanceof Element && element.contains(hit));
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return {
+          receivesPointer: hit === element || (hit instanceof Element && element.contains(hit)),
+          buttonRect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+          hitTarget: hit instanceof Element ? {
+            tag: hit.tagName,
+            id: hit.id,
+            className: typeof hit.className === 'string' ? hit.className : '',
+            ariaLabel: hit.getAttribute('aria-label'),
+            text: (hit.textContent ?? '').trim().slice(0, 80),
+          } : null,
+          panelRect: (() => {
+            const panel = document.querySelector('.topbar-profile-panel');
+            const panelRect = panel?.getBoundingClientRect();
+            return panelRect ? { x: panelRect.x, y: panelRect.y, width: panelRect.width, height: panelRect.height } : null;
+          })(),
+          computed: {
+            buttonZIndex: getComputedStyle(element).zIndex,
+            panelZIndex: getComputedStyle(document.querySelector('.topbar-profile-panel')!).zIndex,
+            backdropZIndex: getComputedStyle(document.querySelector('.profile-menu-backdrop')!).zIndex,
+            sideRailZIndex: getComputedStyle(document.querySelector('.side-rail')!).zIndex,
+          },
+        };
       });
-      expect(closeReceivesPointer, 'Profile close button must be the real pointer hit target').toBe(true);
+      expect(
+        closeHitTest.receivesPointer,
+        `Profile close button must be the real pointer hit target; diagnostics=${JSON.stringify(closeHitTest)}`,
+      ).toBe(true);
       await closeButton.click({ timeout: 5_000 });
       await expect(page.getByRole('dialog', { name: /บัญชีผู้ใช้|User account/ })).toBeHidden({ timeout: 5_000 });
       diagnostics.interactions.push({ view: 'chat', viewport: viewport.name, control: 'profile menu open/close', result: 'PASS', before: 'closed', after: 'closed' });
