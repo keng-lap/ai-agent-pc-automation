@@ -1,0 +1,1 @@
+{"timestamp":"2026-12-09T13:43:05.339522+00:00","severity":"INFO","event_code":"REQUEST_COMPLETED","component":"backend","stage":"request","correlation_id":"f802a7c0-9d8c-4fdf-9f11-a8e1be4bd648","workflow_id":"a23fd4bd-22fa-438f-8bfd-4fb15bbb47a6","fields":{"route":"/api/diagnostics","method":"PUT","status_code":200}}
