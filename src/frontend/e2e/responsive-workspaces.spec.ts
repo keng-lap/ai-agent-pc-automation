@@ -66,9 +66,13 @@ for (const viewport of [
       expect(settingsBounds).not.toBeNull();
       expect(settingsBounds!.width).toBeGreaterThanOrEqual(1280);
       expect(settingsBounds!.width).toBeLessThanOrEqual(1360);
-      const contentBounds = await page.locator('.content-stage').boundingBox();
-      expect(contentBounds).not.toBeNull();
-      expect(Math.abs((settingsBounds!.x + settingsBounds!.width / 2) - (contentBounds!.x + contentBounds!.width / 2))).toBeLessThanOrEqual(2);
+      const contentCenter = await page.locator('.content-stage').evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        // clientWidth excludes the reserved stable scrollbar gutter, which is
+        // not part of the visible content area used to center the Settings panel.
+        return bounds.left + element.clientLeft + element.clientWidth / 2;
+      });
+      expect(Math.abs((settingsBounds!.x + settingsBounds!.width / 2) - contentCenter)).toBeLessThanOrEqual(2);
       const columns = await page.locator('.settings-center-grid').evaluate((element) =>
         getComputedStyle(element).gridTemplateColumns.split(' ').filter(Boolean).length,
       );
