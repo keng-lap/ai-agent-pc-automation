@@ -43,7 +43,8 @@ async function expectOperationalScrollPane(page: import('@playwright/test').Page
 }
 
 for (const viewport of [
-  { width: 1920, height: 1080 },\n  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 900 },
   { width: 1024, height: 768 },
   { width: 820, height: 900 },
   { width: 390, height: 844 },
