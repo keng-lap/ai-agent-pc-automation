@@ -1,4 +1,94 @@
-:root { color-scheme: light dark; }
+:root {
+  color-scheme: light;
+  --bg-app: #edf2ef;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f5f8f6;
+  --bg-input: #ffffff;
+  --bg-sidebar: #193b35;
+  --bg-overlay: rgba(9, 20, 15, .6);
+  --bg-canvas: #f7faf8;
+  --bg-node: #ffffff;
+  --bg-active: #e8f1ec;
+  --bg-error: #fff5f2;
+  --bg-status-success: #edf7ef;
+  --bg-status-warning: #fbf6eb;
+  --bg-status-info: #f1f7fc;
+  --bg-status-error: #fff5f2;
+  --text-primary: #1d302d;
+  --text-secondary: #58665f;
+  --text-muted: #58665f;
+  --text-inverse: #ffffff;
+  --text-disabled: #829188;
+  --border-subtle: #dfe8e3;
+  --border-strong: #cbd9d2;
+  --border-focus: #477b65;
+  --focus-ring: #477b65;
+  --action-primary: #236b53;
+  --action-primary-hover: #2b8265;
+  --action-secondary: #e8f1ec;
+  --action-danger: #a74e45;
+  --action-quiet: transparent;
+  --status-neutral: #829188;
+  --status-info: #315f8b;
+  --status-success: #2f7654;
+  --status-warning: #98713a;
+  --status-error: #a45d55;
+  --status-blocked: #a45d55;
+  --status-running: #315f8b;
+  --workflow-canvas: #f7faf8;
+  --workflow-grid: #cbd9d2;
+  --workflow-node: #ffffff;
+  --workflow-node-border: #cbd9d2;
+  --workflow-node-selected: #236b53;
+  --workflow-edge: #9eb6a6;
+  --workflow-edge-selected: #236b53;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app: #0d1210;
+  --bg-surface: #161e1b;
+  --bg-surface-elevated: #1d2723;
+  --bg-input: #0b0f0e;
+  --bg-sidebar: #11221c;
+  --bg-overlay: rgba(0, 0, 0, .72);
+  --bg-canvas: #0e1412;
+  --bg-node: #17201c;
+  --bg-active: #2d443a;
+  --bg-error: #3a2927;
+  --bg-status-success: #20372a;
+  --bg-status-warning: #3b3323;
+  --bg-status-info: #243343;
+  --bg-status-error: #3a2926;
+  --text-primary: #edf2ef;
+  --text-secondary: #9eb0a8;
+  --text-muted: #91a39a;
+  --text-inverse: #ffffff;
+  --text-disabled: #6f8178;
+  --border-subtle: #24322c;
+  --border-strong: #354940;
+  --border-focus: #34d399;
+  --focus-ring: #34d399;
+  --action-primary: #236b53;
+  --action-primary-hover: #2b8265;
+  --action-secondary: #253730;
+  --action-danger: #a74e45;
+  --action-quiet: transparent;
+  --status-neutral: #91a39a;
+  --status-info: #9bc4e6;
+  --status-success: #34d399;
+  --status-warning: #fbbf24;
+  --status-error: #f0b0a5;
+  --status-blocked: #f0b0a5;
+  --status-running: #9bc4e6;
+  --workflow-canvas: #0e1412;
+  --workflow-grid: #222e29;
+  --workflow-node: #17201c;
+  --workflow-node-border: #2b3b34;
+  --workflow-node-selected: #34d399;
+  --workflow-edge: #4b6359;
+  --workflow-edge-selected: #5eead4;
+}
 * { box-sizing: border-box; }
 html { min-height: 100%; background: #f7f7fc; }
 body {
@@ -15,22 +105,22 @@ body {
 }
 button, textarea { font: inherit; }
 button:focus-visible, textarea:focus-visible { outline: 3px solid #8b80e8; outline-offset: 2px; }
-@media (prefers-color-scheme: dark) {
-  html, body { background: #171725; color: #f0effa; }
-  body { background: radial-gradient(ellipse at 14% 0%, #2b2845 0, transparent 34%), #171725; }
-}
+
+  html[data-theme="dark"], html[data-theme="dark"] body { background: #171725; color: #f0effa; }
+  html[data-theme="dark"] body { background: radial-gradient(ellipse at 14% 0%, #2b2845 0, transparent 34%), #171725; }
+
 
 
 html { min-height:100%; background:#edf2ef; scroll-behavior:smooth; }
 body { background:#edf2ef; color:#1d302d; }
 button,textarea,input { font:inherit; }
 button:focus-visible,textarea:focus-visible,input:focus-visible,a:focus-visible { outline:3px solid var(--focus-ring, #477b65); outline-offset:3px; }
-@media (prefers-color-scheme:dark) { html,body { background:#14221d; color:#e7f0eb; } }
+ html[data-theme="dark"], html[data-theme="dark"] body { background:#14221d; color:#e7f0eb; } 
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
 
 
 /* Application shell: Local Control Room */
-main.app-frame{--ink:#1d302d;--muted:#58665f;--line:#dfe8e3;--line-strong:#cbd9d2;--surface:#fff;--surface-raised:#f5f8f6;--active:#e8f1ec;--error-surface:#fff5f2;display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;color:var(--ink)}
+main.app-frame{--ink:var(--text-primary);--muted:var(--text-secondary);--line:var(--border-subtle);--line-strong:var(--border-strong);--surface:var(--bg-surface);--surface-raised:var(--bg-surface-elevated);--active:var(--bg-active);--error-surface:var(--bg-error);display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;color:var(--ink)}
 .side-rail{position:sticky;top:0;display:flex;flex-direction:column;height:100vh;min-height:100vh;padding:28px 19px 20px;color:#edf5f0;background:#193b35}
 .rail-brand{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none}.rail-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #ffffff36;border-radius:13px;color:#183a34;background:#c8e0d3;font-size:21px;font-weight:800}
 .rail-brand-copy{display:grid;gap:3px}.rail-brand-copy strong{font-size:12px;letter-spacing:.08em}.rail-brand-copy small{color:#a8c2b6;font-size:9px;letter-spacing:.13em}
@@ -86,13 +176,13 @@ main.app-frame .content-stage .send-controls{justify-content:space-between;width
 main.app-frame .content-stage .chat-actions{flex-wrap:wrap}main.app-frame .content-stage .conversation-notice{padding:10px 15px}
 }
 @media(prefers-reduced-motion:reduce){main.app-frame *,main.app-frame *:before,main.app-frame *:after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
-@media(prefers-color-scheme:dark){main.app-frame{--ink:#e7f0eb;--muted:#a5b8ae;--line:#344a42;--line-strong:#496257;--surface:#1d2c27;--surface-raised:#253730;--active:#2d443a;--error-surface:#3a2927}
-main.app-frame .content-stage .chat-card,main.app-frame .content-stage .composer{background:var(--surface)}main.app-frame .content-stage .composer{background:#202f29}
-main.app-frame .content-stage .mock-note{border-color:#665638;color:#e4c78f;background:#3a3325}
-main.app-frame .content-stage .empty-icon,main.app-frame .content-stage .user-avatar{border-color:#496a58;color:#c6e2d1;background:#2a4437}
-main.app-frame .content-stage .message-row--error .message-bubble{border-color:#63413d}main.app-frame .content-stage .message-row--error .message-label{color:#e7a49b}
-main.app-frame .content-stage .message-row--user .message-bubble{border-color:#477e68;background:#326a58}
-}
+html[data-theme="dark"] main.app-frame {--ink:#e7f0eb;--muted:#a5b8ae;--line:#344a42;--line-strong:#496257;--surface:#1d2c27;--surface-raised:#253730;--active:#2d443a;--error-surface:#3a2927}
+html[data-theme="dark"] main.app-frame .content-stage .chat-card, html[data-theme="dark"] main.app-frame .content-stage .composer {background:var(--surface)}html[data-theme="dark"] main.app-frame .content-stage .composer {background:#202f29}
+html[data-theme="dark"] main.app-frame .content-stage .mock-note {border-color:#665638;color:#e4c78f;background:#3a3325}
+html[data-theme="dark"] main.app-frame .content-stage .empty-icon, html[data-theme="dark"] main.app-frame .content-stage .user-avatar {border-color:#496a58;color:#c6e2d1;background:#2a4437}
+html[data-theme="dark"] main.app-frame .content-stage .message-row--error .message-bubble {border-color:#63413d}html[data-theme="dark"] main.app-frame .content-stage .message-row--error .message-label {color:#e7a49b}
+html[data-theme="dark"] main.app-frame .content-stage .message-row--user .message-bubble {border-color:#477e68;background:#326a58}
+
 
 
 /* P6-603 navigation control */
@@ -106,11 +196,11 @@ app-workflow-builder{display:block;min-width:0;color:var(--ink,#1d302d)}app-work
 @media(max-width:1250px){app-workflow-builder .builder-layout{grid-template-columns:190px minmax(0,1fr)}app-workflow-builder .properties-panel{grid-column:1/-1;display:grid;grid-template-columns:180px minmax(0,1fr);gap:12px}app-workflow-builder .properties-panel .panel-heading{align-self:start}app-workflow-builder .property-content{grid-column:2;grid-row:1/span 2;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}app-workflow-builder .property-content .property-info{grid-column:span 1}app-workflow-builder .property-content .danger-button{grid-column:2}app-workflow-builder .properties-empty{grid-column:2}app-workflow-builder .safety-note{grid-column:1;grid-row:2;margin:0}}
 @media(max-width:760px){app-workflow-builder .builder-header{align-items:flex-start;flex-direction:column}app-workflow-builder .builder-header-meta{justify-items:start}app-workflow-builder .builder-toolbar{align-items:flex-start;flex-direction:column}app-workflow-builder .builder-layout{grid-template-columns:minmax(0,1fr);min-height:0}app-workflow-builder .node-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}app-workflow-builder .node-library .panel-heading,app-workflow-builder .node-library .panel-hint,app-workflow-builder .node-library .library-tip{grid-column:1/-1}app-workflow-builder .library-item{margin:0}app-workflow-builder .canvas-viewport{height:480px;min-height:0;flex:0 0 480px}app-workflow-builder .properties-panel{grid-column:auto;display:flex}app-workflow-builder .property-content{display:grid;grid-template-columns:minmax(0,1fr)}app-workflow-builder .property-content .property-info,app-workflow-builder .property-content .danger-button{grid-column:auto}app-workflow-builder .properties-empty{grid-column:auto}app-workflow-builder .safety-note{margin-top:18px}}
 @media(prefers-reduced-motion:reduce){app-workflow-builder .library-item,app-workflow-builder .workflow-node{transition:none}}
-@media(prefers-color-scheme:dark){app-workflow-builder .node-library,app-workflow-builder .properties-panel,app-workflow-builder .canvas-panel,app-workflow-builder .builder-toolbar{background:#1d2c27;border-color:#344a42}app-workflow-builder .canvas-viewport{background-color:#182720;background-image:radial-gradient(#40584a .8px,transparent .8px)}app-workflow-builder .workflow-node{border-color:#486253;background:#23352c}app-workflow-builder .node-drag-handle{border-color:#354b3e}app-workflow-builder .node-content p,app-workflow-builder .node-type-label{color:#a6b9ad}app-workflow-builder .node-port{border-color:#23352c}app-workflow-builder .edge-visible{stroke:#789a83}app-workflow-builder .edge-label{fill:#b4c9ba;stroke:#182720}app-workflow-builder .library-item{border-color:#40584a;color:#e7f0eb;background:#22342b}app-workflow-builder .library-item:hover{border-color:#78a486;background:#293f33}app-workflow-builder .library-tip,app-workflow-builder .property-info{border-color:#40584a;background:#22342b}app-workflow-builder .library-tip span,app-workflow-builder .property-muted{color:#a6b9ad}app-workflow-builder .property-content label{color:#b2c4b9}app-workflow-builder .property-content input,app-workflow-builder .property-content textarea{border-color:#496355;color:#e7f0eb;background:#1b2a23}app-workflow-builder .properties-empty p{color:#a6b9ad}app-workflow-builder .safety-note{border-color:#645438;background:#393222}app-workflow-builder .safety-note strong{color:#e3c78d}app-workflow-builder .safety-note p{color:#c8b98e}app-workflow-builder .danger-button{border-color:#704b44;color:#efb3a8;background:#3a2926}app-workflow-builder .prototype-pill{border-color:#665638;color:#e4c78f;background:#3a3325}}
+html[data-theme="dark"] app-workflow-builder .node-library, html[data-theme="dark"] app-workflow-builder .properties-panel, html[data-theme="dark"] app-workflow-builder .canvas-panel, html[data-theme="dark"] app-workflow-builder .builder-toolbar {background:#1d2c27;border-color:#344a42}html[data-theme="dark"] app-workflow-builder .canvas-viewport {background-color:#182720;background-image:radial-gradient(#40584a .8px,transparent .8px)}html[data-theme="dark"] app-workflow-builder .workflow-node {border-color:#486253;background:#23352c}html[data-theme="dark"] app-workflow-builder .node-drag-handle {border-color:#354b3e}html[data-theme="dark"] app-workflow-builder .node-content p, html[data-theme="dark"] app-workflow-builder .node-type-label {color:#a6b9ad}html[data-theme="dark"] app-workflow-builder .node-port {border-color:#23352c}html[data-theme="dark"] app-workflow-builder .edge-visible {stroke:#789a83}html[data-theme="dark"] app-workflow-builder .edge-label {fill:#b4c9ba;stroke:#182720}html[data-theme="dark"] app-workflow-builder .library-item {border-color:#40584a;color:#e7f0eb;background:#22342b}html[data-theme="dark"] app-workflow-builder .library-item:hover {border-color:#78a486;background:#293f33}html[data-theme="dark"] app-workflow-builder .library-tip, html[data-theme="dark"] app-workflow-builder .property-info {border-color:#40584a;background:#22342b}html[data-theme="dark"] app-workflow-builder .library-tip span, html[data-theme="dark"] app-workflow-builder .property-muted {color:#a6b9ad}html[data-theme="dark"] app-workflow-builder .property-content label {color:#b2c4b9}html[data-theme="dark"] app-workflow-builder .property-content input, html[data-theme="dark"] app-workflow-builder .property-content textarea {border-color:#496355;color:#e7f0eb;background:#1b2a23}html[data-theme="dark"] app-workflow-builder .properties-empty p {color:#a6b9ad}html[data-theme="dark"] app-workflow-builder .safety-note {border-color:#645438;background:#393222}html[data-theme="dark"] app-workflow-builder .safety-note strong {color:#e3c78d}html[data-theme="dark"] app-workflow-builder .safety-note p {color:#c8b98e}html[data-theme="dark"] app-workflow-builder .danger-button {border-color:#704b44;color:#efb3a8;background:#3a2926}html[data-theme="dark"] app-workflow-builder .prototype-pill {border-color:#665638;color:#e4c78f;background:#3a3325}
 
 
 /* P6-605 Job Monitor mock-only styles */
-app-job-monitor{display:block;color:var(--ink,#1d302d)}app-job-monitor .job-monitor{display:grid;gap:14px}app-job-monitor .jm-head,app-job-monitor .jm-detail>header,app-job-monitor .jm-list>header{display:flex;justify-content:space-between;gap:12px;align-items:center}app-job-monitor .jm-head p{font-size:9px;letter-spacing:.14em;color:#829188;margin:0 0 5px}app-job-monitor .jm-head h2{font-size:23px;margin:0}app-job-monitor .jm-head span{display:block;font-size:11px;color:#829188;margin-top:5px}app-job-monitor .jm-head>b{font-size:9px;color:#876a35;background:#fbf7ed;border:1px solid #e6d6b3;border-radius:6px;padding:7px}app-job-monitor .jm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}app-job-monitor .jm-stats article,app-job-monitor .jm-list,app-job-monitor .jm-detail,app-job-monitor .jm-tabs{border:1px solid var(--line,#dfe8e3);border-radius:9px;background:var(--surface,#fff)}app-job-monitor .jm-stats article{padding:12px;display:grid;gap:5px}app-job-monitor .jm-stats small{font-size:9px;color:#829188}app-job-monitor .jm-stats strong{font-size:20px}app-job-monitor .jm-tabs{display:flex;align-items:center;gap:7px;padding:7px}app-job-monitor .jm-tabs button{border:0;border-radius:6px;padding:9px 12px;background:transparent;color:inherit;font-size:10px;cursor:pointer}app-job-monitor .jm-tabs button.active{background:#eaf3ed;color:#285d50;font-weight:800}app-job-monitor .jm-tabs label{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--line,#dfe8e3);border-radius:6px;padding:0 9px}app-job-monitor .jm-tabs input{height:32px;border:0;background:transparent;color:inherit;font-size:10px;min-width:190px}app-job-monitor .jm-layout{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.7fr);gap:12px}app-job-monitor .jm-list{overflow:hidden}app-job-monitor .jm-list>header{padding:13px;border-bottom:1px solid var(--line,#dfe8e3)}app-job-monitor .jm-list>header strong{font-size:11px}app-job-monitor .jm-list>header small{font-size:9px;color:#829188}app-job-monitor .jm-run{display:flex;align-items:flex-start;gap:9px;width:100%;padding:12px;border:0;border-bottom:1px solid var(--line,#edf1ee);background:transparent;color:inherit;text-align:left;cursor:pointer}app-job-monitor .jm-run.selected,app-job-monitor .jm-run:hover{background:#f3f8f4}app-job-monitor .jm-run>span{display:grid;gap:5px;flex:1;min-width:0}app-job-monitor .jm-run strong{font-size:10px}app-job-monitor .jm-run small{font-size:8px;color:#829188}app-job-monitor .jm-run em,app-job-monitor .jm-progress>i{display:block;height:5px;background:#e9efeb;border-radius:8px;overflow:hidden}app-job-monitor .jm-run em i{display:block;height:100%;background:#5b9a70}app-job-monitor .dot{width:8px;height:8px;border-radius:50%;margin-top:4px;background:#5b9a70}app-job-monitor .dot.waiting{background:#c39a4e}app-job-monitor .dot.failed{background:#c16e63}app-job-monitor .status{font-size:8px;white-space:nowrap}app-job-monitor .status.running,app-job-monitor .status.succeeded{color:#39765d}app-job-monitor .status.waiting{color:#98713a}app-job-monitor .status.failed{color:#a45d55}app-job-monitor .jm-detail{padding:15px;min-width:0}app-job-monitor .jm-detail h3{font-size:15px;margin:5px 0}app-job-monitor .jm-detail header small,app-job-monitor .jm-detail header p{font-size:9px;color:#829188;margin:0}app-job-monitor .jm-progress{display:grid;gap:7px;margin:15px 0;padding:12px;border:1px solid var(--line,#dfe8e3);border-radius:7px}app-job-monitor .jm-progress>div{display:flex;justify-content:space-between;font-size:10px}app-job-monitor .jm-progress>i span{display:block;height:100%;background:#5b9a70;border-radius:8px}app-job-monitor .jm-progress>small{font-size:8px;color:#829188}app-job-monitor .jm-current{display:flex;gap:9px;padding:10px;background:#f3f8f4;border-radius:7px;color:#39765d;font-size:12px}app-job-monitor .jm-current span{display:grid;gap:3px}app-job-monitor .jm-current small{font-size:8px;color:#829188}app-job-monitor .jm-current strong{font-size:10px;color:var(--ink,#1d302d)}app-job-monitor .jm-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}app-job-monitor .jm-columns h4{font-size:10px;margin:0 0 8px}app-job-monitor .jm-columns ol{list-style:none;padding:0;margin:0}app-job-monitor .jm-columns li{display:grid;grid-template-columns:20px 1fr auto;gap:7px;padding:8px 0;border-bottom:1px solid var(--line,#edf1ee)}app-job-monitor .jm-columns li>i{font-style:normal;background:#eaf3ed;color:#39765d;border-radius:50%;width:19px;height:19px;text-align:center;font-size:9px;padding-top:3px}app-job-monitor .jm-columns li span{display:grid;gap:3px}app-job-monitor .jm-columns li strong{font-size:9px}app-job-monitor .jm-columns li small,app-job-monitor .jm-columns time{font-size:8px;color:#829188}app-job-monitor .jm-logs{max-height:240px;overflow:auto;background:#17251f;color:#d5e3da;border-radius:7px;padding:8px}app-job-monitor .jm-logs p{display:grid;grid-template-columns:48px 40px 1fr;gap:6px;font:8px/1.5 Consolas,monospace;margin:0;padding:5px 0;border-bottom:1px solid #2b4036}app-job-monitor .jm-logs time{color:#91a99a}app-job-monitor .jm-logs .WARN{color:#e6c27d}app-job-monitor .jm-logs .ERROR{color:#e69a8e}app-job-monitor .jm-columns>section>small,app-job-monitor footer{font-size:8px;color:#829188}app-job-monitor footer{line-height:1.5}app-job-monitor .jm-empty{text-align:center;padding:25px;font-size:10px;color:#829188}@media(max-width:950px){app-job-monitor .jm-layout{grid-template-columns:1fr}}@media(max-width:650px){app-job-monitor .jm-stats{grid-template-columns:repeat(2,1fr)}app-job-monitor .jm-tabs{flex-wrap:wrap}app-job-monitor .jm-tabs label{width:100%;margin:0}app-job-monitor .jm-tabs input{width:100%}app-job-monitor .jm-columns{grid-template-columns:1fr}app-job-monitor .jm-detail>header{align-items:flex-start;flex-direction:column}}@media(prefers-color-scheme:dark){app-job-monitor .jm-stats article,app-job-monitor .jm-list,app-job-monitor .jm-detail,app-job-monitor .jm-tabs{background:#1d2c27;border-color:#344a42}app-job-monitor .jm-run{color:#e7f0eb;border-color:#344a42}app-job-monitor .jm-run.selected,app-job-monitor .jm-run:hover{background:#293f33}app-job-monitor .jm-tabs button.active{background:#2a4437;color:#c6e2d1}app-job-monitor .jm-current{background:#263c30}app-job-monitor .jm-progress>i,app-job-monitor .jm-run em{background:#344a42}}
+app-job-monitor{display:block;color:var(--ink,#1d302d)}app-job-monitor .job-monitor{display:grid;gap:14px}app-job-monitor .jm-head,app-job-monitor .jm-detail>header,app-job-monitor .jm-list>header{display:flex;justify-content:space-between;gap:12px;align-items:center}app-job-monitor .jm-head p{font-size:9px;letter-spacing:.14em;color:#829188;margin:0 0 5px}app-job-monitor .jm-head h2{font-size:23px;margin:0}app-job-monitor .jm-head span{display:block;font-size:11px;color:#829188;margin-top:5px}app-job-monitor .jm-head>b{font-size:9px;color:#876a35;background:#fbf7ed;border:1px solid #e6d6b3;border-radius:6px;padding:7px}app-job-monitor .jm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}app-job-monitor .jm-stats article,app-job-monitor .jm-list,app-job-monitor .jm-detail,app-job-monitor .jm-tabs{border:1px solid var(--line,#dfe8e3);border-radius:9px;background:var(--surface,#fff)}app-job-monitor .jm-stats article{padding:12px;display:grid;gap:5px}app-job-monitor .jm-stats small{font-size:9px;color:#829188}app-job-monitor .jm-stats strong{font-size:20px}app-job-monitor .jm-tabs{display:flex;align-items:center;gap:7px;padding:7px}app-job-monitor .jm-tabs button{border:0;border-radius:6px;padding:9px 12px;background:transparent;color:inherit;font-size:10px;cursor:pointer}app-job-monitor .jm-tabs button.active{background:#eaf3ed;color:#285d50;font-weight:800}app-job-monitor .jm-tabs label{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--line,#dfe8e3);border-radius:6px;padding:0 9px}app-job-monitor .jm-tabs input{height:32px;border:0;background:transparent;color:inherit;font-size:10px;min-width:190px}app-job-monitor .jm-layout{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.7fr);gap:12px}app-job-monitor .jm-list{overflow:hidden}app-job-monitor .jm-list>header{padding:13px;border-bottom:1px solid var(--line,#dfe8e3)}app-job-monitor .jm-list>header strong{font-size:11px}app-job-monitor .jm-list>header small{font-size:9px;color:#829188}app-job-monitor .jm-run{display:flex;align-items:flex-start;gap:9px;width:100%;padding:12px;border:0;border-bottom:1px solid var(--line,#edf1ee);background:transparent;color:inherit;text-align:left;cursor:pointer}app-job-monitor .jm-run.selected,app-job-monitor .jm-run:hover{background:#f3f8f4}app-job-monitor .jm-run>span{display:grid;gap:5px;flex:1;min-width:0}app-job-monitor .jm-run strong{font-size:10px}app-job-monitor .jm-run small{font-size:8px;color:#829188}app-job-monitor .jm-run em,app-job-monitor .jm-progress>i{display:block;height:5px;background:#e9efeb;border-radius:8px;overflow:hidden}app-job-monitor .jm-run em i{display:block;height:100%;background:#5b9a70}app-job-monitor .dot{width:8px;height:8px;border-radius:50%;margin-top:4px;background:#5b9a70}app-job-monitor .dot.waiting{background:#c39a4e}app-job-monitor .dot.failed{background:#c16e63}app-job-monitor .status{font-size:8px;white-space:nowrap}app-job-monitor .status.running,app-job-monitor .status.succeeded{color:#39765d}app-job-monitor .status.waiting{color:#98713a}app-job-monitor .status.failed{color:#a45d55}app-job-monitor .jm-detail{padding:15px;min-width:0}app-job-monitor .jm-detail h3{font-size:15px;margin:5px 0}app-job-monitor .jm-detail header small,app-job-monitor .jm-detail header p{font-size:9px;color:#829188;margin:0}app-job-monitor .jm-progress{display:grid;gap:7px;margin:15px 0;padding:12px;border:1px solid var(--line,#dfe8e3);border-radius:7px}app-job-monitor .jm-progress>div{display:flex;justify-content:space-between;font-size:10px}app-job-monitor .jm-progress>i span{display:block;height:100%;background:#5b9a70;border-radius:8px}app-job-monitor .jm-progress>small{font-size:8px;color:#829188}app-job-monitor .jm-current{display:flex;gap:9px;padding:10px;background:#f3f8f4;border-radius:7px;color:#39765d;font-size:12px}app-job-monitor .jm-current span{display:grid;gap:3px}app-job-monitor .jm-current small{font-size:8px;color:#829188}app-job-monitor .jm-current strong{font-size:10px;color:var(--ink,#1d302d)}app-job-monitor .jm-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}app-job-monitor .jm-columns h4{font-size:10px;margin:0 0 8px}app-job-monitor .jm-columns ol{list-style:none;padding:0;margin:0}app-job-monitor .jm-columns li{display:grid;grid-template-columns:20px 1fr auto;gap:7px;padding:8px 0;border-bottom:1px solid var(--line,#edf1ee)}app-job-monitor .jm-columns li>i{font-style:normal;background:#eaf3ed;color:#39765d;border-radius:50%;width:19px;height:19px;text-align:center;font-size:9px;padding-top:3px}app-job-monitor .jm-columns li span{display:grid;gap:3px}app-job-monitor .jm-columns li strong{font-size:9px}app-job-monitor .jm-columns li small,app-job-monitor .jm-columns time{font-size:8px;color:#829188}app-job-monitor .jm-logs{max-height:240px;overflow:auto;background:#17251f;color:#d5e3da;border-radius:7px;padding:8px}app-job-monitor .jm-logs p{display:grid;grid-template-columns:48px 40px 1fr;gap:6px;font:8px/1.5 Consolas,monospace;margin:0;padding:5px 0;border-bottom:1px solid #2b4036}app-job-monitor .jm-logs time{color:#91a99a}app-job-monitor .jm-logs .WARN{color:#e6c27d}app-job-monitor .jm-logs .ERROR{color:#e69a8e}app-job-monitor .jm-columns>section>small,app-job-monitor footer{font-size:8px;color:#829188}app-job-monitor footer{line-height:1.5}app-job-monitor .jm-empty{text-align:center;padding:25px;font-size:10px;color:#829188}@media(max-width:950px){app-job-monitor .jm-layout{grid-template-columns:1fr}}@media(max-width:650px){app-job-monitor .jm-stats{grid-template-columns:repeat(2,1fr)}app-job-monitor .jm-tabs{flex-wrap:wrap}app-job-monitor .jm-tabs label{width:100%;margin:0}app-job-monitor .jm-tabs input{width:100%}app-job-monitor .jm-columns{grid-template-columns:1fr}app-job-monitor .jm-detail>header{align-items:flex-start;flex-direction:column}}html[data-theme="dark"] app-job-monitor .jm-stats article, html[data-theme="dark"] app-job-monitor .jm-list, html[data-theme="dark"] app-job-monitor .jm-detail, html[data-theme="dark"] app-job-monitor .jm-tabs {background:#1d2c27;border-color:#344a42}html[data-theme="dark"] app-job-monitor .jm-run {color:#e7f0eb;border-color:#344a42}html[data-theme="dark"] app-job-monitor .jm-run.selected, html[data-theme="dark"] app-job-monitor .jm-run:hover {background:#293f33}html[data-theme="dark"] app-job-monitor .jm-tabs button.active {background:#2a4437;color:#c6e2d1}html[data-theme="dark"] app-job-monitor .jm-current {background:#263c30}html[data-theme="dark"] app-job-monitor .jm-progress>i, html[data-theme="dark"] app-job-monitor .jm-run em {background:#344a42}
 
 
 /* P6-606: Full-screen Workflow workspace and independently collapsible side panels */
@@ -191,7 +281,7 @@ app-job-monitor .jm-metadata dt{color:#829188}
 app-job-monitor .jm-metadata dd{font-weight:700;text-align:right;overflow-wrap:anywhere}
 app-job-monitor .jm-safety-note{font-size:9px;line-height:1.5;color:#829188;margin-top:12px}
 app-job-monitor .jm-no-selection{display:grid;place-items:center;min-height:180px;color:#829188;font-size:11px}
-@media(prefers-color-scheme:dark){app-job-monitor .jm-connection{background:#382f1e;border-color:#5d4a28;color:#e8d7ad}app-job-monitor .jm-head>b.connected{background:#203a2b;border-color:#355d42;color:#bfe0c8}}
+html[data-theme="dark"] app-job-monitor .jm-connection {background:#382f1e;border-color:#5d4a28;color:#e8d7ad}html[data-theme="dark"] app-job-monitor .jm-head>b.connected {background:#203a2b;border-color:#355d42;color:#bfe0c8}
 
 /* Runtime Diagnostics publish status banner */
 .diagnostics-status-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 30px 18px; padding: 13px 16px; border: 1px solid var(--line-strong); border-left: 4px solid #777; border-radius: 12px; background: var(--surface); color: var(--ink); }
@@ -227,7 +317,7 @@ app-job-monitor .jm-install-events{display:grid;gap:5px;margin:0;padding:0;list-
 app-job-monitor .jm-install-events li{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding-top:6px;border-top:1px solid var(--line,#edf1ee);font-size:9px}
 app-job-monitor .jm-install-events time,app-job-monitor .jm-install-events small{color:#829188}
 app-job-monitor .jm-install-events code{font-size:8px;color:#a45d55}
-@media(prefers-color-scheme:dark){app-job-monitor .jm-install-history,app-job-monitor .jm-install-item{background:#1d2c27;border-color:#344a42}app-job-monitor .jm-install-meta{color:#a8b9af}}
+html[data-theme="dark"] app-job-monitor .jm-install-history, html[data-theme="dark"] app-job-monitor .jm-install-item {background:#1d2c27;border-color:#344a42}html[data-theme="dark"] app-job-monitor .jm-install-meta {color:#a8b9af}
 
 
 .chat-install-status{display:grid;gap:9px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink)}
@@ -242,7 +332,7 @@ app-job-monitor .jm-install-events code{font-size:8px;color:#a45d55}
 .chat-install-state--queued,.chat-install-state--claimed,.chat-install-state--reboot_required{color:#98713a}
 .chat-install-state--failed,.chat-install-state--unknown{color:#a45d55}
 @media(max-width:600px){.chat-install-status-row{align-items:flex-start;flex-direction:column}.chat-install-status-heading{align-items:flex-start}}
-@media(prefers-color-scheme:dark){.chat-install-status{background:#1d2c27;border-color:#344a42}.chat-install-state--running,.chat-install-state--verifying,.chat-install-state--succeeded{color:#9ed0ad}}
+html[data-theme="dark"] .chat-install-status {background:#1d2c27;border-color:#344a42}html[data-theme="dark"] .chat-install-state--running, html[data-theme="dark"] .chat-install-state--verifying, html[data-theme="dark"] .chat-install-state--succeeded {color:#9ed0ad}
 
 
 /* P6-611 Software Uninstall — focused operations workspace */
@@ -318,7 +408,7 @@ app-software-uninstall .uninstall-busy span{width:7px;height:7px;border-radius:5
 @media(max-width:920px){app-software-uninstall .uninstall-layout{grid-template-columns:minmax(0,1fr)}app-software-uninstall .uninstall-side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}app-software-uninstall .uninstall-job{grid-column:1/-1}}
 @media(max-width:600px){app-software-uninstall .uninstall-page{gap:14px}app-software-uninstall .uninstall-page__header{flex-direction:column;gap:12px;padding-bottom:13px}app-software-uninstall .uninstall-page__header h2{font-size:21px}app-software-uninstall .uninstall-panel{padding:15px}app-software-uninstall .uninstall-side{grid-template-columns:minmax(0,1fr)}app-software-uninstall .uninstall-job{grid-column:auto}app-software-uninstall .uninstall-facts{gap:8px}app-software-uninstall .uninstall-source{font-size:8px}}
 @media(prefers-reduced-motion:reduce){app-software-uninstall *,app-software-uninstall *:before,app-software-uninstall *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-@media(prefers-color-scheme:dark){app-software-uninstall .uninstall-panel,app-software-uninstall .uninstall-package{background:var(--surface,#1d2c27)}app-software-uninstall .uninstall-package{border-color:var(--line,#344a42)}app-software-uninstall .uninstall-app-mark,app-software-uninstall .uninstall-next__icon{color:#c6e2d1;background:#2a4437}app-software-uninstall .uninstall-warning,app-software-uninstall .uninstall-error{border-color:#63413d;color:#f0b0a5;background:#3a2927}app-software-uninstall .uninstall-approval{border-color:#63413d}}
+html[data-theme="dark"] app-software-uninstall .uninstall-panel, html[data-theme="dark"] app-software-uninstall .uninstall-package {background:var(--surface,#1d2c27)}html[data-theme="dark"] app-software-uninstall .uninstall-package {border-color:var(--line,#344a42)}html[data-theme="dark"] app-software-uninstall .uninstall-app-mark, html[data-theme="dark"] app-software-uninstall .uninstall-next__icon {color:#c6e2d1;background:#2a4437}html[data-theme="dark"] app-software-uninstall .uninstall-warning, html[data-theme="dark"] app-software-uninstall .uninstall-error {border-color:#63413d;color:#f0b0a5;background:#3a2927}html[data-theme="dark"] app-software-uninstall .uninstall-approval {border-color:#63413d}
 
 
 /* UI Polish 203 — readable operational typography */
@@ -438,9 +528,9 @@ app-job-monitor .jm-next-step {
   font-weight: 650;
   line-height: 1.6;
 }
-@media (prefers-color-scheme: dark) {
-  app-job-monitor .jm-next-step { color: #b9d9c5; }
-}
+
+  html[data-theme="dark"] app-job-monitor .jm-next-step { color: #b9d9c5; }
+
 
 
 /* UI quality follow-up — AA contrast for operational helper and metadata text */
@@ -475,39 +565,11 @@ app-software-uninstall .uninstall-state p,
 app-software-uninstall .uninstall-busy {
   color: #5f7068;
 }
-@media (prefers-color-scheme: dark) {
-  app-job-monitor .jm-head p,
-  app-job-monitor .jm-head span,
-  app-job-monitor .jm-list>header small,
-  app-job-monitor .jm-run small,
-  app-job-monitor .jm-stats small,
-  app-job-monitor .jm-install-history header span,
-  app-job-monitor .jm-install-meta,
-  app-job-monitor .jm-install-events time,
-  app-job-monitor .jm-install-events small,
-  app-job-monitor .jm-detail header small,
-  app-job-monitor .jm-progress small,
-  app-job-monitor .jm-metadata dt,
-  app-job-monitor>footer,
-  app-software-uninstall .uninstall-page__intro,
-  app-software-uninstall .uninstall-step,
-  app-software-uninstall .uninstall-count,
-  app-software-uninstall .uninstall-source,
-  app-software-uninstall .uninstall-field-label,
-  app-software-uninstall .uninstall-package__name span,
-  app-software-uninstall .uninstall-facts dt,
-  app-software-uninstall .uninstall-footnote,
-  app-software-uninstall .uninstall-inline-note,
-  app-software-uninstall .uninstall-next p,
-  app-software-uninstall .uninstall-approval>p,
-  app-software-uninstall .uninstall-review__label,
-  app-software-uninstall .uninstall-job code,
-  app-software-uninstall .uninstall-job__detail,
-  app-software-uninstall .uninstall-state p,
-  app-software-uninstall .uninstall-busy {
+
+  html[data-theme="dark"] app-job-monitor .jm-head p, html[data-theme="dark"] app-job-monitor .jm-head span, html[data-theme="dark"] app-job-monitor .jm-list>header small, html[data-theme="dark"] app-job-monitor .jm-run small, html[data-theme="dark"] app-job-monitor .jm-stats small, html[data-theme="dark"] app-job-monitor .jm-install-history header span, html[data-theme="dark"] app-job-monitor .jm-install-meta, html[data-theme="dark"] app-job-monitor .jm-install-events time, html[data-theme="dark"] app-job-monitor .jm-install-events small, html[data-theme="dark"] app-job-monitor .jm-detail header small, html[data-theme="dark"] app-job-monitor .jm-progress small, html[data-theme="dark"] app-job-monitor .jm-metadata dt, html[data-theme="dark"] app-job-monitor>footer, html[data-theme="dark"] app-software-uninstall .uninstall-page__intro, html[data-theme="dark"] app-software-uninstall .uninstall-step, html[data-theme="dark"] app-software-uninstall .uninstall-count, html[data-theme="dark"] app-software-uninstall .uninstall-source, html[data-theme="dark"] app-software-uninstall .uninstall-field-label, html[data-theme="dark"] app-software-uninstall .uninstall-package__name span, html[data-theme="dark"] app-software-uninstall .uninstall-facts dt, html[data-theme="dark"] app-software-uninstall .uninstall-footnote, html[data-theme="dark"] app-software-uninstall .uninstall-inline-note, html[data-theme="dark"] app-software-uninstall .uninstall-next p, html[data-theme="dark"] app-software-uninstall .uninstall-approval>p, html[data-theme="dark"] app-software-uninstall .uninstall-review__label, html[data-theme="dark"] app-software-uninstall .uninstall-job code, html[data-theme="dark"] app-software-uninstall .uninstall-job__detail, html[data-theme="dark"] app-software-uninstall .uninstall-state p, html[data-theme="dark"] app-software-uninstall .uninstall-busy {
     color: #b9c9c0;
   }
-}
+
 
 
 /* UI Polish 206 — consistent active navigation and feature iconography */
@@ -568,10 +630,10 @@ app-software-uninstall .uninstall-next__icon svg {
   .rail-link { min-height: 44px; }
   .rail-link.active::before { inset-block: 7px; }
 }
-@media (prefers-color-scheme: dark) {
-  .rail-link.active::before { background: #b8e3c5; }
-  app-software-uninstall .uninstall-icon--info { color: #b9d9c5; }
-}
+
+  html[data-theme="dark"] .rail-link.active::before { background: #b8e3c5; }
+  html[data-theme="dark"] app-software-uninstall .uninstall-icon--info { color: #b9d9c5; }
+
 
 
 /* F8 accessibility: measured helper-text contrast and consistent keyboard focus. */
@@ -582,9 +644,9 @@ app-software-uninstall .uninstall-next__icon svg {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --focus-ring: #a5d2b8; }
-}
+
+  html[data-theme="dark"] { --focus-ring: #a5d2b8; }
+
 
 
 /* F9 operational trust: make terminal-state recovery guidance explicit without implying execution. */
@@ -614,14 +676,14 @@ app-job-monitor .jm-next-action p {
   font-size: 10px;
   line-height: 1.6;
 }
-@media (prefers-color-scheme: dark) {
-  app-job-monitor .jm-next-action--warning {
+
+  html[data-theme="dark"] app-job-monitor .jm-next-action--warning {
     border-color: #69543a;
     border-left-color: #d4a45f;
     background: #342d23;
     color: #f0e5d1;
   }
-}
+
 
 app-job-monitor .jm-install-actions {
   display: flex;
@@ -715,13 +777,13 @@ app-job-monitor .jm-reconciliation-result small {
     width: 100%;
   }
 }
-@media (prefers-color-scheme: dark) {
-  app-job-monitor .jm-reconciliation-result--warning {
+
+  html[data-theme="dark"] app-job-monitor .jm-reconciliation-result--warning {
     border-left-color: #d4a45f;
     background: #342d23;
     color: #f0e5d1;
   }
-}
+
 
 
 /* P6-614 — semantic theme system. Desktop visual refinement follows NN/g:
@@ -1965,21 +2027,21 @@ main.app-frame .install-count-badge--success {
   main.app-frame .content-stage .send-controls { justify-content: flex-end; width: auto; }
   main.app-frame .content-stage .composer-hint { max-width: 55%; font-size: 10px; }
 }
-@media (prefers-color-scheme: dark) {
-  main.app-frame .content-stage .composer textarea {
+
+  html[data-theme="dark"] main.app-frame .content-stage .composer textarea {
     border-color: var(--line-strong); color: var(--ink); background: #172720;
   }
-  main.app-frame .content-stage .composer textarea:focus { background: #1d2c27; }
-  main.app-frame .content-stage .send-button:disabled {
+  html[data-theme="dark"] main.app-frame .content-stage .composer textarea:focus { background: #1d2c27; }
+  html[data-theme="dark"] main.app-frame .content-stage .send-button:disabled {
     border-color: #405c4b; color: #c5dfcd; background: #2b4435;
   }
-  main.app-frame .install-count-badge--failed {
+  html[data-theme="dark"] main.app-frame .install-count-badge--failed {
     border-color: #70443f; color: #f0b4ab; background: #452c29;
   }
-  main.app-frame .install-count-badge--success {
+  html[data-theme="dark"] main.app-frame .install-count-badge--success {
     border-color: #42634c; color: #bce0c5; background: #263d2d;
   }
-}
+
 
 
 /* Workspace sign-in refresh: guided entry point with truthful backend status. */
@@ -2382,18 +2444,16 @@ app-job-monitor .jm-empty { color:var(--muted); }
   app-job-monitor .jm-detail { padding:13px; }
   app-job-monitor .jm-columns { grid-template-columns:minmax(0,1fr); }
 }
-@media (prefers-color-scheme:dark) {
-  app-job-monitor .jm-stats .jm-stat-card, app-job-monitor .jm-install-history,
-  app-job-monitor .jm-install-item, app-job-monitor .jm-list, app-job-monitor .jm-detail,
-  app-job-monitor .jm-tabs { border-color:var(--line); background:var(--surface); }
-  app-job-monitor .jm-head>b.connected, app-job-monitor .jm-install-actions>b.connected {
+
+  html[data-theme="dark"] app-job-monitor .jm-stats .jm-stat-card, html[data-theme="dark"] app-job-monitor .jm-install-history, html[data-theme="dark"] app-job-monitor .jm-install-item, html[data-theme="dark"] app-job-monitor .jm-list, html[data-theme="dark"] app-job-monitor .jm-detail, html[data-theme="dark"] app-job-monitor .jm-tabs { border-color:var(--line); background:var(--surface); }
+  html[data-theme="dark"] app-job-monitor .jm-head>b.connected, html[data-theme="dark"] app-job-monitor .jm-install-actions>b.connected {
     border-color:#42634c; color:#bce0c5; background:#263d2d;
   }
-  app-job-monitor .jm-tabs button.active { color:#c6e2d1; background:#2a4437; }
-  app-job-monitor .jm-next-action--warning { border-color:#665638; background:#3a3325; }
-  app-job-monitor .jm-next-action--success { border-color:#42634c; background:#263d2d; }
-  app-job-monitor .jm-connection { border-color:#665638; background:#3a3325; }
-}
+  html[data-theme="dark"] app-job-monitor .jm-tabs button.active { color:#c6e2d1; background:#2a4437; }
+  html[data-theme="dark"] app-job-monitor .jm-next-action--warning { border-color:#665638; background:#3a3325; }
+  html[data-theme="dark"] app-job-monitor .jm-next-action--success { border-color:#42634c; background:#263d2d; }
+  html[data-theme="dark"] app-job-monitor .jm-connection { border-color:#665638; background:#3a3325; }
+
 
 
 /* PR 237 E2E remediation: enforce readable type, AA contrast and 44px touch targets. */
@@ -2432,16 +2492,16 @@ html[data-theme="dark"] app-job-monitor .jm-next-action--warning {
   background:#342d23;
 }
 html[data-theme="dark"] app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
-@media (prefers-color-scheme:dark) {
-  html:not([data-theme="light"]) app-job-monitor .jm-connection {
+
+  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-connection {
     color:#f0dfbd; background:#382f1e;
   }
-  html:not([data-theme="light"]) app-job-monitor .jm-connection p { color:#f0dfbd; }
-  html:not([data-theme="light"]) app-job-monitor .jm-next-action--warning {
+  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-connection p { color:#f0dfbd; }
+  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-next-action--warning {
     color:#f5e7cb; background:#342d23;
   }
-  html:not([data-theme="light"]) app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
-}
+  html[data-theme="dark"]not([data-theme="light"]) app-job-monitor .jm-next-action--warning p { color:#f5e7cb; }
+
 
 
 /* Settings Center and collapsible navigation rail. */
