@@ -82,7 +82,7 @@ test('mobile dashboard keeps the primary navigation available', async ({ page })
 
 
 function parseRgb(color: string): [number, number, number] {
-  const match = color.match(/[\\d.]+/g);
+  const match = color.match(/[\d.]+/g);
   if (!match || match.length < 3) throw new Error(`Unsupported computed color: ${color}`);
   return [Number(match[0]), Number(match[1]), Number(match[2])];
 }
