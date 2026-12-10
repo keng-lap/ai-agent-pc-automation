@@ -1334,11 +1334,11 @@ test('captures System theme resolution across all in-scope primary screens', asy
   }));
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem('ai-agent-pc-automation.theme', 'system');
+  });
   for (const theme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await page.addInitScript(() => {
-      localStorage.setItem('ai-agent-pc-automation.theme', 'system');
-    });
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await page.screenshot({
@@ -1376,26 +1376,3 @@ test('captures System theme resolution across all in-scope primary screens', asy
   }
 });
 
-test('captures System theme resolution on dashboard and settings', async ({ page }) => {
-  for (const theme of ['dark', 'light'] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.addInitScript(() => {
-      localStorage.setItem('ai-agent-pc-automation.theme', 'system');
-    });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await page.screenshot({
-      path: `${screenshotDirectory}/system-${theme}-dashboard-1440x900.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
-    await page.locator('.rail-nav a[href="#provider-settings"]').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await page.screenshot({
-      path: `${screenshotDirectory}/system-${theme}-settings-1440x900.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
-  }
-});
