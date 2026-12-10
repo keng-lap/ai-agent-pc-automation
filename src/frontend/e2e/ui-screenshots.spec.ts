@@ -1376,3 +1376,45 @@ test('captures System theme resolution across all in-scope primary screens', asy
   }
 });
 
+test('supports keyboard traversal of primary navigation and exposes the active destination accessibly', async ({ page }) => {
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ messages: [] }),
+  }));
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+  await expect(navigation).toBeVisible();
+  const items = navigation.locator('.rail-link');
+  await expect(items).toHaveCount(5);
+
+  for (const item of await items.all()) {
+    await expect(item).toHaveAttribute('aria-label', /.+/);
+  }
+
+  // Verify sequential keyboard traversal instead of relying on a static focus screenshot.
+  await items.nth(0).focus();
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(items.nth(2)).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+  await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
+  await expect(items.nth(0)).not.toHaveAttribute('aria-current', 'page');
+});
+
