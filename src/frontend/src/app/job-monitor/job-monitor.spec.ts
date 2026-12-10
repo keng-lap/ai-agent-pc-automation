@@ -51,6 +51,8 @@ describe('JobMonitorComponent', () => {
         }],
       }],
     });
+    const uninstallRequest = http.expectOne('/api/software/uninstall/jobs?limit=50');
+    uninstallRequest.flush({ jobs: [] });
     const request = http.expectOne((req) => req.url === '/api/jobs' && req.params.get('limit') === '25');
     expect(request.request.method).toBe('GET');
     request.flush({
@@ -117,10 +119,43 @@ describe('JobMonitorComponent', () => {
   });
 
 
+  it('shows approved Power BI uninstall jobs and their terminal status', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const installRequest = http.expectOne('/api/software/install/jobs?limit=50');
+    installRequest.flush({ checked_at: '2026-12-10T10:00:00Z', jobs: [] });
+    const uninstallRequest = http.expectOne('/api/software/uninstall/jobs?limit=50');
+    expect(uninstallRequest.request.method).toBe('GET');
+    uninstallRequest.flush({
+      jobs: [{
+        reservation_id: 'e'.repeat(32),
+        plan_id: 'f'.repeat(32),
+        package_id: 'Microsoft.PowerBI',
+        version: '2.153.1204.0',
+        state: 'SUCCEEDED',
+        attempts: 1,
+        result_code: null,
+        created_at: '2026-12-10T09:50:00Z',
+        updated_at: '2026-12-10T09:55:00Z',
+      }],
+    });
+    const request = http.expectOne((req) => req.url === '/api/jobs' && req.params.get('limit') === '25');
+    request.flush({ checked_at: '2026-12-10T10:00:00Z', jobs: [] });
+    fixture.detectChanges();
+
+    const item = fixture.nativeElement.querySelector('.jm-uninstall-item') as HTMLElement;
+    expect(item).not.toBeNull();
+    expect(item.textContent).toContain('Microsoft.PowerBI');
+    expect(item.textContent).toContain('2.153.1204.0');
+    expect(item.querySelector('.status')?.textContent).toContain('ถอนการติดตั้งสำเร็จ');
+    expect(item.textContent).toContain('Plan: ' + 'f'.repeat(32));
+  });
+
   it('shows an unavailable state instead of fabricated jobs when the API fails', async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const installRequest = http.expectOne('/api/software/install/jobs?limit=50');
     installRequest.flush({ checked_at: '2026-11-13T09:45:00Z', jobs: [] });
+    const uninstallRequest = http.expectOne('/api/software/uninstall/jobs?limit=50');
+    uninstallRequest.flush({ jobs: [] });
     const request = http.expectOne('/api/jobs?limit=25');
     request.flush({}, { status: 503, statusText: 'Service Unavailable' });
     fixture.detectChanges();
