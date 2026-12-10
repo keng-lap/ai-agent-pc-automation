@@ -1195,6 +1195,24 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
   }
 });
 
+test('restores keyboard focus to the mobile navigation toggle when the drawer closes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const toggle = page.locator('.mobile-nav-toggle');
+  await expect(toggle).toBeVisible();
+
+  await toggle.click();
+  await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
+  await expect(toggle).toBeFocused();
+
+  await toggle.click();
+  await page.getByRole('button', { name: 'ติดตามงาน' }).click();
+  await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
+  await expect(toggle).toBeFocused();
+});
+
 test('keeps Job Monitor controls readable and usable at 320px and 390px', async ({ page }) => {
   await page.route('**/api/jobs**', (route) => route.fulfill({
     status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
