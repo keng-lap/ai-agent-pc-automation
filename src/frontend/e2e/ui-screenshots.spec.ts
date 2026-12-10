@@ -445,15 +445,59 @@ test('captures the job monitor empty and unavailable states without real job dat
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
   await expect(page.getByText('อ่านประวัติงานติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
+  await expect(page.getByText('อ่านประวัติงานถอนการติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
 
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('shows and captures the Power BI uninstall job history', async ({ page }) => {
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      jobs: [{
+        reservation_id: 'e'.repeat(32),
+        plan_id: 'f'.repeat(32),
+        package_id: 'Microsoft.PowerBI',
+        version: '2.153.1204.0',
+        state: 'SUCCEEDED',
+        attempts: 1,
+        result_code: null,
+        created_at: '2026-12-10T09:50:00Z',
+        updated_at: '2026-12-10T09:55:00Z',
+      }],
+    }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  const uninstallHistory = page.locator('.jm-uninstall-item');
+  await expect(uninstallHistory).toContainText('Microsoft.PowerBI');
+  await expect(uninstallHistory).toContainText('ถอนการติดตั้งสำเร็จ');
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-powerbi-uninstall-1440x900.png`,
     fullPage: true,
     animations: 'disabled',
   });
