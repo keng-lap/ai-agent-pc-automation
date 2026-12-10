@@ -1280,7 +1280,7 @@ test('keeps Job Monitor secondary content readable on narrow screens', async ({ 
   for (const element of readableText) {
     await expect(element).toBeVisible();
     const fontSize = await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
-    expect(fontSize, 'essential Job Monitor text should not fall below 11 CSS pixels').toBeGreaterThanOrEqual(11);
+    expect(fontSize, 'essential Job Monitor text should not fall below 12 CSS pixels').toBeGreaterThanOrEqual(12);
   }
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
