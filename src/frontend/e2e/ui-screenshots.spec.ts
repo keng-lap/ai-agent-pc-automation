@@ -1248,7 +1248,7 @@ test('keeps Job Monitor secondary content readable on narrow screens', async ({ 
 
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto('/');
-  await page.locator('.rail-nav .rail-link[aria-label="ติดตามงาน"]').click();
+  await page.getByRole('button', { name: 'ติดตามงาน' }).click();
   const readableText = [
     page.locator('.jm-stats .jm-stat-card small').first(),
     page.locator('.jm-stats .jm-stat-card span').first(),
