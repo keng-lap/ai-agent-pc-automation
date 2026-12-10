@@ -1248,6 +1248,10 @@ test('keeps Job Monitor secondary content readable on narrow screens', async ({ 
 
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto('/');
+  const mobileNavToggle = page.locator('.mobile-nav-toggle');
+  await expect(mobileNavToggle).toBeVisible();
+  await mobileNavToggle.click();
+  await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
   await page.getByRole('button', { name: 'ติดตามงาน' }).click();
   const readableText = [
     page.locator('.jm-stats .jm-stat-card small').first(),
