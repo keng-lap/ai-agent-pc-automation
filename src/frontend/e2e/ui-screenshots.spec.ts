@@ -1227,3 +1227,70 @@ test('keeps Job Monitor controls readable and usable at 320px and 390px', async 
     });
   }
 });
+
+
+test('keeps Job Monitor secondary content readable on narrow screens', async ({ page }) => {
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ messages: [] }),
+  }));
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/');
+  await page.locator('.rail-nav .rail-link[aria-label="ติดตามงาน"]').click();
+  const readableText = [
+    page.locator('.jm-stats .jm-stat-card small').first(),
+    page.locator('.jm-stats .jm-stat-card span').first(),
+    page.locator('.jm-install-history > header span'),
+  ];
+  for (const element of readableText) {
+    await expect(element).toBeVisible();
+    const fontSize = await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(fontSize, 'essential Job Monitor text should not fall below 11 CSS pixels').toBeGreaterThanOrEqual(11);
+  }
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-readable-320x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('captures System theme resolution on dashboard and settings', async ({ page }) => {
+  for (const theme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.addInitScript(() => {
+      localStorage.setItem('ai-agent-pc-automation.theme', 'system');
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-dashboard-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.locator('.rail-nav a[href="#provider-settings"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-settings-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
