@@ -384,30 +384,55 @@ test('captures dashboard and workflow builder in dark mode', async ({ page }) =>
   });
 });
 
-test('keeps dark-theme text and primary action colors at WCAG AA contrast', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
+test('meets WCAG 2.2 AA contrast for shared text, semantic status, action, and focus tokens in both themes', async ({ page }) => {
   await page.goto('/');
-  const tokens = await page.evaluate(() => {
-    const style = getComputedStyle(document.documentElement);
-    return {
-      primary: style.getPropertyValue('--text-primary').trim(),
-      secondary: style.getPropertyValue('--text-secondary').trim(),
-      muted: style.getPropertyValue('--text-muted').trim(),
-      disabled: style.getPropertyValue('--text-disabled').trim(),
-      app: style.getPropertyValue('--bg-app').trim(),
-      surface: style.getPropertyValue('--bg-surface').trim(),
-      elevated: style.getPropertyValue('--bg-surface-elevated').trim(),
-      action: style.getPropertyValue('--action-primary').trim(),
-    };
-  });
-  for (const background of [tokens.app, tokens.surface, tokens.elevated]) {
-    expect(contrastRatio(tokens.primary, background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(tokens.secondary, background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(tokens.muted, background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(tokens.disabled, background)).toBeGreaterThanOrEqual(4.5);
-  }
-  expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate((value) => localStorage.setItem('ai-agent-pc-automation.theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
+    const tokens = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const read = (name: string) => style.getPropertyValue(name).trim();
+      return {
+        text: [read('--text-primary'), read('--text-secondary'), read('--text-muted'), read('--text-disabled')],
+        surfaces: [read('--bg-app'), read('--bg-surface'), read('--bg-surface-elevated')],
+        action: read('--action-primary'),
+        focus: read('--focus-ring'),
+        statuses: [
+          [read('--status-info'), read('--bg-status-info')],
+          [read('--status-success'), read('--bg-status-success')],
+          [read('--status-warning'), read('--bg-status-warning')],
+          [read('--status-error'), read('--bg-status-error')],
+        ],
+      };
+    });
+
+    for (const foreground of tokens.text) {
+      for (const background of tokens.surfaces) {
+        expect(
+          contrastRatio(foreground, background),
+          `${theme} text ${foreground} on ${background} must meet 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const [foreground, background] of tokens.statuses) {
+      expect(
+        contrastRatio(foreground, background),
+        `${theme} semantic status ${foreground} on ${background} must meet 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+    for (const background of tokens.surfaces) {
+      expect(
+        contrastRatio(tokens.focus, background),
+        `${theme} focus indicator against ${background} must meet 3:1`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  }
+
+  await page.evaluate(() => localStorage.setItem('ai-agent-pc-automation.theme', 'dark'));
+  await page.reload();
   const composer = page.locator('form.composer--floating');
   const composerBounds = await composer.boundingBox();
   expect(composerBounds).not.toBeNull();
