@@ -1060,7 +1060,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     content: document.documentElement.scrollWidth,
   }));
   expect(mobileDimensions.content).toBeLessThanOrEqual(mobileDimensions.viewport);
-  const connectionBadgeHeight = await page.locator('app-job-monitor .jm-install-actions b').evaluate((node) => node.getBoundingClientRect().height);
+  const connectionBadgeHeight = await page.locator('app-job-monitor section[aria-labelledby="jm-install-title"] .jm-install-actions b').evaluate((node) => node.getBoundingClientRect().height);
   expect(connectionBadgeHeight).toBeLessThanOrEqual(28);
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-390x844.png`,
