@@ -252,6 +252,9 @@ def test_uninstall_job_status_is_owner_scoped(client):
     assert response.status_code == 200
     assert response.json()["state"] == "QUEUED"
     assert response.json()["reservation_id"] == "d" * 32
+    assert response.json()["package_id"] == "Example.Editor"
+    assert response.json()["version"] == "2.4.1"
+    assert "binding_json" not in response.json()
 
 
 def test_uninstall_job_history_is_authenticated_and_bounded(client):
