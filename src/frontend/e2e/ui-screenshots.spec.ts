@@ -1294,6 +1294,88 @@ test('keeps Job Monitor secondary content readable on narrow screens', async ({ 
   });
 });
 
+test('captures System theme resolution across all in-scope primary screens', async ({ page }) => {
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ messages: [] }),
+  }));
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      candidates: [{
+        candidate_id: 'ui-review-system-theme',
+        display_name: 'Sample Development Tool',
+        package_id: 'Example.SampleTool',
+        installed_version: '1.2.3',
+        publisher: null,
+        source: 'winget',
+        scope: 'user',
+        uninstall_capable: true,
+        evidence_status: 'CONDITIONAL',
+        limitations: ['Synthetic UI review fixture'],
+      }],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic UI review fixture; no machine inventory is queried.'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    }),
+  }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const theme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.addInitScript(() => {
+      localStorage.setItem('ai-agent-pc-automation.theme', 'system');
+    });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-chat-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+    await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-job-monitor-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
+    await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-uninstall-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.locator('.rail-nav a[href="#provider-settings"]').click();
+    await expect(page.getByRole('heading', { name: 'การตั้งค่า' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-settings-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
+
 test('captures System theme resolution on dashboard and settings', async ({ page }) => {
   for (const theme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme: theme });
