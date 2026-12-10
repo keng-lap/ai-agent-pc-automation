@@ -1274,7 +1274,8 @@ test('keeps Job Monitor secondary content readable on narrow screens', async ({ 
   const readableText = [
     page.locator('.jm-stats .jm-stat-card small').first(),
     page.locator('.jm-stats .jm-stat-card span').first(),
-    page.locator('.jm-install-history > header span'),
+    page.locator('.jm-install-history > header span').nth(0),
+    page.locator('.jm-install-history > header span').nth(1),
   ];
   for (const element of readableText) {
     await expect(element).toBeVisible();
