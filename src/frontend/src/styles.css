@@ -799,7 +799,7 @@ app-job-monitor .jm-reconciliation-result small {
   --text-primary: #26332F;
   --text-secondary: #52615A;
   --text-muted: #59675F;
-  --text-disabled: #66736D;
+  --text-disabled: #52615A;
   --action-primary: #285D50;
   --action-primary-hover: #1D493E;
   --action-secondary: #EAEDE7;
