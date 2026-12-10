@@ -30,6 +30,58 @@
     </div>
   </section>
 
+  <section class="jm-install-history" aria-labelledby="jm-uninstall-title">
+    <header>
+      <div>
+        <h3 id="jm-uninstall-title">{{ isThai() ? 'งานถอนการติดตั้ง' : 'Software uninstall jobs' }}</h3>
+        <span>{{ isThai() ? 'ประวัติงานถอนการติดตั้งจาก Backend · แสดงทั้งงานที่กำลังทำและงานย้อนหลัง' : 'Uninstall job history from the backend · includes active and completed jobs' }}</span>
+      </div>
+      <div class="jm-install-actions">
+        <b [class.connected]="uninstallApiAvailable() === true">
+          {{ uninstallApiAvailable() === true ? (isThai() ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (uninstallApiAvailable() === false ? (isThai() ? 'อ่านสถานะไม่ได้' : 'UNAVAILABLE') : (isThai() ? 'กำลังโหลด' : 'LOADING')) }}
+        </b>
+        <button type="button" class="jm-refresh" [disabled]="uninstallRefreshing()" (click)="refreshUninstallJobs()">
+          {{ uninstallRefreshing() ? (isThai() ? 'กำลังรีเฟรช...' : 'Refreshing...') : (isThai() ? 'รีเฟรชสถานะ' : 'Refresh status') }}
+        </button>
+      </div>
+    </header>
+
+    @if (uninstallApiAvailable() === false) {
+      <p class="jm-connection" role="alert">
+        {{ isThai() ? 'อ่านประวัติงานถอนการติดตั้งจาก Backend ไม่สำเร็จ จะไม่แสดงข้อมูลจำลอง' : 'Could not load uninstall history from the backend. No simulated status is shown.' }}
+      </p>
+    } @else if (uninstallJobs().length === 0 && uninstallApiAvailable() === true) {
+      <p class="jm-empty">{{ isThai() ? 'ยังไม่มีรายการถอนการติดตั้ง' : 'No uninstall jobs yet.' }}</p>
+    } @else {
+      @for (job of uninstallJobs(); track job.reservation_id) {
+        <article class="jm-install-item jm-uninstall-item">
+          <header>
+            <div>
+              <strong>{{ job.package_id }} {{ job.version || '' }}</strong>
+              <small>{{ isThai() ? 'สร้างเมื่อ' : 'Created' }} {{ formatTime(job.created_at) }}</small>
+            </div>
+            <b [class]="'status ' + uninstallStateClass(job.state)">{{ uninstallStateLabel(job.state) }}</b>
+          </header>
+          <details class="jm-install-details">
+            <summary>{{ isThai() ? 'ดูรายละเอียดงานถอนการติดตั้ง' : 'View uninstall job details' }}</summary>
+            <div class="jm-install-meta">
+              <span>Plan: {{ job.plan_id }}</span>
+              <span>Reservation: {{ job.reservation_id }}</span>
+              <span>{{ isThai() ? 'จำนวนครั้งที่ Worker รับงาน' : 'Worker attempts' }}: {{ job.attempts }}</span>
+              <span>{{ isThai() ? 'อัปเดตล่าสุด' : 'Last update' }}: {{ formatTime(job.updated_at) }}</span>
+              @if (job.result_code) {
+                <div class="jm-result-code">
+                  <span>{{ isThai() ? 'รหัสผลลัพธ์' : 'Result code' }}</span>
+                  <code>{{ job.result_code }}</code>
+                </div>
+              }
+            </div>
+          </details>
+        </article>
+      }
+    }
+  </section>
+
   <section class="jm-install-history" aria-labelledby="jm-install-title">
     <header>
       <div>
