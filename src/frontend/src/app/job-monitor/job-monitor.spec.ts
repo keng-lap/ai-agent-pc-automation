@@ -108,6 +108,8 @@ describe('JobMonitorComponent', () => {
         events: [],
       }],
     });
+    const uninstallRequest = http.expectOne('/api/software/uninstall/jobs?limit=50');
+    uninstallRequest.flush({ jobs: [] });
     const request = http.expectOne((req) => req.url === '/api/jobs' && req.params.get('limit') === '25');
     request.flush({ checked_at: '2026-12-07T10:00:00Z', jobs: [] });
     fixture.detectChanges();
