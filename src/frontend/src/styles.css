@@ -3147,8 +3147,9 @@ main.app-frame .rail-profile-menu[open] .topbar-profile-panel {
 }
 
 
-/* P6-615-E: improve operational-screen readability without changing workflow behavior. */
+/* P6-615-E: make essential operational copy readable at compact viewports. */
 app-job-monitor .jm-stats .jm-stat-card span,
+app-job-monitor .jm-stats .jm-stat-card small,
 app-job-monitor .jm-install-history>header span,
 app-job-monitor .jm-install-item>header small,
 app-job-monitor .jm-install-details,
@@ -3161,19 +3162,18 @@ app-job-monitor .jm-safety-note,
 app-job-monitor .jm-columns>section>small,
 app-job-monitor footer,
 app-job-monitor .jm-run small {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
 }
-app-job-monitor .jm-stats .jm-stat-card small,
 app-job-monitor .jm-install-history>header h3,
 app-job-monitor .jm-install-item>header strong,
 app-job-monitor .jm-next-action strong,
 app-job-monitor .jm-columns h4,
 app-job-monitor .jm-run strong {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
 }
-app-job-monitor .jm-install-actions>b { font-size: 10px; }
+app-job-monitor .jm-install-actions>b { font-size: 11px; }
 app-job-monitor .jm-refresh,
 app-job-monitor .jm-reconcile-button,
 app-job-monitor .jm-tabs button { font-size: 12px; }
@@ -3182,20 +3182,20 @@ app-job-monitor .jm-connection p { font-size: 12px; line-height: 1.65; }
 
 /* Keep compact metadata readable without forcing a third column at phone widths. */
 @media (max-width: 650px) {
-  app-job-monitor .jm-stats .jm-stat-card { min-height: 104px; padding: 12px 13px; }
-  app-job-monitor .jm-stats .jm-stat-card span { font-size: 11px; }
-  app-job-monitor .jm-install-history>header span { font-size: 11px; }
-  app-job-monitor .jm-install-events li { font-size: 11px; }
-  app-job-monitor .jm-install-item>header small { font-size: 11px; }
+  app-job-monitor .jm-stats .jm-stat-card { min-height: 108px; padding: 12px 13px; }
+  app-job-monitor .jm-stats .jm-stat-card span,
+  app-job-monitor .jm-install-history>header span,
+  app-job-monitor .jm-install-events li,
+  app-job-monitor .jm-install-item>header small { font-size: 12px; }
 }
 
-/* P6-615-E: lift essential dashboard helper text above decorative metadata scale. */
+/* P6-615-E: keep essential dashboard helper text legible and secondary to task content. */
 main.app-frame .content-stage .mock-note,
 main.app-frame .content-stage .composer-hint,
 main.app-frame .content-stage .character-count,
 main.app-frame .content-stage .message-label,
 main.app-frame .content-stage .status-pill,
 main.app-frame .page-footer {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
 }
