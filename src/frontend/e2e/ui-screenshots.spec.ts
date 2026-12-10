@@ -445,15 +445,59 @@ test('captures the job monitor empty and unavailable states without real job dat
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
+  }));
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
   await expect(page.getByText('อ่านประวัติงานติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
+  await expect(page.getByText('อ่านประวัติงานถอนการติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
 
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-th-1440x900.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('shows and captures the Power BI uninstall job history', async ({ page }) => {
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      jobs: [{
+        reservation_id: 'e'.repeat(32),
+        plan_id: 'f'.repeat(32),
+        package_id: 'Microsoft.PowerBI',
+        version: '2.153.1204.0',
+        state: 'SUCCEEDED',
+        attempts: 1,
+        result_code: null,
+        created_at: '2026-12-10T09:50:00Z',
+        updated_at: '2026-12-10T09:55:00Z',
+      }],
+    }),
+  }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  const uninstallHistory = page.locator('.jm-uninstall-item');
+  await expect(uninstallHistory).toContainText('Microsoft.PowerBI');
+  await expect(uninstallHistory).toContainText('ถอนการติดตั้งสำเร็จ');
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-powerbi-uninstall-1440x900.png`,
     fullPage: true,
     animations: 'disabled',
   });
@@ -723,7 +767,11 @@ test('keeps operational status readable and primary actions usable on mobile', a
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expectMinimumFont('app-job-monitor .jm-connection p', 12);
   await expectMinimumHeight(page.locator('app-job-monitor .jm-tabs .jm-refresh'), 44);
-  await expectMinimumHeight(page.locator('app-job-monitor .jm-install-actions .jm-refresh'), 44);
+  const historyRefreshButtons = page.locator('app-job-monitor .jm-install-actions .jm-refresh');
+  await expect(historyRefreshButtons).toHaveCount(2);
+  for (const button of await historyRefreshButtons.all()) {
+    await expectMinimumHeight(button, 44);
+  }
   await expectNoHorizontalOverflow();
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-th-390x844.png`,
@@ -1004,7 +1052,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     fullPage: true,
     animations: 'disabled',
   });
-  await page.getByRole('button', { name: 'รีเฟรชสถานะ' }).click();
+  await page.locator('app-job-monitor section[aria-labelledby="jm-install-title"] .jm-refresh').click();
   await expect.poll(() => refreshRequests).toBeGreaterThanOrEqual(2);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileDimensions = await page.evaluate(() => ({
@@ -1012,7 +1060,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     content: document.documentElement.scrollWidth,
   }));
   expect(mobileDimensions.content).toBeLessThanOrEqual(mobileDimensions.viewport);
-  const connectionBadgeHeight = await page.locator('app-job-monitor .jm-install-actions b').evaluate((node) => node.getBoundingClientRect().height);
+  const connectionBadgeHeight = await page.locator('app-job-monitor section[aria-labelledby="jm-install-title"] .jm-install-actions b').evaluate((node) => node.getBoundingClientRect().height);
   expect(connectionBadgeHeight).toBeLessThanOrEqual(28);
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-390x844.png`,
@@ -1202,6 +1250,9 @@ test('keeps Job Monitor controls readable and usable at 320px and 390px', async 
   await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
     status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
+  }));
   await page.goto('/');
   await page.getByRole('button', { name: 'ติดตามงาน' }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
@@ -1214,7 +1265,7 @@ test('keeps Job Monitor controls readable and usable at 320px and 390px', async 
     }));
     expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.width);
     const refreshButtons = page.locator('app-job-monitor .jm-refresh');
-    await expect(refreshButtons).toHaveCount(2);
+    await expect(refreshButtons).toHaveCount(3);
     for (const button of await refreshButtons.all()) {
       expect(await button.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }

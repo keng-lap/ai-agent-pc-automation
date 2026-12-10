@@ -383,11 +383,16 @@ export interface SoftwareUninstallApprovalResult {
 export interface SoftwareUninstallJob {
   reservation_id: string;
   plan_id: string;
+  package_id: string;
+  version: string | null;
   state: 'QUEUED' | 'CLAIMED' | 'RUNNING' | 'VERIFYING' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN';
   attempts: number;
   result_code: string | null;
   created_at: string;
   updated_at: string;
+}
+export interface SoftwareUninstallJobListResponse {
+  jobs: SoftwareUninstallJob[];
 }
 
 export interface PlanReviewProgram {
@@ -654,6 +659,13 @@ export class ChatApi {
     return this.http.post<SoftwareUninstallApprovalResult>(
       `/api/software/uninstall/proposals/${encodeURIComponent(planId)}/approval/confirm`,
       { challenge_id: challengeId, totp_code: totpCode },
+    );
+  }
+
+  getSoftwareUninstallJobs(limit = 50): Observable<SoftwareUninstallJobListResponse> {
+    return this.http.get<SoftwareUninstallJobListResponse>(
+      '/api/software/uninstall/jobs',
+      { params: { limit } },
     );
   }
 

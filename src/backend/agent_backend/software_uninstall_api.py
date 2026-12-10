@@ -11,7 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agent_backend.authenticator import AuthenticatorNotEnrolled, SecretStoreError
 from agent_backend.runtime_diagnostics import emit_event
-from agent_backend.software_uninstall_approval import build_software_uninstall_approval_binding
+from agent_backend.software_uninstall_approval import (
+    SoftwareUninstallApprovalBinding,
+    build_software_uninstall_approval_binding,
+)
 from agent_backend.software_uninstall_approval_store import (
     SQLiteSoftwareUninstallApprovalStore,
     UninstallApprovalConflict,
@@ -439,9 +442,10 @@ def list_software_uninstall_jobs(request: Request, limit: int = 50) -> dict:
         rows = _approval_store(request).list_jobs(
             owner_id=principal.owner_sub, limit=limit,
         )
+        jobs = [store_job_summary(row) for row in rows]
     except UninstallApprovalStoreError:
         raise HTTPException(status_code=503, detail="Uninstall job history is temporarily unavailable.") from None
-    return {"jobs": [store_job_summary(row) for row in rows]}
+    return {"jobs": jobs}
 
 
 @router.get("/api/software/uninstall/proposals/{plan_id}/job")
@@ -460,9 +464,15 @@ def get_software_uninstall_job_for_plan(plan_id: str, request: Request) -> dict:
 
 
 def store_job_summary(row: dict) -> dict:
+    try:
+        binding = SoftwareUninstallApprovalBinding.model_validate_json(row["binding_json"])
+    except (KeyError, TypeError, ValueError):
+        raise UninstallApprovalStoreError("uninstall job binding is unavailable") from None
     return {
         "reservation_id": row["reservation_id"],
         "plan_id": row["plan_id"],
+        "package_id": binding.package_id,
+        "version": binding.version,
         "state": row["state"],
         "attempts": row["attempts"],
         "result_code": row["result_code"],

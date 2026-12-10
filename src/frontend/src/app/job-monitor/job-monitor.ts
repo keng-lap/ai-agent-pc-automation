@@ -1,7 +1,7 @@
 import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, exhaustMap, filter, finalize, of, switchMap, tap, timer } from 'rxjs';
-import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, UiLanguage } from '../chat/chat-api';
+import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, SoftwareUninstallJob, UiLanguage } from '../chat/chat-api';
 
 type InstalledInventoryReconciliation = {
   status: 'loading' | 'found' | 'not-listed' | 'ambiguous' | 'unavailable';
@@ -25,6 +25,9 @@ const ACTIVE_STATES = new Set<JobState>([
   styles: [`
     .jm-result-code { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; color:var(--text-secondary,#68736d); font-size:11px; }
     .jm-result-code code { display:inline-block; max-width:100%; padding:3px 7px; border:1px solid var(--border-strong,#dfe8e3); border-radius:6px; color:var(--text-primary,#1d302d); background:var(--bg-surface-elevated,#f6f8f6); font:600 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
+    .jm-uninstall-item .status.queued, .jm-uninstall-item .status.claimed, .jm-uninstall-item .status.verifying { color:var(--status-warning,#9a6a16); }
+    .jm-uninstall-item .status.running, .jm-uninstall-item .status.succeeded { color:var(--status-success,#28734d); }
+    .jm-uninstall-item .status.failed, .jm-uninstall-item .status.unknown { color:var(--status-error,#b33b32); }
   `],
 })
 export class JobMonitorComponent implements OnInit {
@@ -41,6 +44,9 @@ export class JobMonitorComponent implements OnInit {
   protected readonly lastCheckedAt = signal<string | null>(null);
   protected readonly installJobs = signal<SoftwareInstallJobSummary[]>([]);
   protected readonly installApiAvailable = signal<boolean | null>(null);
+  protected readonly uninstallJobs = signal<SoftwareUninstallJob[]>([]);
+  protected readonly uninstallApiAvailable = signal<boolean | null>(null);
+  protected readonly uninstallRefreshing = signal(false);
   protected readonly installLastCheckedAt = signal<string | null>(null);
   protected readonly installRefreshing = signal(false);
   protected readonly installReconciliations = signal<Record<string, InstalledInventoryReconciliation>>({});
@@ -77,6 +83,23 @@ export class JobMonitorComponent implements OnInit {
   );
 
   ngOnInit(): void {
+    let uninstallStatusChecked = false;
+    timer(0, 5000)
+      .pipe(
+        filter(() => !uninstallStatusChecked || this.hasActiveUninstallJobs()),
+        exhaustMap(() => this.api.getSoftwareUninstallJobs(50).pipe(catchError(() => of(null)))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((response) => {
+        uninstallStatusChecked = response !== null;
+        if (response === null) {
+          this.uninstallApiAvailable.set(false);
+          return;
+        }
+        this.uninstallJobs.set(response.jobs);
+        this.uninstallApiAvailable.set(true);
+      });
+
     let installStatusChecked = false;
     timer(0, 5000)
       .pipe(
@@ -119,6 +142,55 @@ export class JobMonitorComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+  }
+
+  private hasActiveUninstallJobs(): boolean {
+    return this.uninstallJobs().some((job) =>
+      ['QUEUED', 'CLAIMED', 'RUNNING', 'VERIFYING'].includes(job.state),
+    );
+  }
+
+  protected uninstallStateLabel(state: SoftwareUninstallJob['state']): string {
+    const th: Record<SoftwareUninstallJob['state'], string> = {
+      QUEUED: 'รอ Worker รับงานถอนการติดตั้ง',
+      CLAIMED: 'Worker รับงานถอนการติดตั้งแล้ว',
+      RUNNING: 'กำลังถอนการติดตั้ง',
+      VERIFYING: 'กำลังตรวจสอบผลการถอนการติดตั้ง',
+      SUCCEEDED: 'ถอนการติดตั้งสำเร็จ',
+      FAILED: 'ถอนการติดตั้งไม่สำเร็จ',
+      UNKNOWN: 'ไม่สามารถยืนยันผลการถอนการติดตั้งได้',
+    };
+    const en: Record<SoftwareUninstallJob['state'], string> = {
+      QUEUED: 'Queued for uninstall worker',
+      CLAIMED: 'Claimed by uninstall worker',
+      RUNNING: 'Uninstalling',
+      VERIFYING: 'Verifying uninstall',
+      SUCCEEDED: 'Uninstalled successfully',
+      FAILED: 'Uninstall failed',
+      UNKNOWN: 'Uninstall outcome unknown',
+    };
+    return (this.isThai() ? th : en)[state];
+  }
+
+  protected uninstallStateClass(state: SoftwareUninstallJob['state']): string {
+    return state.toLowerCase();
+  }
+
+  protected refreshUninstallJobs(): void {
+    if (this.uninstallRefreshing()) return;
+    this.uninstallRefreshing.set(true);
+    this.api.getSoftwareUninstallJobs(50).pipe(
+      catchError(() => {
+        this.uninstallApiAvailable.set(false);
+        return of(null);
+      }),
+      finalize(() => this.uninstallRefreshing.set(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((response) => {
+      if (!response) return;
+      this.uninstallJobs.set(response.jobs);
+      this.uninstallApiAvailable.set(true);
+    });
   }
 
   private hasActiveInstallJobs(): boolean {

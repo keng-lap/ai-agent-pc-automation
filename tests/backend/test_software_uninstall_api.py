@@ -89,6 +89,7 @@ def client(monkeypatch):
                     "result_code": None,
                     "created_at": "2026-12-02T00:00:00Z",
                     "updated_at": "2026-12-02T00:00:00Z",
+                    "binding_json": job["binding_json"],
                 }
                 for job in self.jobs[:limit]
             ] if owner_id == "owner-1" else []
@@ -103,6 +104,7 @@ def client(monkeypatch):
                 "result_code": None,
                 "created_at": "2026-12-02T00:00:00Z",
                 "updated_at": "2026-12-02T00:00:00Z",
+                "binding_json": job["binding_json"],
             }
 
     app.state.auth_services = SimpleNamespace(
@@ -250,6 +252,9 @@ def test_uninstall_job_status_is_owner_scoped(client):
     assert response.status_code == 200
     assert response.json()["state"] == "QUEUED"
     assert response.json()["reservation_id"] == "d" * 32
+    assert response.json()["package_id"] == "Example.Editor"
+    assert response.json()["version"] == "2.4.1"
+    assert "binding_json" not in response.json()
 
 
 def test_uninstall_job_history_is_authenticated_and_bounded(client):
@@ -270,6 +275,9 @@ def test_uninstall_job_history_is_authenticated_and_bounded(client):
     assert response.status_code == 200
     assert len(response.json()["jobs"]) == 1
     assert response.json()["jobs"][0]["state"] == "QUEUED"
+    assert response.json()["jobs"][0]["package_id"] == "Example.Editor"
+    assert response.json()["jobs"][0]["version"] == "2.4.1"
+    assert "binding_json" not in response.json()["jobs"][0]
     assert client.get("/api/software/uninstall/jobs?limit=101").status_code == 422
 
 
