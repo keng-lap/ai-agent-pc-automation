@@ -477,6 +477,7 @@ test('captures the job monitor empty and unavailable states without real job dat
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expect(page.getByText('ยังเชื่อมต่อ Backend ไม่ได้')).toBeVisible();
+  await page.locator('app-job-monitor details.jm-install-history > summary').click();
   await expect(page.getByText('อ่านประวัติงานติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
   await expect(page.getByText('อ่านประวัติงานถอนการติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
 
@@ -690,11 +691,16 @@ test('keeps essential Workflow Builder and Job Monitor text comfortably readable
   await expectMinimumFontSize('app-workflow-builder .canvas-heading strong', 12);
 
   await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-11T00:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
     status: 503,
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
-  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
     status: 503,
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
@@ -703,7 +709,7 @@ test('keeps essential Workflow Builder and Job Monitor text comfortably readable
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expectMinimumFontSize('app-job-monitor .jm-head span', 12);
   await expectMinimumFontSize('app-job-monitor .jm-stats small', 11);
-  await expectMinimumFontSize('app-job-monitor .jm-connection p', 11);
+  await expectMinimumFontSize('app-job-monitor section.jm-install-history > p.jm-connection', 11);
 });
 
 
@@ -737,6 +743,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }) }));
   await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -879,8 +886,8 @@ test('keeps operational helper text at WCAG AA normal-text contrast', async ({ p
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
-  await expect(page.locator('app-job-monitor .jm-connection > p:not(.jm-next-step)')).toBeVisible();
-  expect(await contrastRatio('app-job-monitor .jm-connection > p:not(.jm-next-step)')).toBeGreaterThanOrEqual(4.5);
+  await expect(page.locator('app-job-monitor .jm-connection p:not(.jm-next-step)')).toBeVisible();
+  expect(await contrastRatio('app-job-monitor .jm-connection p:not(.jm-next-step)')).toBeGreaterThanOrEqual(4.5);
 
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.locator('app-software-uninstall .uninstall-page__intro')).toBeVisible();
@@ -986,6 +993,8 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     });
   });
 
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }) }));
+
   let inventoryReadRequests = 0;
   let inventoryWriteRequests = 0;
   await page.route('**/api/software/uninstall/inventory', (route) => {
@@ -1019,6 +1028,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await page.locator('app-job-monitor details.jm-install-history > summary').click();
   await expect(page.getByText('Example Failed')).toBeVisible();
   await expect(page.getByText('ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างแผนใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ')).toBeVisible();
   await expect(page.getByText('Example Unknown')).toBeVisible();
@@ -1260,7 +1270,7 @@ test('restores keyboard focus to the mobile navigation toggle when the drawer cl
 
 test('keeps Job Monitor controls readable and usable at 320px and 390px', async ({ page }) => {
   await page.route('**/api/jobs**', (route) => route.fulfill({
-    status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
+    status: 200, contentType: 'application/json', body: JSON.stringify({ checked_at: '2026-12-11T00:00:00Z', jobs: [] }),
   }));
   await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
     status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
