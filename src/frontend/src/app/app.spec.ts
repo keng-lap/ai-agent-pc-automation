@@ -585,6 +585,28 @@ describe('App chat UI (T-202)', () => {
 
 
 
+  it('shows the footer Details disclosure only on the Agent conversation page', async () => {
+    await render();
+    const app = fixture.componentInstance as unknown as {
+      activeView: () => 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings';
+      setActiveView: (view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings') => void;
+    };
+    const details = () => fixture.nativeElement.querySelector('.page-footer-info');
+
+    expect(app.activeView()).toBe('chat');
+    expect(details()).not.toBeNull();
+
+    for (const view of ['workflow', 'jobs', 'uninstall', 'settings'] as const) {
+      app.setActiveView(view);
+      fixture.detectChanges();
+      expect(details(), `Details should be hidden on the ${view} page`).toBeNull();
+    }
+
+    app.setActiveView('chat');
+    fixture.detectChanges();
+    expect(details()).not.toBeNull();
+  });
+
   it('routes AI-interpreted install intents to WinGet discovery instead of legacy Dry Run', async () => {
     await render();
     api.planResponder = (request) => of({
