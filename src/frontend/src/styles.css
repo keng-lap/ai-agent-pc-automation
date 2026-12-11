@@ -3199,3 +3199,46 @@ main.app-frame .page-footer {
   font-size: 12px;
   line-height: 1.55;
 }
+
+/* P6-615-E information-density refinement: keep recovery primary and history progressive. */
+app-job-monitor .jm-connection {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+}
+app-job-monitor .jm-connection>div { min-width:0; }
+app-job-monitor .jm-connection .jm-refresh { flex:0 0 auto; min-height:44px; }
+app-job-monitor .jm-install-history { display:block; }
+app-job-monitor .jm-install-history>.jm-install-summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:36px;
+  cursor:pointer;
+  list-style:none;
+}
+app-job-monitor .jm-install-history>.jm-install-summary::-webkit-details-marker { display:none; }
+app-job-monitor .jm-install-history>.jm-install-summary::after {
+  content:"+";
+  flex:0 0 auto;
+  color:var(--text-muted);
+  font-size:18px;
+  line-height:1;
+}
+app-job-monitor .jm-install-history[open]>.jm-install-summary::after { content:"−"; }
+app-job-monitor .jm-install-summary strong { color:var(--text-primary); font-size:13px; }
+app-job-monitor .jm-install-summary span { color:var(--text-muted); font-size:12px; }
+app-job-monitor .jm-install-content { display:grid; gap:10px; padding-top:12px; }
+app-job-monitor .jm-install-content>header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+@media (max-width:650px) {
+  app-job-monitor .jm-connection { align-items:stretch; flex-direction:column; }
+  app-job-monitor .jm-connection .jm-refresh { width:100%; }
+  app-job-monitor .jm-install-content>header { align-items:stretch; flex-direction:column; }
+}
