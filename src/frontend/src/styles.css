@@ -3242,3 +3242,4 @@ app-job-monitor .jm-install-content>header {
   app-job-monitor .jm-connection .jm-refresh { width:100%; }
   app-job-monitor .jm-install-content>header { align-items:stretch; flex-direction:column; }
 }
+app-job-monitor .jm-install-content>header span { font-size:12px; line-height:1.55; }
