@@ -1296,11 +1296,23 @@ test('keeps Job Monitor secondary content readable on narrow screens', async ({ 
   await mobileNavToggle.click();
   await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
   await page.getByRole('button', { name: 'ติดตามงาน' }).click();
+  const installHistory = page.locator('.jm-install-history');
+  const installSummary = page.locator('.jm-install-summary');
+  await expect(installHistory).toBeVisible();
+  await expect(installHistory).not.toHaveAttribute('open', '');
+  await expect(installSummary).toContainText('งานติดตั้ง WinGet');
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-compact-320x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await installSummary.click();
+  await expect(installHistory).toHaveAttribute('open', '');
   const readableText = [
     page.locator('.jm-stats .jm-stat-card small').first(),
     page.locator('.jm-stats .jm-stat-card span').first(),
-    page.locator('.jm-install-history > header span').nth(0),
-    page.locator('.jm-install-history > header span').nth(1),
+    page.locator('.jm-install-summary span'),
+    page.locator('.jm-install-content > header span'),
   ];
   for (const element of readableText) {
     await expect(element).toBeVisible();
