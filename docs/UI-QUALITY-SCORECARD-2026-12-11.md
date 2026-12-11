@@ -14,6 +14,14 @@
 - Evaluator: ChatGPT visual evidence review of the supplied CI screenshots and repository test evidence. This is **not an independent evaluator** and is not represented as one.
 - Environment: GitHub Actions Playwright capture; deterministic synthetic API fixtures. Screenshots are rendered application output, but data shown in fixtures is not evidence of live machine activity.
 
+## Follow-up remediation — not yet re-scored
+
+- Latest implementation HEAD at this update: `4690b58336a5ca04985b9b00b9b232d9b59fdddf`.
+- Job Monitor disconnected-API state now omits zero-valued summary cards, presents a concise recovery message with a retry action, and keeps WinGet installation history collapsed by default behind a native disclosure control. The history remains available on demand; no operational or failure details were removed.
+- Component and Playwright regression coverage now checks the unavailable state, collapsed/expanded history behavior, and readable metadata at 320px.
+- Validation and fresh screenshot capture for this follow-up HEAD: **PENDING**. Do not reuse the 120-image artifact from the earlier `b4c2384` review as evidence for this new implementation.
+- The 90.5/100 score below remains the provisional score for the earlier reviewed implementation/evidence only. It is not a re-score of this follow-up HEAD.
+
 ## Evidence inventory
 
 The artifact contains 120 PNGs. Evidence includes:
@@ -67,14 +75,14 @@ No Critical defect was identified in the screenshots inspected. This is not a de
 
 | Priority | Finding | Evidence | Recommended action |
 |---|---|---|---|
-| Major | Job Monitor disconnected-API warning competes visually with summary/history panels and pushes task content lower. | `job-monitor-th-1440x900.png`; mobile 320px capture | Make the recovery instruction/action the clear primary element; reduce repeated explanatory copy and defer secondary history detail without hiding it. Preserve the honest disconnected state; do not show mock data as live data. |
+| Major — remediation implemented, verification pending | Job Monitor disconnected-API warning previously competed with summary/history panels. | Earlier `b4c2384` captures; follow-up changes at `4690b58` | Re-capture and inspect the concise retry state, hidden empty metrics, and collapsed/expanded WinGet history at desktop and 320px before rescoring. |
 | Major / verification | Screen-reader behavior has not been tested with an actual assistive technology. | No NVDA/JAWS/Narrator test result in this capture artifact | Run a documented keyboard + screen-reader walkthrough for primary navigation, Settings, Job Monitor, Uninstall, dialogs, status announcements and form errors. Record OS, browser, screen reader/version and results. |
 | Verification | Independent evaluation is outstanding. | Evaluator identity above | Request a genuinely separate evaluator to review the same commit and evidence against rubric v1.0. |
 | Verification | Full matrix of every required screen × theme × viewport × state is not demonstrated by the artifact inventory alone. | 120-image artifact inventory | Publish a coverage matrix and capture any missing combinations from the same implementation commit. |
 
 ## Next review requirements
 
-1. Improve Job Monitor information density without weakening failure/recovery messaging or presenting synthetic data as real.
+1. Re-run component and Playwright checks, then capture the updated Job Monitor at desktop and 320px; confirm the recovery action remains prominent and all installation details remain accessible.
 2. Add and execute real assistive-technology validation; retain test notes and reproducible steps.
 3. Have a separate evaluator independently score the same fresh capture set.
 4. Re-capture all affected screens from the resulting implementation commit and update this scorecard with exact run/artifact IDs.
