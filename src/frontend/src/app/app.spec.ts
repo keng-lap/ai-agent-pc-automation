@@ -6,7 +6,7 @@ import { map } from 'rxjs/operators';
 import { TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
-import { ChatApi, GeminiChatResponse, PlanReviewResponse, SoftwareCatalogSearchResponse, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse, UiLanguage } from './chat/chat-api';
+import { ChatApi, GeminiChatResponse, PlanReviewResponse, SoftwareCatalogSearchResponse, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse, SoftwareUninstallInventory, UiLanguage } from './chat/chat-api';
 
 class FakeChatApi {
   calls: Array<{ message: string; language: UiLanguage; conversationId: string }> = [];
@@ -172,6 +172,16 @@ class FakeChatApi {
 
   getSoftwareInstallJobs(): Observable<{ jobs: []; checked_at: string }> {
     return of({ jobs: [], checked_at: '2026-11-28T00:00:00Z' });
+  }
+
+  getSoftwareUninstallInventory(): Observable<SoftwareUninstallInventory> {
+    return of({
+      candidates: [],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic unit-test fixture'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    });
   }
 
   getStorageSnapshot(): Observable<{
