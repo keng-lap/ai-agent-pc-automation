@@ -72,7 +72,7 @@ const counts = {
 const evidenceBacked = results.filter((item) => item.evidence.length > 0).length;
 const failedCategories = results.filter((item) => item.status === 'FAIL').length;
 const allVerified = results.every((item) => item.status === 'PASS');
-const gate = failedCategories > 0 ? 'FAIL' : allVerified ? 'AUTOMATED EVIDENCE COMPLETE — HUMAN REVIEW STILL REQUIRED' : 'NOT VERIFIED';
+const gate = failedCategories > 0 || counts.failed > 0 ? 'FAIL' : allVerified ? 'AUTOMATED EVIDENCE COMPLETE — HUMAN REVIEW STILL REQUIRED' : 'NOT VERIFIED';
 
 const sha = process.env.GITHUB_SHA ?? process.env.GIT_COMMIT_SHA ?? 'NOT PROVIDED';
 const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
