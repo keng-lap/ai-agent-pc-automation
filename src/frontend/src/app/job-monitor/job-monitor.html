@@ -12,14 +12,19 @@
 
   @if (apiStatus() === 'unavailable') {
     <div class="jm-connection" role="status">
-      <strong>{{ isThai() ? 'ยังเชื่อมต่อ Job Status API ไม่ได้' : 'Job Status API is not available yet' }}</strong>
-      <p>{{ isThai() ? 'หน้าจอนี้จะไม่แสดงข้อมูลตัวอย่างหรือสร้างสถานะขึ้นเอง เมื่อ Backend เปิด API แล้ว ระบบจะดึงสถานะจริงให้อัตโนมัติ' : 'No sample or invented job data is shown. Live status will appear automatically when the backend API is available.' }}</p>
-      <p class="jm-next-step">{{ isThai() ? 'ขั้นตอนถัดไป: กด “รีเฟรช” เพื่อลองเชื่อมต่ออีกครั้ง หรือตรวจสอบ Backend' : 'Next step: select “Refresh” to retry, or check the backend service.' }}</p>
+      <div>
+        <strong>{{ isThai() ? 'ยังเชื่อมต่อ Backend ไม่ได้' : 'Backend is unavailable' }}</strong>
+        <p>{{ isThai() ? 'ยังไม่มีข้อมูลสถานะจริง ระบบจะไม่แสดงข้อมูลจำลอง' : 'Live job data is unavailable. No sample data is shown.' }}</p>
+      </div>
+      <button type="button" class="jm-refresh" (click)="refresh()">
+        {{ isThai() ? 'ลองเชื่อมต่ออีกครั้ง' : 'Retry connection' }}
+      </button>
     </div>
   }
 
 
 
+  @if (apiStatus() === 'connected') {
   <section class="jm-overview" aria-label="Job summary">
     <div class="jm-stats">
       <article class="jm-stat-card jm-stat-card--total"><small>{{ isThai() ? 'งานทั้งหมด' : 'Total jobs' }}</small><strong>{{ totalCount() }}</strong><span>{{ isThai() ? 'จากข้อมูลที่โหลดได้' : 'Loaded from backend' }}</span></article>
@@ -29,6 +34,7 @@
       <article class="jm-stat-card jm-stat-card--failed"><small>{{ isThai() ? 'ล้มเหลว / ไม่ทราบผล' : 'Failed / Unknown' }}</small><strong>{{ failedCount() }}</strong><span>{{ isThai() ? 'ต้องตรวจสอบผล' : 'Needs attention' }}</span></article>
     </div>
   </section>
+  }
 
   <section class="jm-install-history" aria-labelledby="jm-uninstall-title">
     <header>
@@ -82,11 +88,15 @@
     }
   </section>
 
-  <section class="jm-install-history" aria-labelledby="jm-install-title">
+  <details class="jm-install-history">
+    <summary class="jm-install-summary">
+      <strong id="jm-install-title">{{ isThai() ? 'งานติดตั้ง WinGet' : 'WinGet installation jobs' }}</strong>
+      <span>{{ installJobs().length }} {{ isThai() ? 'รายการ' : 'jobs' }}</span>
+    </summary>
+    <div class="jm-install-content">
     <header>
       <div>
-        <h3 id="jm-install-title">{{ isThai() ? 'งานติดตั้ง WinGet' : 'WinGet installation jobs' }}</h3>
-        <span>{{ isThai() ? 'ประวัติงานติดตั้งที่ผ่านการอนุมัติจาก Backend · อัปเดตอัตโนมัติเมื่อมีงานดำเนินอยู่' : 'Approved installation history from the backend · refreshes automatically while a job is in progress' }}</span>
+        <span>{{ isThai() ? 'ประวัติที่อนุมัติจาก Backend' : 'Approved history from the backend' }}</span>
       </div>
       <div class="jm-install-actions">
         <b [class.connected]="installApiAvailable() === true">
@@ -188,7 +198,8 @@
     @if (installLastCheckedAt()) {
       <footer>{{ isThai() ? 'ตรวจสอบสถานะติดตั้งล่าสุด' : 'Install status checked' }}: {{ formatTime(installLastCheckedAt()) }}</footer>
     }
-  </section>
+    </div>
+  </details>
 
   <div class="jm-tabs">
     <button [class.active]="tab() === 'active'" (click)="setTab('active')">

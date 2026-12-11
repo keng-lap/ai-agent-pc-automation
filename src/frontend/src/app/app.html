@@ -981,11 +981,13 @@
 
   <footer class="page-footer">
     <span class="footer-lock" aria-hidden="true">◇</span>
-    <details class="page-footer-info">
-      <summary>{{ language() === 'th' ? 'รายละเอียด' : 'Details' }}</summary>
-      <p>{{ language() === 'th' ? 'บริบทแชตจัดเก็บชั่วคราว' : 'Chat context is temporary' }}</p>
-      <p>{{ storageNotice }}</p>
-    </details>
+    @if (activeView() === 'chat') {
+      <details class="page-footer-info">
+        <summary>{{ language() === 'th' ? 'รายละเอียด' : 'Details' }}</summary>
+        <p>{{ language() === 'th' ? 'บริบทแชตจัดเก็บชั่วคราว' : 'Chat context is temporary' }}</p>
+        <p>{{ storageNotice }}</p>
+      </details>
+    }
   </footer>
   </div>
 </main>

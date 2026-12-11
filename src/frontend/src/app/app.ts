@@ -989,7 +989,11 @@ export class App implements AfterViewChecked {
   }
 
   protected closeMobileNav(): void {
+    const wasOpen = this.isMobileNavOpen();
     this.isMobileNavOpen.set(false);
+    if (wasOpen) {
+      this.document.querySelector<HTMLButtonElement>('.mobile-nav-toggle')?.focus();
+    }
   }
 
   protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'): void {

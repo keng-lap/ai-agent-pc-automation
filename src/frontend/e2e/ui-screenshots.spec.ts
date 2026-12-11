@@ -33,6 +33,7 @@ test.beforeEach(async ({ page }) => {
     contentType: 'application/json',
     body: JSON.stringify({ configured: false, model: 'gemini-3.1-flash-lite' }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: [] }) }));
 });
 
 test('shows a prominent recovery action when the backend conversation has expired', async ({ page }) => {
@@ -384,30 +385,55 @@ test('captures dashboard and workflow builder in dark mode', async ({ page }) =>
   });
 });
 
-test('keeps dark-theme text and primary action colors at WCAG AA contrast', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
+test('meets WCAG 2.2 AA contrast for shared text, semantic status, action, and focus tokens in both themes', async ({ page }) => {
   await page.goto('/');
-  const tokens = await page.evaluate(() => {
-    const style = getComputedStyle(document.documentElement);
-    return {
-      primary: style.getPropertyValue('--text-primary').trim(),
-      secondary: style.getPropertyValue('--text-secondary').trim(),
-      muted: style.getPropertyValue('--text-muted').trim(),
-      disabled: style.getPropertyValue('--text-disabled').trim(),
-      app: style.getPropertyValue('--bg-app').trim(),
-      surface: style.getPropertyValue('--bg-surface').trim(),
-      elevated: style.getPropertyValue('--bg-surface-elevated').trim(),
-      action: style.getPropertyValue('--action-primary').trim(),
-    };
-  });
-  for (const background of [tokens.app, tokens.surface, tokens.elevated]) {
-    expect(contrastRatio(tokens.primary, background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(tokens.secondary, background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(tokens.muted, background)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(tokens.disabled, background)).toBeGreaterThanOrEqual(4.5);
-  }
-  expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate((value) => localStorage.setItem('ai-agent-pc-automation.theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
+    const tokens = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const read = (name: string) => style.getPropertyValue(name).trim();
+      return {
+        text: [read('--text-primary'), read('--text-secondary'), read('--text-muted'), read('--text-disabled')],
+        surfaces: [read('--bg-app'), read('--bg-surface'), read('--bg-surface-elevated')],
+        action: read('--action-primary'),
+        focus: read('--focus-ring'),
+        statuses: [
+          [read('--status-info'), read('--bg-status-info')],
+          [read('--status-success'), read('--bg-status-success')],
+          [read('--status-warning'), read('--bg-status-warning')],
+          [read('--status-error'), read('--bg-status-error')],
+        ],
+      };
+    });
+
+    for (const foreground of tokens.text) {
+      for (const background of tokens.surfaces) {
+        expect(
+          contrastRatio(foreground, background),
+          `${theme} text ${foreground} on ${background} must meet 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const [foreground, background] of tokens.statuses) {
+      expect(
+        contrastRatio(foreground, background),
+        `${theme} semantic status ${foreground} on ${background} must meet 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio('#FFFFFF', tokens.action)).toBeGreaterThanOrEqual(4.5);
+    for (const background of tokens.surfaces) {
+      expect(
+        contrastRatio(tokens.focus, background),
+        `${theme} focus indicator against ${background} must meet 3:1`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  }
+
+  await page.evaluate(() => localStorage.setItem('ai-agent-pc-automation.theme', 'dark'));
+  await page.reload();
   const composer = page.locator('form.composer--floating');
   const composerBounds = await composer.boundingBox();
   expect(composerBounds).not.toBeNull();
@@ -445,16 +471,13 @@ test('captures the job monitor empty and unavailable states without real job dat
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
-  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
-    status: 503,
-    contentType: 'application/json',
-    body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
-  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }) }));
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
-  await expect(page.getByText('ยังเชื่อมต่อ Job Status API ไม่ได้')).toBeVisible();
+  await expect(page.getByText('ยังเชื่อมต่อ Backend ไม่ได้')).toBeVisible();
+  await page.locator('app-job-monitor details.jm-install-history > summary').click();
   await expect(page.getByText('อ่านประวัติงานติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
   await expect(page.getByText('อ่านประวัติงานถอนการติดตั้งจาก Backend ไม่สำเร็จ')).toBeVisible();
 
@@ -466,41 +489,18 @@ test('captures the job monitor empty and unavailable states without real job dat
 });
 
 test('shows and captures the Power BI uninstall job history', async ({ page }) => {
-  await page.route('**/api/jobs**', (route) => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
-  }));
-  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
-  }));
-  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({
-      jobs: [{
-        reservation_id: 'e'.repeat(32),
-        plan_id: 'f'.repeat(32),
-        package_id: 'Microsoft.PowerBI',
-        version: '2.153.1204.0',
-        state: 'SUCCEEDED',
-        attempts: 1,
-        result_code: null,
-        created_at: '2026-12-10T09:50:00Z',
-        updated_at: '2026-12-10T09:55:00Z',
-      }],
-    }),
-  }));
-
+  await page.route('**/api/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }) }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }) }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: [{
+    reservation_id: 'e'.repeat(32), plan_id: 'f'.repeat(32), package_id: 'Microsoft.PowerBI', version: '2.153.1204.0',
+    state: 'SUCCEEDED', attempts: 1, result_code: null, created_at: '2026-12-10T09:50:00Z', updated_at: '2026-12-10T09:55:00Z',
+  }] }) }));
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
   const uninstallHistory = page.locator('.jm-uninstall-item');
   await expect(uninstallHistory).toContainText('Microsoft.PowerBI');
   await expect(uninstallHistory).toContainText('ถอนการติดตั้งสำเร็จ');
-  await page.screenshot({
-    path: `${screenshotDirectory}/job-monitor-powerbi-uninstall-1440x900.png`,
-    fullPage: true,
-    animations: 'disabled',
-  });
+  await page.screenshot({ path: `${screenshotDirectory}/job-monitor-powerbi-uninstall-1440x900.png`, fullPage: true, animations: 'disabled' });
 });
 
 test('captures the uninstall inventory using a synthetic read-only fixture', async ({ page }) => {
@@ -691,11 +691,16 @@ test('keeps essential Workflow Builder and Job Monitor text comfortably readable
   await expectMinimumFontSize('app-workflow-builder .canvas-heading strong', 12);
 
   await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-11T00:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
     status: 503,
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
-  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
     status: 503,
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
@@ -704,7 +709,7 @@ test('keeps essential Workflow Builder and Job Monitor text comfortably readable
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
   await expectMinimumFontSize('app-job-monitor .jm-head span', 12);
   await expectMinimumFontSize('app-job-monitor .jm-stats small', 11);
-  await expectMinimumFontSize('app-job-monitor .jm-connection p', 11);
+  await expectMinimumFontSize('app-job-monitor section.jm-install-history > p.jm-connection', 11);
 });
 
 
@@ -738,6 +743,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }) }));
   await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -769,9 +775,7 @@ test('keeps operational status readable and primary actions usable on mobile', a
   await expectMinimumHeight(page.locator('app-job-monitor .jm-tabs .jm-refresh'), 44);
   const historyRefreshButtons = page.locator('app-job-monitor .jm-install-actions .jm-refresh');
   await expect(historyRefreshButtons).toHaveCount(2);
-  for (const button of await historyRefreshButtons.all()) {
-    await expectMinimumHeight(button, 44);
-  }
+  for (const button of await historyRefreshButtons.all()) await expectMinimumHeight(button, 44);
   await expectNoHorizontalOverflow();
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-th-390x844.png`,
@@ -882,8 +886,8 @@ test('keeps operational helper text at WCAG AA normal-text contrast', async ({ p
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
-  await expect(page.locator('app-job-monitor .jm-connection > p:not(.jm-next-step)')).toBeVisible();
-  expect(await contrastRatio('app-job-monitor .jm-connection > p:not(.jm-next-step)')).toBeGreaterThanOrEqual(4.5);
+  await expect(page.locator('app-job-monitor .jm-connection p:not(.jm-next-step)')).toBeVisible();
+  expect(await contrastRatio('app-job-monitor .jm-connection p:not(.jm-next-step)')).toBeGreaterThanOrEqual(4.5);
 
   await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
   await expect(page.locator('app-software-uninstall .uninstall-page__intro')).toBeVisible();
@@ -989,6 +993,8 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     });
   });
 
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: backend unavailable' }) }));
+
   let inventoryReadRequests = 0;
   let inventoryWriteRequests = 0;
   await page.route('**/api/software/uninstall/inventory', (route) => {
@@ -1022,6 +1028,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
 
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+  await page.locator('app-job-monitor details.jm-install-history > summary').click();
   await expect(page.getByText('Example Failed')).toBeVisible();
   await expect(page.getByText('ตรวจสอบรหัสผลลัพธ์และเหตุการณ์ล่าสุด แล้วตรวจสอบสถานะโปรแกรมในเครื่องก่อนสร้างแผนใหม่ ระบบจะไม่ลองซ้ำอัตโนมัติ')).toBeVisible();
   await expect(page.getByText('Example Unknown')).toBeVisible();
@@ -1052,7 +1059,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     fullPage: true,
     animations: 'disabled',
   });
-  await page.locator('app-job-monitor section[aria-labelledby="jm-install-title"] .jm-refresh').click();
+  await page.locator('app-job-monitor details.jm-install-history .jm-refresh').click();
   await expect.poll(() => refreshRequests).toBeGreaterThanOrEqual(2);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileDimensions = await page.evaluate(() => ({
@@ -1060,7 +1067,7 @@ test('shows safe next actions and manual refresh for WinGet terminal states', as
     content: document.documentElement.scrollWidth,
   }));
   expect(mobileDimensions.content).toBeLessThanOrEqual(mobileDimensions.viewport);
-  const connectionBadgeHeight = await page.locator('app-job-monitor section[aria-labelledby="jm-install-title"] .jm-install-actions b').evaluate((node) => node.getBoundingClientRect().height);
+  const connectionBadgeHeight = await page.locator('app-job-monitor details.jm-install-history .jm-install-actions b').evaluate((node) => node.getBoundingClientRect().height);
   expect(connectionBadgeHeight).toBeLessThanOrEqual(28);
   await page.screenshot({
     path: `${screenshotDirectory}/job-monitor-winget-terminal-states-th-390x844.png`,
@@ -1243,16 +1250,32 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
   }
 });
 
+test('restores keyboard focus to the mobile navigation toggle when the drawer closes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const toggle = page.locator('.mobile-nav-toggle');
+  await expect(toggle).toBeVisible();
+
+  await toggle.click();
+  await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
+  await expect(toggle).toBeFocused();
+
+  await toggle.click();
+  await page.getByRole('button', { name: 'ติดตามงาน' }).click();
+  await expect(page.locator('main.app-frame')).not.toHaveClass(/mobile-nav-open/);
+  await expect(toggle).toBeFocused();
+});
+
 test('keeps Job Monitor controls readable and usable at 320px and 390px', async ({ page }) => {
   await page.route('**/api/jobs**', (route) => route.fulfill({
-    status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
+    status: 200, contentType: 'application/json', body: JSON.stringify({ checked_at: '2026-12-11T00:00:00Z', jobs: [] }),
   }));
   await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
     status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
   }));
-  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
-    status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }),
-  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Synthetic UI review: unavailable' }) }));
   await page.goto('/');
   await page.getByRole('button', { name: 'ติดตามงาน' }).click();
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
@@ -1278,3 +1301,190 @@ test('keeps Job Monitor controls readable and usable at 320px and 390px', async 
     });
   }
 });
+
+
+test('keeps Job Monitor secondary content readable on narrow screens', async ({ page }) => {
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ messages: [] }),
+  }));
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/');
+  const mobileNavToggle = page.locator('.mobile-nav-toggle');
+  await expect(mobileNavToggle).toBeVisible();
+  await mobileNavToggle.click();
+  await expect(page.getByRole('navigation', { name: 'นำทาง' })).toBeVisible();
+  await page.getByRole('button', { name: 'ติดตามงาน' }).click();
+  const installHistory = page.locator('details.jm-install-history');
+  const installSummary = page.locator('.jm-install-summary');
+  await expect(installHistory).toBeVisible();
+  await expect(installHistory).not.toHaveAttribute('open', '');
+  await expect(installSummary).toContainText('งานติดตั้ง WinGet');
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-compact-320x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await installSummary.click();
+  await expect(installHistory).toHaveAttribute('open', '');
+  const readableText = [
+    page.locator('.jm-stats .jm-stat-card small').first(),
+    page.locator('.jm-stats .jm-stat-card span').first(),
+    page.locator('.jm-install-summary span'),
+    page.locator('.jm-install-content > header span'),
+  ];
+  for (const element of readableText) {
+    await expect(element).toBeVisible();
+    const fontSize = await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+    expect(fontSize, 'essential Job Monitor text should not fall below 12 CSS pixels').toBeGreaterThanOrEqual(12);
+  }
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+  await page.screenshot({
+    path: `${screenshotDirectory}/job-monitor-readable-320x844.png`,
+    fullPage: true,
+    animations: 'disabled',
+  });
+});
+
+test('captures System theme resolution across all in-scope primary screens', async ({ page }) => {
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ messages: [] }),
+  }));
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: [] }) }));
+  await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      candidates: [{
+        candidate_id: 'ui-review-system-theme',
+        display_name: 'Sample Development Tool',
+        package_id: 'Example.SampleTool',
+        installed_version: '1.2.3',
+        publisher: null,
+        source: 'winget',
+        scope: 'user',
+        uninstall_capable: true,
+        evidence_status: 'CONDITIONAL',
+        limitations: ['Synthetic UI review fixture'],
+      }],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic UI review fixture; no machine inventory is queried.'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    }),
+  }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem('ai-agent-pc-automation.theme', 'system');
+  });
+  for (const theme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-chat-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.getByRole('button', { name: /ติดตามงาน/ }).click();
+    await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-job-monitor-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.getByRole('button', { name: /ถอนโปรแกรม/ }).click();
+    await expect(page.getByRole('heading', { name: 'ถอนการติดตั้งโปรแกรม' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-uninstall-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.locator('.rail-nav a[href="#provider-settings"]').click();
+    await expect(page.getByRole('heading', { name: 'การตั้งค่า' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.screenshot({
+      path: `${screenshotDirectory}/system-${theme}-settings-1440x900.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
+
+test('supports keyboard traversal of primary navigation and exposes the active destination accessibly', async ({ page }) => {
+  await page.route('**/api/chat/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ messages: [] }),
+  }));
+  await page.route('**/api/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
+  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: [] }) }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'นำทาง' });
+  await expect(navigation).toBeVisible();
+  const items = navigation.locator('.rail-link');
+  await expect(items).toHaveCount(5);
+
+  for (const item of await items.all()) {
+    await expect(item).toHaveAttribute('aria-label', /.+/);
+  }
+
+  // Verify sequential keyboard traversal instead of relying on a static focus screenshot.
+  await items.nth(0).focus();
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(items.nth(2)).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
+  await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
+  await expect(items.nth(0)).not.toHaveAttribute('aria-current', 'page');
+});
+

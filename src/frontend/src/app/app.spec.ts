@@ -6,7 +6,7 @@ import { map } from 'rxjs/operators';
 import { TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
-import { ChatApi, GeminiChatResponse, PlanReviewResponse, SoftwareCatalogSearchResponse, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse, UiLanguage } from './chat/chat-api';
+import { ChatApi, GeminiChatResponse, PlanReviewResponse, SoftwareCatalogSearchResponse, SoftwareDiscoveryResponse, SoftwareMultiSourceSearchResponse, SoftwareUninstallInventory, UiLanguage } from './chat/chat-api';
 
 class FakeChatApi {
   calls: Array<{ message: string; language: UiLanguage; conversationId: string }> = [];
@@ -172,6 +172,16 @@ class FakeChatApi {
 
   getSoftwareInstallJobs(): Observable<{ jobs: []; checked_at: string }> {
     return of({ jobs: [], checked_at: '2026-11-28T00:00:00Z' });
+  }
+
+  getSoftwareUninstallInventory(): Observable<SoftwareUninstallInventory> {
+    return of({
+      candidates: [],
+      read_only: true,
+      completeness: 'WINGET_EXPORT_SOURCE_MATCHED_ONLY',
+      limitations: ['Synthetic unit-test fixture'],
+      notice: 'INVENTORY_ONLY_NO_UNINSTALL_EXECUTED',
+    });
   }
 
   getStorageSnapshot(): Observable<{
@@ -584,6 +594,28 @@ describe('App chat UI (T-202)', () => {
   });
 
 
+
+  it('shows the footer Details disclosure only on the Agent conversation page', async () => {
+    await render();
+    const app = fixture.componentInstance as unknown as {
+      activeView: () => 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings';
+      setActiveView: (view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings') => void;
+    };
+    const details = () => fixture.nativeElement.querySelector('.page-footer-info');
+
+    expect(app.activeView()).toBe('chat');
+    expect(details()).not.toBeNull();
+
+    for (const view of ['workflow', 'jobs', 'uninstall', 'settings'] as const) {
+      app.setActiveView(view);
+      fixture.detectChanges();
+      expect(details(), `Details should be hidden on the ${view} page`).toBeNull();
+    }
+
+    app.setActiveView('chat');
+    fixture.detectChanges();
+    expect(details()).not.toBeNull();
+  });
 
   it('routes AI-interpreted install intents to WinGet discovery instead of legacy Dry Run', async () => {
     await render();
