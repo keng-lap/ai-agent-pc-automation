@@ -114,6 +114,7 @@ test('captures and safely exercises every non-workflow application view', async 
     contentType: 'application/json',
     body: JSON.stringify({ checked_at: new Date().toISOString(), jobs: [] }),
   }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: [] }) }));
   // Inventory is intentionally empty: the test must never select or remove a real application.
   await page.route('**/api/software/uninstall/inventory', (route) => route.fulfill({
     status: 200,
