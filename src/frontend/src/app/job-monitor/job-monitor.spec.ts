@@ -165,7 +165,7 @@ describe('JobMonitorComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('ยังเชื่อมต่อ Backend ไม่ได้');
     expect(fixture.nativeElement.textContent).not.toContain('RUN-2026-0118');
     expect(fixture.nativeElement.querySelector('.jm-overview')).toBeNull();
-    const installHistory = fixture.nativeElement.querySelector('.jm-install-history') as HTMLDetailsElement;
+    const installHistory = fixture.nativeElement.querySelector('details.jm-install-history') as HTMLDetailsElement;
     expect(installHistory).not.toBeNull();
     expect(installHistory.open).toBe(false);
     expect(installHistory.querySelector('.jm-install-summary')?.textContent).toContain('งานติดตั้ง WinGet');
