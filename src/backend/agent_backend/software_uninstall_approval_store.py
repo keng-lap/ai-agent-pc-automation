@@ -304,21 +304,27 @@ class SQLiteSoftwareUninstallApprovalStore:
             raise UninstallApprovalStoreError("uninstall job could not be durably queued") from None
 
     def get_job_for_plan(self, *, plan_id: str, owner_id: str) -> dict:
+        """Return an owner-scoped job and its immutable binding for safe projection."""
         try:
             with self._lock, self._connection() as connection:
                 row = connection.execute(
-                    """SELECT reservation_id, plan_id, state, attempts, result_code, created_at, updated_at
-                    FROM software_uninstall_jobs WHERE plan_id = ? AND owner_id = ?""",
+                    """SELECT reservation_id, plan_id, state, attempts, result_code,
+                              created_at, updated_at, binding_json
+                       FROM software_uninstall_jobs WHERE plan_id = ? AND owner_id = ?""",
                     (plan_id, owner_id),
                 ).fetchone()
                 if row is None:
                     raise UninstallApprovalConflict("uninstall job not found")
-                return dict(zip(("reservation_id", "plan_id", "state", "attempts", "result_code", "created_at", "updated_at"), row, strict=True))
+                keys = (
+                    "reservation_id", "plan_id", "state", "attempts",
+                    "result_code", "created_at", "updated_at", "binding_json",
+                )
+                return dict(zip(keys, row, strict=True))
         except sqlite3.Error:
             raise UninstallApprovalStoreError("uninstall job status is unavailable") from None
 
     def list_jobs(self, *, owner_id: str, limit: int = 50) -> list[dict]:
-        """Return a bounded, owner-scoped job history without approval payloads."""
+        """Return bounded owner-scoped jobs with binding for allowlisted projection."""
         if not isinstance(owner_id, str) or not owner_id or len(owner_id) > 256:
             raise ValueError("owner_id is invalid")
         if type(limit) is not int or not 1 <= limit <= 100:
@@ -327,7 +333,7 @@ class SQLiteSoftwareUninstallApprovalStore:
             with self._lock, self._connection() as connection:
                 rows = connection.execute(
                     """SELECT reservation_id, plan_id, state, attempts, result_code,
-                              created_at, updated_at
+                              created_at, updated_at, binding_json
                        FROM software_uninstall_jobs
                        WHERE owner_id = ?
                        ORDER BY created_at DESC, reservation_id DESC
@@ -336,7 +342,7 @@ class SQLiteSoftwareUninstallApprovalStore:
                 ).fetchall()
                 keys = (
                     "reservation_id", "plan_id", "state", "attempts",
-                    "result_code", "created_at", "updated_at",
+                    "result_code", "created_at", "updated_at", "binding_json",
                 )
                 return [dict(zip(keys, row, strict=True)) for row in rows]
         except sqlite3.Error:

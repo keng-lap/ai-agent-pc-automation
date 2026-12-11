@@ -33,6 +33,8 @@ describe('SoftwareUninstallComponent verification status', () => {
     const job: SoftwareUninstallJob = {
       reservation_id: 'a'.repeat(32),
       plan_id: 'b'.repeat(32),
+      package_id: 'Example.Editor',
+      version: '2.4.1',
       state: 'VERIFYING',
       attempts: 1,
       result_code: null,

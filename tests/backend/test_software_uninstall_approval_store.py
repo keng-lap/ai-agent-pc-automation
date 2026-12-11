@@ -134,6 +134,10 @@ def test_approval_consumption_and_job_enqueue_are_atomic_and_single_use(tmp_path
     assert job["reservation_id"] == reservation_id
     assert job["state"] == "QUEUED"
     assert job["attempts"] == 0
+    assert job["binding_json"] == '{"action":"software.uninstall","package_id":"Example.Editor"}'
+    history = store.list_jobs(owner_id="owner-1", limit=10)
+    assert len(history) == 1
+    assert history[0]["binding_json"] == job["binding_json"]
     with pytest.raises(UninstallApprovalConflict):
         store.consume_and_enqueue(
             approval_id="a" * 32,

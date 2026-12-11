@@ -170,6 +170,29 @@ test('job monitor renders backend job state and event history without demo data'
     }),
   }));
 
+  await page.route('**/api/software/install/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ checked_at: '2026-12-10T10:00:00Z', jobs: [] }),
+  }));
+  await page.route('**/api/software/uninstall/jobs**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      jobs: [{
+        reservation_id: 'e'.repeat(32),
+        plan_id: 'f'.repeat(32),
+        package_id: 'Microsoft.PowerBI',
+        version: '2.153.1204.0',
+        state: 'SUCCEEDED',
+        attempts: 1,
+        result_code: null,
+        created_at: '2026-12-10T09:50:00Z',
+        updated_at: '2026-12-10T09:55:00Z',
+      }],
+    }),
+  }));
+
   await page.goto('/');
   await page.getByRole('button', { name: /ติดตามงาน/ }).click();
 
@@ -177,6 +200,8 @@ test('job monitor renders backend job state and event history without demo data'
   await expect(page.getByText('00000000-0000-4000-8000-000000000001').first()).toBeVisible();
   await expect(page.getByText('กำลังตรวจสอบ Package').first()).toBeVisible();
   await expect(page.getByText('ตรวจสอบหลักฐาน Installer')).toBeVisible();
+  await expect(page.locator('.jm-uninstall-item')).toContainText('Microsoft.PowerBI');
+  await expect(page.locator('.jm-uninstall-item')).toContainText('ถอนการติดตั้งสำเร็จ');
   await expect(page.getByText('PROTOTYPE · MOCK DATA')).toHaveCount(0);
   await expect(page.getByText('RUN-2026-0118')).toHaveCount(0);
 
