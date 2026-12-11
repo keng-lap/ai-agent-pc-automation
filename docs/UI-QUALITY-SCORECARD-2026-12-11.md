@@ -22,6 +22,19 @@
 - Validation and fresh screenshot capture for this follow-up HEAD: **PENDING**. Do not reuse the 120-image artifact from the earlier `b4c2384` review as evidence for this new implementation.
 - The 90.5/100 score below remains the provisional score for the earlier reviewed implementation/evidence only. It is not a re-score of this follow-up HEAD.
 
+## Latest CI validation — 2026-12-11
+
+- Latest implementation commit: `cbb8afafee1d0cadeecd8839d9286043885e0ced`.
+- CI run: [48830146420](https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/48830146420) — **success**; Backend, Ruff, Frontend unit tests, Playwright E2E (78 passed), and Frontend Build all completed successfully.
+- Windows Real Install Frontend: [48830146404](https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/48830146404) — **success**.
+- CodeQL: [48830134859](https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/48830134859) — **success** for Python, Actions, and JavaScript/TypeScript.
+- Fresh screenshot/diagnostics artifact: [ui-review-screenshots — artifact 16546998641](https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/48830146420/artifacts/16546998641). GitHub Actions reported 122 files uploaded from this commit's test-results directory.
+- The Playwright visual-interaction diagnostics completed on desktop 1440x900 and mobile 390x844. The E2E suite also exercised 320px Job Monitor cases and reported 78 passing tests.
+- The latest artifact has been generated and attached to the run, but has **not yet received a complete human visual inspection against the full coverage matrix**. Do not treat successful capture as a visual re-score.
+- The build succeeds with existing bundle/style budget warnings: initial bundle 841.56 kB against a 500 kB budget; Setup List component styles 4.73 kB against 4 kB; app.css 7.97 kB against 4 kB. These are non-blocking warnings, not test failures, and should be tracked separately for performance/style-budget remediation.
+- The 90.5/100 score remains the provisional score for the earlier `b4c2384` review only. The latest commit has **not been re-scored**. Independent evaluator, real assistive-technology validation, and complete evidence-matrix review remain NOT VERIFIED.
+- **Quality Gate decision remains NOT VERIFIED — NOT PASS.** No threshold or evidence requirement has been waived.
+
 ## Evidence inventory
 
 The artifact contains 120 PNGs. Evidence includes:
