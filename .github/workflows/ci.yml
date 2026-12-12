@@ -56,7 +56,11 @@ jobs:
           CI: true
           LOCAL_AGENT_TOKEN: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: npm run test:e2e
-      - name: Upload UI review screenshots
+      - name: Generate Playwright UI quality evidence report
+        if: always()
+        working-directory: src/frontend
+        run: npm run report:ui-quality
+      - name: Upload UI review screenshots and scorecard
         if: always()
         uses: actions/upload-artifact@v4
         with:
