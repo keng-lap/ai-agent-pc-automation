@@ -107,7 +107,7 @@ This is an initial source-backed inventory, not a complete audit of every platfo
 - Core workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
   - Ubuntu backend job: Python 3.12, install `src/backend[dev]`, run `pytest ../../tests/backend`, Ruff.
   - Ubuntu frontend job: Node 24, `npm ci`, frontend unit tests, Playwright Chromium E2E, UI evidence report, frontend build.
-- Windows-specific workflows are documented in `AGENTS.md`; exact path filters and commands must be read from each workflow before deciding applicability.
+- Windows-specific workflows are documented in [`AGENTS.md`](../AGENTS.md); exact path filters and commands must be read from each workflow before deciding applicability.
 - The current core CI workflow does not itself establish macOS or Linux desktop packaging or native Agent acceptance.
 - Local tests were not run for this documentation-only discovery task. GitHub Actions run `48999861018` (initial PR head `6706572151072d851d0de53b4b290ebcc196425c`) completed successfully for both backend and frontend jobs. Any subsequent commit must be verified again against its own HEAD SHA.
 
