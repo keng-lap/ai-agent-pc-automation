@@ -74,7 +74,17 @@ const failedCategories = results.filter((item) => item.status === 'FAIL').length
 const allVerified = results.every((item) => item.status === 'PASS');
 const gate = failedCategories > 0 || counts.failed > 0 ? 'FAIL' : allVerified ? 'AUTOMATED EVIDENCE COMPLETE — HUMAN REVIEW STILL REQUIRED' : 'NOT VERIFIED';
 
-const sha = process.env.GITHUB_SHA ?? process.env.GIT_COMMIT_SHA ?? 'NOT PROVIDED';
+let githubEvent = {};
+if (process.env.GITHUB_EVENT_PATH) {
+  try {
+    githubEvent = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  } catch (error) {
+    console.warn(`GitHub event payload unavailable; source commit falls back to checked-out SHA: ${error.message}`);
+  }
+}
+const checkedOutSha = process.env.GITHUB_SHA ?? process.env.GIT_COMMIT_SHA ?? 'NOT PROVIDED';
+const sourceSha = githubEvent.pull_request?.head?.sha ?? githubEvent.workflow_run?.head_sha ?? checkedOutSha;
+const pullRequestNumber = githubEvent.pull_request?.number ?? null;
 const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
   ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
   : 'Not available outside GitHub Actions';
@@ -128,7 +138,9 @@ await writeFile(`${outputDirectory}/ui-quality-scorecard.md`, markdown, 'utf8');
 await writeFile(`${outputDirectory}/ui-quality-scorecard.json`, JSON.stringify({
   schemaVersion: 1,
   rubric: 'UI Quality Gate v1.0',
-  commit: sha,
+  sourceCommit: sourceSha,
+  checkedOutCommit: checkedOutSha,
+  pullRequestNumber,
   runUrl,
   generatedAt: new Date().toISOString(),
   playwright: counts,
