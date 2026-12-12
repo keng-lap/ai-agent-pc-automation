@@ -1,6 +1,6 @@
 # AWF-P0-002 — OS-Specific Dependency and Assumption Inventory
 
-**Status:** Discovery in progress — source inspection only  
+**Status:** Discovery in progress — source and workflow inspection  
 **Baseline:** `main` at `944d50e9be60e399ccaa638ef225678cb0990518`  
 **Task:** [#269 — Inventory Windows-specific dependencies and OS assumptions](https://github.com/keng-lap/ai-agent-pc-automation/issues/269)  
 **Architecture prerequisite:** [#268 / PR #274](https://github.com/keng-lap/ai-agent-pc-automation/pull/274)  
@@ -61,21 +61,34 @@ The current product is Windows-first, not yet a complete cross-platform applicat
 
 **Important:** “No reviewed equivalent established” means this discovery did not verify an equivalent implementation. It is not a claim that the operating system lacks such a capability.
 
-## 5. Tests and CI evidence to map
+## 5. Tests and CI evidence
 
-Source search identified platform-specific tests and Windows workflow files. Their exact path filters, commands and job outcomes must be inspected before final acceptance.
+### Core CI
+[`.github/workflows/ci.yml`](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/.github/workflows/ci.yml) runs backend and frontend jobs on `ubuntu-latest` with Python 3.12 and Node 24. It runs backend pytest/Ruff, frontend unit tests, Playwright Chromium desktop/mobile E2E, UI evidence generation, and frontend build. This proves the Linux-hosted CI path for the selected tests; it does not prove Linux desktop packaging or native Linux process/security adapters.
 
-- [test_platform_storage.py](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/tests/backend/test_platform_storage.py) — Linux adapter tests and Windows native ACL integration tests are guarded by platform-specific skip conditions.
+### Windows native workflows
+All five inspected Windows workflows use `windows-latest`. Their PR path filters are selective; the corresponding workflow is expected only when a changed path matches its filter (or the workflow file itself where listed).
+
+| Workflow | Runner / trigger | Native evidence and commands |
+|---|---|---|
+| [windows-authenticator.yml](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/.github/workflows/windows-authenticator.yml) | `windows-latest`; PR path filters include authenticator, runtime privilege, Windows secret storage, auth/TOTP APIs/tests, software catalog and pyproject | Python 3.12; installs `src/backend[dev]`; parses the OAuth PowerShell setup script; runs `test_authenticator.py`, `test_step_up.py`, `test_totp.py`, `test_runtime_privilege.py`, and `test_software_catalog_windows.py`. |
+| [windows-installer-integrity.yml](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/.github/workflows/windows-installer-integrity.yml) | `windows-latest`; PR path filters include software catalog/discovery/staging/evidence/approval/install API, runtime diagnostics, P6-609-C acceptance scripts and pyproject | Python 3.12; creates a venv; installs `src/backend[dev]`; runs `scripts/acceptance/P6-609-C/verify_installer_integrity.ps1`. Workflow description explicitly says manifest hash and Authenticode integrity without installing. |
+| [windows-process-containment.yml](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/.github/workflows/windows-process-containment.yml) | `windows-latest`; broad PR path filters include storage, Job Store, process containment, diagnostics publisher, approvals, software worker and related tests | Python 3.12; installs backend dev dependencies; Ruff F checks; native authenticator/DPAPI tests; PowerShell acceptance-script validation; runs the listed lifecycle, storage, containment, WinGet, approval, install, diagnostics and worker pytest modules. |
+| [windows-real-install-frontend.yml](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/.github/workflows/windows-real-install-frontend.yml) | `windows-latest`; PR path filters limited to real-install frontend components/tests and workflow | Node 24; `npm ci`, frontend unit tests and `npm run build`. This is Windows frontend verification, not Windows backend installer acceptance. |
+| [windows-winget-adapter.yml](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/.github/workflows/windows-winget-adapter.yml) | `windows-latest`; PR path filters include WinGet adapter, approval, execution, tests and pyproject | Python 3.12; installs backend dev dependencies; runs `test_winget_adapter.py` and `test_winget_execution.py`. |
+
+### Relevant test modules found
+- [test_platform_storage.py](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/tests/backend/test_platform_storage.py) — Linux adapter tests and Windows native ACL integration tests use platform-specific skip conditions.
 - [test_windows_secret_storage.py](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/tests/backend/test_windows_secret_storage.py) — Windows secret-storage native tests.
 - [test_process_containment.py](https://github.com/keng-lap/ai-agent-pc-automation/blob/944d50e9be60e399ccaa638ef225678cb0990518/tests/backend/test_process_containment.py) — Windows Job Object behavior and non-Windows rejection.
-- Windows-specific workflows discovered:
-  - `.github/workflows/windows-authenticator.yml`
-  - `.github/workflows/windows-installer-integrity.yml`
-  - `.github/workflows/windows-process-containment.yml`
-  - `.github/workflows/windows-real-install-frontend.yml`
-  - `.github/workflows/windows-winget-adapter.yml`
-- Main cross-platform Core CI is `.github/workflows/ci.yml`. A green Linux-hosted CI job does not substitute for Windows native tests.
-- No dedicated macOS CI workflow was found in the workflow directory listing inspected for this inventory. Confirm path filters and branch/event coverage before treating this as final.
+- Additional workflow-listed test modules cover authenticator/DPAPI, runtime privilege, WinGet adapter/execution, install integrity, durable Job Store and worker lifecycle.
+
+### CI coverage conclusion
+- Linux-hosted Core CI exists and exercises the current backend/frontend test suites.
+- Windows-native workflows exist for selected sensitive components and run on Windows runners.
+- No macOS CI workflow was present in the inspected `.github/workflows/` directory listing.
+- No dedicated macOS native acceptance path was identified. A future macOS release cannot be considered verified until native runner coverage and target-device acceptance are defined.
+- Workflow path filters matter: a passing Core CI run does not replace a Windows-specific workflow that should have triggered for changed Windows adapter paths. Conversely, documentation-only changes should not be described as having run all Windows-specific workflows.
 
 ## 6. Legacy assumptions and decision conflicts
 
@@ -107,7 +120,7 @@ Source search identified platform-specific tests and Windows workflow files. The
 ## 9. Next work
 
 1. Complete P0-001 review and accept the architecture map; PR #274 CI is green on its current HEAD but remains Draft/unmerged.
-2. Inspect the full Windows workflow YAML files, test coverage, packaging scripts and any remaining native imports/paths.
+2. Finish inspection of remaining native imports/paths and packaging scripts; Windows workflow path filters and test commands have been inspected.
 3. Reconcile the stale Publisher Trust wording in a separately scoped documentation task, respecting the Product Owner's explicit no-Publisher-Verification decision.
 4. Complete the source-linked inventory and review it against the secure-development standard.
 5. Use the verified inventory as input to P0-005 target architecture ADRs; do not begin portability refactors from assumptions.
