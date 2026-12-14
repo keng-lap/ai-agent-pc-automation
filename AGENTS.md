@@ -190,3 +190,30 @@ The Product Owner explicitly decided that software installation must **not perfo
 - Preserve HTTPS source/redirect restrictions, exact package/version binding, TOTP approval, fail-closed behavior, and all other existing execution controls.
 
 This decision supersedes earlier requirements that mandated Publisher Trust, publisher-source corroboration, or manifest-Publisher-to-signer identity matching for this install path. Do not reintroduce those checks without a new explicit Product Owner decision. See `docs/P6-609-PUBLISHER-VERIFICATION-DECISION.md`.
+
+## 7. AI-to-AI task handoff (mandatory for every Agile card)
+
+Every task card must be independently actionable by a different AI agent or human contributor who has no access to the prior conversation. Never make task correctness depend on chat history, an agent's private memory, or undocumented verbal context.
+
+Before a card is marked Ready, ensure it includes:
+1. **Context / Why:** product and technical background, user problem, and relevant approved decisions.
+2. **Objective:** one clear, verifiable outcome.
+3. **Scope:** in-scope modules/files and explicit out-of-scope boundaries.
+4. **Dependencies:** prerequisite cards, decisions, APIs, and required ordering.
+5. **Acceptance criteria:** observable, testable conditions, including relevant negative/security cases.
+6. **Test plan:** exact commands or workflow names, fixtures/environment assumptions, and expected results.
+7. **Handoff state:** completed work, current branch/commit/PR, changed files, evidence, and precise remaining work.
+8. **Known issues / risks:** blockers, unresolved questions, compatibility concerns, and cautions.
+9. **Decision record:** links to the authoritative ADR/spec/issue and any Product Owner decisions that constrain implementation.
+
+### Agent pickup and handoff protocol
+
+- On pickup, the receiving agent reads the card, linked source-of-truth documents, latest handoff notes, and current repository/branch/PR state before editing.
+- The receiving agent posts or records a pickup note identifying the intended scope, current HEAD, dependencies, and files it expects to change.
+- Check for an active owner or overlapping work before editing. Do not concurrently modify the same files or duplicate an in-progress card; coordinate ownership or split the scope explicitly.
+- On pause, reassignment, or completion, update the card with the exact current state: branch, HEAD SHA, PR, changed files, checks and their PASS/FAIL/PENDING/NOT VERIFIED status, evidence links, decisions, blockers, and next concrete action.
+- A reviewer/next agent must be able to continue from the recorded handoff without asking the previous agent to reconstruct context.
+- Never claim a task is Ready or Done when required context, acceptance criteria, or verification evidence is missing. Mark it BLOCKED or NOT VERIFIED and state what is needed.
+- Preserve Product Owner approval boundaries. A handoff does not transfer authority to merge, enable real machine-changing capabilities, or alter approved security decisions.
+
+Use `docs/templates/AI-TASK-HANDOFF-TEMPLATE.md` when creating or refining Agile cards. This requirement applies to platform, workflow, UI, backend, testing, documentation, release, and maintenance work.
