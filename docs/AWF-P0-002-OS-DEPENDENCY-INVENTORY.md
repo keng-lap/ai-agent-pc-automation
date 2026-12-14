@@ -1,6 +1,6 @@
 # AWF-P0-002 — OS-Specific Dependency and Assumption Inventory
 
-**Status:** Discovery in progress — source and workflow inspection  
+**Status:** Discovery inventory completed; architecture prerequisite accepted via merged PR #274.  
 **Baseline:** `main` at `944d50e9be60e399ccaa638ef225678cb0990518`  
 **Task:** [#269 — Inventory Windows-specific dependencies and OS assumptions](https://github.com/keng-lap/ai-agent-pc-automation/issues/269)  
 **Architecture prerequisite:** [#268 / PR #274](https://github.com/keng-lap/ai-agent-pc-automation/pull/274)  
@@ -119,18 +119,16 @@ All five inspected Windows workflows use `windows-latest`. Their PR path filters
 
 ## 9. Next work
 
-1. Complete P0-001 review and accept the architecture map; PR #274 CI is green on its current HEAD but remains Draft/unmerged.
-2. Finish inspection of remaining native imports/paths and packaging scripts; Windows workflow path filters and test commands have been inspected.
-3. Reconcile the stale Publisher Trust wording in a separately scoped documentation task, respecting the Product Owner's explicit no-Publisher-Verification decision.
-4. Complete the source-linked inventory and review it against the secure-development standard.
-5. Use the verified inventory as input to P0-005 target architecture ADRs; do not begin portability refactors from assumptions.
+1. Architecture prerequisite P0-001 is accepted; PR #274 has been merged into `main`.
+2. Reconcile stale Publisher Trust wording in a separately scoped documentation task, respecting the Product Owner's explicit no-Publisher-Verification decision.
+3. Use this source-linked inventory together with the accepted architecture map and P0-005 ADRs to guide implementation; do not begin portability refactors from assumptions.
 
 ## 10. Handoff state
 
 - **Branch:** `docs/AWF-P0-002-os-dependency-inventory`
-- **Base:** `main` at `944d50e9be60e399ccaa638ef225678cb0990518`
+- **Original inspection baseline:** `main` at `944d50e9be60e399ccaa638ef225678cb0990518` (before PR #274 merge)
 - **Changed files:** This inventory document only.
 - **Completed:** Initial source-backed classification and cross-platform gap analysis.
 - **Verification:** Source inspection only; no local tests run and no runtime behavior changed.
-- **CI:** To be recorded against the PR HEAD after the documentation PR is opened.
-- **Remaining:** Finish workflow/test/packaging inspection, review P0-001 acceptance, revise findings as needed, then request review. Do not merge without explicit Product Owner approval.
+- **CI:** PR #275 original HEAD `f9a017b0aa8decdfd8a82c7ed9d168f4390c22a8` passed CI (run #2666); documentation follow-up must be rechecked after commit.
+- **Remaining:** No runtime implementation is authorized by this inventory. Use the documented gaps as inputs to the approved phased backlog. This document records discovery evidence only.
