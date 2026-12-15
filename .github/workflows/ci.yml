@@ -28,11 +28,6 @@ jobs:
           FRONTEND_PORT: "4200"
           LOCAL_AGENT_TOKEN: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: python -m pytest ../../tests/backend
-      - name: Diagnose Ruff import sorting
-        working-directory: src/backend
-        run: |
-          ruff --version
-          ruff check --diff agent_backend/platform_ports.py || true
       - name: Run Ruff
         working-directory: src/backend
         run: ruff check agent_backend ../../tests/backend
