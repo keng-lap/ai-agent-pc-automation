@@ -18,6 +18,7 @@ from agent_backend.workflow_contract import (
     WorkflowRunState,
     append_run_event,
     create_run_snapshot,
+    ensure_owner_access,
     transition_node_run,
     transition_workflow_run,
 )
@@ -157,6 +158,23 @@ def test_workflow_run_transitions_require_valid_edges_and_optimistic_version():
         transition_workflow_run(unknown, WorkflowRunState.RUNNING, expected_version=3)
 
 
+def test_node_run_rejects_reused_workflow_or_job_identity():
+    shared_id = uuid4().hex
+    with pytest.raises(ValidationError):
+        NodeRunRecord(
+            node_run_id=shared_id,
+            workflow_run_id=shared_id,
+            node_id="node-1",
+        )
+    with pytest.raises(ValidationError):
+        NodeRunRecord(
+            node_run_id=uuid4().hex,
+            workflow_run_id=shared_id,
+            node_id="node-1",
+            correlated_job_id=shared_id,
+        )
+
+
 def test_node_run_transitions_are_independent_and_version_checked():
     item = NodeRunRecord(
         node_run_id=uuid4().hex,
@@ -169,6 +187,13 @@ def test_node_run_transitions_are_independent_and_version_checked():
     assert done.state == NodeRunState.SUCCEEDED
     with pytest.raises(WorkflowContractError):
         transition_node_run(done, NodeRunState.RUNNING, expected_version=3)
+
+
+def test_owner_scope_hides_resources_owned_by_another_principal():
+    ensure_owner_access("owner-1", "owner-1")
+    from agent_backend.workflow_contract import WorkflowNotFoundError
+    with pytest.raises(WorkflowNotFoundError):
+        ensure_owner_access("owner-1", "owner-2")
 
 
 def test_events_require_contiguous_order_same_run_and_unique_ids():
