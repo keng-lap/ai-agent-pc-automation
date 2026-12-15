@@ -1,12 +1,12 @@
 # AWF-P0-005 — Target Cross-Platform Architecture and ADRs
 
-**Status:** Draft for Product Owner / architecture review — not approved for implementation  
-**Baseline source:** `main` at `944d50e9be60e399ccaa638ef225678cb0990518`  
+**Status:** Product Owner architecture decisions recorded. ADR-001–005 and ADR-007 are ACCEPTED; ADR-006 is DEFERRED pending a focused proof-of-concept. This records architecture direction only and does not authorize runtime implementation.  
+**Baseline source:** `main` at `944d50e9be60e399ccaa638ef225678cb0990518`; P0-003 discovery merged as `235737f9317964aa3e6881bf8df2c3532f21384d`.  
 **Related discovery:** #268 / PR #274 (P0-001), #269 / PR #275 (P0-002), #270 / PR #276 (P0-003), #271 / PR #277 (P0-004)  
 **Parent issues:** #258, #259, #260, #272  
 **Scope:** Architecture and decision records only. No runtime, packaging, OS adapter, CI or security behavior changes.
 
-## 1. Executive decision proposal
+## 1. Executive architecture direction
 
 Build AI Workforce as a **local-first, installable desktop product with a shared OS-neutral product core and explicit native platform adapters**.
 
@@ -16,7 +16,7 @@ Use a modular monolith for the initial cross-platform product rather than splitt
 
 The existing Angular frontend and FastAPI backend remain the migration starting point. Existing Windows PC Automation is retained as a Windows capability provider behind stable contracts, not rewritten as generic workflow logic.
 
-**Important:** This is a proposal for review. It does not claim that macOS/Linux installers or native automation currently work. Architecture review and Product Owner approval are required before implementation.
+**Decision boundary:** The Product Owner has accepted the architecture decisions recorded below. This does not claim that macOS/Linux installers or native automation currently work, and it does not authorize implementation. Implementation still requires separately scoped cards, acceptance criteria and explicit authorization.
 
 ## 2. Current-state evidence and constraints
 
@@ -32,7 +32,7 @@ The inspected source baseline is Windows-first:
 - Generic Background Jobs and Bundle Execution exist and must remain distinct from future Workflow Runs.
 - Current CI is Ubuntu-based for general backend/frontend checks, with path-filtered Windows workflows. No macOS CI workflow was found in the inspected workflow tree.
 
-Source evidence is detailed in the P0-001 and P0-002 discovery documents and P0-003/P0-004 contracts/baseline. Those PRs remain independent review artifacts; their content must be reconciled during final architecture acceptance.
+Source evidence is detailed in the P0-001, P0-002, P0-003 and P0-004 discovery artifacts. P0-001 (#274), P0-002 (#275) and P0-003 (#276) are merged. P0-004 (#277) remains a separate draft PR; its regression/CI findings are referenced as supporting evidence but are not represented as merged.
 
 ## 3. Target architecture
 
@@ -194,7 +194,7 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Extract ports and module contracts first; do not split deployments as part of the first OS port.
 
-**Status:** Proposed; requires review.
+**Status:** ACCEPTED by Product Owner.
 
 ### ADR-002 — OS-neutral core with native adapter ports
 **Decision proposal:** Core workflow, policy, approval and job semantics must not import OS APIs. Native behavior is provided through explicit, versioned ports and per-OS providers.
@@ -207,7 +207,7 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Extract current Windows secret, privilege, process, storage and WinGet behavior behind ports without changing behavior. Add adapters incrementally.
 
-**Status:** Proposed; requires review.
+**Status:** ACCEPTED by Product Owner.
 
 ### ADR-003 — Capability discovery is separate from authorization
 **Decision proposal:** Runtime capability discovery reports support/readiness only. Policy and exact-action approval independently authorize every side effect.
@@ -220,7 +220,7 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Add a typed capability catalog and map existing Windows features; no machine changes during discovery.
 
-**Status:** Proposed; requires review.
+**Status:** ACCEPTED by Product Owner.
 
 ### ADR-004 — Workflow contracts are OS-neutral and distinct from Jobs
 **Decision proposal:** Define Workflow Definition, Workflow Run and Node Run separately from Background Job and Bundle Execution. Workflow nodes invoke registered capabilities through typed contracts.
@@ -233,7 +233,7 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Complete API/data contract and schema versioning before implementing production execution.
 
-**Status:** Proposed; requires review.
+**Status:** ACCEPTED by Product Owner.
 
 ### ADR-005 — Native security adapters fail closed
 **Decision proposal:** Each OS must implement and pass an explicit security contract for state storage, secret protection, process containment and privilege inspection before a capability is marked available.
@@ -246,7 +246,7 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Keep existing Windows providers; validate Linux provider; design and review macOS secure storage/secret protection before enabling authentication or durable operational stores there.
 
-**Status:** Proposed; requires platform security review before implementation.
+**Status:** ACCEPTED by Product Owner as a security architecture invariant. Native platform implementations still require platform-specific review and tests before enablement.
 
 ### ADR-006 — Packaging and desktop host are separate decisions
 **Decision proposal:** Establish a packaging boundary now, but defer the concrete desktop host (for example, native webview shell versus packaged browser/local service) until a focused comparison validates lifecycle, signing, updates, accessibility, platform support, bundle size, maintenance and security.
@@ -259,7 +259,7 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Define a host-neutral lifecycle interface and per-OS packaging pipeline requirements. Compare candidates in a separate task with a working proof-of-concept and security review.
 
-**Status:** Deliberately deferred; decision owner is Product Owner.
+**Status:** DEFERRED by Product Owner. Select the desktop host and packaging approach only after a focused, evidence-based proof-of-concept and security/lifecycle comparison.
 
 ### ADR-007 — Local operational data with explicit data classes
 **Decision proposal:** Keep operational Job/Workflow data local and owner-scoped. Treat Chat history, AI provider data, secrets, audit records and operational logs as separate data classes with separate retention and access rules.
@@ -272,13 +272,13 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 **Migration:** Reuse the secure SQLite storage seam where appropriate, but define each domain schema and retention policy separately.
 
-**Status:** Proposed; requires Product Owner decision on chat persistence and retention.
+**Status:** ACCEPTED for separating operational data classes and defining explicit owner-scoped retention/access rules. Chat persistence and retention remain a separate unresolved Product Owner decision; this ADR does not authorize durable Chat history.
 
 ## 8. Migration sequence
 
 | Stage | Work | Exit condition |
 |---|---|---|
-| 0 — Architecture acceptance | Review this proposal and reconcile P0-001/P0-002/P0-003/P0-004 findings | Product Owner and architecture reviewers accept ADRs or record explicit changes |
+| 0 — Architecture acceptance | Record accepted/deferred ADR decisions and reconcile discovery evidence | ADR-001–005 and ADR-007 accepted; ADR-006 deferred; P0-001/002/003 merged; P0-004 remains a separate draft evidence artifact |
 | 1 — Contract foundation | Define platform ports, capability schema, Workflow Definition/Run/Node Run contracts and ownership boundaries | Contract tests and versioning policy exist; no runtime side effects |
 | 2 — Windows compatibility adapter | Move current Windows behavior behind ports without weakening behavior | Existing Windows regression suites pass on native Windows CI |
 | 3 — Linux foundation | Native state/secret/process/packaging implementations and Linux CI | Each enabled capability has native tests and a reproducible installer |
@@ -288,16 +288,16 @@ AI-generated workflows are drafts. They must pass backend schema, graph, capabil
 
 The order of Linux/macOS delivery should be set by product prioritization after platform proof-of-concepts. This document does not promise feature parity on the same date. The product may show a capability matrix and ship OS-specific subsets, but must never label an unimplemented capability as supported.
 
-## 9. Open decisions requiring Product Owner input
+## 9. Open decisions and explicit deferrals
 
-1. Desktop host candidate and installer UX: which alternatives should be prototyped and compared before selection?
-2. Initial platform release order after Windows: Linux first, macOS first, or parallel foundations?
-3. Cross-device workflow sharing: is the initial sharing scope local export/import only, or should organization/cloud sharing be planned as a later separately authorized capability? Current architecture assumes no cloud service in the initial milestone.
-4. Chat persistence and retention: should Chat remain ephemeral, or should durable conversation history be added under a separate data policy?
-5. Which initial non-Windows capabilities are commercially required at launch: workflow design/run/monitor, app installation, system diagnostics, notifications, or all?
-6. What support and update channel model is required for the first commercial release?
+1. **Desktop host and installer UX — DEFERRED (ADR-006):** compare viable candidates in a focused proof-of-concept covering lifecycle, signing, updates, accessibility, security, platform support and maintenance before selection.
+2. **Initial non-Windows release order — OPEN:** prioritize Linux, macOS or parallel foundations after platform proof-of-concepts and product validation.
+3. **Organization workflow sharing — PRODUCT DIRECTION ACCEPTED:** organization-level sharing is the intended product scope. The initial architecture remains local-first with no cloud control plane; service, identity, synchronization and hosting design require a separately scoped decision before implementation.
+4. **Chat persistence and retention — OPEN:** decide separately whether Chat remains ephemeral or gains durable history, with explicit owner binding, retention, deletion and provider-data policy.
+5. **Commercial launch capability set — OPEN:** prioritize non-Windows workflow design/run/monitor, software installation, diagnostics and notifications based on customer validation.
+6. **Support and update channels — OPEN:** define release channels, update cadence, support and recovery commitments before commercial release.
 
-No implementation should infer answers to these decisions.
+No implementation should infer answers to these open items. The accepted architecture decisions above remain in force while these delivery choices are evaluated.
 
 ## 10. Acceptance checklist
 
@@ -308,9 +308,10 @@ No implementation should infer answers to these decisions.
 - [x] Capability discovery separated from authorization.
 - [x] Security, secret, update, packaging and install boundaries documented.
 - [x] ADRs include rationale, rejected alternatives, trade-offs and migration notes.
-- [ ] Product Owner / architecture review completed.
-- [ ] P0-001/P0-002/P0-003/P0-004 evidence reconciled and accepted.
-- [ ] Open decisions resolved or explicitly deferred with owners.
+- [x] Product Owner architecture decisions recorded: ADR-001–005 and ADR-007 accepted; ADR-006 deferred.
+- [x] P0-001 (#274), P0-002 (#275) and P0-003 (#276) discovery evidence merged and reconciled.
+- [x] P0-004 (#277) identified as a separate draft evidence artifact; no claim that it is merged.
+- [x] Remaining delivery decisions are explicitly listed as open or deferred with an owner/next action.
 - [ ] Implementation authorization granted in a separate task.
 
 ## 11. AI-to-AI handoff
@@ -319,23 +320,24 @@ No implementation should infer answers to these decisions.
 Review and finalize the target cross-platform architecture without implementing runtime changes.
 
 ### Inspected evidence
-- Main source baseline: `944d50e9be60e399ccaa638ef225678cb0990518`.
+- Main source baseline at initial discovery: `944d50e9be60e399ccaa638ef225678cb0990518`.
+- P0-003 merged commit: `235737f9317964aa3e6881bf8df2c3532f21384d`.
 - P0-001 repository architecture map on branch `docs/AWF-P0-001-architecture-map`.
 - P0-002 OS dependency inventory on branch `docs/AWF-P0-002-os-dependency-inventory`.
-- P0-003 Chat/Workflow/Monitor contracts on branch `docs/AWF-P0-003-chat-workflow-monitor-contracts`.
+- P0-003 Chat/Workflow/Monitor contracts: PR #276 merged; branch `docs/AWF-P0-003-chat-workflow-monitor-contracts`.
 - P0-004 Regression/CI baseline on branch `docs/AWF-P0-004-regression-ci-baseline`.
 - Existing background-job architecture and Workflow Builder prototype notes.
 - Source modules: `config.py`, `main.py`, `platform_storage.py`, `authenticator.py`, `runtime_privilege.py`, WinGet adapter and related tests/workflows.
 
 ### Next-agent pickup checklist
-1. Read all referenced discovery PRs and verify their current head SHAs and CI; do not assume they are merged.
-2. Review each ADR against actual source and security constraints. Mark every decision accepted, revised or deferred; do not silently convert a proposal into an approved product decision.
+1. Treat ADR-001–005 and ADR-007 as accepted architecture direction; ADR-006 remains deferred pending focused POC.
+2. Keep P0-004 PR #277's draft/merge state distinct from the already merged P0-001/P0-002/P0-003 evidence.
 3. Validate the capability schema against concrete Windows, Linux and macOS examples, including unsupported/unknown states.
 4. Validate Workflow Definition/Run/Node Run/Background Job/Bundle identity and correlation boundaries.
 5. Run architecture/security review before implementation. Identify exact files and migration steps for the first adapter extraction.
 6. Create separate implementation cards for platform ports, native secure storage, process supervision, packaging/desktop host proof-of-concept, per-OS CI, and Workflow Runtime contracts.
 7. Preserve the Product Owner's explicit decisions: no Publisher Verification check; no TOTP for toggling per-program real-install setting; real approved installs must execute; AI-generated workflows never self-approve or self-execute.
-8. Do not merge or enable runtime capabilities without explicit Product Owner approval.
+8. Do not treat architecture acceptance as implementation authorization; do not merge implementation work or enable runtime capabilities without explicit Product Owner approval.
 
 ### Scope boundary
 Documentation only. No source code, dependencies, CI, packaging, installers, network exposure, permissions, secrets, job schemas, workflow execution or machine-changing behavior is changed.
