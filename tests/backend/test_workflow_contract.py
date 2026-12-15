@@ -92,16 +92,17 @@ def test_definition_rejects_duplicate_nodes_dangling_edges_and_cycles():
             edge_id="dangling", source_node_id="missing", source_port_id="out",
             target_node_id="finish", target_port_id="in",
         ),))
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="acyclic"):
         definition(
             nodes=(
                 start,
-                node("condition", NodeType.CONDITION, (("input", "in"), ("output", "true"), ("output", "false"))),
                 finish,
+                node("left", NodeType.CAPABILITY, (("input", "in"), ("output", "out"))),
+                node("right", NodeType.CAPABILITY, (("input", "in"), ("output", "out"))),
             ),
             edges=(
-                WorkflowEdge(edge_id="a", source_node_id="start", source_port_id="out", target_node_id="condition", target_port_id="in"),
-                WorkflowEdge(edge_id="b", source_node_id="condition", source_port_id="true", target_node_id="start", target_port_id="out"),
+                WorkflowEdge(edge_id="a", source_node_id="left", source_port_id="out", target_node_id="right", target_port_id="in"),
+                WorkflowEdge(edge_id="b", source_node_id="right", source_port_id="out", target_node_id="left", target_port_id="in"),
             ),
         )
 
