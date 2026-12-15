@@ -221,6 +221,14 @@ class NodeRunRecord(BaseModel):
     version: int = Field(default=0, ge=0)
     correlated_job_id: str | None = Field(default=None, max_length=128)
 
+    @model_validator(mode="after")
+    def validate_distinct_identity(self) -> NodeRunRecord:
+        if self.node_run_id == self.workflow_run_id:
+            raise ValueError("Node Run ID must differ from Workflow Run ID")
+        if self.correlated_job_id in {self.node_run_id, self.workflow_run_id}:
+            raise ValueError("Node Run, Workflow Run and Job IDs must be distinct")
+        return self
+
 
 def ensure_owner_access(resource_owner_id: str, requester_owner_id: str) -> None:
     """Hide cross-owner resources as not-found; do not disclose their existence."""
