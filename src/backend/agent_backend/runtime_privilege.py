@@ -92,6 +92,26 @@ def is_current_process_elevated() -> bool:
             )
 
 
+class WindowsPrivilegeInspector:
+    """Expose the existing effective-token check through the platform port.
+
+    This adapter reports observation only. It never requests or performs
+    elevation; the backend process is required to remain non-elevated.
+    """
+
+    def current_privilege(self) -> str:
+        if os.name != "nt":
+            raise BackendPrivilegeError(
+                "Windows privilege inspection is unavailable on this platform."
+            )
+        return "ELEVATED" if is_current_process_elevated() else "NOT_ELEVATED"
+
+    @staticmethod
+    def can_request_elevation() -> bool:
+        """The backend has no supported elevation-request path."""
+        return False
+
+
 def enforce_backend_not_elevated() -> None:
     """Fail startup if the Backend / in-process Agent has an elevated token."""
     if is_current_process_elevated():
