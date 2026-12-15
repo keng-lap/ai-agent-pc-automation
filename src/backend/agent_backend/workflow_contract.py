@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal
@@ -221,6 +220,12 @@ class NodeRunRecord(BaseModel):
     state: NodeRunState = NodeRunState.PENDING
     version: int = Field(default=0, ge=0)
     correlated_job_id: str | None = Field(default=None, max_length=128)
+
+
+def ensure_owner_access(resource_owner_id: str, requester_owner_id: str) -> None:
+    """Hide cross-owner resources as not-found; do not disclose their existence."""
+    if resource_owner_id != requester_owner_id:
+        raise WorkflowNotFoundError("workflow resource not found")
 
 
 class WorkflowRunEvent(BaseModel):
