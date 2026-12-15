@@ -76,7 +76,13 @@ class SecretProtector(Protocol):
 
 
 class ProcessSupervisor(Protocol):
-    def start(\n        self,\n        executable: str,\n        arguments: tuple[str, ...],\n        *,\n        working_directory: str | None = None,\n    ) -> str: ...
+    def start(
+        self,
+        executable: str,
+        arguments: tuple[str, ...],
+        *,
+        working_directory: str | None = None,
+    ) -> str: ...
     def terminate(self, process_id: str) -> None: ...
     def inspect(self, process_id: str) -> str: ...
 
