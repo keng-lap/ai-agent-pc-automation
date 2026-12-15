@@ -15,6 +15,8 @@ from agent_backend.workflow_contract import (
     WorkflowEdge,
     WorkflowPort,
     WorkflowRunEvent,
+    WorkflowRunSnapshot,
+    WorkflowNotFoundError,
     WorkflowRunState,
     append_run_event,
     create_run_snapshot,
@@ -112,12 +114,15 @@ def test_definition_rejects_multiple_incoming_edges_to_single_input():
         definition(
             nodes=(
                 node("start", NodeType.START, (("output", "out"),)),
-                node("start2", NodeType.START, (("output", "out"),)),
+                node("left", NodeType.CAPABILITY, (("input", "in"), ("output", "out"))),
+                node("right", NodeType.CAPABILITY, (("input", "in"), ("output", "out"))),
                 node("finish", NodeType.END, (("input", "in"),)),
             ),
             edges=(
-                WorkflowEdge(edge_id="a", source_node_id="start", source_port_id="out", target_node_id="finish", target_port_id="in"),
-                WorkflowEdge(edge_id="b", source_node_id="start2", source_port_id="out", target_node_id="finish", target_port_id="in"),
+                WorkflowEdge(edge_id="a", source_node_id="start", source_port_id="out", target_node_id="left", target_port_id="in"),
+                WorkflowEdge(edge_id="b", source_node_id="start", source_port_id="out", target_node_id="right", target_port_id="in"),
+                WorkflowEdge(edge_id="c", source_node_id="left", source_port_id="out", target_node_id="finish", target_port_id="in"),
+                WorkflowEdge(edge_id="d", source_node_id="right", source_port_id="out", target_node_id="finish", target_port_id="in"),
             ),
         )
 
@@ -137,7 +142,6 @@ def test_run_snapshot_has_its_own_identity_and_immutable_definition_digest():
 def test_run_and_node_ids_cannot_be_reused_as_each_other_or_job_or_bundle():
     run_id = uuid4().hex
     with pytest.raises(ValidationError):
-        from agent_backend.workflow_contract import WorkflowRunSnapshot
         WorkflowRunSnapshot(
             workflow_run_id=run_id, owner_id="owner-1", definition_id=uuid4().hex,
             definition_version=1, definition_digest="a" * 64,
@@ -192,7 +196,6 @@ def test_node_run_transitions_are_independent_and_version_checked():
 
 def test_owner_scope_hides_resources_owned_by_another_principal():
     ensure_owner_access("owner-1", "owner-1")
-    from agent_backend.workflow_contract import WorkflowNotFoundError
     with pytest.raises(WorkflowNotFoundError):
         ensure_owner_access("owner-1", "owner-2")
 
