@@ -3,8 +3,6 @@ from __future__ import annotations
 from typing import cast
 
 import pytest
-from pydantic import ValidationError
-
 from agent_backend.platform_ports import (
     CONTRACT_VERSION,
     CapabilityDiscovery,
@@ -14,6 +12,7 @@ from agent_backend.platform_ports import (
     CapabilityStatus,
     PlatformId,
 )
+from pydantic import ValidationError
 
 
 class FakeDiscovery:
