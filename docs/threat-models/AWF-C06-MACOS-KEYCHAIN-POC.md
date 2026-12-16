@@ -50,7 +50,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 | T-01 | Missing key causes silent key recreation or data loss | Explicit initialize(); protect/unprotect never provision | Missing-key test | Production lifecycle/rotation policy remains undecided |
 | T-02 | Ciphertext replayed under another purpose | Exact purpose is authenticated as AES-GCM AAD | Wrong-purpose test | Backend must supply trusted purpose constants if integrated |
 | T-03 | Ciphertext or tag modified | AES-GCM authentication failure | Tamper test | Depends on CryptoKit implementation |
-| T-04 | Locked Keychain triggers an unattended UI prompt | kSecUseAuthenticationUIFail; map permission failures; never unlock | Locked temporary Keychain test | Touch ID / real user-presence UX not tested |
+| T-04 | Locked Keychain triggers an unattended UI prompt | LAContext.interactionNotAllowed; map permission failures; never unlock | Locked temporary Keychain test | Touch ID / real user-presence UX not tested |
 | T-05 | Invalid key slot or purpose broadens lookup or AAD | Strict bounded validation before Keychain operation | Invalid slot/purpose tests | Callers still must use fixed internal purpose values |
 | T-06 | Key is copied into an ordinary file or environment variable | Key material is stored in Keychain; no fallback path exists | Source inspection and CI | Same-user process access depends on app identity/ACL design |
 | T-07 | Data-protection Keychain is used without required app entitlement | CI does not claim data-protection Keychain support; production signed-app entitlement work is a release blocker | First CI run returned errSecMissingEntitlement (-34018) | Requires signed app identity and authorized access-group entitlements |
@@ -61,7 +61,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 - Key material MUST NOT be written to ordinary files, environment variables, logs, or CI artifacts.
 - Key creation MUST be an explicit setup operation; protect/unprotect MUST NOT create, rotate, reset, unlock, or migrate keys.
 - A purpose mismatch or modified ciphertext MUST fail authentication.
-- Keychain queries MUST NOT display interactive authentication UI.
+- Keychain queries MUST NOT display interactive authentication UI. The provider uses LAContext.interactionNotAllowed rather than the deprecated kSecUseAuthenticationUIFail option.
 - Permission uncertainty MUST fail closed; it MUST NOT trigger plaintext or file fallback.
 - The POC MUST NOT be wired into production composition or existing Windows paths.
 - Process tests MUST use fixed executable paths and MUST NOT invoke a shell.
@@ -74,7 +74,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 - The permission test locks and unlocks only the temporary Keychain through the fixed /usr/bin/security executable. It does not create a biometric prompt or change the user's login Keychain.
 - The preferred production candidate remains the data-protection Keychain, which requires a correctly signed app identity and authorized access-group entitlements. A standalone CLI without those entitlements is not representative of the eventual signed app.
 - Use CryptoKit AES-GCM with purpose-bound AAD. This proves a cryptographic primitive and binding pattern, not a completed Python bridge.
-- Use kSecUseAuthenticationUIFail for unattended reads. Do not request Touch ID or user-presence on normal secret operations.
+- Use LAContext with interactionNotAllowed = true for unattended reads. Do not request Touch ID or user-presence on normal secret operations.
 - Do not adopt Secure Enclave for this symmetric data key. It requires a separate design.
 
 ## 8. Verification plan
