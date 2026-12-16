@@ -217,7 +217,7 @@ class WindowsProcessSupervisor:
             created = kernel32.CreateProcessW(
                 str(executable), mutable_command_line, None, None, True,
                 _CREATE_SUSPENDED | _CREATE_NO_WINDOW | _EXTENDED_STARTUPINFO_PRESENT, environment,
-                str(working_directory), ctypes.byref(startup_ex), ctypes.byref(process_info),
+                str(working_directory), ctypes.cast(ctypes.byref(startup_ex), ctypes.POINTER(_StartupInfo)), ctypes.byref(process_info),
             )
             if not created:
                 raise WindowsProcessSupervisorError(
