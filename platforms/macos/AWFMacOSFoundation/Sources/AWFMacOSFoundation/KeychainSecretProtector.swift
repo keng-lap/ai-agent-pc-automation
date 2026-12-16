@@ -68,7 +68,10 @@ public struct MacOSKeychainSecretProtector {
     private var readQuery: [String: Any] {
         var query = baseQuery
         query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        // Apple prohibits combining kSecReturnData with kSecMatchLimitAll
+        // for generic-password items; that invalid combination returns -50.
+        // Service + account uniquely identify this generic-password record.
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         return query
     }
 
