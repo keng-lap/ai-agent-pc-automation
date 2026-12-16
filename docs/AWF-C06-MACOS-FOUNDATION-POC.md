@@ -12,30 +12,33 @@ Prove a bounded native macOS foundation without requiring the Product Owner to p
 
 It is not wired into the Python/FastAPI backend, authenticator store, production composition, Windows behavior, or the existing PC automation paths. A green hosted runner means **CI Verified (native runner)** only. Physical-device acceptance remains **Not Tested / Pending**.
 
-## 2. Keychain candidate
+## 2. Keychain findings and candidate
 
-Selected: Apple's Security.framework SecItem API targeting the macOS data-protection Keychain from a logged-in user context.
+The preferred production candidate remains Apple's Security.framework SecItem API targeting the data-protection Keychain from a correctly signed app in a logged-in user context.
 
+The initial native CI attempt tried to use the data-protection Keychain directly from an unsigned command-line Swift test process. macOS rejected it with errSecMissingEntitlement (-34018). The failure is retained as platform evidence.
+
+For the bounded command-line POC only, the test harness now uses an isolated temporary file-based Keychain:
 - Store one random 256-bit master key as a generic-password item under a fixed service and validated internal key slot.
-- Use kSecAttrAccessibleWhenUnlockedThisDeviceOnly; do not synchronize the key to iCloud.
+- Use a per-item ACL that trusts the calling test process for the normal POC key.
+- Use a separate untrusted ACL fixture to prove access is denied without an authentication prompt.
 - Use CryptoKit AES-GCM with exact-purpose authenticated associated data.
-- Require explicit one-time provisioning. Protect/unprotect never create, reset, rotate, unlock, or migrate a key.
-- Disable authentication UI for unattended reads. Permission-required states fail closed.
-- No file, environment-variable, plaintext, or legacy-provider fallback.
+- Require explicit one-time provisioning. Protect/unprotect never create, reset, rotate, unlock, migrate, or fall back to plaintext/files/environment variables.
+- CI creates and deletes a disposable Keychain; it does not touch the runner's persistent login Keychain.
 
-Apple's current guidance recommends the SecItem API and generally prefers the data-protection Keychain. The data-protection Keychain is tied to a user login context and is unavailable to a launchd daemon. This matters to the future desktop-host decision: use a user-session host/agent if this provider is selected; do not move the backend into a root LaunchDaemon to obtain background execution.
+This is not the final production choice. Apple describes the file-based Keychain as legacy/on the path to deprecation and recommends the data-protection Keychain for most app contexts. The data-protection implementation uses access groups derived from code-signing entitlements and requires a signed app/provisioning strategy. The next production-focused decision must therefore be made against the actual app bundle identity, not inferred from this command-line POC.
 
 References:
 - [Apple Keychain Services](https://developer.apple.com/documentation/security/keychain-services)
 - [Apple TN3137 — On Mac keychain APIs and implementations](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
 - [Apple Keychain Access Control Lists](https://developer.apple.com/documentation/security/access-control-lists)
-- [Apple Service Management](https://developer.apple.com/documentation/servicemanagement)
+- [Apple kSecAttrAccess](https://developer.apple.com/documentation/security/ksecattraccess)
 
 ## 3. Permission behavior
 
-The normal provider query sets kSecUseAuthenticationUIFail. If a record requires user presence and the current operation cannot satisfy it without UI, the provider reports NEEDS_PERMISSION; it does not display an authentication prompt, unlock the keychain, or downgrade protection.
+The normal provider query sets kSecUseAuthenticationUIFail. The CI test creates a synthetic Keychain item with an ACL that trusts no application, then verifies the provider reports NEEDS_PERMISSION rather than prompting or bypassing the ACL.
 
-The CI test creates a synthetic Keychain item protected with .userPresence, then verifies the provider reports the permission state without interactive UI. This proves the no-prompt rejection path on the hosted runner; it does not prove Touch ID UX or a real locked desktop session.
+The file-based ACL test uses SecAccessCreate, which Apple marks deprecated. It is included only to exercise the legacy file-based Keychain path in the isolated CI harness. It is not a production API recommendation and does not prove Touch ID UX or real locked-session behavior.
 
 ## 4. Process and desktop lifecycle
 
@@ -68,13 +71,14 @@ Reference: [Notarizing macOS software before distribution](https://developer.app
 
 | Area | POC evidence | Status |
 |---|---|---|
-| Keychain read/write | Explicit key provision and read on macOS 26 arm64 | CI pending |
+| Keychain read/write | Explicit key provision/read in isolated file-based Keychain on macOS 26 arm64 | CI pending |
 | Purpose binding | AES-GCM round trip and wrong-purpose rejection | CI pending |
 | Tamper handling | Modified ciphertext rejected | CI pending |
-| Permission behavior | User-presence item denied without UI | CI pending |
+| Permission behavior | Untrusted ACL denied without UI | CI pending |
 | No implicit key creation | Missing key remains degraded after failed protect | CI pending |
 | Process lifecycle | Fixed child start/observe/terminate/wait | CI pending |
 | Release build | Swift package release build | CI pending |
+| Data-protection Keychain entitlement | Unsigned CLI rejected with errSecMissingEntitlement | Observed; production follow-up |
 | App bundle, Developer ID, notarization | Not part of POC | Not Tested |
 | Physical Mac / Touch ID / real locked session | No physical Mac available | Not Tested / Pending |
 
@@ -83,13 +87,13 @@ Reference: [Notarizing macOS software before distribution](https://developer.app
 - Hosted macOS CI provides repeatable native API execution without local Mac hardware; it is not equivalent to end-user hardware acceptance.
 - macOS runner minutes may consume GitHub Actions included compute or billed usage depending on repository visibility and plan.
 - Production direct distribution requires Apple Developer ID signing and a managed notarization credential workflow. This POC intentionally does not create or store those credentials.
-- Data-protection Keychain access is tied to the signed app's identity, entitlements and user context. The command-line Swift POC does not settle the final app-group/access-group configuration.
+- The command-line CI test does not settle the final signed app-group/access-group configuration.
 - Secure Enclave, Touch ID enrollment, biometric fallback, app update migration, uninstall retention and physical locked-session behavior remain outside this POC.
 
 ## 8. Production stop conditions
 
 Do not integrate this provider into production until:
-- a signed app/helper identity and entitlement strategy is selected;
+- a signed app/helper identity and entitlement strategy is selected and the data-protection Keychain is proven from that app;
 - Python-to-native bridging and packaging are demonstrated;
 - user-session lifecycle and permission UX are tested on a physical Mac;
 - key provisioning, recovery, rotation, upgrade and uninstall behavior are designed;
