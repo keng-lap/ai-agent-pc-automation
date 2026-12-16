@@ -276,9 +276,9 @@ class WindowsProcessSupervisor:
                 readers.append(reader)
 
             resumed_count = kernel32.ResumeThread(process_info.hThread)
-            if resumed_count == 0xFFFFFFFF:
+            if resumed_count != 1:
                 raise WindowsProcessSupervisorError(
-                    f"ResumeThread failed (Windows error {ctypes.get_last_error()})"
+                    "ResumeThread did not confirm exactly one suspended primary thread"
                 )
             resumed = True
             deadline = started + request.timeout_seconds
