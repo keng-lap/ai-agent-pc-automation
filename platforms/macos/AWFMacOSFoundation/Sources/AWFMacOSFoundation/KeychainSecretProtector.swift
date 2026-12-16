@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 public enum MacOSSecretProtectorError: Error, Equatable {
@@ -61,8 +62,7 @@ public struct MacOSKeychainSecretProtector {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.serviceName,
-            kSecAttrAccount as String: keySlot,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
+            kSecAttrAccount as String: keySlot
         ]
     }
 
@@ -71,7 +71,9 @@ public struct MacOSKeychainSecretProtector {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         // A background or unattended operation must never display an auth prompt.
-        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        let authenticationContext = LAContext()
+        authenticationContext.interactionNotAllowed = true
+        query[kSecUseAuthenticationContext as String] = authenticationContext
         return query
     }
 
