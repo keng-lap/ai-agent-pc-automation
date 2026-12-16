@@ -226,6 +226,9 @@ def _fake_kernel32(monkeypatch, events):
 
     def create_process(*args):
         events.append("create-suspended")
+        assert args[5] & provider._CREATE_SUSPENDED
+        assert args[5] & provider._CREATE_UNICODE_ENVIRONMENT
+        assert args[6] is not None
         info = ctypes.cast(args[-1], ctypes.POINTER(provider._ProcessInformation)).contents
         info.hProcess = 201
         info.hThread = 202
