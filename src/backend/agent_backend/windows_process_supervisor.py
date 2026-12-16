@@ -22,7 +22,6 @@ from .platform_ports import (
     CapabilityState,
     CapabilityStatus,
     CancellationSignal,
-    PlatformId,
     ProcessExecutionResult,
     ProcessExecutionState,
     ProcessLaunchSpec,
@@ -33,6 +32,8 @@ from .runtime_privilege import WindowsPrivilegeInspector
 _CREATE_SUSPENDED = 0x00000004
 _CREATE_NO_WINDOW = 0x08000000
 _STARTF_USESTDHANDLES = 0x00000100
+_EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+_PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
 _HANDLE_FLAG_INHERIT = 0x00000001
 _WAIT_OBJECT_0 = 0x00000000
 _WAIT_TIMEOUT = 0x00000102
@@ -70,6 +71,10 @@ class _StartupInfo(ctypes.Structure):
         ("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE),
         ("hStdError", wintypes.HANDLE),
     ]
+
+
+class _StartupInfoEx(ctypes.Structure):
+    _fields_ = [("StartupInfo", _StartupInfo), ("lpAttributeList", ctypes.c_void_p)]
 
 
 class _ProcessInformation(ctypes.Structure):
@@ -172,8 +177,9 @@ class WindowsProcessSupervisor:
 
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self._configure_api(kernel32)
-        stdout_read, stdout_write = self._create_pipe(kernel32)
-        stderr_read, stderr_write = self._create_pipe(kernel32)
+        stdout_read = stdout_write = stderr_read = stderr_write = None
+        attribute_storage = None
+        attributes_initialized = False
         process_info = _ProcessInformation()
         job = None
         process_created = False
@@ -183,19 +189,35 @@ class WindowsProcessSupervisor:
         reader_errors: list[int] = []
         readers: list[threading.Thread] = []
         try:
-            startup = _StartupInfo()
-            startup.cb = ctypes.sizeof(_StartupInfo)
+            stdout_read, stdout_write = self._create_pipe(kernel32)
+            stderr_read, stderr_write = self._create_pipe(kernel32)
+            attribute_size = ctypes.c_size_t()
+            kernel32.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(attribute_size))
+            attribute_storage = ctypes.create_string_buffer(attribute_size.value)
+            if not kernel32.InitializeProcThreadAttributeList(attribute_storage, 1, 0, ctypes.byref(attribute_size)):
+                raise WindowsProcessSupervisorError("process handle inheritance list could not be initialized")
+            attributes_initialized = True
+            inherited_handles = (wintypes.HANDLE * 2)(stdout_write, stderr_write)
+            if not kernel32.UpdateProcThreadAttribute(
+                attribute_storage, 0, _PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                ctypes.byref(inherited_handles), ctypes.sizeof(inherited_handles), None, None,
+            ):
+                raise WindowsProcessSupervisorError("process handle inheritance could not be restricted")
+            startup_ex = _StartupInfoEx()
+            startup = startup_ex.StartupInfo
+            startup.cb = ctypes.sizeof(_StartupInfoEx)
             startup.dwFlags = _STARTF_USESTDHANDLES
             startup.hStdInput = None
             startup.hStdOutput = stdout_write
             startup.hStdError = stderr_write
+            startup_ex.lpAttributeList = ctypes.cast(attribute_storage, ctypes.c_void_p)
             environment = self._environment_block(request.environment)
             command_line = subprocess.list2cmdline([str(executable), *request.arguments])
             mutable_command_line = ctypes.create_unicode_buffer(command_line)
             created = kernel32.CreateProcessW(
                 str(executable), mutable_command_line, None, None, True,
-                _CREATE_SUSPENDED | _CREATE_NO_WINDOW, environment,
-                str(working_directory), ctypes.byref(startup), ctypes.byref(process_info),
+                _CREATE_SUSPENDED | _CREATE_NO_WINDOW | _EXTENDED_STARTUPINFO_PRESENT, environment,
+                str(working_directory), ctypes.byref(startup_ex), ctypes.byref(process_info),
             )
             if not created:
                 raise WindowsProcessSupervisorError(
@@ -294,6 +316,8 @@ class WindowsProcessSupervisor:
                 kernel32.WaitForSingleObject(process_info.hProcess, _TERMINATION_GRACE_MS)
             raise
         finally:
+            if attributes_initialized:
+                kernel32.DeleteProcThreadAttributeList(attribute_storage)
             for handle in (stdout_write, stderr_write, stdout_read, stderr_read):
                 if handle:
                     self._close_handle(kernel32, handle)
@@ -307,6 +331,12 @@ class WindowsProcessSupervisor:
 
     @staticmethod
     def _configure_api(kernel32) -> None:
+        kernel32.InitializeProcThreadAttributeList.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.c_size_t)]
+        kernel32.InitializeProcThreadAttributeList.restype = wintypes.BOOL
+        kernel32.UpdateProcThreadAttribute.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)]
+        kernel32.UpdateProcThreadAttribute.restype = wintypes.BOOL
+        kernel32.DeleteProcThreadAttributeList.argtypes = [ctypes.c_void_p]
+        kernel32.DeleteProcThreadAttributeList.restype = None
         kernel32.CreatePipe.argtypes = [ctypes.POINTER(wintypes.HANDLE), ctypes.POINTER(wintypes.HANDLE), ctypes.c_void_p, wintypes.DWORD]
         kernel32.CreatePipe.restype = wintypes.BOOL
         kernel32.SetHandleInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD]
@@ -377,8 +407,8 @@ class WindowsProcessSupervisor:
         return ProcessExecutionResult(
             state=state,
             exit_code=exit_code,
-            stdout=_redact_output(stdout.decode("utf-8", errors="replace")),
-            stderr=_redact_output(stderr.decode("utf-8", errors="replace")),
+            stdout=_redact_output(stdout.decode("utf-8", errors="ignore")),
+            stderr=_redact_output(stderr.decode("utf-8", errors="ignore")),
             output_truncated=truncated,
             redaction_applied=True,
             duration_ms=max(0, int((time.monotonic() - started) * 1000)),
