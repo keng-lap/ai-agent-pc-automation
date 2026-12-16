@@ -135,7 +135,7 @@ def test_process_launch_spec_rejects_paths_shell_fields_and_unbounded_input() ->
         ProcessLaunchSpec(executable_id="git", arguments=("bad\x00argument",))
 
     with pytest.raises(ValidationError):
-        ProcessLaunchSpec(executable_id="git", environment={"Path": "untrusted"})
+        ProcessLaunchSpec(executable_id="git", environment={"PATH": "/untrusted"})
 
     with pytest.raises(ValidationError):
         ProcessLaunchSpec(executable_id="git", max_output_bytes=2_000_000)
@@ -146,6 +146,7 @@ def test_process_result_requires_redaction_and_bounded_output() -> None:
         state=ProcessExecutionState.SUCCEEDED,
         exit_code=0,
         stdout="ok",
+        redaction_applied=True,
         duration_ms=12,
     )
 
@@ -158,6 +159,15 @@ def test_process_result_requires_redaction_and_bounded_output() -> None:
             exit_code=0,
             stdout="secret",
             redaction_applied=False,
+            duration_ms=12,
+        )
+
+    with pytest.raises(ValidationError):
+        ProcessExecutionResult(
+            state=ProcessExecutionState.SUCCEEDED,
+            exit_code=0,
+            stdout="é" * 600_000,
+            redaction_applied=True,
             duration_ms=12,
         )
 
