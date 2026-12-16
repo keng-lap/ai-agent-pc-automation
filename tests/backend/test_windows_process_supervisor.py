@@ -178,8 +178,6 @@ def test_windows_process_supervisor_revalidates_constructed_request_before_nativ
 
 
 def test_windows_process_supervisor_output_cap_applies_after_redaction():
-    from agent_backend.windows_process_supervisor import _result
-
     result = WindowsProcessSupervisor._result(
         ProcessExecutionState.SUCCEEDED,
         0,
