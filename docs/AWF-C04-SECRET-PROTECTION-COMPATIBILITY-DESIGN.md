@@ -1,6 +1,6 @@
 # AWF-C04 — Secret Protection Compatibility Design
 
-**Status:** Design proposal — NOT IMPLEMENTED; native Windows verification required  
+**Status:** Implemented as a separate adapter in PR #298; native Windows CI passed on exact implementation HEAD  
 **Base:** e239cde9ab72ce3ba72e87ff01b340dfe36bb10c  
 **Related:** #282; `src/backend/agent_backend/platform_ports.py`; `src/backend/agent_backend/authenticator.py`; `tests/backend/test_authenticator.py`; `.github/workflows/windows-authenticator.yml`
 
@@ -49,7 +49,7 @@ No in-place migration is authorized by this design. The current exclusive-create
 - Native output buffers are freed on success and failure.
 
 ### Legacy compatibility
-- A fixture representing the existing v1 envelope is successfully read through the legacy no-entropy protector on native Windows.
+- Existing v1 no-entropy legacy behavior remains covered by the Windows authenticator regression tests; no portable cross-machine DPAPI ciphertext fixture is claimed because DPAPI ciphertext is user/machine-bound.
 - v1 continues to reject malformed envelope, malformed Base64, invalid payload, and wrong owner.
 - The legacy protector's no-entropy behavior is unchanged.
 
@@ -65,11 +65,11 @@ No in-place migration is authorized by this design. The current exclusive-create
 - Run the complete backend suite required by Core CI.
 - The changed authenticator paths must trigger `windows-authenticator.yml`; require its DPAPI tests to complete on native Windows for the exact PR HEAD.
 - Linux mocks do not establish DPAPI entropy semantics or v1 ciphertext compatibility.
-- Independent security review remains NOT VERIFIED until a reviewer other than the implementer examines the design, code, tests, and Windows evidence.
+- Independent Security Review is not a mandatory C04 gate per Product Owner decision (2026-12-16); this document does not claim an independent review occurred.
 
 ## 6. Decision / stop conditions
 
-This document authorizes design work only. It does not authorize changing the existing envelope, migrating enrolled secrets, replacing the legacy protector, or enabling new capabilities.
+The purpose-aware adapter described here is implemented separately in PR #298. The existing envelope is not changed; enrolled secrets are not migrated; the legacy authenticator protector is not replaced or rewired; no new capability is enabled.
 
 Stop before runtime integration if:
 - a known-good v1 ciphertext cannot be decrypted through the unchanged legacy path;
@@ -78,4 +78,9 @@ Stop before runtime integration if:
 - any migration would risk loss of the only valid secret file;
 - native Windows CI evidence is unavailable.
 
-**Current disposition:** DESIGN BASELINED; IMPLEMENTATION NOT STARTED; MIGRATION NOT AUTHORIZED.
+**Current disposition (2026-12-16):** PURPOSE-BOUND ADAPTER IMPLEMENTED IN PR #298; exact-HEAD Windows DPAPI and related CI passed; legacy v1 store remains unchanged; migration remains NOT AUTHORIZED.
+
+
+## 7. Product Owner decision — 2026-12-16
+
+Independent Security Review is not a mandatory C04 approval, merge, or closure gate. This decision does not represent that an independent review occurred. Existing compatibility constraints, purpose binding, fail-closed behavior, native Windows CI, and the prohibition on in-place migration remain unchanged.
