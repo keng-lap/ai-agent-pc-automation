@@ -227,6 +227,7 @@ def _fake_kernel32(monkeypatch, events):
         return 1
 
     api = SimpleNamespace(
+        CreateFileW=_FakeApiCall(lambda *_args: 105),
         GetWindowsDirectoryW=_FakeApiCall(
             lambda buffer, _size: setattr(buffer, "value", r"C:\Windows") or len(r"C:\Windows")
         ),
