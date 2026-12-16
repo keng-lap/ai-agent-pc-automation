@@ -109,19 +109,6 @@ public struct MacOSKeychainSecretProtector {
         return SymmetricKey(data: records[0])
     }
 
-    private static func currentProcessAccess() throws -> SecAccess {
-        var access: SecAccess?
-        let status = SecAccessCreate(
-            "AI Agent PC Automation POC master key" as CFString,
-            nil,
-            &access
-        )
-        guard status == errSecSuccess, let access else {
-            throw mapKeychainStatus(status)
-        }
-        return access
-    }
-
     private static func mapKeychainStatus(
         _ status: OSStatus
     ) -> MacOSSecretProtectorError {
@@ -178,12 +165,10 @@ public struct MacOSKeychainSecretProtector {
 
         let generated = SymmetricKey(size: .bits256)
         let keyData = generated.withUnsafeBytes { Data($0) }
-        let access = try Self.currentProcessAccess()
         let attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.serviceName,
             kSecAttrAccount as String: keySlot,
-            kSecAttrAccess as String: access,
             kSecValueData as String: keyData
         ]
         let status = SecItemAdd(attributes as CFDictionary, nil)
