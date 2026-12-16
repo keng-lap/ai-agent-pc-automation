@@ -81,7 +81,11 @@ class SoftwareUninstallWorker:
             execution_port, ApprovedWinGetExecutionPort
         ):
             raise TypeError("execution_port does not satisfy the approved WinGet contract")
-        provider = (\n            execution_port\n            if execution_port is not None\n            else WindowsWinGetExecutionAdapter()\n        )
+        provider = (
+            execution_port
+            if execution_port is not None
+            else WindowsWinGetExecutionAdapter()
+        )
         self._executor = executor if executor is not None else provider.uninstall
         self._inventory_reader = inventory_reader
         self._package_presence_verifier = package_presence_verifier or (
