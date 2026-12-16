@@ -105,7 +105,9 @@ def _validate_registry(registry: Mapping[str, Path], label: str) -> dict[str, Pa
     for key, raw_path in registry.items():
         if not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", key):
             raise ValueError(f"{label} registry keys must be fixed lowercase identifiers")
-        path = Path(raw_path)
+        if not isinstance(raw_path, Path):
+            raise TypeError(f"{label} registry values must be pathlib.Path instances")
+        path = raw_path
         if not path.is_absolute():
             raise ValueError(f"{label} registry paths must be absolute")
         if label == "executable" and path.suffix.lower() != ".exe":
