@@ -506,3 +506,46 @@ def test_windows_process_supervisor_rejects_script_registry_entries(tmp_path):
             executables={"script": tmp_path / "unsafe.ps1"},
             working_directories={"temp": tmp_path},
         )
+
+
+@pytest.mark.skipif(os.name != "nt", reason="native Windows Job Object APIs are required")
+def test_windows_process_supervisor_terminates_descendant_after_root_exit(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    fixture = tmp_path / "awf_c09_descendant_fixture.py"
+    fixture.write_text(
+        "import subprocess, sys, time\n"
+        "if sys.argv[1] == 'root':\n"
+        "    subprocess.Popen([sys.executable, '-m', 'awf_c09_descendant_fixture', 'sleep'], close_fds=True)\n"
+        "    print('root-exit', flush=True)\n"
+        "else:\n"
+        "    time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    supervisor = WindowsProcessSupervisor(
+        executables={"python": Path(sys.executable).resolve()},
+        working_directories={"temp": tmp_path.resolve()},
+    )
+    supervisor.privilege_status = lambda: PrivilegeStatus(
+        state=PrivilegeState.UNPRIVILEGED,
+        provider="windows-token",
+        reason_code="TOKEN_NOT_ELEVATED",
+        evidence=("TOKEN_ELEVATION",),
+    )
+    monkeypatch.setattr(provider, "_TERMINATION_GRACE_MS", 500)
+
+    result = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="python",
+            arguments=("-m", "awf_c09_descendant_fixture", "root"),
+            environment={"LANG": "C"},
+            working_directory_id="temp",
+            timeout_seconds=30,
+            max_output_bytes=1024,
+        )
+    )
+
+    assert result.state is ProcessExecutionState.FAILED
+    assert result.exit_code is None
+    assert "root-exit" in result.stdout
