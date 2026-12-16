@@ -13,6 +13,8 @@ import time
 from ctypes import wintypes
 from typing import Self
 
+from .platform_ports import SuspendedProcessContainment
+
 
 class ProcessContainmentError(RuntimeError):
     """A Windows process could not be contained safely."""
@@ -74,7 +76,7 @@ class _ExtendedLimitInformation(ctypes.Structure):
     ]
 
 
-class WindowsJobObject:
+class WindowsJobObject(SuspendedProcessContainment):
     """Owns a kill-on-close Job Object and accepts only suspended processes."""
 
     def __init__(self) -> None:
