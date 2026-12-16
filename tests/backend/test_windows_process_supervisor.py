@@ -19,11 +19,11 @@ from agent_backend.windows_process_supervisor import (
 
 
 def test_windows_process_supervisor_reports_unavailable_off_windows(monkeypatch, tmp_path):
-    monkeypatch.setattr("agent_backend.windows_process_supervisor.os.name", "posix")
     supervisor = WindowsProcessSupervisor(
         executables={"python": tmp_path / "python.exe"},
         working_directories={"temp": tmp_path},
     )
+    monkeypatch.setattr("agent_backend.windows_process_supervisor.os.name", "posix")
 
     assert supervisor.capability_status.state is CapabilityState.UNAVAILABLE
     with pytest.raises(WindowsProcessSupervisorError, match="unsupported"):
@@ -81,6 +81,17 @@ def test_windows_process_supervisor_runs_fixed_synthetic_child_and_bounds_output
         max_output_bytes=64,
     )
 
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    # The hosted Windows runner may itself use an elevated service token.
+    # Override only the privilege observation to exercise native process APIs;
+    # privilege enforcement is covered independently by fail-closed tests.
+    supervisor.privilege_status = lambda: PrivilegeStatus(
+        state=PrivilegeState.UNPRIVILEGED,
+        provider="windows-token",
+        reason_code="TOKEN_NOT_ELEVATED",
+        evidence=("TOKEN_ELEVATION",),
+    )
     result = supervisor.run(request)
 
     assert result.state is ProcessExecutionState.SUCCEEDED
@@ -169,7 +180,7 @@ def test_windows_process_supervisor_revalidates_constructed_request_before_nativ
 def test_windows_process_supervisor_output_cap_applies_after_redaction():
     from agent_backend.windows_process_supervisor import _result
 
-    result = _result(
+    result = WindowsProcessSupervisor._result(
         ProcessExecutionState.SUCCEEDED,
         0,
         b"token=x",
@@ -435,6 +446,8 @@ def test_windows_process_supervisor_timeout_terminates_contained_tree(monkeypatc
     events = []
     _fake_kernel32(monkeypatch, events)
     monkeypatch.setattr(provider.os, "name", "nt")
+    monotonic_calls = iter((0.0, 1.0, 1.0))
+    monkeypatch.setattr(provider.time, "monotonic", lambda: next(monotonic_calls))
     executable = tmp_path / "fixed-tool.exe"
     executable.write_bytes(b"synthetic executable placeholder")
 
