@@ -3,43 +3,64 @@ import os
 import pytest
 
 from agent_backend import runtime_privilege
+from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
 
 
-def test_non_windows_process_is_not_treated_as_windows_elevated(monkeypatch):
+def test_non_windows_process_privilege_helper_refuses_to_infer_unprivileged(monkeypatch):
     monkeypatch.setattr(runtime_privilege.os, "name", "posix")
-    assert runtime_privilege.is_current_process_elevated() is False
+
+    with pytest.raises(
+        runtime_privilege.BackendPrivilegeError,
+        match="unsupported on this platform",
+    ):
+        runtime_privilege.is_current_process_elevated()
 
 
 def test_backend_startup_rejects_elevated_process(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "nt")
     monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", lambda: True)
 
     with pytest.raises(
         runtime_privilege.BackendPrivilegeError,
-        match="Backend/Agent must run unelevated",
+        match="requires verified UNPRIVILEGED state",
     ):
         runtime_privilege.enforce_backend_not_elevated()
 
 
-def test_backend_startup_allows_non_elevated_process(monkeypatch):
+def test_backend_startup_allows_verified_non_elevated_process(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "nt")
     monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", lambda: False)
 
     runtime_privilege.enforce_backend_not_elevated()
 
 
 def test_backend_startup_fails_closed_when_token_cannot_be_verified(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "nt")
+
     def fail_token_query():
         raise runtime_privilege.BackendPrivilegeError("token query failed")
 
     monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", fail_token_query)
 
-    with pytest.raises(runtime_privilege.BackendPrivilegeError, match="token query failed"):
+    with pytest.raises(
+        runtime_privilege.BackendPrivilegeError,
+        match="observed UNKNOWN",
+    ):
+        runtime_privilege.enforce_backend_not_elevated()
+
+
+def test_backend_startup_fails_closed_when_platform_provider_is_unsupported(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "posix")
+
+    with pytest.raises(
+        runtime_privilege.BackendPrivilegeError,
+        match="observed UNSUPPORTED",
+    ):
         runtime_privilege.enforce_backend_not_elevated()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process token APIs are required")
 def test_windows_process_token_query_matches_enforcement_behavior():
-    # GitHub-hosted Windows runners may themselves be elevated. Verify that
-    # the real token query and guard agree instead of assuming runner policy.
     elevated = runtime_privilege.is_current_process_elevated()
     assert isinstance(elevated, bool)
     if elevated:
@@ -67,8 +88,12 @@ def test_windows_privilege_inspector_reports_explicit_token_state(monkeypatch):
     monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", lambda: False)
 
     inspector = runtime_privilege.WindowsPrivilegeInspector()
+    status = inspector.current_privilege()
 
-    assert inspector.current_privilege() == "NOT_ELEVATED"
+    assert status.state is PrivilegeState.UNPRIVILEGED
+    assert status.provider == "windows-token"
+    assert status.reason_code == "TOKEN_NOT_ELEVATED"
+    assert status.evidence == ("TOKEN_ELEVATION",)
     assert inspector.can_request_elevation() is False
 
 
@@ -77,23 +102,24 @@ def test_windows_privilege_inspector_reports_elevated_token(monkeypatch):
     monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", lambda: True)
 
     inspector = runtime_privilege.WindowsPrivilegeInspector()
+    status = inspector.current_privilege()
 
-    assert inspector.current_privilege() == "ELEVATED"
+    assert status.state is PrivilegeState.PRIVILEGED
+    assert status.reason_code == "TOKEN_ELEVATED"
     assert inspector.can_request_elevation() is False
 
 
-def test_windows_privilege_inspector_fails_closed_off_windows(monkeypatch):
+def test_windows_privilege_inspector_reports_unsupported_off_windows(monkeypatch):
     monkeypatch.setattr(runtime_privilege.os, "name", "posix")
     inspector = runtime_privilege.WindowsPrivilegeInspector()
 
-    with pytest.raises(
-        runtime_privilege.BackendPrivilegeError,
-        match="unavailable on this platform",
-    ):
-        inspector.current_privilege()
+    status = inspector.current_privilege()
+
+    assert status.state is PrivilegeState.UNSUPPORTED
+    assert status.reason_code == "WINDOWS_PROVIDER_UNAVAILABLE"
 
 
-def test_windows_privilege_inspector_propagates_unknown_token_state(monkeypatch):
+def test_windows_privilege_inspector_maps_token_failure_to_unknown(monkeypatch):
     monkeypatch.setattr(runtime_privilege.os, "name", "nt")
 
     def fail_token_query():
@@ -102,5 +128,7 @@ def test_windows_privilege_inspector_propagates_unknown_token_state(monkeypatch)
     monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", fail_token_query)
     inspector = runtime_privilege.WindowsPrivilegeInspector()
 
-    with pytest.raises(runtime_privilege.BackendPrivilegeError, match="token query failed"):
-        inspector.current_privilege()
+    status = inspector.current_privilege()
+
+    assert status.state is PrivilegeState.UNKNOWN
+    assert status.reason_code == "TOKEN_INSPECTION_FAILED"
