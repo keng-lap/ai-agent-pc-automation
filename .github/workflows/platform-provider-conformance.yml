@@ -57,12 +57,13 @@ jobs:
         run: python -m pip install -e "src/backend[dev]"
 
       - name: Run Ruff on platform contract and storage scope
+        working-directory: src/backend
         run: >-
           python -m ruff check
-          src/backend/agent_backend/platform_ports.py
-          src/backend/agent_backend/platform_storage.py
-          tests/backend/test_platform_ports.py
-          tests/backend/test_platform_storage.py
+          agent_backend/platform_ports.py
+          agent_backend/platform_storage.py
+          ../../tests/backend/test_platform_ports.py
+          ../../tests/backend/test_platform_storage.py
 
       - name: Run platform contract and native storage tests
         run: >-
