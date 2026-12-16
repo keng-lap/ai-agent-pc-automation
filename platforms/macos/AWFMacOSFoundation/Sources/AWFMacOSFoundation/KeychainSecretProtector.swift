@@ -72,6 +72,9 @@ public struct MacOSKeychainSecretProtector {
         // for generic-password items; that invalid combination returns -50.
         // Service + account uniquely identify this generic-password record.
         query[kSecMatchLimit as String] = kSecMatchLimitOne
+        // Fail closed instead of allowing Security.framework to wait for UI
+        // when the user's Keychain is locked or authentication is unavailable.
+        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         return query
     }
 
