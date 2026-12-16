@@ -74,6 +74,8 @@ class LinuxSecretServiceProtector:
         connection = None
         try:
             import secretstorage
+            from jeepney import DBusErrorResponse
+            from secretstorage.exceptions import SecretStorageException
             from secretstorage.util import open_session
 
             connection = secretstorage.dbus_init()
@@ -115,7 +117,7 @@ class LinuxSecretServiceProtector:
                 CapabilityState.UNAVAILABLE,
                 "The Linux Secret Service client library is unavailable.",
             ) from None
-        except Exception:
+        except (DBusErrorResponse, SecretStorageException, OSError, RuntimeError):
             raise _ProviderFailure(
                 "SECRET_SERVICE_OPERATION_FAILED",
                 CapabilityState.UNAVAILABLE,
@@ -123,10 +125,7 @@ class LinuxSecretServiceProtector:
             ) from None
         finally:
             if connection is not None:
-                try:
-                    connection.close()
-                except Exception:
-                    pass
+                connection.close()
 
     def _read_master_key(self, collection: Any) -> bytes:
         items = list(collection.search_items(self._key_attributes))
@@ -245,7 +244,7 @@ class LinuxSecretServiceProtector:
         nonce = secrets.token_bytes(_NONCE_BYTES)
         try:
             encrypted = AESGCM(key).encrypt(nonce, plaintext, aad)
-        except Exception:
+        except (OverflowError, TypeError, ValueError):
             raise PortUnavailableError("Secret protection failed.") from None
         return _ENVELOPE_MAGIC + nonce + encrypted
 
@@ -271,5 +270,5 @@ class LinuxSecretServiceProtector:
             raise PortUnavailableError(
                 "Protected secret authentication failed."
             ) from None
-        except Exception:
+        except (OverflowError, TypeError, ValueError):
             raise PortUnavailableError("Secret unprotection failed.") from None
