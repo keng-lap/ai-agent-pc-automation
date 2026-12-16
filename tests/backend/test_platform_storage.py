@@ -8,7 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from agent_backend.job_store import JobStoreUnavailable, SQLiteJobStore
 from agent_backend.platform_storage import (
     LinuxSecureStorage,
