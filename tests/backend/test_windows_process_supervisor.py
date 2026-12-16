@@ -19,7 +19,7 @@ from agent_backend.windows_process_supervisor import (
 def test_windows_process_supervisor_reports_unavailable_off_windows(monkeypatch, tmp_path):
     monkeypatch.setattr("agent_backend.windows_process_supervisor.os.name", "posix")
     supervisor = WindowsProcessSupervisor(
-        executables={"python": Path("/usr/bin/python3")},
+        executables={"python": tmp_path / "python.exe"},
         working_directories={"temp": tmp_path},
     )
 
