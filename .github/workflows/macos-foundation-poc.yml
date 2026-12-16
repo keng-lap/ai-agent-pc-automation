@@ -54,36 +54,53 @@ jobs:
           export AWF_MACOS_POC_KEYCHAIN_PATH="$KEYCHAIN_PATH"
           export AWF_MACOS_POC_KEYCHAIN_PASSWORD="$KEYCHAIN_PASSWORD"
           python3 - <<'PY'
+          import os
+          import signal
           import subprocess
           import sys
 
-          command = [
-              "swift", "test", "--package-path",
-              "platforms/macos/AWFMacOSFoundation",
+          package = "platforms/macos/AWFMacOSFoundation"
+          tests = [
+              "KeychainSecretProtectorTests/testMissingKeyIsDegradedAndProtectDoesNotProvision",
+              "KeychainSecretProtectorTests/testExplicitInitializationIsIdempotentAndPurposeBound",
+              "KeychainSecretProtectorTests/testModifiedCiphertextFailsAuthentication",
+              "KeychainSecretProtectorTests/testInvalidPurposeIsRejectedBeforeKeychainAccess",
+              "KeychainSecretProtectorTests/testLockedKeychainReturnsPermissionStateWithoutPrompt",
+              "KeychainSecretProtectorTests/testInvalidKeySlotIsRejected",
+              "ProcessLifecycleTests/testFixedChildProcessCanBeObservedAndTerminatedWithoutShell",
           ]
-          try:
-              result = subprocess.run(
-                  command,
-                  stdout=subprocess.PIPE,
-                  stderr=subprocess.STDOUT,
-                  text=True,
-                  timeout=180,
-                  check=False,
-              )
-          except subprocess.TimeoutExpired as error:
-              output = error.stdout or ""
-              if isinstance(output, bytes):
-                  output = output.decode("utf-8", errors="replace")
-              with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
-                  log.write(output)
-                  log.write("\nERROR: swift test exceeded 180-second limit.\n")
-              print(output, end="")
-              print("ERROR: swift test exceeded 180-second limit.", file=sys.stderr)
-              raise SystemExit(124)
           with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
-              log.write(result.stdout)
-          print(result.stdout, end="")
-          raise SystemExit(result.returncode)
+              for test in tests:
+                  command = ["swift", "test", "--package-path", package, "--filter", test]
+                  log.write(f"\\n=== {test} ===\\n")
+                  log.flush()
+                  process = subprocess.Popen(
+                      command,
+                      stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT,
+                      text=True,
+                      start_new_session=True,
+                  )
+                  try:
+                      output, _ = process.communicate(timeout=45)
+                  except subprocess.TimeoutExpired:
+                      os.killpg(process.pid, signal.SIGTERM)
+                      try:
+                          output, _ = process.communicate(timeout=5)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(process.pid, signal.SIGKILL)
+                          output, _ = process.communicate()
+                      log.write(output)
+                      log.write(f"\\nERROR: {test} exceeded 45-second limit.\\n")
+                      log.flush()
+                      print(f"FAILED (timeout): {test}", file=sys.stderr)
+                      raise SystemExit(124)
+                  log.write(output)
+                  log.flush()
+                  print(output, end="")
+                  if process.returncode:
+                      print(f"FAILED (exit {process.returncode}): {test}", file=sys.stderr)
+                      raise SystemExit(process.returncode)
           PY
 
       - name: Build release package
