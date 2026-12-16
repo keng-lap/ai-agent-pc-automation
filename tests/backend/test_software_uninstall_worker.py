@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+import pytest
+
 from agent_backend.software_uninstall_approval import (
     SoftwareUninstallApprovalBinding,
     digest_software_uninstall_approval,
