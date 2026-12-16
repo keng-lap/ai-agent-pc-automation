@@ -92,39 +92,45 @@ final class KeychainSecretProtectorTests: XCTestCase {
         XCTAssertEqual(protector.capabilityStatus().state, .degraded)
     }
 
-    func testUntrustedAppACLReturnsPermissionStateWithoutPrompt() throws {
-        var access: SecAccess?
-        let accessStatus = SecAccessCreate(
-            "AI Agent PC Automation POC restricted test item" as CFString,
-            [] as CFArray,
-            &access
-        )
-        guard accessStatus == errSecSuccess, let access else {
-            XCTFail("Could not create test-only Keychain ACL.")
+    func testLockedKeychainReturnsPermissionStateWithoutPrompt() throws {
+        try protector.initialize()
+        guard
+            let keychainPath = ProcessInfo.processInfo.environment[
+                "AWF_MACOS_POC_KEYCHAIN_PATH"
+            ],
+            let keychainPassword = ProcessInfo.processInfo.environment[
+                "AWF_MACOS_POC_KEYCHAIN_PASSWORD"
+            ],
+            !keychainPath.isEmpty,
+            !keychainPassword.isEmpty
+        else {
+            XCTFail("Isolated CI Keychain configuration is missing.")
             return
         }
 
-        let protectedItem: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String:
-                "com.keng-lap.ai-agent-pc-automation.secret-protection.v1",
-            kSecAttrAccount as String: protector.keySlot,
-            kSecAttrAccess as String: access,
-            kSecValueData as String: Data(repeating: 0x5A, count: 32)
-        ]
-        let addStatus = SecItemAdd(protectedItem as CFDictionary, nil)
-        XCTAssertEqual(addStatus, errSecSuccess)
-        let cleanupQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String:
-                "com.keng-lap.ai-agent-pc-automation.secret-protection.v1",
-            kSecAttrAccount as String: protector.keySlot,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
-        ]
-        defer { _ = SecItemDelete(cleanupQuery as CFDictionary) }
+        func runSecurity(_ arguments: [String]) throws {
+            let command = Process()
+            command.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+            command.arguments = arguments
+            try command.run()
+            command.waitUntilExit()
+            XCTAssertEqual(command.terminationStatus, 0)
+        }
 
-        // The provider query sets kSecUseAuthenticationUIFail. This test
-        // verifies an ACL that trusts no application is not prompted or bypassed.
+        try runSecurity(["lock-keychain", keychainPath])
+        defer {
+            let unlock = Process()
+            unlock.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+            unlock.arguments = [
+                "unlock-keychain",
+                "-p",
+                keychainPassword,
+                keychainPath
+            ]
+            try? unlock.run()
+            unlock.waitUntilExit()
+        }
+
         let status = protector.capabilityStatus()
         XCTAssertEqual(status.state, .needsPermission)
         XCTAssertEqual(status.reasonCode, "KEYCHAIN_PERMISSION_REQUIRED")
