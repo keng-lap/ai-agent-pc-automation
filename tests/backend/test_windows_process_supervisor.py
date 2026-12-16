@@ -182,3 +182,164 @@ def test_windows_process_supervisor_output_cap_applies_after_redaction():
     assert len(result.stdout.encode("utf-8")) <= 8
     assert result.output_truncated is True
     assert result.redaction_applied is True
+
+
+class _FakeApiCall:
+    def __init__(self, callback):
+        self.callback = callback
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        return self.callback(*args)
+
+
+def _fake_kernel32(monkeypatch, events):
+    import ctypes
+    from types import SimpleNamespace
+
+    from agent_backend import windows_process_supervisor as provider
+
+    next_handle = iter((101, 102, 103, 104))
+
+    def create_pipe(read_pointer, write_pointer, _security, _size):
+        ctypes.cast(read_pointer, ctypes.POINTER(provider.wintypes.HANDLE)).contents.value = next(next_handle)
+        ctypes.cast(write_pointer, ctypes.POINTER(provider.wintypes.HANDLE)).contents.value = next(next_handle)
+        return 1
+
+    def initialize_attributes(attribute_list, _count, _flags, size_pointer):
+        ctypes.cast(size_pointer, ctypes.POINTER(ctypes.c_size_t)).contents.value = 128
+        return 0 if attribute_list is None else 1
+
+    def create_process(*args):
+        events.append("create-suspended")
+        info = ctypes.cast(args[-1], ctypes.POINTER(provider._ProcessInformation)).contents
+        info.hProcess = 201
+        info.hThread = 202
+        return 1
+
+    def read_file(_handle, _buffer, _size, count_pointer, _overlapped):
+        ctypes.cast(count_pointer, ctypes.POINTER(provider.wintypes.DWORD)).contents.value = 0
+        return 0
+
+    def get_exit_code(_handle, exit_code_pointer):
+        ctypes.cast(exit_code_pointer, ctypes.POINTER(provider.wintypes.DWORD)).contents.value = 0
+        return 1
+
+    api = SimpleNamespace(
+        CreatePipe=_FakeApiCall(create_pipe),
+        SetHandleInformation=_FakeApiCall(lambda *_args: 1),
+        InitializeProcThreadAttributeList=_FakeApiCall(initialize_attributes),
+        UpdateProcThreadAttribute=_FakeApiCall(lambda *_args: 1),
+        DeleteProcThreadAttributeList=_FakeApiCall(lambda *_args: None),
+        CreateProcessW=_FakeApiCall(create_process),
+        CloseHandle=_FakeApiCall(lambda *_args: 1),
+        ReadFile=_FakeApiCall(read_file),
+        ResumeThread=_FakeApiCall(lambda *_args: events.append("resume") or 1),
+        WaitForSingleObject=_FakeApiCall(lambda *_args: provider._WAIT_OBJECT_0),
+        TerminateProcess=_FakeApiCall(lambda *_args: 1),
+        GetExitCodeProcess=_FakeApiCall(get_exit_code),
+    )
+    monkeypatch.setattr(provider.ctypes, "WinDLL", lambda *_args, **_kwargs: api, raising=False)
+    monkeypatch.setattr(provider.ctypes, "get_last_error", lambda: 109, raising=False)
+    return api
+
+
+def test_windows_process_supervisor_enforces_suspended_assign_resume_order(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    _fake_kernel32(monkeypatch, events)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+
+    class FakeJob:
+        is_open = True
+
+        def assign_suspended_process(self, _handle):
+            events.append("assign")
+
+        def wait_for_empty(self, _timeout):
+            events.append("wait-empty")
+
+        def terminate(self, _code):
+            events.append("terminate")
+
+        def close(self):
+            events.append("close-job")
+
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+        job_factory=FakeJob,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        ),
+    )
+
+    result = supervisor.run(
+        ProcessLaunchSpec(executable_id="fixed", working_directory_id="temp")
+    )
+
+    assert result.state is ProcessExecutionState.SUCCEEDED
+    assert events.index("create-suspended") < events.index("assign") < events.index("resume")
+
+
+def test_windows_process_supervisor_never_resumes_after_job_assignment_failure(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.process_containment import ProcessContainmentError
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    _fake_kernel32(monkeypatch, events)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+
+    class FailingJob:
+        is_open = True
+
+        def assign_suspended_process(self, _handle):
+            events.append("assign")
+            raise ProcessContainmentError("synthetic assignment failure")
+
+        def wait_for_empty(self, _timeout):
+            events.append("wait-empty")
+
+        def terminate(self, _code):
+            events.append("terminate-job")
+
+        def close(self):
+            events.append("close-job")
+
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+        job_factory=FailingJob,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        ),
+    )
+
+    with pytest.raises(ProcessContainmentError, match="assignment failure"):
+        supervisor.run(ProcessLaunchSpec(executable_id="fixed", working_directory_id="temp"))
+
+    assert "create-suspended" in events
+    assert "assign" in events
+    assert "resume" not in events
