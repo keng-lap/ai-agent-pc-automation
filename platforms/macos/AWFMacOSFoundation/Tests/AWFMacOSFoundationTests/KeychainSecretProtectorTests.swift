@@ -92,15 +92,15 @@ final class KeychainSecretProtectorTests: XCTestCase {
         XCTAssertEqual(protector.capabilityStatus().state, .degraded)
     }
 
-    func testUserPresenceProtectedItemReturnsPermissionStateWithoutPrompt() throws {
-        var accessError: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(
-            kCFAllocatorDefault,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            [.userPresence],
-            &accessError
-        ) else {
-            XCTFail("Could not create test-only Keychain access control.")
+    func testUntrustedAppACLReturnsPermissionStateWithoutPrompt() throws {
+        var access: SecAccess?
+        let accessStatus = SecAccessCreate(
+            "AI Agent PC Automation POC restricted test item" as CFString,
+            [] as CFArray,
+            &access
+        )
+        guard accessStatus == errSecSuccess, let access else {
+            XCTFail("Could not create test-only Keychain ACL.")
             return
         }
 
@@ -109,16 +109,22 @@ final class KeychainSecretProtectorTests: XCTestCase {
             kSecAttrService as String:
                 "com.keng-lap.ai-agent-pc-automation.secret-protection.v1",
             kSecAttrAccount as String: protector.keySlot,
-            kSecAttrAccessControl as String: access,
-            kSecValueData as String: Data(repeating: 0x5A, count: 32),
-            kSecUseDataProtectionKeychain as String: true
+            kSecAttrAccess as String: access,
+            kSecValueData as String: Data(repeating: 0x5A, count: 32)
         ]
         let addStatus = SecItemAdd(protectedItem as CFDictionary, nil)
         XCTAssertEqual(addStatus, errSecSuccess)
-        defer { _ = SecItemDelete(protectedItem as CFDictionary) }
+        let cleanupQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String:
+                "com.keng-lap.ai-agent-pc-automation.secret-protection.v1",
+            kSecAttrAccount as String: protector.keySlot,
+            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
+        ]
+        defer { _ = SecItemDelete(cleanupQuery as CFDictionary) }
 
-        // The production query sets kSecUseAuthenticationUIFail. This test
-        // verifies a user-presence item is not silently unlocked or prompted.
+        // The provider query sets kSecUseAuthenticationUIFail. This test
+        // verifies an ACL that trusts no application is not prompted or bypassed.
         let status = protector.capabilityStatus()
         XCTAssertEqual(status.state, .needsPermission)
         XCTAssertEqual(status.reasonCode, "KEYCHAIN_PERMISSION_REQUIRED")
