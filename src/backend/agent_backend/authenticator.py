@@ -177,7 +177,7 @@ class WindowsPurposeBoundDpapiProtector(WindowsDpapiProtector):
     store. Purpose is cryptographically bound as DPAPI optional entropy.
     """
 
-    _ENTROPY_DOMAIN = b"AI Agent PC\\x00SecretProtector\\x00v1\\x00"
+    _ENTROPY_DOMAIN = b"AI Agent PC" + bytes([0]) + b"SecretProtector" + bytes([0]) + b"v1" + bytes([0])
     _MAX_PURPOSE_LENGTH = 128
 
     @classmethod
