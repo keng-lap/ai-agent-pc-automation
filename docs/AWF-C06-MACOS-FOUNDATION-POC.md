@@ -1,6 +1,6 @@
 # AWF-C06 — macOS Foundation POC
 
-**Status:** POC implementation in progress; no production macOS support claim  
+**Status:** POC merged; permission-status end-to-end validation remains pending; no production macOS support claim  
 **Base:** e09f030e80d328d0147dbfee1242920159e77f57  
 **Runner:** GitHub-hosted macos-26 (Apple Silicon arm64); exact OS/Xcode identity is recorded by CI  
 **Related:** #284, #285, #272, #280, #282, #283  
@@ -21,7 +21,7 @@ The initial native CI attempt tried to use the data-protection Keychain directly
 For the bounded command-line POC only, the test harness now uses an isolated temporary file-based Keychain:
 - Store one random 256-bit master key as a generic-password item under a fixed service and validated internal key slot.
 - Use the isolated Keychain's default caller access policy for the normal POC key.
-- Lock the temporary Keychain in a test to prove access is denied without an authentication prompt, then unlock it in cleanup.
+- Map the Keychain OSStatus values `errSecInteractionNotAllowed` and `errSecAuthFailed` to `NEEDS_PERMISSION` using a deterministic unit test. This mapping test does not lock a live Keychain or prove prompt suppression end to end.
 - Use CryptoKit AES-GCM with exact-purpose authenticated associated data.
 - Require explicit one-time provisioning. Protect/unprotect never create, reset, rotate, unlock, migrate, or fall back to plaintext/files/environment variables.
 - CI creates and deletes a disposable Keychain; it does not touch the runner's persistent login Keychain.
@@ -36,7 +36,7 @@ References:
 
 ## 3. Permission behavior
 
-The CI permission test locks only the temporary Keychain, disables Keychain UI in the test process using the deprecated SecKeychainSetUserInteractionAllowed API, then verifies the provider reports NEEDS_PERMISSION. It unlocks the temporary Keychain in cleanup. This deprecated API is test-only; the production data-protection Keychain path should use LAContext.interactionNotAllowed. This does not prove Touch ID UX or a real user's locked-session behavior.
+The current deterministic permission test verifies that `errSecInteractionNotAllowed` and `errSecAuthFailed` map to `NEEDS_PERMISSION`. It does not lock the temporary Keychain, exercise a denied SecItem request, or prove that authentication UI is suppressed. End-to-end locked-Keychain behavior remains NOT VERIFIED. The deprecated `SecKeychainSetUserInteractionAllowed` API is not used by this test; the production data-protection Keychain path should use `LAContext.interactionNotAllowed` after its signed-app entitlement strategy is proven.
 
 ## 4. Process and desktop lifecycle
 
@@ -72,7 +72,7 @@ Reference: [Notarizing macOS software before distribution](https://developer.app
 | Keychain read/write | Explicit key provision/read in isolated file-based Keychain on macOS 26 arm64 | CI pending |
 | Purpose binding | AES-GCM round trip and wrong-purpose rejection | CI pending |
 | Tamper handling | Modified ciphertext rejected | CI pending |
-| Permission behavior | Locked temporary Keychain denied without UI | CI pending |
+| Permission behavior | Deterministic OSStatus-to-NEEDS_PERMISSION mapping only; no locked-Keychain integration test | Mapping CI pending; end-to-end behavior NOT VERIFIED |
 | No implicit key creation | Missing key remains degraded after failed protect | CI pending |
 | Process lifecycle | Fixed child start/observe/terminate/wait | CI pending |
 | Release build | Swift package release build | CI pending |
@@ -85,13 +85,14 @@ Reference: [Notarizing macOS software before distribution](https://developer.app
 - Hosted macOS CI provides repeatable native API execution without local Mac hardware; it is not equivalent to end-user hardware acceptance.
 - macOS runner minutes may consume GitHub Actions included compute or billed usage depending on repository visibility and plan.
 - Production direct distribution requires Apple Developer ID signing and a managed notarization credential workflow. This POC intentionally does not create or store those credentials.
-- The command-line CI test does not settle the final signed app-group/access-group configuration. Its file-based Keychain UI suppression uses a deprecated test-only API; this is not the intended production path.
+- The command-line CI test does not settle the final signed app-group/access-group configuration. The current permission test is a deterministic status-mapping unit test, not an end-to-end locked-Keychain or UI-suppression test.
 - Secure Enclave, Touch ID enrollment, biometric fallback, app update migration, uninstall retention and physical locked-session behavior remain outside this POC.
 
 ## 8. Production stop conditions
 
 Do not integrate this provider into production until:
 - a signed app/helper identity and entitlement strategy is selected and the data-protection Keychain is proven from that app;
+- a non-interactive locked-Keychain integration test proves permission denial without prompting;
 - Python-to-native bridging and packaging are demonstrated;
 - user-session lifecycle and permission UX are tested on a physical Mac;
 - key provisioning, recovery, rotation, upgrade and uninstall behavior are designed;
