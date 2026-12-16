@@ -8,6 +8,8 @@ from agent_backend.platform_ports import (
     CapabilityState,
     ProcessExecutionState,
     ProcessLaunchSpec,
+    PrivilegeState,
+    PrivilegeStatus,
 )
 from agent_backend.windows_process_supervisor import (
     WindowsProcessSupervisor,
@@ -86,3 +88,48 @@ def test_windows_process_supervisor_runs_fixed_synthetic_child_and_bounds_output
     assert result.redaction_applied is True
     assert len(result.stdout.encode("utf-8")) <= 64
     assert result.output_truncated is True
+
+
+def test_windows_process_supervisor_fails_closed_on_unknown_backend_privilege(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor
+
+    monkeypatch.setattr(windows_process_supervisor.os, "name", "nt")
+    supervisor = WindowsProcessSupervisor(
+        executables={"python": tmp_path / "python.exe"},
+        working_directories={"temp": tmp_path},
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNKNOWN,
+            provider="windows-token",
+            reason_code="TOKEN_INSPECTION_FAILED",
+        ),
+    )
+
+    with pytest.raises(WindowsProcessSupervisorError, match="verified UNPRIVILEGED"):
+        supervisor.run(ProcessLaunchSpec(executable_id="python", working_directory_id="temp"))
+
+
+def test_windows_process_supervisor_rejects_unknown_executable_registry_id(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor
+
+    monkeypatch.setattr(windows_process_supervisor.os, "name", "nt")
+    supervisor = WindowsProcessSupervisor(
+        executables={"python": tmp_path / "python.exe"},
+        working_directories={"temp": tmp_path},
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        ),
+    )
+
+    with pytest.raises(WindowsProcessSupervisorError, match="unknown executable"):
+        supervisor.run(ProcessLaunchSpec(executable_id="other", working_directory_id="temp"))
