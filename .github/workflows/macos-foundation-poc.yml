@@ -76,7 +76,7 @@ jobs:
                   output = output.decode("utf-8", errors="replace")
               with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
                   log.write(output)
-                  log.write("\\nERROR: swift test exceeded 180-second limit.\\n")
+                  log.write("\nERROR: swift test exceeded 180-second limit.\n")
               print(output, end="")
               print("ERROR: swift test exceeded 180-second limit.", file=sys.stderr)
               raise SystemExit(124)
