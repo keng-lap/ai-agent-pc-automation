@@ -115,7 +115,7 @@ public struct MacOSKeychainSecretProtector {
         return SymmetricKey(data: records[0])
     }
 
-    private static func mapKeychainStatus(
+    static func mapKeychainStatus(
         _ status: OSStatus
     ) -> MacOSSecretProtectorError {
         if status == errSecInteractionNotAllowed || status == errSecAuthFailed {
