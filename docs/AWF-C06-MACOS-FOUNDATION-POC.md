@@ -20,8 +20,8 @@ The initial native CI attempt tried to use the data-protection Keychain directly
 
 For the bounded command-line POC only, the test harness now uses an isolated temporary file-based Keychain:
 - Store one random 256-bit master key as a generic-password item under a fixed service and validated internal key slot.
-- Use a per-item ACL that trusts the calling test process for the normal POC key.
-- Use a separate untrusted ACL fixture to prove access is denied without an authentication prompt.
+- Use the isolated Keychain's default caller access policy for the normal POC key.
+- Lock the temporary Keychain in a test to prove access is denied without an authentication prompt, then unlock it in cleanup.
 - Use CryptoKit AES-GCM with exact-purpose authenticated associated data.
 - Require explicit one-time provisioning. Protect/unprotect never create, reset, rotate, unlock, migrate, or fall back to plaintext/files/environment variables.
 - CI creates and deletes a disposable Keychain; it does not touch the runner's persistent login Keychain.
@@ -36,9 +36,7 @@ References:
 
 ## 3. Permission behavior
 
-The normal provider query sets kSecUseAuthenticationUIFail. The CI test creates a synthetic Keychain item with an ACL that trusts no application, then verifies the provider reports NEEDS_PERMISSION rather than prompting or bypassing the ACL.
-
-The file-based ACL test uses SecAccessCreate, which Apple marks deprecated. It is included only to exercise the legacy file-based Keychain path in the isolated CI harness. It is not a production API recommendation and does not prove Touch ID UX or real locked-session behavior.
+The normal provider query sets kSecUseAuthenticationUIFail. The CI test locks only the temporary Keychain, then verifies the provider reports NEEDS_PERMISSION rather than prompting or bypassing the lock. It unlocks the temporary Keychain in cleanup. This does not prove Touch ID UX or a real user's locked-session behavior.
 
 ## 4. Process and desktop lifecycle
 
@@ -74,7 +72,7 @@ Reference: [Notarizing macOS software before distribution](https://developer.app
 | Keychain read/write | Explicit key provision/read in isolated file-based Keychain on macOS 26 arm64 | CI pending |
 | Purpose binding | AES-GCM round trip and wrong-purpose rejection | CI pending |
 | Tamper handling | Modified ciphertext rejected | CI pending |
-| Permission behavior | Untrusted ACL denied without UI | CI pending |
+| Permission behavior | Locked temporary Keychain denied without UI | CI pending |
 | No implicit key creation | Missing key remains degraded after failed protect | CI pending |
 | Process lifecycle | Fixed child start/observe/terminate/wait | CI pending |
 | Release build | Swift package release build | CI pending |
