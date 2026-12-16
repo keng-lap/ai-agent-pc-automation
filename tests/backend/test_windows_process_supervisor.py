@@ -347,3 +347,19 @@ def test_windows_process_supervisor_never_resumes_after_job_assignment_failure(m
     assert "create-suspended" in events
     assert "assign" in events
     assert "resume" not in events
+
+
+def test_windows_process_supervisor_stays_degraded_until_native_acceptance_is_complete(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor
+
+    monkeypatch.setattr(windows_process_supervisor.os, "name", "nt")
+    supervisor = WindowsProcessSupervisor(
+        executables={"python": tmp_path / "python.exe"},
+        working_directories={"temp": tmp_path},
+    )
+
+    status = supervisor.capability_status
+
+    assert status.state is CapabilityState.DEGRADED
+    assert status.reason is not None
+    assert status.reason.code == "NATIVE_ACCEPTANCE_PENDING"
