@@ -39,6 +39,7 @@ _WAIT_OBJECT_0 = 0x00000000
 _WAIT_TIMEOUT = 0x00000102
 _WAIT_FAILED = 0xFFFFFFFF
 _READ_CHUNK = 4096
+_MAX_WINDOWS_COMMAND_LINE = 32_767
 _TERMINATION_GRACE_MS = 10_000
 _REDACTION_PATTERNS = (
     re.compile(r"(?i)\b(authorization\s*:\s*bearer)\s+[A-Za-z0-9._~+/=-]+"),
@@ -212,8 +213,10 @@ class WindowsProcessSupervisor:
             startup.hStdOutput = stdout_write
             startup.hStdError = stderr_write
             startup_ex.lpAttributeList = ctypes.cast(attribute_storage, ctypes.c_void_p)
-            environment = self._environment_block(request.environment)
+            environment = self._environment_block(request.environment, kernel32)
             command_line = subprocess.list2cmdline([str(executable), *request.arguments])
+            if len(command_line) >= _MAX_WINDOWS_COMMAND_LINE:
+                raise WindowsProcessSupervisorError("Windows command line exceeds the native length limit")
             mutable_command_line = ctypes.create_unicode_buffer(command_line)
             created = kernel32.CreateProcessW(
                 str(executable), mutable_command_line, None, None, True,
@@ -338,6 +341,8 @@ class WindowsProcessSupervisor:
         kernel32.UpdateProcThreadAttribute.restype = wintypes.BOOL
         kernel32.DeleteProcThreadAttributeList.argtypes = [ctypes.c_void_p]
         kernel32.DeleteProcThreadAttributeList.restype = None
+        kernel32.GetWindowsDirectoryW.argtypes = [wintypes.LPWSTR, wintypes.UINT]
+        kernel32.GetWindowsDirectoryW.restype = wintypes.UINT
         kernel32.CreatePipe.argtypes = [ctypes.POINTER(wintypes.HANDLE), ctypes.POINTER(wintypes.HANDLE), ctypes.c_void_p, wintypes.DWORD]
         kernel32.CreatePipe.restype = wintypes.BOOL
         kernel32.SetHandleInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD]
@@ -380,8 +385,12 @@ class WindowsProcessSupervisor:
             )
 
     @staticmethod
-    def _environment_block(environment: Mapping[str, str]):
-        values = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows")}
+    def _environment_block(environment: Mapping[str, str], kernel32):
+        system_root_buffer = ctypes.create_unicode_buffer(32_768)
+        length = kernel32.GetWindowsDirectoryW(system_root_buffer, len(system_root_buffer))
+        if length == 0 or length >= len(system_root_buffer):
+            raise WindowsProcessSupervisorError("Windows system directory could not be verified")
+        values = {"SystemRoot": system_root_buffer.value}
         values.update(environment)
         entries = [f"{key}={value}" for key, value in sorted(values.items(), key=lambda item: item[0].upper())]
         return ctypes.create_unicode_buffer("\0".join(entries) + "\0\0")
