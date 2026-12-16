@@ -16,6 +16,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
+from agent_backend.platform_ports import SuspendedProcessContainment
 from agent_backend.process_containment import (
     ProcessContainmentError,
     WindowsJobObject,
@@ -216,7 +217,7 @@ def execute_approved_winget_install(
                     f"WinGet process creation failed (Windows error {ctypes.get_last_error()})"
                 )
 
-            job = None
+            job: SuspendedProcessContainment | None = None
             process_completed = False
             try:
                 job = WindowsJobObject()
