@@ -1,0 +1,55 @@
+name: macOS Foundation POC
+
+on:
+  pull_request:
+    paths:
+      - "platforms/macos/AWFMacOSFoundation/**"
+      - "docs/AWF-C06-MACOS-FOUNDATION-POC.md"
+      - "docs/threat-models/AWF-C06-MACOS-KEYCHAIN-POC.md"
+      - ".github/workflows/macos-foundation-poc.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "platforms/macos/AWFMacOSFoundation/**"
+      - "docs/AWF-C06-MACOS-FOUNDATION-POC.md"
+      - "docs/threat-models/AWF-C06-MACOS-KEYCHAIN-POC.md"
+      - ".github/workflows/macos-foundation-poc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  macos-native-foundation:
+    name: macOS 26 arm64 — Keychain and process lifecycle POC
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Record native runner identity
+        run: |
+          sw_vers
+          uname -a
+          uname -m
+          swift --version
+          xcodebuild -version
+
+      - name: Run Keychain and process lifecycle tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test --package-path platforms/macos/AWFMacOSFoundation 2>&1 | tee macos-foundation-test.log
+
+      - name: Build release package
+        run: swift build -c release --package-path platforms/macos/AWFMacOSFoundation
+
+      - name: Upload native macOS POC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-foundation-macos-26-arm64
+          path: macos-foundation-test.log
+          if-no-files-found: warn
+          retention-days: 14
