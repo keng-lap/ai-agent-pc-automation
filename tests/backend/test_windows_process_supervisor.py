@@ -133,3 +133,52 @@ def test_windows_process_supervisor_rejects_unknown_executable_registry_id(monke
 
     with pytest.raises(WindowsProcessSupervisorError, match="unknown executable"):
         supervisor.run(ProcessLaunchSpec(executable_id="other", working_directory_id="temp"))
+
+
+def test_windows_process_supervisor_revalidates_constructed_request_before_native_calls(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor
+
+    monkeypatch.setattr(windows_process_supervisor.os, "name", "nt")
+    supervisor = WindowsProcessSupervisor(
+        executables={"python": tmp_path / "python.exe"},
+        working_directories={"temp": tmp_path},
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        ),
+    )
+    unsafe_request = ProcessLaunchSpec.model_construct(
+        executable_id="python",
+        arguments=(),
+        environment={"PATH": "C:\\\\attacker"},
+        working_directory_id="temp",
+        timeout_seconds=30,
+        max_output_bytes=128,
+    )
+
+    with pytest.raises(ValueError, match="environment key"):
+        supervisor.run(unsafe_request)
+
+
+def test_windows_process_supervisor_output_cap_applies_after_redaction():
+    from agent_backend.windows_process_supervisor import _result
+
+    result = _result(
+        ProcessExecutionState.SUCCEEDED,
+        0,
+        b"token=x",
+        b"",
+        False,
+        0.0,
+        8,
+    )
+
+    assert len(result.stdout.encode("utf-8")) <= 8
+    assert result.output_truncated is True
+    assert result.redaction_applied is True
