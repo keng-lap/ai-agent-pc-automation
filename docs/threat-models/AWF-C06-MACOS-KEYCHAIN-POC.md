@@ -38,7 +38,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 2. Explicit test/setup code calls initialize(); normal protect/unprotect never provision a key.
 3. The provider validates a fixed-format key slot and uses a fixed application-owned service identifier.
 4. A random 256-bit key is added as a generic-password item to the isolated Keychain using the default caller access policy.
-5. Reads use SecItemCopyMatching with authentication UI disabled. A locked temporary Keychain returns a permission failure; no prompt or fallback is attempted.
+5. Reads use SecItemCopyMatching. The locked-Keychain test disables Keychain UI in its test process with the deprecated SecKeychainSetUserInteractionAllowed API, then confirms a permission failure. No production UI-suppression claim is made for the file-based POC.
 6. Payloads are sealed with CryptoKit AES-GCM. The AAD includes a domain-separated fixed prefix and exact UTF-8 purpose.
 7. The envelope contains a version marker and CryptoKit combined nonce/ciphertext/tag. Authentication failure is rejected.
 8. Test teardown deletes only the synthetic item matching that test's unique service/account tuple. Workflow cleanup deletes the entire temporary Keychain.
@@ -50,7 +50,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 | T-01 | Missing key causes silent key recreation or data loss | Explicit initialize(); protect/unprotect never provision | Missing-key test | Production lifecycle/rotation policy remains undecided |
 | T-02 | Ciphertext replayed under another purpose | Exact purpose is authenticated as AES-GCM AAD | Wrong-purpose test | Backend must supply trusted purpose constants if integrated |
 | T-03 | Ciphertext or tag modified | AES-GCM authentication failure | Tamper test | Depends on CryptoKit implementation |
-| T-04 | Locked Keychain triggers an unattended UI prompt | LAContext.interactionNotAllowed; map permission failures; never unlock | Locked temporary Keychain test | Touch ID / real user-presence UX not tested |
+| T-04 | Locked Keychain triggers an unattended UI prompt | Test-only SecKeychainSetUserInteractionAllowed(false); map permission failures; never unlock | Locked temporary Keychain test | Production data-protection Keychain must use LAContext.interactionNotAllowed; physical UX not tested |
 | T-05 | Invalid key slot or purpose broadens lookup or AAD | Strict bounded validation before Keychain operation | Invalid slot/purpose tests | Callers still must use fixed internal purpose values |
 | T-06 | Key is copied into an ordinary file or environment variable | Key material is stored in Keychain; no fallback path exists | Source inspection and CI | Same-user process access depends on app identity/ACL design |
 | T-07 | Data-protection Keychain is used without required app entitlement | CI does not claim data-protection Keychain support; production signed-app entitlement work is a release blocker | First CI run returned errSecMissingEntitlement (-34018) | Requires signed app identity and authorized access-group entitlements |
@@ -61,7 +61,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 - Key material MUST NOT be written to ordinary files, environment variables, logs, or CI artifacts.
 - Key creation MUST be an explicit setup operation; protect/unprotect MUST NOT create, rotate, reset, unlock, or migrate keys.
 - A purpose mismatch or modified ciphertext MUST fail authentication.
-- Keychain queries MUST NOT display interactive authentication UI. The provider uses LAContext.interactionNotAllowed rather than the deprecated kSecUseAuthenticationUIFail option.
+- The CI permission test MUST disable Keychain UI in its own test process before locking the disposable Keychain. This uses a deprecated file-based Keychain API only in test code. A production data-protection Keychain adapter MUST use LAContext.interactionNotAllowed.
 - Permission uncertainty MUST fail closed; it MUST NOT trigger plaintext or file fallback.
 - The POC MUST NOT be wired into production composition or existing Windows paths.
 - Process tests MUST use fixed executable paths and MUST NOT invoke a shell.
@@ -71,10 +71,10 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 
 - Use Apple's SecItem API. The first attempt to target the data-protection Keychain from the unsigned command-line test process failed with errSecMissingEntitlement (-34018). This is recorded as a real entitlement boundary, not worked around by claiming data-protection support.
 - For the command-line CI POC only, use the file-based Keychain inside a temporary Keychain created for that job. Apple documents this implementation as legacy/on the path to deprecation; it is not selected as the final production provider.
-- The permission test locks and unlocks only the temporary Keychain through the fixed /usr/bin/security executable. It does not create a biometric prompt or change the user's login Keychain.
+- The permission test locks and unlocks only the temporary Keychain through the fixed /usr/bin/security executable. It suppresses UI in the test process using the deprecated SecKeychainSetUserInteractionAllowed API. It does not create a biometric prompt or change the user's login Keychain.
 - The preferred production candidate remains the data-protection Keychain, which requires a correctly signed app identity and authorized access-group entitlements. A standalone CLI without those entitlements is not representative of the eventual signed app.
 - Use CryptoKit AES-GCM with purpose-bound AAD. This proves a cryptographic primitive and binding pattern, not a completed Python bridge.
-- Use LAContext with interactionNotAllowed = true for unattended reads. Do not request Touch ID or user-presence on normal secret operations.
+- For the file-based CI test only, use SecKeychainSetUserInteractionAllowed(false) to prevent a lock prompt. This deprecated API is test-only. The production data-protection Keychain path should use LAContext.interactionNotAllowed after signed-app entitlement requirements are met.
 - Do not adopt Secure Enclave for this symmetric data key. It requires a separate design.
 
 ## 8. Verification plan
