@@ -6,15 +6,19 @@ from types import SimpleNamespace
 
 import pytest
 
-if sys.platform != "linux":
-    pytest.skip("Linux Secret Service POC tests require Linux.", allow_module_level=True)
-
-import secretstorage
+try:
+    import secretstorage
+except ImportError:
+    secretstorage = None
 
 from agent_backend.platform_ports import CapabilityState, PortUnavailableError
 from agent_backend.providers.linux_secret_service import LinuxSecretServiceProtector
 
-POC_ENABLED = os.environ.get("AWF_LINUX_SECRET_SERVICE_POC") == "1"
+POC_ENABLED = (
+    sys.platform == "linux"
+    and secretstorage is not None
+    and os.environ.get("AWF_LINUX_SECRET_SERVICE_POC") == "1"
+)
 pytestmark = pytest.mark.skipif(
     not POC_ENABLED,
     reason="Run only in the isolated native Linux Secret Service POC workflow.",
