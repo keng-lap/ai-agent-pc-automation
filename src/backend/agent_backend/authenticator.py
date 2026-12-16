@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import hashlib
 import json
 import math
 import os
@@ -72,11 +73,21 @@ class WindowsDpapiProtector:
         return self._transform(ciphertext, protect=False)
 
     @classmethod
-    def _transform(cls, value: bytes, *, protect: bool) -> bytes:
+    def _transform(
+        cls,
+        value: bytes,
+        *,
+        protect: bool,
+        optional_entropy: bytes | None = None,
+    ) -> bytes:
         if os.name != "nt":
             raise SecretStoreError("Windows DPAPI is available only on Windows.")
         if not isinstance(value, bytes) or not value:
             raise SecretStoreError("Invalid secret payload.")
+        if optional_entropy is not None and (
+            not isinstance(optional_entropy, bytes) or not optional_entropy
+        ):
+            raise SecretStoreError("Invalid DPAPI entropy.")
 
         crypt32 = ctypes.WinDLL("Crypt32.dll", use_last_error=True)
         kernel32 = ctypes.WinDLL("Kernel32.dll", use_last_error=True)
@@ -87,6 +98,20 @@ class WindowsDpapiProtector:
             len(value),
             ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)),
         )
+        entropy_buffer = (
+            ctypes.create_string_buffer(optional_entropy)
+            if optional_entropy is not None
+            else None
+        )
+        entropy_blob = (
+            cls._DataBlob(
+                len(optional_entropy),
+                ctypes.cast(entropy_buffer, ctypes.POINTER(ctypes.c_byte)),
+            )
+            if optional_entropy is not None
+            else None
+        )
+        entropy_pointer = ctypes.byref(entropy_blob) if entropy_blob is not None else None
         target = cls._DataBlob()
         description = ctypes.c_wchar_p() if not protect else None
         try:
@@ -104,7 +129,7 @@ class WindowsDpapiProtector:
                 succeeded = function(
                     ctypes.byref(source),
                     "AI Agent TOTP authenticator",
-                    None,
+                    entropy_pointer,
                     None,
                     None,
                     cls._CRYPTPROTECT_UI_FORBIDDEN,
@@ -124,7 +149,7 @@ class WindowsDpapiProtector:
                 succeeded = function(
                     ctypes.byref(source),
                     ctypes.byref(description),
-                    None,
+                    entropy_pointer,
                     None,
                     None,
                     cls._CRYPTPROTECT_UI_FORBIDDEN,
@@ -143,6 +168,42 @@ class WindowsDpapiProtector:
             kernel32.LocalFree(ctypes.cast(target.pbData, wintypes.HLOCAL))
         if description:
             kernel32.LocalFree(ctypes.cast(description, wintypes.HLOCAL))
+
+
+class WindowsPurposeBoundDpapiProtector(WindowsDpapiProtector):
+    """DPAPI adapter for the C02 purpose-aware SecretProtector port.
+
+    This adapter is intentionally separate from the legacy authenticator file
+    store. Purpose is cryptographically bound as DPAPI optional entropy.
+    """
+
+    _ENTROPY_DOMAIN = b"AI Agent PC\\x00SecretProtector\\x00v1\\x00"
+    _MAX_PURPOSE_LENGTH = 128
+
+    @classmethod
+    def _entropy_for_purpose(cls, purpose: str) -> bytes:
+        if (
+            not isinstance(purpose, str)
+            or not purpose
+            or not purpose.strip()
+            or len(purpose) > cls._MAX_PURPOSE_LENGTH
+        ):
+            raise SecretStoreError("Invalid secret protection purpose.")
+        try:
+            encoded = purpose.encode("utf-8", errors="strict")
+        except UnicodeEncodeError:
+            raise SecretStoreError("Invalid secret protection purpose.") from None
+        if not encoded:
+            raise SecretStoreError("Invalid secret protection purpose.")
+        return hashlib.sha256(cls._ENTROPY_DOMAIN + encoded).digest()
+
+    def protect(self, plaintext: bytes, *, purpose: str) -> bytes:
+        entropy = self._entropy_for_purpose(purpose)
+        return self._transform(plaintext, protect=True, optional_entropy=entropy)
+
+    def unprotect(self, ciphertext: bytes, *, purpose: str) -> bytes:
+        entropy = self._entropy_for_purpose(purpose)
+        return self._transform(ciphertext, protect=False, optional_entropy=entropy)
 
 
 class EncryptedTotpSecretFileStore:
