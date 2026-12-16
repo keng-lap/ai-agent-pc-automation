@@ -457,3 +457,21 @@ def test_worker_does_not_guess_unknown_winget_exit_code(monkeypatch):
     event = next(e for e in events if e["event_code"] == "UNINSTALL_EXECUTION_COMPLETED")
     assert event["fields"]["exit_code"] == 1603
     assert "winget_error_name" not in event["fields"]
+
+
+
+def test_uninstall_worker_uses_approved_winget_adapter_by_default():
+    from agent_backend.winget_execution_port import WindowsWinGetExecutionAdapter
+
+    worker = SoftwareUninstallWorker(FakeStore(make_binding()))
+
+    assert isinstance(worker._executor.__self__, WindowsWinGetExecutionAdapter)
+
+
+def test_uninstall_worker_rejects_ambiguous_executor_configuration():
+    with pytest.raises(ValueError, match="either executor or execution_port"):
+        SoftwareUninstallWorker(
+            FakeStore(make_binding()),
+            executor=lambda *_args, **_kwargs: None,
+            execution_port=object(),
+        )
