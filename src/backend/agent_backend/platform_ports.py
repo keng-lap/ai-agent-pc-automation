@@ -86,6 +86,7 @@ class ProcessSupervisor(Protocol):
     def inspect(self, process_id: str) -> str: ...
 
 
+@runtime_checkable
 class SuspendedProcessContainment(Protocol):
     """Containment contract preserving suspended-create → assign → resume ordering.
 
