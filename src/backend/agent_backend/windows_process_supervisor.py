@@ -240,7 +240,7 @@ class WindowsProcessSupervisor:
             if cancellation is not None and cancellation.is_set():
                 job.terminate(1)
                 job.wait_for_empty(_TERMINATION_GRACE_MS)
-                return self._result(ProcessExecutionState.CANCELLED, None, b"", b"", False, started)
+                return self._result(ProcessExecutionState.CANCELLED, None, b"", b"", False, started, request.max_output_bytes)
 
             for name, handle in (("stdout", stdout_read), ("stderr", stderr_read)):
                 reader = threading.Thread(
