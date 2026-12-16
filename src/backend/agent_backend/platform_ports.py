@@ -6,12 +6,19 @@ authorize actions, or dispatch operating-system operations.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CONTRACT_VERSION = "1.0"
+_MAX_ARGUMENTS = 128
+_MAX_ARGUMENT_LENGTH = 4096
+_MAX_ENVIRONMENT_ENTRIES = 4
+_MAX_ENVIRONMENT_VALUE_LENGTH = 4096
+_MAX_PROCESS_OUTPUT_BYTES = 1_048_576
+_ALLOWED_ENVIRONMENT_KEYS = frozenset({"LANG", "LC_ALL", "LC_CTYPE", "TZ"})
 
 
 class PlatformId(StrEnum):
@@ -63,6 +70,108 @@ class PortUnavailableError(RuntimeError):
     """A native provider cannot safely perform the requested operation."""
 
 
+class PrivilegeState(StrEnum):
+    PRIVILEGED = "PRIVILEGED"
+    UNPRIVILEGED = "UNPRIVILEGED"
+    UNKNOWN = "UNKNOWN"
+    UNSUPPORTED = "UNSUPPORTED"
+
+
+class PrivilegeStatus(BaseModel):
+    """Typed, read-only privilege evidence; never an authorization grant."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    state: PrivilegeState
+    provider: str = Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")
+    reason_code: str = Field(pattern=r"^[A-Z][A-Z0-9_]{1,63}$")
+    evidence: tuple[str, ...] = Field(default_factory=tuple, max_length=8)
+
+    @field_validator("evidence")
+    @classmethod
+    def validate_evidence_codes(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", item) for item in value):
+            raise ValueError("privilege evidence must contain allowlisted reason codes")
+        return value
+
+
+class ProcessExecutionState(StrEnum):
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    TIMED_OUT = "TIMED_OUT"
+    CANCELLED = "CANCELLED"
+    UNKNOWN = "UNKNOWN"
+
+
+class ProcessLaunchSpec(BaseModel):
+    """Bounded request for one backend-allowlisted executable.
+
+    executable_id and working_directory_id are registry keys, never filesystem
+    paths. Providers must construct a fresh environment from the explicit
+    allowlist and must not inherit the parent process environment wholesale.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    executable_id: str = Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")
+    arguments: tuple[str, ...] = Field(default_factory=tuple, max_length=_MAX_ARGUMENTS)
+    environment: dict[str, str] = Field(default_factory=dict, max_length=_MAX_ENVIRONMENT_ENTRIES)
+    working_directory_id: str | None = Field(
+        default=None,
+        pattern=r"^[a-z][a-z0-9_.-]{1,63}$",
+    )
+    timeout_seconds: float = Field(default=60.0, gt=0, le=3600)
+    max_output_bytes: int = Field(default=65_536, gt=0, le=_MAX_PROCESS_OUTPUT_BYTES)
+
+    @field_validator("arguments")
+    @classmethod
+    def validate_arguments(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any("\x00" in argument or len(argument) > _MAX_ARGUMENT_LENGTH for argument in value):
+            raise ValueError("arguments must be NUL-free and no longer than 4096 characters")
+        return value
+
+    @field_validator("environment")
+    @classmethod
+    def validate_environment(cls, value: dict[str, str]) -> dict[str, str]:
+        for key, item in value.items():
+            if key not in _ALLOWED_ENVIRONMENT_KEYS:
+                raise ValueError("environment key is not in the process environment allowlist")
+            if (
+                "\x00" in item
+                or len(item) > _MAX_ENVIRONMENT_VALUE_LENGTH
+                or any(ord(character) < 32 or ord(character) == 127 for character in item)
+            ):
+                raise ValueError("environment values must be bounded and contain no control characters")
+        return value
+
+
+class ProcessExecutionResult(BaseModel):
+    """Bounded, already-redacted output from a completed process attempt."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    state: ProcessExecutionState
+    exit_code: int | None = None
+    stdout: str = Field(default="", max_length=_MAX_PROCESS_OUTPUT_BYTES)
+    stderr: str = Field(default="", max_length=_MAX_PROCESS_OUTPUT_BYTES)
+    output_truncated: bool = False
+    redaction_applied: Literal[True]
+    duration_ms: int = Field(ge=0)
+
+    @field_validator("stdout", "stderr")
+    @classmethod
+    def validate_output_byte_limit(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > _MAX_PROCESS_OUTPUT_BYTES:
+            raise ValueError("process output exceeds the global UTF-8 byte limit")
+        return value
+
+
+class CancellationSignal(Protocol):
+    """Minimal cancellation interface; implementations may wrap threading.Event."""
+
+    def is_set(self) -> bool: ...
+
+
 class SecureStateStorage(Protocol):
     def read(self, key: str) -> bytes | None: ...
     def write(self, key: str, value: bytes) -> None: ...
@@ -75,15 +184,15 @@ class SecretProtector(Protocol):
 
 
 class ProcessSupervisor(Protocol):
-    def start(
+    @property
+    def capability_status(self) -> CapabilityStatus: ...
+
+    def run(
         self,
-        executable: str,
-        arguments: tuple[str, ...],
+        request: ProcessLaunchSpec,
         *,
-        working_directory: str | None = None,
-    ) -> str: ...
-    def terminate(self, process_id: str) -> None: ...
-    def inspect(self, process_id: str) -> str: ...
+        cancellation: CancellationSignal | None = None,
+    ) -> ProcessExecutionResult: ...
 
 
 @runtime_checkable
@@ -92,7 +201,7 @@ class SuspendedProcessContainment(Protocol):
 
     The caller creates the process suspended and must not resume it until
     assign_suspended_process returns successfully. This is deliberately
-    distinct from ProcessSupervisor, which does not express that invariant.
+    distinct from ProcessSupervisor, which expresses a bounded execution request.
     """
 
     @property
@@ -104,7 +213,7 @@ class SuspendedProcessContainment(Protocol):
 
 
 class PrivilegeInspector(Protocol):
-    def current_privilege(self) -> str: ...
+    def current_privilege(self) -> PrivilegeStatus: ...
     def can_request_elevation(self) -> bool: ...
 
 
