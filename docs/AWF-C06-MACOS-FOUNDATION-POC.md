@@ -36,7 +36,7 @@ References:
 
 ## 3. Permission behavior
 
-The normal provider query sets kSecUseAuthenticationUIFail. The CI test locks only the temporary Keychain, then verifies the provider reports NEEDS_PERMISSION rather than prompting or bypassing the lock. It unlocks the temporary Keychain in cleanup. This does not prove Touch ID UX or a real user's locked-session behavior.
+The normal provider query supplies an LAContext with interactionNotAllowed set to true, so it does not display an authentication prompt. The CI test locks only the temporary Keychain, then verifies the provider reports NEEDS_PERMISSION rather than prompting or bypassing the lock. It unlocks the temporary Keychain in cleanup. This does not prove Touch ID UX or a real user's locked-session behavior.
 
 ## 4. Process and desktop lifecycle
 
