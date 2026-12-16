@@ -108,6 +108,8 @@ def _validate_registry(registry: Mapping[str, Path], label: str) -> dict[str, Pa
         path = Path(raw_path)
         if not path.is_absolute():
             raise ValueError(f"{label} registry paths must be absolute")
+        if label == "executable" and path.suffix.lower() != ".exe":
+            raise ValueError("executable registry entries must point to .exe files")
         normalized[key] = path
     if not normalized:
         raise ValueError(f"{label} registry must not be empty")
