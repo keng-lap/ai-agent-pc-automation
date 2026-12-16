@@ -25,6 +25,7 @@ from .platform_ports import (
     ProcessExecutionResult,
     ProcessExecutionState,
     ProcessLaunchSpec,
+    PrivilegeState,
 )
 from .process_containment import ProcessContainmentError, WindowsJobObject
 from .runtime_privilege import WindowsPrivilegeInspector
@@ -171,6 +172,11 @@ class WindowsProcessSupervisor:
             raise WindowsProcessSupervisorError("Windows process supervision is unsupported on this host")
         if not isinstance(request, ProcessLaunchSpec):
             raise TypeError("a validated ProcessLaunchSpec is required")
+        privilege = self.privilege_status()
+        if privilege.state is not PrivilegeState.UNPRIVILEGED:
+            raise WindowsProcessSupervisorError(
+                "process launch requires verified UNPRIVILEGED backend state"
+            )
         executable, working_directory = self._resolve(request)
         if cancellation is not None and cancellation.is_set():
             return self._result(ProcessExecutionState.CANCELLED, None, b"", b"", False, started)
