@@ -204,10 +204,11 @@ class _FakeApiCall:
 
 
 def _fake_kernel32(monkeypatch, events):
-    import ctypes
     from types import SimpleNamespace
 
     from agent_backend import windows_process_supervisor as provider
+
+    ctypes = provider.ctypes
 
     next_handle = iter((101, 102, 103, 104))
 
