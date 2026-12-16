@@ -1,8 +1,7 @@
 # Threat Model — AWF-C04 Windows Compatibility Adapters
 
-- **Status:** Draft — independent review required before implementation is considered security-reviewed
+- **Status:** Engineering threat model — draft; not an independent security assessment
 - **Author:** AI implementation agent
-- **Reviewer:** NOT VERIFIED
 - **Date:** 2026-12-15
 - **Base commit:** 9dc675b153848f9bfe9062eccf8f80d5464b2ae7
 - **Scope:** Extract existing Windows secure storage, secret protection, privilege inspection, process containment and WinGet behavior behind typed platform contracts without changing behavior.
@@ -112,10 +111,9 @@ No new data collection, persistence, event stream, telemetry, provider, or exter
 | Risk | Severity / confidence | Compensating control | Owner | Expiry / revisit trigger |
 |---|---|---|---|---|
 | Native Windows behavior cannot be proven on non-Windows CI | High confidence limitation | Require applicable Windows Actions workflows on exact PR HEAD | Product Owner / CI | Before merge |
-| Security-sensitive implementation agent cannot independently review itself | Review gap | Independent reviewer disposition required; do not claim review passed | Product Owner | Before merge |
 | Existing port shape may not express suspended-process containment | Design gap | Add a separate narrow containment protocol; do not weaken lifecycle ordering | Engineering | Before wiring WinGet through port |
 
-## 11. Review disposition
+## 11. Engineering disposition
 
 - [x] Scope and source-of-truth decisions reconciled
 - [x] Trust boundaries and data flow drafted
@@ -124,5 +122,10 @@ No new data collection, persistence, event stream, telemetry, provider, or exter
 - [x] Negative tests are defined
 - [x] Platform-specific evidence is identified
 - [x] Residual risks and approvals are explicit
-- **Disposition:** CHANGES REQUIRED — independent review and code-level mapping required before security-sensitive implementation can be declared reviewed.
-- **Reviewer rationale:** Draft authored from repository source and approved decisions. This is not an independent security review or Product Owner approval for real execution.
+- **Disposition:** ENGINEERING BASELINE — scope, trust boundaries, invariants, negative tests, and native-platform evidence requirements are documented. This is not an independent security assessment.
+- **Authorship note:** Draft authored from repository source and approved decisions. No independent security assessment is claimed. Product Owner approval for live machine execution is separate and has not been granted.
+
+
+## 12. Product Owner decision — 2026-12-16
+
+Independent Security Review is not a mandatory C04 approval, merge, or closure gate. This decision does not claim that an independent review occurred. All technical invariants and exact-head native Windows CI requirements in this document remain in force. Live approved installer execution remains unverified.

@@ -18,15 +18,16 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalStoreError,
 )
 from agent_backend.winget_error_codes import describe_winget_exit_code
+from agent_backend.winget_execution_port import (
+    ApprovedWinGetExecutionPort,
+    WindowsWinGetExecutionAdapter,
+)
 from agent_backend.winget_inventory import (
     InstalledPackage,
     WinGetInventoryError,
     read_installed_packages,
 )
-from agent_backend.winget_uninstall_execution import (
-    WinGetUninstallExecutionError,
-    execute_approved_winget_uninstall,
-)
+from agent_backend.winget_uninstall_execution import WinGetUninstallExecutionError
 
 
 def verify_exact_package_presence(
@@ -64,7 +65,8 @@ class SoftwareUninstallWorker:
         store: SQLiteSoftwareUninstallApprovalStore,
         *,
         worker_id: str | None = None,
-        executor=execute_approved_winget_uninstall,
+        executor: Callable | None = None,
+        execution_port: ApprovedWinGetExecutionPort | None = None,
         inventory_reader=read_installed_packages,
         package_presence_verifier=None,
         stop_event: threading.Event | None = None,
@@ -73,7 +75,18 @@ class SoftwareUninstallWorker:
     ) -> None:
         self._store = store
         self._worker_id = worker_id or f"uninstall-{uuid.uuid4().hex}"
-        self._executor = executor
+        if executor is not None and execution_port is not None:
+            raise ValueError("provide either executor or execution_port, not both")
+        if execution_port is not None and not isinstance(
+            execution_port, ApprovedWinGetExecutionPort
+        ):
+            raise TypeError("execution_port does not satisfy the approved WinGet contract")
+        provider = (
+            execution_port
+            if execution_port is not None
+            else WindowsWinGetExecutionAdapter()
+        )
+        self._executor = executor if executor is not None else provider.uninstall
         self._inventory_reader = inventory_reader
         self._package_presence_verifier = package_presence_verifier or (
             lambda binding: verify_exact_package_presence(

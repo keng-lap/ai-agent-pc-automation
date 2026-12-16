@@ -36,10 +36,10 @@ from agent_backend.winget_adapter import (
     cleanup_prepared_install,
     prepare_approved_install,
 )
-from agent_backend.winget_execution import (
-    WinGetExecutionError,
-    _winget_alias_path,
-    execute_approved_winget_install,
+from agent_backend.winget_execution import WinGetExecutionError, _winget_alias_path
+from agent_backend.winget_execution_port import (
+    ApprovedWinGetExecutionPort,
+    WindowsWinGetExecutionAdapter,
 )
 
 _LEASE_SECONDS = 300
@@ -155,7 +155,8 @@ class SoftwareInstallWorker:
         *,
         work_root: Path,
         worker_id: str | None = None,
-        executor: Callable = execute_approved_winget_install,
+        executor: Callable | None = None,
+        execution_port: ApprovedWinGetExecutionPort | None = None,
         verifier: Callable[..., bool | None] = verify_exact_user_install,
         lease_seconds: int = _LEASE_SECONDS,
         heartbeat_seconds: int = _HEARTBEAT_SECONDS,
@@ -173,7 +174,18 @@ class SoftwareInstallWorker:
             raise ValueError("lease_seconds must be between 30 and 300")
         if type(heartbeat_seconds) is not int or not 5 <= heartbeat_seconds < lease_seconds:
             raise ValueError("heartbeat_seconds must be below the lease duration")
-        self._executor = executor
+        if executor is not None and execution_port is not None:
+            raise ValueError("provide either executor or execution_port, not both")
+        if execution_port is not None and not isinstance(
+            execution_port, ApprovedWinGetExecutionPort
+        ):
+            raise TypeError("execution_port does not satisfy the approved WinGet contract")
+        provider = (
+            execution_port
+            if execution_port is not None
+            else WindowsWinGetExecutionAdapter()
+        )
+        self._executor = executor if executor is not None else provider.install
         self._verifier = verifier
         self._lease_seconds = lease_seconds
         self._heartbeat_seconds = heartbeat_seconds

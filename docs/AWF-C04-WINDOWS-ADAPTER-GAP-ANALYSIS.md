@@ -61,4 +61,9 @@ This sequence may require splitting the original 8-SP C04 scope into independent
 
 ## Stop conditions
 
-Stop and report BLOCKED if purpose-aware secret protection cannot preserve existing ciphertext; if process containment ordering cannot be represented without changing execution semantics; if any adapter would need to invent owner/approval state; or if matching native Windows CI is unavailable. Independent security review remains NOT VERIFIED until performed by someone other than the implementer.
+Stop and report BLOCKED if purpose-aware secret protection cannot preserve existing ciphertext; if process containment ordering cannot be represented without changing execution semantics; if any adapter would need to invent owner/approval state; or if matching native Windows CI is unavailable.
+
+
+## Product Owner decision — 2026-12-16
+
+Independent Security Review is not a mandatory C04 approval, merge, or closure gate. This does not claim an independent review occurred. Exact-head native Windows CI, Ruff, compatibility, and all existing technical safety requirements remain required. Live approved installer execution remains outside this verification and is unverified.

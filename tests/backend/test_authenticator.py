@@ -9,6 +9,7 @@ from agent_backend.authenticator import (
     EncryptedTotpSecretFileStore,
     SecretStoreError,
     WindowsDpapiProtector,
+    WindowsPurposeBoundDpapiProtector,
 )
 from agent_backend.totp import code_at
 
@@ -286,3 +287,62 @@ def test_enrollment_confirmation_is_bound_to_the_initiating_session(tmp_path):
     )
     assert store.load(owner_sub="owner-sub") == RFC_SECRET
 
+
+
+
+def test_purpose_bound_dpapi_derives_domain_separated_entropy():
+    first = WindowsPurposeBoundDpapiProtector._entropy_for_purpose("authenticator:v2")
+    second = WindowsPurposeBoundDpapiProtector._entropy_for_purpose("software-token:v1")
+
+    assert len(first) == 32
+    assert first != second
+    assert first == WindowsPurposeBoundDpapiProtector._entropy_for_purpose("authenticator:v2")
+
+
+@pytest.mark.parametrize("purpose", ["", "   ", "x" * 129, None, 42])
+def test_purpose_bound_dpapi_rejects_invalid_purpose_before_native_call(monkeypatch, purpose):
+    called = []
+    monkeypatch.setattr(
+        WindowsPurposeBoundDpapiProtector,
+        "_transform",
+        classmethod(lambda cls, value, *, protect, optional_entropy=None: called.append(True)),
+    )
+
+    with pytest.raises(SecretStoreError, match="purpose"):
+        WindowsPurposeBoundDpapiProtector().protect(b"secret", purpose=purpose)
+
+    assert called == []
+
+
+def test_purpose_bound_dpapi_passes_derived_entropy_to_native_boundary(monkeypatch):
+    calls = []
+
+    def fake_transform(cls, value, *, protect, optional_entropy=None):
+        calls.append((value, protect, optional_entropy))
+        return b"protected"
+
+    monkeypatch.setattr(
+        WindowsPurposeBoundDpapiProtector,
+        "_transform",
+        classmethod(fake_transform),
+    )
+    protector = WindowsPurposeBoundDpapiProtector()
+
+    assert protector.protect(b"secret", purpose="purpose-a") == b"protected"
+    assert protector.unprotect(b"ciphertext", purpose="purpose-b") == b"protected"
+    assert calls == [
+        (b"secret", True, protector._entropy_for_purpose("purpose-a")),
+        (b"ciphertext", False, protector._entropy_for_purpose("purpose-b")),
+    ]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows DPAPI integration test")
+def test_windows_purpose_bound_dpapi_rejects_wrong_purpose():
+    protector = WindowsPurposeBoundDpapiProtector()
+    plaintext = b"purpose-bound local secret"
+    protected = protector.protect(plaintext, purpose="authenticator:v2")
+
+    assert protected != plaintext
+    assert protector.unprotect(protected, purpose="authenticator:v2") == plaintext
+    with pytest.raises(SecretStoreError):
+        protector.unprotect(protected, purpose="different-purpose")

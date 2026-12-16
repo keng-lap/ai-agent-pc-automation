@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent_backend import process_containment as containment_module
+from agent_backend.platform_ports import SuspendedProcessContainment
 from agent_backend.process_containment import ProcessContainmentError, WindowsJobObject
 
 
@@ -20,6 +21,7 @@ def test_windows_job_object_is_explicitly_unavailable_off_windows():
 def test_windows_job_object_creates_and_closes_with_kill_on_close_policy():
     with WindowsJobObject() as job:
         assert job.is_open
+        assert isinstance(job, SuspendedProcessContainment)
         with pytest.raises(ValueError, match="native process handle"):
             job.assign_suspended_process(0)
     assert not job.is_open

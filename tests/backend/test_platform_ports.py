@@ -79,3 +79,29 @@ def test_contract_rejects_unknown_fields_and_invalid_reason_codes() -> None:
 
     with pytest.raises(ValidationError):
         CapabilityReason(code="lowercase", message="Invalid reason code")
+
+
+
+class FakeSuspendedProcessContainment:
+    is_open = True
+
+    def assign_suspended_process(self, process_handle: int) -> None:
+        pass
+
+    def terminate(self, exit_code: int = 1) -> None:
+        pass
+
+    def wait_for_empty(self, timeout_ms: int = 10_000) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+def test_suspended_process_containment_is_a_distinct_runtime_contract():
+    from agent_backend.platform_ports import SuspendedProcessContainment
+
+    provider = FakeSuspendedProcessContainment()
+
+    assert isinstance(provider, SuspendedProcessContainment)
+    assert provider.is_open

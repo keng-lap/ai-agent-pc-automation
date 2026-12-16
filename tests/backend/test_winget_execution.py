@@ -63,3 +63,12 @@ def test_process_termination_wait_fails_closed_on_wait_api_error():
             lambda *_args: winget_execution._WAIT_FAILED,
             1234,
         )
+
+
+def test_windows_winget_execution_adapter_satisfies_approved_binding_port():
+    from agent_backend.winget_execution_port import (
+        ApprovedWinGetExecutionPort,
+        WindowsWinGetExecutionAdapter,
+    )
+
+    assert isinstance(WindowsWinGetExecutionAdapter(), ApprovedWinGetExecutionPort)

@@ -9,6 +9,7 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from agent_backend.platform_ports import SuspendedProcessContainment
 from agent_backend.process_containment import ProcessContainmentError, WindowsJobObject
 from agent_backend.software_uninstall_approval import SoftwareUninstallApprovalBinding
 from agent_backend.winget_execution import _ProcessInformation, _StartupInfo, _winget_alias_path
@@ -82,7 +83,7 @@ def execute_approved_winget_uninstall(
             f"WinGet process creation failed (Windows error {ctypes.get_last_error()})"
         )
 
-    job = None
+    job: SuspendedProcessContainment | None = None
     completed = False
     try:
         job = WindowsJobObject()
