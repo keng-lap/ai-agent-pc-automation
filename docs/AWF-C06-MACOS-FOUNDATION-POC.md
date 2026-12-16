@@ -36,7 +36,7 @@ References:
 
 ## 3. Permission behavior
 
-The normal provider query supplies an LAContext with interactionNotAllowed set to true, so it does not display an authentication prompt. The CI test locks only the temporary Keychain, then verifies the provider reports NEEDS_PERMISSION rather than prompting or bypassing the lock. It unlocks the temporary Keychain in cleanup. This does not prove Touch ID UX or a real user's locked-session behavior.
+The CI permission test locks only the temporary Keychain, disables Keychain UI in the test process using the deprecated SecKeychainSetUserInteractionAllowed API, then verifies the provider reports NEEDS_PERMISSION. It unlocks the temporary Keychain in cleanup. This deprecated API is test-only; the production data-protection Keychain path should use LAContext.interactionNotAllowed. This does not prove Touch ID UX or a real user's locked-session behavior.
 
 ## 4. Process and desktop lifecycle
 
@@ -85,7 +85,7 @@ Reference: [Notarizing macOS software before distribution](https://developer.app
 - Hosted macOS CI provides repeatable native API execution without local Mac hardware; it is not equivalent to end-user hardware acceptance.
 - macOS runner minutes may consume GitHub Actions included compute or billed usage depending on repository visibility and plan.
 - Production direct distribution requires Apple Developer ID signing and a managed notarization credential workflow. This POC intentionally does not create or store those credentials.
-- The command-line CI test does not settle the final signed app-group/access-group configuration.
+- The command-line CI test does not settle the final signed app-group/access-group configuration. Its file-based Keychain UI suppression uses a deprecated test-only API; this is not the intended production path.
 - Secure Enclave, Touch ID enrollment, biometric fallback, app update migration, uninstall retention and physical locked-session behavior remain outside this POC.
 
 ## 8. Production stop conditions
