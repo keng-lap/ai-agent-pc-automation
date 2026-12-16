@@ -676,3 +676,29 @@ def test_verifier_finds_requested_version_among_multiple_scope_filtered_rows(mon
     assert worker_module.verify_exact_user_install(
         "Notepad++.Notepad++", "9.0.0", "machine"
     ) is False
+
+
+
+def test_install_worker_uses_approved_winget_adapter_by_default(tmp_path):
+    from agent_backend.winget_execution_port import WindowsWinGetExecutionAdapter
+
+    binding = make_binding()
+    worker = worker_module.SoftwareInstallWorker(
+        FakeStore(binding),
+        work_root=tmp_path / "work",
+        worker_id="worker-port-default",
+    )
+
+    assert isinstance(worker._executor.__self__, WindowsWinGetExecutionAdapter)
+
+
+def test_install_worker_rejects_ambiguous_executor_configuration(tmp_path):
+    binding = make_binding()
+
+    with pytest.raises(ValueError, match="either executor or execution_port"):
+        worker_module.SoftwareInstallWorker(
+            FakeStore(binding),
+            work_root=tmp_path / "work",
+            executor=lambda *_args, **_kwargs: None,
+            execution_port=object(),
+        )
