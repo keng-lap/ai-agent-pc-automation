@@ -66,14 +66,14 @@ jobs:
               "KeychainSecretProtectorTests/testExplicitInitializationIsIdempotentAndPurposeBound",
               "KeychainSecretProtectorTests/testModifiedCiphertextFailsAuthentication",
               "KeychainSecretProtectorTests/testInvalidPurposeIsRejectedBeforeKeychainAccess",
-              "KeychainSecretProtectorTests/testLockedKeychainReturnsPermissionStateWithoutPrompt",
+              "KeychainSecretProtectorTests/testLockedKeychainStatusesMapToPermissionRequired",
               "KeychainSecretProtectorTests/testInvalidKeySlotIsRejected",
               "ProcessLifecycleTests/testFixedChildProcessCanBeObservedAndTerminatedWithoutShell",
           ]
           with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
               for test in tests:
                   command = ["swift", "test", "--skip-build", "--package-path", package, "--filter", test]
-                  log.write(f"\\n=== {test} ===\\n")
+                  log.write(f"\n=== {test} ===\n")
                   log.flush()
                   process = subprocess.Popen(
                       command,
@@ -92,11 +92,17 @@ jobs:
                           os.killpg(process.pid, signal.SIGKILL)
                           output, _ = process.communicate()
                       log.write(output)
-                      log.write(f"\\nERROR: {test} exceeded 45-second limit.\\n")
+                      log.write(f"\nERROR: {test} exceeded 45-second limit.\n")
                       log.flush()
                       print(f"FAILED (timeout): {test}", file=sys.stderr)
                       raise SystemExit(124)
                   log.write(output)
+                  test_name = test.rsplit("/", 1)[-1]
+                  if test_name not in output:
+                      log.write(f"\nERROR: requested XCTest did not execute: {test_name}\n")
+                      log.flush()
+                      print(f"FAILED (test not executed): {test}", file=sys.stderr)
+                      raise SystemExit(1)
                   log.flush()
                   print(output, end="")
                   if process.returncode:
