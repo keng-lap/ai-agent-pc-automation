@@ -217,7 +217,7 @@ def _fake_kernel32(monkeypatch, events):
         security = ctypes.cast(
             security_pointer, ctypes.POINTER(provider._SecurityAttributes)
         ).contents
-        assert security.bInheritHandle is True
+        assert bool(security.bInheritHandle)
         ctypes.cast(read_pointer, ctypes.POINTER(provider.wintypes.HANDLE)).contents.value = next(next_handle)
         ctypes.cast(write_pointer, ctypes.POINTER(provider.wintypes.HANDLE)).contents.value = next(next_handle)
         return 1
