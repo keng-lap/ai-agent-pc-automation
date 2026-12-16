@@ -65,7 +65,7 @@ class SoftwareUninstallWorker:
         store: SQLiteSoftwareUninstallApprovalStore,
         *,
         worker_id: str | None = None,
-        executor=None,
+        executor: Callable | None = None,
         execution_port: ApprovedWinGetExecutionPort | None = None,
         inventory_reader=read_installed_packages,
         package_presence_verifier=None,
