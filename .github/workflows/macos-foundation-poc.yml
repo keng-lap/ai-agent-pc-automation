@@ -23,7 +23,7 @@ jobs:
   macos-native-foundation:
     name: macOS 26 arm64 — Keychain and process lifecycle POC
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,9 +51,40 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security default-keychain -d user -s "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH"
-          AWF_MACOS_POC_KEYCHAIN_PATH="$KEYCHAIN_PATH" \
-          AWF_MACOS_POC_KEYCHAIN_PASSWORD="$KEYCHAIN_PASSWORD" \
-            swift test --package-path platforms/macos/AWFMacOSFoundation 2>&1 | tee macos-foundation-test.log
+          export AWF_MACOS_POC_KEYCHAIN_PATH="$KEYCHAIN_PATH"
+          export AWF_MACOS_POC_KEYCHAIN_PASSWORD="$KEYCHAIN_PASSWORD"
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          command = [
+              "swift", "test", "--package-path",
+              "platforms/macos/AWFMacOSFoundation",
+          ]
+          try:
+              result = subprocess.run(
+                  command,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+                  timeout=180,
+                  check=False,
+              )
+          except subprocess.TimeoutExpired as error:
+              output = error.stdout or ""
+              if isinstance(output, bytes):
+                  output = output.decode("utf-8", errors="replace")
+              with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
+                  log.write(output)
+                  log.write("\\nERROR: swift test exceeded 180-second limit.\\n")
+              print(output, end="")
+              print("ERROR: swift test exceeded 180-second limit.", file=sys.stderr)
+              raise SystemExit(124)
+          with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
+              log.write(result.stdout)
+          print(result.stdout, end="")
+          raise SystemExit(result.returncode)
+          PY
 
       - name: Build release package
         run: swift build -c release --package-path platforms/macos/AWFMacOSFoundation
