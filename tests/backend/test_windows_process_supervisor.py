@@ -479,3 +479,11 @@ def test_windows_process_supervisor_timeout_terminates_contained_tree(monkeypatc
 
     assert result.state is ProcessExecutionState.TIMED_OUT
     assert "terminate-tree" in events
+
+
+def test_windows_process_supervisor_rejects_script_registry_entries(tmp_path):
+    with pytest.raises(ValueError, match="must point to .exe"):
+        WindowsProcessSupervisor(
+            executables={"script": tmp_path / "unsafe.ps1"},
+            working_directories={"temp": tmp_path},
+        )
