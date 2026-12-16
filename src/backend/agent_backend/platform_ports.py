@@ -134,10 +134,14 @@ class ProcessLaunchSpec(BaseModel):
     @classmethod
     def validate_environment(cls, value: dict[str, str]) -> dict[str, str]:
         for key, item in value.items():
-            if not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,63}", key):
-                raise ValueError("environment keys must use the uppercase allowlist format")
-            if "\x00" in item or len(item) > _MAX_ENVIRONMENT_VALUE_LENGTH:
-                raise ValueError("environment values must be NUL-free and bounded")
+            if key not in _ALLOWED_ENVIRONMENT_KEYS:
+                raise ValueError("environment key is not in the process environment allowlist")
+            if (
+                "\x00" in item
+                or len(item) > _MAX_ENVIRONMENT_VALUE_LENGTH
+                or any(ord(character) < 32 or ord(character) == 127 for character in item)
+            ):
+                raise ValueError("environment values must be bounded and contain no control characters")
         return value
 
 
