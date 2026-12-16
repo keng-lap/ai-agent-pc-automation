@@ -17,6 +17,10 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalConflict,
     UninstallApprovalStoreError,
 )
+from agent_backend.winget_execution_port import (
+    ApprovedWinGetExecutionPort,
+    WindowsWinGetExecutionAdapter,
+)
 from agent_backend.winget_error_codes import describe_winget_exit_code
 from agent_backend.winget_inventory import (
     InstalledPackage,
@@ -24,10 +28,6 @@ from agent_backend.winget_inventory import (
     read_installed_packages,
 )
 from agent_backend.winget_uninstall_execution import WinGetUninstallExecutionError
-from agent_backend.winget_execution_port import (
-    ApprovedWinGetExecutionPort,
-    WindowsWinGetExecutionAdapter,
-)
 
 
 def verify_exact_package_presence(
@@ -81,7 +81,7 @@ class SoftwareUninstallWorker:
             execution_port, ApprovedWinGetExecutionPort
         ):
             raise TypeError("execution_port does not satisfy the approved WinGet contract")
-        provider = execution_port or WindowsWinGetExecutionAdapter()
+        provider = (\n            execution_port\n            if execution_port is not None\n            else WindowsWinGetExecutionAdapter()\n        )
         self._executor = executor if executor is not None else provider.uninstall
         self._inventory_reader = inventory_reader
         self._package_presence_verifier = package_presence_verifier or (
