@@ -1,8 +1,7 @@
 """Runtime privilege guard for the local Backend / Agent process.
 
-The Backend and in-process Agent must remain non-elevated. This module verifies
-the effective process token and fails closed when its elevation state cannot
-be inspected.
+The Backend and in-process Agent must remain non-elevated. A platform without
+an implemented native inspector is UNSUPPORTED, never implicitly unprivileged.
 """
 
 from __future__ import annotations
@@ -10,6 +9,8 @@ from __future__ import annotations
 import ctypes
 import os
 from ctypes import wintypes
+
+from .platform_ports import PrivilegeState, PrivilegeStatus
 
 
 class BackendPrivilegeError(RuntimeError):
@@ -27,12 +28,13 @@ class _TokenElevation(ctypes.Structure):
 def is_current_process_elevated() -> bool:
     """Return the effective Windows TokenElevation flag.
 
-    Non-Windows platforms have no Windows UAC token and return False. On
-    Windows, API or token-query failures raise BackendPrivilegeError rather
-    than silently allowing the Backend to run.
+    This Windows-specific helper refuses to infer privilege state on other
+    operating systems. Native providers must supply their own inspection.
     """
     if os.name != "nt":
-        return False
+        raise BackendPrivilegeError(
+            "Native privilege inspection is unsupported on this platform."
+        )
 
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -99,12 +101,27 @@ class WindowsPrivilegeInspector:
     elevation; the backend process is required to remain non-elevated.
     """
 
-    def current_privilege(self) -> str:
+    def current_privilege(self) -> PrivilegeStatus:
         if os.name != "nt":
-            raise BackendPrivilegeError(
-                "Windows privilege inspection is unavailable on this platform."
+            return PrivilegeStatus(
+                state=PrivilegeState.UNSUPPORTED,
+                provider="windows-token",
+                reason_code="WINDOWS_PROVIDER_UNAVAILABLE",
             )
-        return "ELEVATED" if is_current_process_elevated() else "NOT_ELEVATED"
+        try:
+            elevated = is_current_process_elevated()
+        except BackendPrivilegeError:
+            return PrivilegeStatus(
+                state=PrivilegeState.UNKNOWN,
+                provider="windows-token",
+                reason_code="TOKEN_INSPECTION_FAILED",
+            )
+        return PrivilegeStatus(
+            state=PrivilegeState.PRIVILEGED if elevated else PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_ELEVATED" if elevated else "TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        )
 
     @staticmethod
     def can_request_elevation() -> bool:
@@ -113,9 +130,10 @@ class WindowsPrivilegeInspector:
 
 
 def enforce_backend_not_elevated() -> None:
-    """Fail startup if the Backend / in-process Agent has an elevated token."""
-    if is_current_process_elevated():
+    """Fail startup unless native inspection proves an unprivileged process."""
+    status = WindowsPrivilegeInspector().current_privilege()
+    if status.state is not PrivilegeState.UNPRIVILEGED:
         raise BackendPrivilegeError(
-            "Backend/Agent must run unelevated. No backend or in-process "
-            "agent elevation is permitted."
+            "Backend/Agent startup requires verified UNPRIVILEGED state; "
+            f"observed {status.state.value}."
         )
