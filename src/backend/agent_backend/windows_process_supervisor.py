@@ -32,6 +32,7 @@ from .runtime_privilege import WindowsPrivilegeInspector
 
 _CREATE_SUSPENDED = 0x00000004
 _CREATE_NO_WINDOW = 0x08000000
+_CREATE_UNICODE_ENVIRONMENT = 0x00000400
 _STARTF_USESTDHANDLES = 0x00000100
 _EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 _PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
@@ -254,7 +255,7 @@ class WindowsProcessSupervisor:
             mutable_command_line = ctypes.create_unicode_buffer(command_line)
             created = kernel32.CreateProcessW(
                 str(executable), mutable_command_line, None, None, True,
-                _CREATE_SUSPENDED | _CREATE_NO_WINDOW | _EXTENDED_STARTUPINFO_PRESENT, environment,
+                _CREATE_SUSPENDED | _CREATE_NO_WINDOW | _CREATE_UNICODE_ENVIRONMENT | _EXTENDED_STARTUPINFO_PRESENT, environment,
                 str(working_directory), ctypes.cast(ctypes.byref(startup_ex), ctypes.POINTER(_StartupInfo)), ctypes.byref(process_info),
             )
             if not created:
