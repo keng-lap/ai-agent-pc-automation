@@ -117,8 +117,10 @@ final class KeychainSecretProtectorTests: XCTestCase {
             XCTAssertEqual(command.terminationStatus, 0)
         }
 
-        try runSecurity(["lock-keychain", keychainPath])
+        let interactionStatus = SecKeychainSetUserInteractionAllowed(false)
+        XCTAssertEqual(interactionStatus, errSecSuccess)
         defer {
+            _ = SecKeychainSetUserInteractionAllowed(true)
             let unlock = Process()
             unlock.executableURL = URL(fileURLWithPath: "/usr/bin/security")
             unlock.arguments = [
@@ -131,6 +133,7 @@ final class KeychainSecretProtectorTests: XCTestCase {
             unlock.waitUntilExit()
         }
 
+        try runSecurity(["lock-keychain", keychainPath])
         let status = protector.capabilityStatus()
         XCTAssertEqual(status.state, .needsPermission)
         XCTAssertEqual(status.reasonCode, "KEYCHAIN_PERMISSION_REQUIRED")
