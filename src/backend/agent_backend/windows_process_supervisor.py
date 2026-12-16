@@ -35,6 +35,12 @@ _STARTF_USESTDHANDLES = 0x00000100
 _EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 _PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
 _HANDLE_FLAG_INHERIT = 0x00000001
+_GENERIC_READ = 0x80000000
+_FILE_SHARE_READ = 0x00000001
+_FILE_SHARE_WRITE = 0x00000002
+_OPEN_EXISTING = 3
+_FILE_ATTRIBUTE_NORMAL = 0x00000080
+_INVALID_HANDLE_VALUE = -1
 _WAIT_OBJECT_0 = 0x00000000
 _WAIT_TIMEOUT = 0x00000102
 _WAIT_FAILED = 0xFFFFFFFF
@@ -64,6 +70,14 @@ class _StartupInfo(ctypes.Structure):
         ("lpReserved2", ctypes.POINTER(ctypes.c_ubyte)),
         ("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE),
         ("hStdError", wintypes.HANDLE),
+    ]
+
+
+class _SecurityAttributes(ctypes.Structure):
+    _fields_ = [
+        ("nLength", wintypes.DWORD),
+        ("lpSecurityDescriptor", ctypes.c_void_p),
+        ("bInheritHandle", wintypes.BOOL),
     ]
 
 
@@ -179,6 +193,7 @@ class WindowsProcessSupervisor:
 
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self._configure_api(kernel32)
+        stdin_handle = None
         stdout_read = stdout_write = stderr_read = stderr_write = None
         attribute_storage = None
         attributes_initialized = False
@@ -191,6 +206,15 @@ class WindowsProcessSupervisor:
         reader_errors: list[int] = []
         readers: list[threading.Thread] = []
         try:
+            stdin_security = _SecurityAttributes(
+                ctypes.sizeof(_SecurityAttributes), None, True
+            )
+            stdin_handle = kernel32.CreateFileW(
+                "NUL", _GENERIC_READ, _FILE_SHARE_READ | _FILE_SHARE_WRITE,
+                ctypes.byref(stdin_security), _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None,
+            )
+            if not stdin_handle or stdin_handle == _INVALID_HANDLE_VALUE:
+                raise WindowsProcessSupervisorError("non-interactive stdin handle could not be created")
             stdout_read, stdout_write = self._create_pipe(kernel32)
             stderr_read, stderr_write = self._create_pipe(kernel32)
             attribute_size = ctypes.c_size_t()
@@ -199,7 +223,7 @@ class WindowsProcessSupervisor:
             if not kernel32.InitializeProcThreadAttributeList(attribute_storage, 1, 0, ctypes.byref(attribute_size)):
                 raise WindowsProcessSupervisorError("process handle inheritance list could not be initialized")
             attributes_initialized = True
-            inherited_handles = (wintypes.HANDLE * 2)(stdout_write, stderr_write)
+            inherited_handles = (wintypes.HANDLE * 3)(stdin_handle, stdout_write, stderr_write)
             if not kernel32.UpdateProcThreadAttribute(
                 attribute_storage, 0, _PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                 ctypes.byref(inherited_handles), ctypes.sizeof(inherited_handles), None, None,
@@ -209,7 +233,7 @@ class WindowsProcessSupervisor:
             startup = startup_ex.StartupInfo
             startup.cb = ctypes.sizeof(_StartupInfoEx)
             startup.dwFlags = _STARTF_USESTDHANDLES
-            startup.hStdInput = None
+            startup.hStdInput = stdin_handle
             startup.hStdOutput = stdout_write
             startup.hStdError = stderr_write
             startup_ex.lpAttributeList = ctypes.cast(attribute_storage, ctypes.c_void_p)
@@ -228,6 +252,8 @@ class WindowsProcessSupervisor:
                     f"CreateProcessW failed (Windows error {ctypes.get_last_error()})"
                 )
             process_created = True
+            self._close_handle(kernel32, stdin_handle)
+            stdin_handle = None
             self._close_handle(kernel32, stdout_write)
             stdout_write = None
             self._close_handle(kernel32, stderr_write)
@@ -322,7 +348,7 @@ class WindowsProcessSupervisor:
         finally:
             if attributes_initialized:
                 kernel32.DeleteProcThreadAttributeList(attribute_storage)
-            for handle in (stdout_write, stderr_write, stdout_read, stderr_read):
+            for handle in (stdin_handle, stdout_write, stderr_write, stdout_read, stderr_read):
                 if handle:
                     self._close_handle(kernel32, handle)
             try:
@@ -341,6 +367,8 @@ class WindowsProcessSupervisor:
         kernel32.UpdateProcThreadAttribute.restype = wintypes.BOOL
         kernel32.DeleteProcThreadAttributeList.argtypes = [ctypes.c_void_p]
         kernel32.DeleteProcThreadAttributeList.restype = None
+        kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel32.CreateFileW.restype = wintypes.HANDLE
         kernel32.GetWindowsDirectoryW.argtypes = [wintypes.LPWSTR, wintypes.UINT]
         kernel32.GetWindowsDirectoryW.restype = wintypes.UINT
         kernel32.CreatePipe.argtypes = [ctypes.POINTER(wintypes.HANDLE), ctypes.POINTER(wintypes.HANDLE), ctypes.c_void_p, wintypes.DWORD]
