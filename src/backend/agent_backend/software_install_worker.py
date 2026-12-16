@@ -180,7 +180,11 @@ class SoftwareInstallWorker:
             execution_port, ApprovedWinGetExecutionPort
         ):
             raise TypeError("execution_port does not satisfy the approved WinGet contract")
-        provider = execution_port or WindowsWinGetExecutionAdapter()
+        provider = (
+            execution_port
+            if execution_port is not None
+            else WindowsWinGetExecutionAdapter()
+        )
         self._executor = executor if executor is not None else provider.install
         self._verifier = verifier
         self._lease_seconds = lease_seconds
