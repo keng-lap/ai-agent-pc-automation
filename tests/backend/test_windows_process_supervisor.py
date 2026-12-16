@@ -363,3 +363,119 @@ def test_windows_process_supervisor_stays_degraded_until_native_acceptance_is_co
     assert status.state is CapabilityState.DEGRADED
     assert status.reason is not None
     assert status.reason.code == "NATIVE_ACCEPTANCE_PENDING"
+
+
+def test_windows_process_supervisor_cancellation_terminates_contained_tree(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    api = _fake_kernel32(monkeypatch, events)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    api.WaitForSingleObject = _FakeApiCall(lambda *_args: provider._WAIT_TIMEOUT)
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+
+    class FakeJob:
+        is_open = True
+
+        def assign_suspended_process(self, _handle):
+            events.append("assign")
+
+        def wait_for_empty(self, _timeout):
+            events.append("wait-empty")
+
+        def terminate(self, _code):
+            events.append("terminate-tree")
+
+        def close(self):
+            events.append("close-job")
+
+    class CancelAfterLaunch:
+        calls = 0
+
+        def is_set(self):
+            self.calls += 1
+            return self.calls >= 4
+
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+        job_factory=FakeJob,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        ),
+    )
+
+    result = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="fixed",
+            working_directory_id="temp",
+            timeout_seconds=30,
+        ),
+        cancellation=CancelAfterLaunch(),
+    )
+
+    assert result.state is ProcessExecutionState.CANCELLED
+    assert "terminate-tree" in events
+    assert events.index("assign") < events.index("resume") < events.index("terminate-tree")
+
+
+def test_windows_process_supervisor_timeout_terminates_contained_tree(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    _fake_kernel32(monkeypatch, events)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+
+    class FakeJob:
+        is_open = True
+
+        def assign_suspended_process(self, _handle):
+            events.append("assign")
+
+        def wait_for_empty(self, _timeout):
+            events.append("wait-empty")
+
+        def terminate(self, _code):
+            events.append("terminate-tree")
+
+        def close(self):
+            events.append("close-job")
+
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+        job_factory=FakeJob,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "privilege_status",
+        lambda: PrivilegeStatus(
+            state=PrivilegeState.UNPRIVILEGED,
+            provider="windows-token",
+            reason_code="TOKEN_NOT_ELEVATED",
+            evidence=("TOKEN_ELEVATION",),
+        ),
+    )
+
+    result = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="fixed",
+            working_directory_id="temp",
+            timeout_seconds=0.000001,
+        )
+    )
+
+    assert result.state is ProcessExecutionState.TIMED_OUT
+    assert "terminate-tree" in events
