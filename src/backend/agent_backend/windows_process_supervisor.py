@@ -13,7 +13,6 @@ import subprocess
 import threading
 import time
 from ctypes import wintypes
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -50,13 +49,6 @@ _REDACTION_PATTERNS = (
 
 class WindowsProcessSupervisorError(RuntimeError):
     """A fixed Windows process could not be launched or safely contained."""
-
-
-@dataclass(frozen=True, slots=True)
-class WindowsExecutable:
-    """Trusted backend registry entry; never construct from request data."""
-
-    path: Path
 
 
 class _StartupInfo(ctypes.Structure):
@@ -172,6 +164,9 @@ class WindowsProcessSupervisor:
             raise WindowsProcessSupervisorError("Windows process supervision is unsupported on this host")
         if not isinstance(request, ProcessLaunchSpec):
             raise TypeError("a validated ProcessLaunchSpec is required")
+        # Revalidate even model_construct()-created or otherwise bypassed model
+        # instances at this native side-effect boundary.
+        request = ProcessLaunchSpec.model_validate(request.model_dump())
         privilege = self.privilege_status()
         if privilege.state is not PrivilegeState.UNPRIVILEGED:
             raise WindowsProcessSupervisorError(
