@@ -15,9 +15,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 CONTRACT_VERSION = "1.0"
 _MAX_ARGUMENTS = 128
 _MAX_ARGUMENT_LENGTH = 4096
-_MAX_ENVIRONMENT_ENTRIES = 32
+_MAX_ENVIRONMENT_ENTRIES = 4
 _MAX_ENVIRONMENT_VALUE_LENGTH = 4096
 _MAX_PROCESS_OUTPUT_BYTES = 1_048_576
+_ALLOWED_ENVIRONMENT_KEYS = frozenset({"LANG", "LC_ALL", "LC_CTYPE", "TZ"})
 
 
 class PlatformId(StrEnum):
@@ -82,9 +83,16 @@ class PrivilegeStatus(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     state: PrivilegeState
-    provider: str = Field(min_length=1, max_length=100)
+    provider: str = Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")
     reason_code: str = Field(pattern=r"^[A-Z][A-Z0-9_]{1,63}$")
     evidence: tuple[str, ...] = Field(default_factory=tuple, max_length=8)
+
+    @field_validator("evidence")
+    @classmethod
+    def validate_evidence_codes(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", item) for item in value):
+            raise ValueError("privilege evidence must contain allowlisted reason codes")
+        return value
 
 
 class ProcessExecutionState(StrEnum):
@@ -143,8 +151,15 @@ class ProcessExecutionResult(BaseModel):
     stdout: str = Field(default="", max_length=_MAX_PROCESS_OUTPUT_BYTES)
     stderr: str = Field(default="", max_length=_MAX_PROCESS_OUTPUT_BYTES)
     output_truncated: bool = False
-    redaction_applied: Literal[True] = True
+    redaction_applied: Literal[True]
     duration_ms: int = Field(ge=0)
+
+    @field_validator("stdout", "stderr")
+    @classmethod
+    def validate_output_byte_limit(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > _MAX_PROCESS_OUTPUT_BYTES:
+            raise ValueError("process output exceeds the global UTF-8 byte limit")
+        return value
 
 
 class CancellationSignal(Protocol):
