@@ -1,0 +1,83 @@
+name: Platform Provider Conformance
+
+on:
+  pull_request:
+    paths:
+      - "src/backend/agent_backend/platform_ports.py"
+      - "src/backend/agent_backend/platform_storage.py"
+      - "src/backend/agent_backend/providers/**"
+      - "tests/backend/test_platform_ports.py"
+      - "tests/backend/test_platform_storage.py"
+      - "src/backend/pyproject.toml"
+      - ".github/workflows/platform-provider-conformance.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "src/backend/agent_backend/platform_ports.py"
+      - "src/backend/agent_backend/platform_storage.py"
+      - "src/backend/agent_backend/providers/**"
+      - "tests/backend/test_platform_ports.py"
+      - "tests/backend/test_platform_storage.py"
+      - "src/backend/pyproject.toml"
+      - ".github/workflows/platform-provider-conformance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  provider-conformance:
+    name: "${{ matrix.os }} — platform contract and storage"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src/backend/pyproject.toml
+
+      - name: Record native runner identity
+        run: |
+          python -c "import platform, sys; print('platform:', sys.platform); print('system:', platform.system()); print('release:', platform.release()); print('version:', platform.version()); print('machine:', platform.machine()); print('python:', sys.version)"
+
+      - name: Install backend test dependencies
+        run: python -m pip install -e "src/backend[dev]"
+
+      - name: Run Ruff on platform contract and storage scope
+        working-directory: src/backend
+        run: >-
+          python -m ruff check
+          agent_backend/platform_ports.py
+          agent_backend/platform_storage.py
+          ../../tests/backend/test_platform_ports.py
+          ../../tests/backend/test_platform_storage.py
+
+      - name: Run platform contract and native storage tests
+        run: >-
+          python -m pytest
+          tests/backend/test_platform_ports.py
+          tests/backend/test_platform_storage.py
+          -q
+          --junitxml=platform-conformance-results.xml
+
+      - name: Upload platform conformance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-conformance-${{ matrix.os }}
+          path: platform-conformance-results.xml
+          if-no-files-found: warn
+          retention-days: 14
