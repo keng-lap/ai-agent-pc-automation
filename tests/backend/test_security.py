@@ -380,6 +380,8 @@ def test_runtime_dependencies_include_oidc_and_png_qr_requirements():
         "google-auth>=2.62.1",
         "requests>=2.32",
         "PyYAML>=6.0.2",
+        "SecretStorage>=3.5.0,<4; sys_platform == 'linux'",
+        "cryptography>=42; sys_platform == 'linux'",
         "pywin32>=311; sys_platform == 'win32'",
     ]
 
