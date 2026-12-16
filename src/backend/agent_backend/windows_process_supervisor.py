@@ -435,7 +435,7 @@ class WindowsProcessSupervisor:
         values = {"SystemRoot": system_root_buffer.value}
         values.update(environment)
         entries = [f"{key}={value}" for key, value in sorted(values.items(), key=lambda item: item[0].upper())]
-        return ctypes.create_unicode_buffer("\0".join(entries) + "\0\0")
+        return ctypes.create_unicode_buffer("\0".join(entries) + "\0")
 
     @staticmethod
     def _drain_pipe(kernel32, handle, destination, truncated, name, limit, errors) -> None:
