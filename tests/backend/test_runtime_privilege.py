@@ -60,3 +60,47 @@ def test_backend_app_checks_privilege_before_starting_worker(monkeypatch):
 
     with pytest.raises(runtime_privilege.BackendPrivilegeError, match="elevated startup rejected"):
         application.router.on_startup[0]()
+
+
+def test_windows_privilege_inspector_reports_explicit_token_state(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "nt")
+    monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", lambda: False)
+
+    inspector = runtime_privilege.WindowsPrivilegeInspector()
+
+    assert inspector.current_privilege() == "NOT_ELEVATED"
+    assert inspector.can_request_elevation() is False
+
+
+def test_windows_privilege_inspector_reports_elevated_token(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "nt")
+    monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", lambda: True)
+
+    inspector = runtime_privilege.WindowsPrivilegeInspector()
+
+    assert inspector.current_privilege() == "ELEVATED"
+    assert inspector.can_request_elevation() is False
+
+
+def test_windows_privilege_inspector_fails_closed_off_windows(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "posix")
+    inspector = runtime_privilege.WindowsPrivilegeInspector()
+
+    with pytest.raises(
+        runtime_privilege.BackendPrivilegeError,
+        match="unavailable on this platform",
+    ):
+        inspector.current_privilege()
+
+
+def test_windows_privilege_inspector_propagates_unknown_token_state(monkeypatch):
+    monkeypatch.setattr(runtime_privilege.os, "name", "nt")
+
+    def fail_token_query():
+        raise runtime_privilege.BackendPrivilegeError("token query failed")
+
+    monkeypatch.setattr(runtime_privilege, "is_current_process_elevated", fail_token_query)
+    inspector = runtime_privilege.WindowsPrivilegeInspector()
+
+    with pytest.raises(runtime_privilege.BackendPrivilegeError, match="token query failed"):
+        inspector.current_privilege()
