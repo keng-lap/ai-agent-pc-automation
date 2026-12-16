@@ -36,10 +36,21 @@ jobs:
           swift --version
           xcodebuild -version
 
-      - name: Run Keychain and process lifecycle tests
+      - name: Create isolated temporary CI Keychain and run tests
         shell: bash
         run: |
           set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/awf-macos-poc.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          cleanup() {
+            security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
           swift test --package-path platforms/macos/AWFMacOSFoundation 2>&1 | tee macos-foundation-test.log
 
       - name: Build release package
