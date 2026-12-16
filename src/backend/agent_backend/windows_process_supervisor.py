@@ -179,7 +179,7 @@ class WindowsProcessSupervisor:
             )
         executable, working_directory = self._resolve(request)
         if cancellation is not None and cancellation.is_set():
-            return self._result(ProcessExecutionState.CANCELLED, None, b"", b"", False, started)
+            return self._result(ProcessExecutionState.CANCELLED, None, b"", b"", False, started, request.max_output_bytes)
 
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self._configure_api(kernel32)
@@ -307,7 +307,7 @@ class WindowsProcessSupervisor:
             return self._result(
                 state, int(exit_code.value) if state in {ProcessExecutionState.SUCCEEDED, ProcessExecutionState.FAILED} else None,
                 bytes(output["stdout"]), bytes(output["stderr"]),
-                truncated["stdout"] or truncated["stderr"], started,
+                truncated["stdout"] or truncated["stderr"], started, request.max_output_bytes,
             )
         except BaseException:
             if process_created and job is not None:
@@ -409,13 +409,24 @@ class WindowsProcessSupervisor:
                 truncated[name] = True
 
     @staticmethod
-    def _result(state, exit_code, stdout, stderr, truncated, started):
+    def _result(state, exit_code, stdout, stderr, truncated, started, max_output_bytes):
+        redacted_stdout = _redact_output(stdout.decode("utf-8", errors="ignore"))
+        redacted_stderr = _redact_output(stderr.decode("utf-8", errors="ignore"))
+        encoded_stdout = redacted_stdout.encode("utf-8")
+        encoded_stderr = redacted_stderr.encode("utf-8")
+        bounded_stdout = encoded_stdout[:max_output_bytes].decode("utf-8", errors="ignore")
+        bounded_stderr = encoded_stderr[:max_output_bytes].decode("utf-8", errors="ignore")
+        output_was_truncated = (
+            truncated
+            or len(bounded_stdout.encode("utf-8")) < len(encoded_stdout)
+            or len(bounded_stderr.encode("utf-8")) < len(encoded_stderr)
+        )
         return ProcessExecutionResult(
             state=state,
             exit_code=exit_code,
-            stdout=_redact_output(stdout.decode("utf-8", errors="ignore")),
-            stderr=_redact_output(stderr.decode("utf-8", errors="ignore")),
-            output_truncated=truncated,
+            stdout=bounded_stdout,
+            stderr=bounded_stderr,
+            output_truncated=output_was_truncated,
             redaction_applied=True,
             duration_ms=max(0, int((time.monotonic() - started) * 1000)),
         )
