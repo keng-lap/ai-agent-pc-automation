@@ -406,7 +406,10 @@ class WindowsProcessSupervisor:
     @staticmethod
     def _create_pipe(kernel32):
         read_handle, write_handle = wintypes.HANDLE(), wintypes.HANDLE()
-        if not kernel32.CreatePipe(ctypes.byref(read_handle), ctypes.byref(write_handle), None, 0):
+        security = _SecurityAttributes(ctypes.sizeof(_SecurityAttributes), None, True)
+        if not kernel32.CreatePipe(
+            ctypes.byref(read_handle), ctypes.byref(write_handle), ctypes.byref(security), 0
+        ):
             raise WindowsProcessSupervisorError("anonymous output pipe creation failed")
         if not kernel32.SetHandleInformation(read_handle, _HANDLE_FLAG_INHERIT, 0):
             kernel32.CloseHandle(read_handle)
