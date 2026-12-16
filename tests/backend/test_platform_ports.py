@@ -141,6 +141,11 @@ def test_process_launch_spec_rejects_paths_shell_fields_and_unbounded_input() ->
         ProcessLaunchSpec(executable_id="git", max_output_bytes=2_000_000)
 
 
+def test_process_launch_spec_rejects_dynamic_loader_environment_variables() -> None:
+    with pytest.raises(ValidationError):
+        ProcessLaunchSpec(executable_id="git", environment={"LD_PRELOAD": "/tmp/inject.so"})
+
+
 def test_process_result_requires_redaction_and_bounded_output() -> None:
     result = ProcessExecutionResult(
         state=ProcessExecutionState.SUCCEEDED,
