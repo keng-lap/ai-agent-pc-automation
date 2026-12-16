@@ -8,7 +8,7 @@
 
 ## 1. Intended behavior and non-goals
 
-Demonstrate explicit provisioning and purpose-bound authenticated encryption with a random 256-bit key stored in the macOS data-protection Keychain. Demonstrate read-only capability observation, prompt-free fail-closed behavior for a user-presence-protected item, and a bounded child-process lifecycle test.
+Demonstrate explicit provisioning and purpose-bound authenticated encryption with a random 256-bit key stored in an isolated macOS file-based Keychain for command-line CI. Demonstrate read-only capability observation, prompt-free fail-closed behavior for an ACL-protected item, and a bounded child-process lifecycle test.
 
 This is a test-only native POC. It is not a Python/FastAPI provider, not wired into application composition or authenticator storage, and not a production packaging or signing implementation.
 
@@ -18,7 +18,7 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 
 | Asset | Required protection |
 |---|---|
-| Keychain master key | Random 256-bit key; stored only in the user-context Keychain; no file/env/plaintext fallback |
+| Keychain master key | Random 256-bit key; stored only in the isolated test Keychain; no file/env/plaintext fallback |
 | Protected payload | AES-GCM confidentiality/integrity; exact-purpose associated-data binding |
 | Keychain access | No automatic unlock or interactive prompt in unattended operations |
 | Test data | Synthetic values and unique per-test service/account identifiers |
@@ -27,20 +27,21 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 ## 3. Actors and trust boundaries
 
 - **Test/application process:** supplies fixed service name, validated internal key slot and purpose. No model-selected key identifier or purpose is introduced.
-- **Logged-in macOS user:** owns the user-context data-protection Keychain and may lock it or restrict item access.
+- **CI Keychain:** a temporary file-based Keychain created, unlocked and deleted by the workflow. It is not the runner user's persistent login Keychain.
 - **Security.framework / Keychain:** native OS boundary for item storage and access decisions.
-- **Other same-user processes:** may be able to access items depending on Keychain access groups, code-signing identity and item access controls. The POC does not claim isolation from a compromised process running as the same user.
+- **Other processes:** file-based Keychain ACLs determine which applications are trusted for protected operations. The POC does not claim isolation from a compromised process running as the same user.
 - **GitHub-hosted macOS runner:** ephemeral native CI environment. Its result is not physical-device acceptance.
 
 ## 4. Data-flow trace
 
-1. Explicit test/setup code calls initialize(); normal protect/unprotect never provision a key.
-2. The provider validates a fixed-format key slot and uses a fixed application-owned service identifier.
-3. A random 256-bit key is added as a generic-password item with WhenUnlockedThisDeviceOnly accessibility in the data-protection Keychain.
-4. Reads use SecItemCopyMatching with authentication UI disabled. A prompt-required or denied item returns a permission failure; no unlock or fallback is attempted.
-5. Payloads are sealed with CryptoKit AES-GCM. The AAD includes a domain-separated fixed prefix and exact UTF-8 purpose.
-6. The envelope contains a version marker and CryptoKit combined nonce/ciphertext/tag. Authentication failure is rejected.
-7. Test teardown deletes only the synthetic item matching that test's unique service/account tuple.
+1. The workflow creates an isolated temporary Keychain and sets it as the only user search/default Keychain for the test job.
+2. Explicit test/setup code calls initialize(); normal protect/unprotect never provision a key.
+3. The provider validates a fixed-format key slot and uses a fixed application-owned service identifier.
+4. A random 256-bit key is added as a generic-password item with a Keychain ACL that trusts the calling process.
+5. Reads use SecItemCopyMatching with authentication UI disabled. An untrusted ACL returns a permission failure; no prompt or fallback is attempted.
+6. Payloads are sealed with CryptoKit AES-GCM. The AAD includes a domain-separated fixed prefix and exact UTF-8 purpose.
+7. The envelope contains a version marker and CryptoKit combined nonce/ciphertext/tag. Authentication failure is rejected.
+8. Test teardown deletes only the synthetic item matching that test's unique service/account tuple. Workflow cleanup deletes the entire temporary Keychain.
 
 ## 5. Threats and abuse cases
 
@@ -49,10 +50,10 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 | T-01 | Missing key causes silent key recreation or data loss | Explicit initialize(); protect/unprotect never provision | Missing-key test | Production lifecycle/rotation policy remains undecided |
 | T-02 | Ciphertext replayed under another purpose | Exact purpose is authenticated as AES-GCM AAD | Wrong-purpose test | Backend must supply trusted purpose constants if integrated |
 | T-03 | Ciphertext or tag modified | AES-GCM authentication failure | Tamper test | Depends on CryptoKit implementation |
-| T-04 | Locked or protected Keychain item triggers an unattended UI prompt | kSecUseAuthenticationUIFail; map permission failures; never unlock | User-presence item test | Physical Touch ID / user prompt UX not tested |
+| T-04 | Keychain ACL triggers an unattended UI prompt | kSecUseAuthenticationUIFail; map permission failures; never unlock | Untrusted-app ACL test | Touch ID / real user-presence UX not tested |
 | T-05 | Invalid key slot or purpose broadens lookup or AAD | Strict bounded validation before Keychain operation | Invalid slot/purpose tests | Callers still must use fixed internal purpose values |
 | T-06 | Key is copied into an ordinary file or environment variable | Key material is stored in Keychain; no fallback path exists | Source inspection and CI | Same-user process access depends on app identity/ACL design |
-| T-07 | Data-protection Keychain is used from a daemon/root context | Target user-session process only; LaunchDaemon is not an allowed deployment path | Apple TN3137 and Service Management docs | Final desktop host and login lifecycle remain deferred |
+| T-07 | Data-protection Keychain is used without required app entitlement | CI does not claim data-protection Keychain support; production signed-app entitlement work is a release blocker | First CI run returned errSecMissingEntitlement (-34018) | Requires signed app identity and authorized access-group entitlements |
 | T-08 | Test child process escapes or arbitrary shell is introduced | Fixed executable and fixed argument list; no shell | Process lifecycle test | This is not a process-tree containment provider |
 
 ## 6. Security invariants
@@ -64,14 +65,17 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 - Permission uncertainty MUST fail closed; it MUST NOT trigger plaintext or file fallback.
 - The POC MUST NOT be wired into production composition or existing Windows paths.
 - Process tests MUST use fixed executable paths and MUST NOT invoke a shell.
+- CI MUST create and delete an isolated temporary Keychain; it MUST NOT use the runner's persistent login Keychain.
 
 ## 7. Design decisions
 
-- Use Apple's SecItem API and the data-protection Keychain from a logged-in user context. Apple recommends SecItem and the data-protection Keychain for most app contexts; this Keychain is unavailable to launchd daemons running outside a user context.
-- Use WhenUnlockedThisDeviceOnly for this POC. Do not enable iCloud synchronization or key export.
+- Use Apple's SecItem API. The first attempt to target the data-protection Keychain from the unsigned command-line test process failed with errSecMissingEntitlement (-34018). This is recorded as a real entitlement boundary, not worked around by claiming data-protection support.
+- For the command-line CI POC only, use the file-based Keychain and its application ACL model, inside a temporary Keychain created for that job. Apple documents this implementation as legacy/on the path to deprecation; it is not selected as the final production provider.
+- Use SecAccessCreate only for the isolated ACL test. Apple marks this API deprecated; it exists here to prove the legacy file-based ACL denial path and MUST NOT be taken as the production access-control recommendation.
+- The preferred production candidate remains the data-protection Keychain, which requires a correctly signed app identity and authorized access-group entitlements. A standalone CLI without those entitlements is not representative of the eventual signed app.
 - Use CryptoKit AES-GCM with purpose-bound AAD. This proves a cryptographic primitive and binding pattern, not a completed Python bridge.
-- Use kSecUseAuthenticationUIFail for unattended reads. The POC deliberately does not request Touch ID or user-presence on normal secret operations.
-- Do not adopt Secure Enclave for this symmetric data key. Apple's Secure Enclave restrictions and key-generation model require a separate design; this POC does not need to export or wrap a pre-existing symmetric key.
+- Use kSecUseAuthenticationUIFail for unattended reads. Do not request Touch ID or user-presence on normal secret operations.
+- Do not adopt Secure Enclave for this symmetric data key. It requires a separate design.
 
 ## 8. Verification plan
 
@@ -84,18 +88,19 @@ No physical Mac, Apple Developer credentials, notarization submission, user secr
 | Wrong purpose | Authentication failure |
 | Modified ciphertext | Authentication failure |
 | Invalid purpose / key slot | Rejected before Keychain operation |
-| User-presence-protected item | NEEDS_PERMISSION with authentication UI suppressed |
+| Untrusted application ACL | NEEDS_PERMISSION with authentication UI suppressed |
 | Fixed child process | Start, observe and terminate without shell |
 | Native CI | macOS 26 arm64 runner identity and test/build evidence recorded |
 
 ## 9. Privacy, logging, and retention
 
-No secret values, plaintext, ciphertext, Keychain item contents, account names from the host, or credentials are printed. CI artifacts contain test output only and are retained for 14 days. Test item names use a fixed service and random synthetic key slots; teardown deletes the matching test item.
+No secret values, plaintext, ciphertext, Keychain item contents, account names from the host, or credentials are printed. CI artifacts contain test output only and are retained for 14 days. Test item names use a fixed service and random synthetic key slots; teardown deletes the matching test item. The workflow deletes the temporary Keychain.
 
 ## 10. Residual risks and decisions required
 
+- The file-based Keychain implementation is not the preferred long-term macOS design and uses deprecated ACL creation only for test evidence.
+- The data-protection Keychain path is not yet proven. A signed app bundle, app identity, access-group entitlement and provisioning strategy are required.
 - The Swift POC does not establish a production Python/native bridge or final application bundle identity.
-- Data-protection Keychain access groups and permission behavior depend on the final signed app, entitlements and provisioning model. A command-line Swift test target is not equivalent to the future signed desktop app.
 - Physical Mac / Touch ID / locked-session behavior remains Not Tested.
 - LaunchAgent/LoginItem lifecycle, app bundle packaging, Developer ID signing, hardened runtime and notarization are documented but not executed.
 - Same-user malware and compromised-process access are not solved by Keychain alone.
