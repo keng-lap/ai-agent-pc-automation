@@ -1,9 +1,9 @@
 # Threat Model — AWF-C04 Windows Compatibility Adapters
 
-- **Status:** Draft — independent review required before implementation is considered security-reviewed
+- **Status:** Engineering threat model — implementation and CI evidence recorded; independent review is not a C04 release gate
 - **Author:** AI implementation agent
-- **Reviewer:** NOT VERIFIED
-- **Date:** 2026-12-15
+- **Independent reviewer:** Not performed; not required by Product Owner decision (2026-12-16)
+- **Date:** 2026-12-16
 - **Base commit:** 9dc675b153848f9bfe9062eccf8f80d5464b2ae7
 - **Scope:** Extract existing Windows secure storage, secret protection, privilege inspection, process containment and WinGet behavior behind typed platform contracts without changing behavior.
 - **Applicable decisions / phase documents:** ADR-002, ADR-003 and ADR-005 accepted; C02 platform-port contract v1.0; C03 workflow contracts; Product Owner decision disabling Publisher Verification; AGENTS.md; docs/SECURE-DEVELOPMENT-STANDARD.md; .agents/skills/windows-safety/SKILL.md.
@@ -112,7 +112,7 @@ No new data collection, persistence, event stream, telemetry, provider, or exter
 | Risk | Severity / confidence | Compensating control | Owner | Expiry / revisit trigger |
 |---|---|---|---|---|
 | Native Windows behavior cannot be proven on non-Windows CI | High confidence limitation | Require applicable Windows Actions workflows on exact PR HEAD | Product Owner / CI | Before merge |
-| Security-sensitive implementation agent cannot independently review itself | Review gap | Independent reviewer disposition required; do not claim review passed | Product Owner | Before merge |
+| Independent review was not performed | Accepted process limitation | Product Owner explicitly removed it as a C04 approval/merge/closure gate; automated CI and native Windows tests remain required | Product Owner | Revisit only if scope or risk changes |
 | Existing port shape may not express suspended-process containment | Design gap | Add a separate narrow containment protocol; do not weaken lifecycle ordering | Engineering | Before wiring WinGet through port |
 
 ## 11. Review disposition
@@ -124,5 +124,11 @@ No new data collection, persistence, event stream, telemetry, provider, or exter
 - [x] Negative tests are defined
 - [x] Platform-specific evidence is identified
 - [x] Residual risks and approvals are explicit
-- **Disposition:** CHANGES REQUIRED — independent review and code-level mapping required before security-sensitive implementation can be declared reviewed.
-- **Reviewer rationale:** Draft authored from repository source and approved decisions. This is not an independent security review or Product Owner approval for real execution.
+- **Engineering disposition:** Implementation completed in PR #298; exact-HEAD Core CI, Windows Authenticator DPAPI, Windows Process Containment, Windows WinGet Adapter, and CodeQL workflows passed.
+- **Review note:** This document is an engineering-authored threat model, not an independent security review. The Product Owner decided independent review is not a mandatory C04 gate.
+- **Operational limitation:** Live approved installer execution was not performed; this document does not claim live-install verification.
+
+
+## 12. Product Owner decision — 2026-12-16
+
+Independent Security Review is removed as a mandatory C04 implementation, merge, and closure gate. This is a process decision, not a claim that an independent review occurred. The security invariants and automated/native Windows verification requirements in this document remain in force. Live approved installer execution remains unverified.
