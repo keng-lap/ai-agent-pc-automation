@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 public enum MacOSSecretProtectorError: Error, Equatable {
@@ -74,7 +75,9 @@ public struct MacOSKeychainSecretProtector {
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         // Fail closed instead of allowing Security.framework to wait for UI
         // when the user's Keychain is locked or authentication is unavailable.
-        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        let authenticationContext = LAContext()
+        authenticationContext.interactionNotAllowed = true
+        query[kSecUseAuthenticationContext as String] = authenticationContext
         return query
     }
 
