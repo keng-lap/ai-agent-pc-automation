@@ -333,14 +333,16 @@ class WindowsProcessSupervisor:
                     raise WindowsProcessSupervisorError("process output pipe did not close")
             if reader_errors:
                 raise WindowsProcessSupervisorError("process output could not be read safely")
-            exit_code = wintypes.DWORD()
+            exit_code = None
             if state is ProcessExecutionState.SUCCEEDED:
-                if not kernel32.GetExitCodeProcess(process_info.hProcess, ctypes.byref(exit_code)):
+                native_exit_code = wintypes.DWORD()
+                if not kernel32.GetExitCodeProcess(process_info.hProcess, ctypes.byref(native_exit_code)):
                     raise WindowsProcessSupervisorError("process exit status could not be read")
-                if exit_code.value != 0:
+                exit_code = int(native_exit_code.value)
+                if exit_code != 0:
                     state = ProcessExecutionState.FAILED
             return self._result(
-                state, int(exit_code.value) if state in {ProcessExecutionState.SUCCEEDED, ProcessExecutionState.FAILED} else None,
+                state, exit_code,
                 bytes(output["stdout"]), bytes(output["stderr"]),
                 truncated["stdout"] or truncated["stderr"], started, request.max_output_bytes,
             )
