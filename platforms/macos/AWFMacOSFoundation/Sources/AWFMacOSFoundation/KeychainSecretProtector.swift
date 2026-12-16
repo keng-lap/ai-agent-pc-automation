@@ -62,7 +62,8 @@ public struct MacOSKeychainSecretProtector {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.serviceName,
             kSecAttrAccount as String: keySlot,
-            kSecUseDataProtectionKeychain as String: true
+            kSecUseDataProtectionKeychain as String: true,
+            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
         ]
     }
 
