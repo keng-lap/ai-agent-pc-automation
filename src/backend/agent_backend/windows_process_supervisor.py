@@ -41,7 +41,7 @@ _FILE_SHARE_READ = 0x00000001
 _FILE_SHARE_WRITE = 0x00000002
 _OPEN_EXISTING = 3
 _FILE_ATTRIBUTE_NORMAL = 0x00000080
-_INVALID_HANDLE_VALUE = -1
+_INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 _WAIT_OBJECT_0 = 0x00000000
 _WAIT_TIMEOUT = 0x00000102
 _WAIT_FAILED = 0xFFFFFFFF
@@ -223,6 +223,7 @@ class WindowsProcessSupervisor:
                 ctypes.byref(stdin_security), _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None,
             )
             if not stdin_handle or stdin_handle == _INVALID_HANDLE_VALUE:
+                stdin_handle = None
                 raise WindowsProcessSupervisorError("non-interactive stdin handle could not be created")
             stdout_read, stdout_write = self._create_pipe(kernel32)
             stderr_read, stderr_write = self._create_pipe(kernel32)
