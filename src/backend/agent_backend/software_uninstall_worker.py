@@ -17,11 +17,11 @@ from agent_backend.software_uninstall_approval_store import (
     UninstallApprovalConflict,
     UninstallApprovalStoreError,
 )
+from agent_backend.winget_error_codes import describe_winget_exit_code
 from agent_backend.winget_execution_port import (
     ApprovedWinGetExecutionPort,
     WindowsWinGetExecutionAdapter,
 )
-from agent_backend.winget_error_codes import describe_winget_exit_code
 from agent_backend.winget_inventory import (
     InstalledPackage,
     WinGetInventoryError,
