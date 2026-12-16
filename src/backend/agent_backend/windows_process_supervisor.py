@@ -25,6 +25,7 @@ from .platform_ports import (
     ProcessExecutionState,
     ProcessLaunchSpec,
     PrivilegeState,
+    PrivilegeStatus,
 )
 from .process_containment import ProcessContainmentError, WindowsJobObject
 from .runtime_privilege import WindowsPrivilegeInspector
@@ -136,13 +137,17 @@ class WindowsProcessSupervisor:
                 reason=CapabilityReason(code="WINDOWS_ONLY", message="Windows process APIs are unavailable on this host."),
             )
         return CapabilityStatus(
-            state=CapabilityState.AVAILABLE,
+            state=CapabilityState.DEGRADED,
+            reason=CapabilityReason(
+                code="NATIVE_ACCEPTANCE_PENDING",
+                message="Windows provider remains gated until native acceptance tests pass.",
+            ),
             provider="windows-process",
             provider_version="1.0",
         )
 
     @staticmethod
-    def privilege_status():
+    def privilege_status() -> PrivilegeStatus:
         """Return explicit token evidence; never requests elevation."""
         return WindowsPrivilegeInspector().current_privilege()
 
