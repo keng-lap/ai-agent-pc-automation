@@ -3,7 +3,7 @@ import os
 import pytest
 
 from agent_backend import runtime_privilege
-from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+from agent_backend.platform_ports import PrivilegeState
 
 
 def test_non_windows_process_privilege_helper_refuses_to_infer_unprivileged(monkeypatch):
