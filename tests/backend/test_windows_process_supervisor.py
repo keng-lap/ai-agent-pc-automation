@@ -213,7 +213,11 @@ def _fake_kernel32(monkeypatch, events):
 
     next_handle = iter((101, 102, 103, 104))
 
-    def create_pipe(read_pointer, write_pointer, _security, _size):
+    def create_pipe(read_pointer, write_pointer, security_pointer, _size):
+        security = ctypes.cast(
+            security_pointer, ctypes.POINTER(provider._SecurityAttributes)
+        ).contents
+        assert security.bInheritHandle is True
         ctypes.cast(read_pointer, ctypes.POINTER(provider.wintypes.HANDLE)).contents.value = next(next_handle)
         ctypes.cast(write_pointer, ctypes.POINTER(provider.wintypes.HANDLE)).contents.value = next(next_handle)
         return 1
