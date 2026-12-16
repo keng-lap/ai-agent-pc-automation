@@ -62,7 +62,6 @@ public struct MacOSKeychainSecretProtector {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.serviceName,
             kSecAttrAccount as String: keySlot,
-            kSecUseDataProtectionKeychain as String: true,
             kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
         ]
     }
@@ -108,6 +107,19 @@ public struct MacOSKeychainSecretProtector {
             throw MacOSSecretProtectorError.invalidKeyMaterial
         }
         return SymmetricKey(data: records[0])
+    }
+
+    private static func currentProcessAccess() throws -> SecAccess {
+        var access: SecAccess?
+        let status = SecAccessCreate(
+            "AI Agent PC Automation POC master key" as CFString,
+            nil,
+            &access
+        )
+        guard status == errSecSuccess, let access else {
+            throw mapKeychainStatus(status)
+        }
+        return access
     }
 
     private static func mapKeychainStatus(
@@ -166,13 +178,13 @@ public struct MacOSKeychainSecretProtector {
 
         let generated = SymmetricKey(size: .bits256)
         let keyData = generated.withUnsafeBytes { Data($0) }
+        let access = try Self.currentProcessAccess()
         let attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.serviceName,
             kSecAttrAccount as String: keySlot,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            kSecValueData as String: keyData,
-            kSecUseDataProtectionKeychain as String: true
+            kSecAttrAccess as String: access,
+            kSecValueData as String: keyData
         ]
         let status = SecItemAdd(attributes as CFDictionary, nil)
 
