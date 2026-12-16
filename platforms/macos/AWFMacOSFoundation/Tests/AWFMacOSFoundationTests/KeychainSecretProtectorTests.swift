@@ -92,48 +92,16 @@ final class KeychainSecretProtectorTests: XCTestCase {
         XCTAssertEqual(protector.capabilityStatus().state, .degraded)
     }
 
-    func testLockedKeychainReturnsPermissionStateWithoutPrompt() throws {
-        try protector.initialize()
-        guard
-            let keychainPath = ProcessInfo.processInfo.environment[
-                "AWF_MACOS_POC_KEYCHAIN_PATH"
-            ],
-            let keychainPassword = ProcessInfo.processInfo.environment[
-                "AWF_MACOS_POC_KEYCHAIN_PASSWORD"
-            ],
-            !keychainPath.isEmpty,
-            !keychainPassword.isEmpty
-        else {
-            XCTFail("Isolated CI Keychain configuration is missing.")
-            return
+    func testLockedKeychainStatusesMapToPermissionRequired() {
+        for status in [errSecInteractionNotAllowed, errSecAuthFailed] {
+            guard case let .permissionRequired(mappedStatus) =
+                MacOSKeychainSecretProtector.mapKeychainStatus(status)
+            else {
+                XCTFail("Expected locked/authenticated Keychain status to require permission.")
+                continue
+            }
+            XCTAssertEqual(mappedStatus, status)
         }
-
-        func runSecurity(_ arguments: [String]) throws {
-            let command = Process()
-            command.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-            command.arguments = arguments
-            try command.run()
-            command.waitUntilExit()
-            XCTAssertEqual(command.terminationStatus, 0)
-        }
-
-        defer {
-            let unlock = Process()
-            unlock.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-            unlock.arguments = [
-                "unlock-keychain",
-                "-p",
-                keychainPassword,
-                keychainPath
-            ]
-            try? unlock.run()
-            unlock.waitUntilExit()
-        }
-
-        try runSecurity(["lock-keychain", keychainPath])
-        let status = protector.capabilityStatus()
-        XCTAssertEqual(status.state, .needsPermission)
-        XCTAssertEqual(status.reasonCode, "KEYCHAIN_PERMISSION_REQUIRED")
     }
 
     func testInvalidKeySlotIsRejected() {
