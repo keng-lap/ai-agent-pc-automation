@@ -1,0 +1,117 @@
+name: macOS Foundation POC
+
+on:
+  pull_request:
+    paths:
+      - "platforms/macos/AWFMacOSFoundation/**"
+      - "docs/AWF-C06-MACOS-FOUNDATION-POC.md"
+      - "docs/threat-models/AWF-C06-MACOS-KEYCHAIN-POC.md"
+      - ".github/workflows/macos-foundation-poc.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "platforms/macos/AWFMacOSFoundation/**"
+      - "docs/AWF-C06-MACOS-FOUNDATION-POC.md"
+      - "docs/threat-models/AWF-C06-MACOS-KEYCHAIN-POC.md"
+      - ".github/workflows/macos-foundation-poc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  macos-native-foundation:
+    name: macOS 26 arm64 — Keychain and process lifecycle POC
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Record native runner identity
+        run: |
+          sw_vers
+          uname -a
+          uname -m
+          swift --version
+          xcodebuild -version
+
+      - name: Create isolated temporary CI Keychain and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/awf-macos-poc.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          cleanup() {
+            security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          export AWF_MACOS_POC_KEYCHAIN_PATH="$KEYCHAIN_PATH"
+          export AWF_MACOS_POC_KEYCHAIN_PASSWORD="$KEYCHAIN_PASSWORD"
+          swift build --build-tests --package-path platforms/macos/AWFMacOSFoundation
+          python3 - <<'PY'
+          import os
+          import signal
+          import subprocess
+          import sys
+
+          package = "platforms/macos/AWFMacOSFoundation"
+          tests = [
+              "KeychainSecretProtectorTests/testMissingKeyIsDegradedAndProtectDoesNotProvision",
+              "KeychainSecretProtectorTests/testExplicitInitializationIsIdempotentAndPurposeBound",
+              "KeychainSecretProtectorTests/testModifiedCiphertextFailsAuthentication",
+              "KeychainSecretProtectorTests/testInvalidPurposeIsRejectedBeforeKeychainAccess",
+              "KeychainSecretProtectorTests/testLockedKeychainReturnsPermissionStateWithoutPrompt",
+              "KeychainSecretProtectorTests/testInvalidKeySlotIsRejected",
+              "ProcessLifecycleTests/testFixedChildProcessCanBeObservedAndTerminatedWithoutShell",
+          ]
+          with open("macos-foundation-test.log", "w", encoding="utf-8") as log:
+              for test in tests:
+                  command = ["swift", "test", "--skip-build", "--package-path", package, "--filter", test]
+                  log.write(f"\\n=== {test} ===\\n")
+                  log.flush()
+                  process = subprocess.Popen(
+                      command,
+                      stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT,
+                      text=True,
+                      start_new_session=True,
+                  )
+                  try:
+                      output, _ = process.communicate(timeout=45)
+                  except subprocess.TimeoutExpired:
+                      os.killpg(process.pid, signal.SIGTERM)
+                      try:
+                          output, _ = process.communicate(timeout=5)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(process.pid, signal.SIGKILL)
+                          output, _ = process.communicate()
+                      log.write(output)
+                      log.write(f"\\nERROR: {test} exceeded 45-second limit.\\n")
+                      log.flush()
+                      print(f"FAILED (timeout): {test}", file=sys.stderr)
+                      raise SystemExit(124)
+                  log.write(output)
+                  log.flush()
+                  print(output, end="")
+                  if process.returncode:
+                      print(f"FAILED (exit {process.returncode}): {test}", file=sys.stderr)
+                      raise SystemExit(process.returncode)
+          PY
+
+      - name: Build release package
+        run: swift build -c release --package-path platforms/macos/AWFMacOSFoundation
+
+      - name: Upload native macOS POC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-foundation-macos-26-arm64
+          path: macos-foundation-test.log
+          if-no-files-found: warn
+          retention-days: 14
