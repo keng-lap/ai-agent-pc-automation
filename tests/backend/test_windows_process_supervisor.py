@@ -549,3 +549,78 @@ def test_windows_process_supervisor_terminates_descendant_after_root_exit(monkey
     assert result.state is ProcessExecutionState.FAILED
     assert result.exit_code is None
     assert "root-exit" in result.stdout
+
+
+def test_windows_process_supervisor_does_not_resume_when_cancelled_after_assignment(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    _fake_kernel32(monkeypatch, events)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+
+    class FakeJob:
+        is_open = True
+
+        def assign_suspended_process(self, _handle):
+            events.append("assign")
+
+        def wait_for_empty(self, _timeout):
+            events.append("wait-empty")
+
+        def terminate(self, _code):
+            events.append("terminate-tree")
+
+        def close(self):
+            events.append("close-job")
+
+    class CancelAfterAssignment:
+        calls = 0
+
+        def is_set(self):
+            self.calls += 1
+            return self.calls >= 2
+
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+        job_factory=FakeJob,
+    )
+    supervisor.privilege_status = lambda: PrivilegeStatus(
+        state=PrivilegeState.UNPRIVILEGED,
+        provider="windows-token",
+        reason_code="TOKEN_NOT_ELEVATED",
+        evidence=("TOKEN_ELEVATION",),
+    )
+
+    result = supervisor.run(
+        ProcessLaunchSpec(executable_id="fixed", working_directory_id="temp"),
+        cancellation=CancelAfterAssignment(),
+    )
+
+    assert result.state is ProcessExecutionState.CANCELLED
+    assert events.index("assign") < events.index("terminate-tree")
+    assert "resume" not in events
+
+
+def test_windows_process_supervisor_builds_fresh_environment_without_parent_path():
+    from types import SimpleNamespace
+
+    from agent_backend import windows_process_supervisor as provider
+
+    def get_windows_directory(buffer, _size):
+        buffer.value = r"C:\Windows"
+        return len(buffer.value)
+
+    environment = provider.WindowsProcessSupervisor._environment_block(
+        {"LANG": "C"},
+        SimpleNamespace(GetWindowsDirectoryW=get_windows_directory),
+    )
+    block = "".join(environment)
+
+    assert "LANG=C" in block
+    assert r"SystemRoot=C:\Windows" in block
+    assert "PATH=" not in block
+    assert block.endswith("\0\0")
