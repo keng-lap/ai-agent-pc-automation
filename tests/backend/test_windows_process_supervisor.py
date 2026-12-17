@@ -6,10 +6,10 @@ import pytest
 
 from agent_backend.platform_ports import (
     CapabilityState,
-    ProcessExecutionState,
-    ProcessLaunchSpec,
     PrivilegeState,
     PrivilegeStatus,
+    ProcessExecutionState,
+    ProcessLaunchSpec,
 )
 from agent_backend.windows_process_supervisor import (
     WindowsProcessSupervisor,
@@ -321,8 +321,8 @@ def test_windows_process_supervisor_enforces_suspended_assign_resume_order(monke
 
 def test_windows_process_supervisor_never_resumes_after_job_assignment_failure(monkeypatch, tmp_path):
     from agent_backend import windows_process_supervisor as provider
-    from agent_backend.process_containment import ProcessContainmentError
     from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+    from agent_backend.process_containment import ProcessContainmentError
 
     events = []
     _fake_kernel32(monkeypatch, events)
