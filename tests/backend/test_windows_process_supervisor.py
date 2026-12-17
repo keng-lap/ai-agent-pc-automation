@@ -720,3 +720,31 @@ def test_windows_process_supervisor_rejects_invalid_standard_input_handle(monkey
         supervisor.run(ProcessLaunchSpec(executable_id="fixed", working_directory_id="temp"))
 
     assert "create-suspended" not in events
+
+
+@pytest.mark.skipif(os.name != "nt", reason="native Windows token and process APIs are required")
+def test_windows_process_supervisor_runs_with_real_unprivileged_token_when_available(tmp_path):
+    supervisor = WindowsProcessSupervisor(
+        executables={"python": Path(sys.executable).resolve()},
+        working_directories={"temp": tmp_path.resolve()},
+    )
+    privilege = supervisor.privilege_status()
+    if privilege.state is not PrivilegeState.UNPRIVILEGED:
+        pytest.skip(
+            "native runner token is not verified UNPRIVILEGED; "
+            f"observed {privilege.state.value}"
+        )
+
+    result = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="python",
+            arguments=("-m", "pip", "--version"),
+            environment={"LANG": "C"},
+            working_directory_id="temp",
+            timeout_seconds=30,
+            max_output_bytes=128,
+        )
+    )
+
+    assert result.state is ProcessExecutionState.SUCCEEDED
+    assert result.redaction_applied is True
