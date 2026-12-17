@@ -14,18 +14,18 @@ import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
-from typing import Callable, Mapping
+from collections.abc import Callable, Mapping
 
 from .platform_ports import (
+    CancellationSignal,
     CapabilityReason,
     CapabilityState,
     CapabilityStatus,
-    CancellationSignal,
+    PrivilegeState,
+    PrivilegeStatus,
     ProcessExecutionResult,
     ProcessExecutionState,
     ProcessLaunchSpec,
-    PrivilegeState,
-    PrivilegeStatus,
 )
 from .process_containment import ProcessContainmentError, WindowsJobObject
 from .runtime_privilege import WindowsPrivilegeInspector
