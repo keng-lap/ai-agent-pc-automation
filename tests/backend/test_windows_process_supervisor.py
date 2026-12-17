@@ -225,8 +225,11 @@ def _fake_kernel32(monkeypatch, events):
         ctypes.cast(size_pointer, ctypes.POINTER(ctypes.c_size_t)).contents.value = 128
         return 0 if attribute_list is None else 1
 
+    command_lines = []
+
     def create_process(*args):
         events.append("create-suspended")
+        command_lines.append(args[1].value)
         assert args[5] & provider._CREATE_SUSPENDED
         assert args[5] & provider._CREATE_UNICODE_ENVIRONMENT
         assert args[6] is not None
@@ -262,6 +265,7 @@ def _fake_kernel32(monkeypatch, events):
         GetExitCodeProcess=_FakeApiCall(get_exit_code),
     )
     monkeypatch.setattr(provider.ctypes, "WinDLL", lambda *_args, **_kwargs: api, raising=False)
+    api.command_lines = command_lines
     monkeypatch.setattr(provider.ctypes, "get_last_error", lambda: 109, raising=False)
     return api
 
@@ -624,3 +628,79 @@ def test_windows_process_supervisor_builds_fresh_environment_without_parent_path
     assert r"SystemRoot=C:\Windows" in block
     assert "PATH=" not in block
     assert block.endswith("\0\0")
+
+
+def test_windows_process_supervisor_uses_windows_argv_quoting(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    api = _fake_kernel32(monkeypatch, events)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+    arguments = ("two words", 'embedded"quote', r"trailing\\")
+
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+    )
+    supervisor.privilege_status = lambda: PrivilegeStatus(
+        state=PrivilegeState.UNPRIVILEGED,
+        provider="windows-token",
+        reason_code="TOKEN_NOT_ELEVATED",
+        evidence=("TOKEN_ELEVATION",),
+    )
+
+    result = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="fixed",
+            arguments=arguments,
+            working_directory_id="temp",
+        )
+    )
+
+    assert result.state is ProcessExecutionState.SUCCEEDED
+    assert api.command_lines == [
+        provider.subprocess.list2cmdline([str(executable), *arguments])
+    ]
+
+
+def test_windows_process_supervisor_rejects_nul_and_oversized_argv():
+    with pytest.raises(ValueError, match="NUL-free"):
+        ProcessLaunchSpec(
+            executable_id="python",
+            arguments=("bad\\x00argument",),
+        )
+    with pytest.raises(ValueError, match="NUL-free"):
+        ProcessLaunchSpec(
+            executable_id="python",
+            arguments=("x" * 4097,),
+        )
+
+
+def test_windows_process_supervisor_rejects_invalid_standard_input_handle(monkeypatch, tmp_path):
+    from agent_backend import windows_process_supervisor as provider
+    from agent_backend.platform_ports import PrivilegeState, PrivilegeStatus
+
+    events = []
+    api = _fake_kernel32(monkeypatch, events)
+    api.CreateFileW = _FakeApiCall(lambda *_args: provider._INVALID_HANDLE_VALUE)
+    monkeypatch.setattr(provider.os, "name", "nt")
+    executable = tmp_path / "fixed-tool.exe"
+    executable.write_bytes(b"synthetic executable placeholder")
+    supervisor = WindowsProcessSupervisor(
+        executables={"fixed": executable},
+        working_directories={"temp": tmp_path},
+    )
+    supervisor.privilege_status = lambda: PrivilegeStatus(
+        state=PrivilegeState.UNPRIVILEGED,
+        provider="windows-token",
+        reason_code="TOKEN_NOT_ELEVATED",
+        evidence=("TOKEN_ELEVATION",),
+    )
+
+    with pytest.raises(WindowsProcessSupervisorError, match="stdin handle"):
+        supervisor.run(ProcessLaunchSpec(executable_id="fixed", working_directory_id="temp"))
+
+    assert "create-suspended" not in events
