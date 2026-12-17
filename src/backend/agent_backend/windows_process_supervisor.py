@@ -12,9 +12,9 @@ import re
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Mapping
 from ctypes import wintypes
 from pathlib import Path
-from collections.abc import Callable, Mapping
 
 from .platform_ports import (
     CancellationSignal,
