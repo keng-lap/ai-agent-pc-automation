@@ -98,6 +98,8 @@ jobs:
         run: python -c "import platform; print('OS=' + platform.platform()); print('VERSION=' + platform.version()); print('ARCH=' + platform.machine())"
       - name: Install backend test dependencies
         run: python -m pip install -e "src/backend[dev]"
+      - name: Record native Windows privilege state
+        run: python -c "from agent_backend.runtime_privilege import WindowsPrivilegeInspector; s = WindowsPrivilegeInspector().current_privilege(); print('PRIVILEGE_STATE=' + s.state.value + ' REASON=' + s.reason_code)"
       - name: Run backend Ruff checks
         run: python -m ruff check --select F src/backend/agent_backend tests/backend
       - name: Test Windows authenticator storage and DPAPI
@@ -149,4 +151,4 @@ jobs:
           python -m py_compile scripts/acceptance/P6-609-B2/windows_b2_mutex_probe.py
           if ($LASTEXITCODE -ne 0) { throw "Python compilation failed with exit code $LASTEXITCODE." }
       - name: Test job lifecycle, Windows storage gate, and containment API
-        run: python -m pytest tests/backend/test_runtime_diagnostics.py tests/backend/test_diagnostics_publisher.py tests/backend/test_job_lifecycle.py tests/backend/test_process_containment.py tests/backend/test_runtime_privilege.py tests/backend/test_windows_process_supervisor.py tests/backend/test_platform_storage.py tests/backend/test_job_store.py tests/backend/test_jobs_api.py tests/backend/test_approval_reservation_store.py tests/backend/test_approval_reservation_worker_queue.py tests/backend/test_winget_execution.py tests/backend/test_software_approval_api.py tests/backend/test_software_install_api.py tests/backend/test_software_evidence.py tests/backend/test_software_staging.py tests/backend/test_software_discovery.py tests/backend/test_software_install_worker.py tests/backend/test_plan_api.py -q
+        run: python -m pytest tests/backend/test_runtime_diagnostics.py tests/backend/test_diagnostics_publisher.py tests/backend/test_job_lifecycle.py tests/backend/test_process_containment.py tests/backend/test_runtime_privilege.py tests/backend/test_windows_process_supervisor.py tests/backend/test_platform_storage.py tests/backend/test_job_store.py tests/backend/test_jobs_api.py tests/backend/test_approval_reservation_store.py tests/backend/test_approval_reservation_worker_queue.py tests/backend/test_winget_execution.py tests/backend/test_software_approval_api.py tests/backend/test_software_install_api.py tests/backend/test_software_evidence.py tests/backend/test_software_staging.py tests/backend/test_software_discovery.py tests/backend/test_software_install_worker.py tests/backend/test_plan_api.py -q -rs
