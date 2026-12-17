@@ -641,9 +641,25 @@ def test_windows_process_supervisor_uses_windows_argv_quoting(monkeypatch, tmp_p
     executable.write_bytes(b"synthetic executable placeholder")
     arguments = ("two words", 'embedded"quote', r"trailing\\")
 
+    class FakeJob:
+        is_open = True
+
+        def assign_suspended_process(self, _handle):
+            events.append("assign")
+
+        def wait_for_empty(self, _timeout):
+            events.append("wait-empty")
+
+        def terminate(self, _code):
+            events.append("terminate")
+
+        def close(self):
+            events.append("close-job")
+
     supervisor = WindowsProcessSupervisor(
         executables={"fixed": executable},
         working_directories={"temp": tmp_path},
+        job_factory=FakeJob,
     )
     supervisor.privilege_status = lambda: PrivilegeStatus(
         state=PrivilegeState.UNPRIVILEGED,
@@ -670,7 +686,7 @@ def test_windows_process_supervisor_rejects_nul_and_oversized_argv():
     with pytest.raises(ValueError, match="NUL-free"):
         ProcessLaunchSpec(
             executable_id="python",
-            arguments=("bad\\x00argument",),
+            arguments=("bad\x00argument",),
         )
     with pytest.raises(ValueError, match="NUL-free"):
         ProcessLaunchSpec(
