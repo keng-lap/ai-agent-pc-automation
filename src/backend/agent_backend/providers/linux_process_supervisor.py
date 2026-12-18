@@ -35,9 +35,9 @@ if sys.stdin.buffer.read(1) != b'1':
     os._exit(125)
 os.execve(sys.argv[1], sys.argv[2:], dict(os.environ))"""
 _REDACTION_PATTERNS = (
-    re.compile(r"(?i)\\b(authorization\\s*:\\s*bearer)\\s+[A-Za-z0-9._~+/=-]+"),
-    re.compile(r"(?i)\\b(bearer)\\s+[A-Za-z0-9._~+/=-]+"),
-    re.compile(r"(?i)\\b(password|passwd|token|api[_-]?key|client[_-]?secret)\\s*([=:]\\s*)[^\\s,;]+"),
+    re.compile(r"(?i)\b(authorization\s*:\s*bearer)\s+[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"(?i)\b(password|passwd|token|api[_-]?key|client[_-]?secret)\s*([=:]\s*)[^\s,;]+"),
 )
 _CGROUP_EMPTY_TIMEOUT_SECONDS = 10.0
 _READ_CHUNK = 4096
