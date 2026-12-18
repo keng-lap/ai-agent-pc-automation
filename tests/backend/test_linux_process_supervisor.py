@@ -232,7 +232,7 @@ def test_native_linux_privilege_inspection_returns_concrete_state():
 
 @pytest.mark.skipif(sys.platform != "linux", reason="native Linux cgroup v2 is required")
 def test_native_cgroup_v2_descendant_cleanup_or_explicit_unsupported(tmp_path):
-    root = Path(os.environ.get("AWF_LINUX_CGROUP_ROOT", "/sys/fs/cgroup"))
+    root = Path(os.environ.get("AWF_LINUX_CGROUP_ROOT") or "/sys/fs/cgroup")
     supervisor = provider.LinuxProcessSupervisor(
         executables={"python": Path(sys.executable).resolve()},
         working_directories={"temp": tmp_path.resolve()},
@@ -279,7 +279,7 @@ def test_native_cgroup_v2_descendant_cleanup_or_explicit_unsupported(tmp_path):
 
 @pytest.mark.skipif(sys.platform != "linux", reason="native Linux cgroup v2 is required")
 def test_native_cgroup_v2_timeout_and_cancellation_cleanup(tmp_path):
-    root = Path(os.environ.get("AWF_LINUX_CGROUP_ROOT", "/sys/fs/cgroup"))
+    root = Path(os.environ.get("AWF_LINUX_CGROUP_ROOT") or "/sys/fs/cgroup")
     supervisor = provider.LinuxProcessSupervisor(
         executables={"python": Path(sys.executable).resolve()},
         working_directories={"temp": tmp_path.resolve()},
