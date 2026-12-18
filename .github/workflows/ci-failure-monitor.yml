@@ -1,0 +1,87 @@
+name: CI Failure Monitor
+
+on:
+  workflow_run:
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { buildReport } = require("./.github/scripts/ci_failure_monitor.cjs");
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+
+            let pullRequests = (run.pull_requests || [])
+              .map((item) => item.number)
+              .filter((number) => Number.isInteger(number));
+
+            if (pullRequests.length === 0 && run.head_branch) {
+              const response = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: "all",
+                head: `${owner}:${run.head_branch}`,
+                per_page: 100,
+              });
+              pullRequests = response.data
+                .filter((pr) => pr.head && pr.head.ref === run.head_branch)
+                .map((pr) => pr.number);
+            }
+
+            pullRequests = [...new Set(pullRequests)];
+            if (pullRequests.length === 0) {
+              core.notice("Failed workflow has no associated PR; no issue or comment was created.");
+              return;
+            }
+
+            const jobsResponse = await github.paginate(
+              github.rest.actions.listJobsForWorkflowRun,
+              { owner, repo, run_id: run.id, per_page: 100 },
+            );
+
+            for (const pullNumber of pullRequests) {
+              const prResponse = await github.rest.pulls.get({
+                owner, repo, pull_number: pullNumber,
+              });
+              const pr = prResponse.data;
+              const body = buildReport({
+                run,
+                jobs: jobsResponse,
+                prHeadSha: pr.head && pr.head.sha,
+              });
+
+              const marker = `<!-- ci-failure-monitor-run-${Number(run.id) || 0} -->`;
+              const comments = await github.paginate(
+                github.rest.issues.listComments,
+                { owner, repo, issue_number: pullNumber, per_page: 100 },
+              );
+              const existing = comments.find((comment) =>
+                typeof comment.body === "string" && comment.body.includes(marker)
+              );
+
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner, repo, comment_id: existing.id, body,
+                });
+                core.info(`Updated CI failure report for PR #${pullNumber}.`);
+              } else {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: pullNumber, body,
+                });
+                core.info(`Created CI failure report for PR #${pullNumber}.`);
+              }
+            }
