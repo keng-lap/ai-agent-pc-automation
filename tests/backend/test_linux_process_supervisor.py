@@ -83,10 +83,14 @@ def test_linux_process_supervisor_rejects_relative_registry_paths(tmp_path):
         )
 
 
+@pytest.mark.parametrize(
+    "state",
+    [PrivilegeState.PRIVILEGED, PrivilegeState.UNKNOWN, PrivilegeState.UNSUPPORTED],
+)
 def test_linux_process_supervisor_fails_closed_when_privilege_is_not_unprivileged(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, state
 ):
-    inspector = _PrivilegeInspector(PrivilegeState.UNKNOWN)
+    inspector = _PrivilegeInspector(state)
     supervisor = _supervisor(tmp_path, privilege=inspector)
     monkeypatch.setattr(provider.sys, "platform", "linux")
     monkeypatch.setattr(supervisor, "_delegation_available", lambda: True)
@@ -327,3 +331,75 @@ def test_native_cgroup_v2_timeout_and_cancellation_cleanup(tmp_path):
         timer.join(timeout=1)
 
     assert cancelled.state is ProcessExecutionState.CANCELLED
+
+
+
+class _NeverExits:
+    def poll(self):
+        return None
+
+
+class _AlreadyExited:
+    def poll(self):
+        return 0
+
+
+class _Cancelled:
+    def is_set(self):
+        return True
+
+
+def test_linux_process_supervisor_bootstrap_source_is_valid_python():
+    compile(provider._BOOTSTRAP, "<awf-linux-process-bootstrap>", "exec")
+
+
+def test_linux_process_supervisor_wait_state_reports_timeout():
+    state = provider.LinuxProcessSupervisor._wait_for_process_exit(
+        _NeverExits(),
+        deadline=0.0,
+    )
+
+    assert state is ProcessExecutionState.TIMED_OUT
+
+
+def test_linux_process_supervisor_wait_state_reports_cancellation():
+    state = provider.LinuxProcessSupervisor._wait_for_process_exit(
+        _NeverExits(),
+        deadline=60.0,
+        cancellation=_Cancelled(),
+    )
+
+    assert state is ProcessExecutionState.CANCELLED
+
+
+def test_linux_process_supervisor_wait_state_reports_success():
+    state = provider.LinuxProcessSupervisor._wait_for_process_exit(
+        _AlreadyExited(),
+        deadline=60.0,
+    )
+
+    assert state is ProcessExecutionState.SUCCEEDED
+
+
+def test_linux_process_supervisor_kill_waits_for_cgroup_to_be_empty(monkeypatch, tmp_path):
+    cgroup = tmp_path / "task"
+    cgroup.mkdir()
+    (cgroup / "cgroup.kill").write_text("", encoding="ascii")
+    (cgroup / "cgroup.events").write_text("populated 1\\nfrozen 0\\n", encoding="ascii")
+    (cgroup / "cgroup.procs").write_text("1234\\n", encoding="ascii")
+    supervisor = _supervisor(tmp_path)
+
+    def fake_write_control(path, value):
+        assert path.name == "cgroup.kill"
+        path.write_text(value, encoding="ascii")
+        (cgroup / "cgroup.events").write_text(
+            "populated 0\\nfrozen 0\\n", encoding="ascii"
+        )
+        (cgroup / "cgroup.procs").write_text("", encoding="ascii")
+
+    monkeypatch.setattr(supervisor, "_write_control", fake_write_control)
+
+    supervisor._kill_and_wait(cgroup)
+
+    assert (cgroup / "cgroup.kill").read_text(encoding="ascii") == "1"
+    assert supervisor._is_empty(cgroup)
