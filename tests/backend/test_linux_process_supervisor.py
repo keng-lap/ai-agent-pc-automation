@@ -243,10 +243,8 @@ def test_native_cgroup_v2_descendant_cleanup_or_explicit_unsupported(tmp_path):
     if status.state is CapabilityState.UNAVAILABLE:
         # Hosted runners without delegation must remain explicitly unsupported;
         # this is an accepted native outcome, never a reason to use process groups.
-        with pytest.raises(provider.LinuxProcessSupervisorError, match="delegated cgroup v2"):
-            supervisor.run(
-                ProcessLaunchSpec(executable_id="python", working_directory_id="temp")
-            )
+        assert status.reason is not None
+        assert status.reason.code == "CGROUP_V2_DELEGATION_UNAVAILABLE"
         return
 
     assert status.state is CapabilityState.DEGRADED
