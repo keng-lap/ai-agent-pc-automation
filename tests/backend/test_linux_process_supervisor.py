@@ -385,15 +385,15 @@ def test_linux_process_supervisor_kill_waits_for_cgroup_to_be_empty(monkeypatch,
     cgroup = tmp_path / "task"
     cgroup.mkdir()
     (cgroup / "cgroup.kill").write_text("", encoding="ascii")
-    (cgroup / "cgroup.events").write_text("populated 1\\nfrozen 0\\n", encoding="ascii")
-    (cgroup / "cgroup.procs").write_text("1234\\n", encoding="ascii")
+    (cgroup / "cgroup.events").write_text("populated 1\nfrozen 0\n", encoding="ascii")
+    (cgroup / "cgroup.procs").write_text("1234\n", encoding="ascii")
     supervisor = _supervisor(tmp_path)
 
     def fake_write_control(path, value):
         assert path.name == "cgroup.kill"
         path.write_text(value, encoding="ascii")
         (cgroup / "cgroup.events").write_text(
-            "populated 0\\nfrozen 0\\n", encoding="ascii"
+            "populated 0\nfrozen 0\n", encoding="ascii"
         )
         (cgroup / "cgroup.procs").write_text("", encoding="ascii")
 
