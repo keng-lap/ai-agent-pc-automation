@@ -55,7 +55,7 @@ For this Windows increment, keep the existing, semantically narrower `ApprovedWi
 
 | Concern | Existing evidence |
 |---|---|
-| Exact install approval digest and evidence validation | `tests/backend/test_software_approval.py`, `tests/backend/test_software_install_plans.py` |
+| Exact install approval digest and evidence validation | `tests/backend/test_software_install_api.py`, `tests/backend/test_software_approval_api.py` |
 | Durable owner-scoped approval/job reservation and immutable binding | `tests/backend/test_approval_reservation_store.py` |
 | WinGet manifest pinning, exact package/version/scope and staging | `tests/backend/test_winget_adapter.py`, `tests/backend/test_software_staging.py` |
 | Fixed Windows install execution and containment | `tests/backend/test_winget_execution.py`, `tests/backend/test_process_containment.py` |
