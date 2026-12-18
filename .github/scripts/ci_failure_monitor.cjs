@@ -5,10 +5,16 @@ const MAX_STEPS_PER_JOB = 5;
 
 function safeLabel(value, maxLength = 100) {
   return String(value ?? "")
-    .replace(/[\\u0000-\\u001f\\u007f]/g, " ")
-    .replace(/\\s+/g, " ")
+    .split("")
+    .map((character) => {
+      const code = character.charCodeAt(0);
+      if (code < 32 || code === 127) return " ";
+      if ("<>[]()_*\x60#|!@:/\\".includes(character)) return "";
+      return character;
+    })
+    .join("")
+    .replace(/ {2,}/g, " ")
     .trim()
-    .replace(/[<>\\[\\]()_*\\x60#|!@]/g, "")
     .slice(0, maxLength);
 }
 
