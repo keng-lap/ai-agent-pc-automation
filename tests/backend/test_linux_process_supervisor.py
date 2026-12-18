@@ -1,4 +1,6 @@
+import os
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ from agent_backend.platform_ports import (
     ProcessLaunchSpec,
 )
 from agent_backend.providers import linux_process_supervisor as provider
+from agent_backend.providers.linux_privilege_inspector import LinuxPrivilegeInspector
 
 
 class _PrivilegeInspector:
@@ -216,3 +219,113 @@ def test_linux_process_supervisor_result_is_bounded_and_redacted():
     assert result.redaction_applied is True
     assert "secret-value" not in result.stdout
     assert len(result.stdout.encode("utf-8")) <= 32
+
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="native Linux process APIs are required")
+def test_native_linux_privilege_inspection_returns_concrete_state():
+    status = LinuxPrivilegeInspector().current_privilege()
+
+    assert status.state in {PrivilegeState.UNPRIVILEGED, PrivilegeState.PRIVILEGED}
+    assert status.reason_code
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="native Linux cgroup v2 is required")
+def test_native_cgroup_v2_descendant_cleanup_or_explicit_unsupported(tmp_path):
+    root = Path(os.environ.get("AWF_LINUX_CGROUP_ROOT", "/sys/fs/cgroup"))
+    supervisor = provider.LinuxProcessSupervisor(
+        executables={"python": Path(sys.executable).resolve()},
+        working_directories={"temp": tmp_path.resolve()},
+        delegated_cgroup_root=root,
+    )
+    status = supervisor.capability_status
+
+    if status.state is CapabilityState.UNAVAILABLE:
+        # Hosted runners without delegation must remain explicitly unsupported;
+        # this is an accepted native outcome, never a reason to use process groups.
+        with pytest.raises(provider.LinuxProcessSupervisorError, match="delegated cgroup v2"):
+            supervisor.run(
+                ProcessLaunchSpec(executable_id="python", working_directory_id="temp")
+            )
+        return
+
+    assert status.state is CapabilityState.DEGRADED
+    privilege = LinuxPrivilegeInspector().current_privilege()
+    if privilege.state is not PrivilegeState.UNPRIVILEGED:
+        with pytest.raises(provider.LinuxProcessSupervisorError, match="verified UNPRIVILEGED"):
+            supervisor.run(
+                ProcessLaunchSpec(executable_id="python", working_directory_id="temp")
+            )
+        return
+
+    child_script = (
+        "import subprocess,sys; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        "print('descendant-started', flush=True)"
+    )
+    result = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="python",
+            arguments=("-c", child_script),
+            environment={"LANG": "C"},
+            working_directory_id="temp",
+            timeout_seconds=15,
+            max_output_bytes=256,
+        )
+    )
+
+    assert result.state is ProcessExecutionState.SUCCEEDED
+    assert "descendant-started" in result.stdout
+    assert result.redaction_applied is True
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="native Linux cgroup v2 is required")
+def test_native_cgroup_v2_timeout_and_cancellation_cleanup(tmp_path):
+    root = Path(os.environ.get("AWF_LINUX_CGROUP_ROOT", "/sys/fs/cgroup"))
+    supervisor = provider.LinuxProcessSupervisor(
+        executables={"python": Path(sys.executable).resolve()},
+        working_directories={"temp": tmp_path.resolve()},
+        delegated_cgroup_root=root,
+    )
+    if supervisor.capability_status.state is CapabilityState.UNAVAILABLE:
+        pytest.skip("runner does not expose writable delegated cgroup v2")
+    if LinuxPrivilegeInspector().current_privilege().state is not PrivilegeState.UNPRIVILEGED:
+        pytest.skip("native runner privilege state is not UNPRIVILEGED")
+
+    child_script = (
+        "import subprocess,sys,time; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        "time.sleep(60)"
+    )
+    timed_out = supervisor.run(
+        ProcessLaunchSpec(
+            executable_id="python",
+            arguments=("-c", child_script),
+            environment={"LANG": "C"},
+            working_directory_id="temp",
+            timeout_seconds=0.5,
+            max_output_bytes=128,
+        )
+    )
+    assert timed_out.state is ProcessExecutionState.TIMED_OUT
+
+    cancellation = threading.Event()
+    timer = threading.Timer(0.5, cancellation.set)
+    timer.start()
+    try:
+        cancelled = supervisor.run(
+            ProcessLaunchSpec(
+                executable_id="python",
+                arguments=("-c", child_script),
+                environment={"LANG": "C"},
+                working_directory_id="temp",
+                timeout_seconds=15,
+                max_output_bytes=128,
+            ),
+            cancellation=cancellation,
+        )
+    finally:
+        timer.cancel()
+        timer.join(timeout=1)
+
+    assert cancelled.state is ProcessExecutionState.CANCELLED
