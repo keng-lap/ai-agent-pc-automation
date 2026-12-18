@@ -36,19 +36,6 @@ jobs:
 
             let pullRequests = associatedPullRequestNumbers(run);
 
-            if (pullRequests.length === 0 && run.head_branch) {
-              const response = await github.rest.pulls.list({
-                owner,
-                repo,
-                state: "open",
-                head: `${owner}:${run.head_branch}`,
-                per_page: 100,
-              });
-              pullRequests = response.data
-                .filter((pr) => pr.head && pr.head.ref === run.head_branch)
-                .map((pr) => pr.number);
-            }
-
             pullRequests = [...new Set(pullRequests)];
             if (pullRequests.length === 0) {
               core.notice("Failed workflow has no associated PR; no issue or comment was created.");
