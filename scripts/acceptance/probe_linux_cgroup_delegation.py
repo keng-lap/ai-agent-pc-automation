@@ -65,7 +65,17 @@ def main() -> int:
         f"version={platform.version()}",
         f"machine={platform.machine()}",
         f"kernel={platform.release()}",
+        f"uid={os.getuid() if hasattr(os, 'getuid') else 'UNAVAILABLE'}",
     ]
+    mountinfo = Path("/proc/self/mountinfo").read_text(encoding="utf-8")
+    cgroup_version = (
+        "2"
+        if any(" - cgroup2 " in f" {line} " for line in mountinfo.splitlines())
+        else "1"
+        if any(" - cgroup " in f" {line} " for line in mountinfo.splitlines())
+        else "UNKNOWN"
+    )
+    evidence.append(f"cgroup_version={cgroup_version}")
     root, state = _delegated_root()
     evidence.append(f"cgroup_delegation={state}")
     evidence.append(f"delegated_cgroup_root={root if root else 'NOT_EXPOSED'}")
