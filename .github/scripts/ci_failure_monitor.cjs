@@ -1,0 +1,80 @@
+"use strict";
+
+const MAX_JOBS = 8;
+const MAX_STEPS_PER_JOB = 5;
+
+function safeLabel(value, maxLength = 100) {
+  return String(value ?? "")
+    .replace(/[\\u0000-\\u001f\\u007f]/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .replace(/[<>\\[\\]()_*\\x60#|!@]/g, "")
+    .slice(0, maxLength);
+}
+
+function failedJobs(jobs) {
+  return (Array.isArray(jobs) ? jobs : [])
+    .filter((job) => job && ["failure", "timed_out"].includes(job.conclusion))
+    .slice(0, MAX_JOBS)
+    .map((job) => ({
+      name: safeLabel(job.name || job.workflow_name || "Unnamed job", 100),
+      steps: (Array.isArray(job.steps) ? job.steps : [])
+        .filter((step) => step && ["failure", "timed_out"].includes(step.conclusion))
+        .slice(0, MAX_STEPS_PER_JOB)
+        .map((step) => safeLabel(step.name || "Unnamed step", 120)),
+    }));
+}
+
+function buildReport({ run, jobs, prHeadSha }) {
+  if (!run || run.conclusion !== "failure") {
+    throw new Error("Only failed workflow runs can be reported");
+  }
+
+  const runSha = typeof run.head_sha === "string" ? run.head_sha : "";
+  const currentSha = typeof prHeadSha === "string" ? prHeadSha : "";
+  const isStale = !runSha || !currentSha || runSha !== currentSha;
+  const workflowUrl = typeof run.html_url === "string" &&
+    run.html_url.startsWith("https://github.com/")
+    ? run.html_url
+    : "";
+
+  const lines = [
+    `<!-- ci-failure-monitor-run-${Number(run.id) || 0} -->`,
+    "## CI failure detected",
+    "",
+    isStale
+      ? "**STALE RUN:** the PR HEAD has moved. This run is not evidence for the current PR commit."
+      : "**CURRENT HEAD:** the failed run SHA matches the current PR HEAD.",
+    "",
+    `- Workflow: ${safeLabel(run.name || "Unknown workflow")}`,
+    `- Run: ${Number(run.run_number) || "unknown"}`,
+    `- Branch: ${safeLabel(run.head_branch || "unknown", 120)}`,
+    `- Run SHA: ${safeLabel(runSha.slice(0, 12) || "unknown", 12)}`,
+    `- PR SHA: ${safeLabel(currentSha.slice(0, 12) || "unknown", 12)}`,
+  ];
+
+  if (workflowUrl) lines.push(`- [Open failed workflow run](${workflowUrl})`);
+
+  const failures = failedJobs(jobs);
+  lines.push("", "### Failed jobs and steps");
+  if (failures.length === 0) {
+    lines.push("- GitHub reported a failed workflow, but no failed job metadata was returned.");
+  } else {
+    for (const job of failures) {
+      lines.push(`- **${job.name}**`);
+      if (job.steps.length === 0) {
+        lines.push("  - No failed step details were returned.");
+      } else {
+        for (const step of job.steps) lines.push(`  - ${step}`);
+      }
+    }
+  }
+
+  lines.push(
+    "",
+    "_This monitor reports bounded job metadata only. It does not copy raw logs, execute repository code, push commits, rerun workflows, or merge pull requests._",
+  );
+  return lines.join("\n");
+}
+
+module.exports = { buildReport, failedJobs, safeLabel };
