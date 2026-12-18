@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import re
-import select
 import subprocess
 import sys
 import tempfile
@@ -20,7 +19,6 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ..platform_ports import (
-    CancellationSignal,
     CapabilityReason,
     CapabilityState,
     CapabilityStatus,
@@ -32,12 +30,10 @@ from ..platform_ports import (
 from .linux_privilege_inspector import LinuxPrivilegeInspector
 
 _PROVIDER = "linux-cgroup-v2-process"
-_BOOTSTRAP = (
-    "import os,sys; "
-    "gate=sys.stdin.buffer.read(1); "
-    "if gate != b'1': os._exit(125); "
-    "os.execve(sys.argv[1], sys.argv[2:], dict(os.environ))"
-)
+_BOOTSTRAP = """import os, sys
+if sys.stdin.buffer.read(1) != b'1':
+    os._exit(125)
+os.execve(sys.argv[1], sys.argv[2:], dict(os.environ))"""
 _REDACTION_PATTERNS = (
     re.compile(r"(?i)\\b(authorization\\s*:\\s*bearer)\\s+[A-Za-z0-9._~+/=-]+"),
     re.compile(r"(?i)\\b(bearer)\\s+[A-Za-z0-9._~+/=-]+"),
@@ -139,7 +135,11 @@ class LinuxProcessSupervisor:
             root = self._delegated_root
             if root.is_symlink() or not root.is_dir():
                 return False
-            if not (root / "cgroup.procs").is_file() or not (root / "cgroup.procs").exists():
+            if (
+                not (root / "cgroup.procs").is_file()
+                or not (root / "cgroup.kill").is_file()
+                or not (root / "cgroup.events").is_file()
+            ):
                 return False
             if not os.access(root, os.W_OK | os.X_OK):
                 return False
