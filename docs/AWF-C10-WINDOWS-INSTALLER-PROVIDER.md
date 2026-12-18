@@ -42,7 +42,7 @@ For this Windows increment, keep the existing, semantically narrower `ApprovedWi
 ## 3. Security invariants
 
 - No package-manager process is launched before exact-action approval and one-use release authorization.
-- Approval binds source/provider identity and exact package/version/architecture/scope; any material change invalidates the digest.
+- Approval binds the approved package source (`winget`) and exact package/version/architecture/scope; any material change invalidates the digest.
 - Provider methods accept typed backend objects, never arbitrary command strings, shell fragments, executable paths or model-selected handler names.
 - WinGet manifests and installer artifacts are pinned and verified before dispatch.
 - Publisher Verification is not performed; signer integrity is not represented as publisher identity.
