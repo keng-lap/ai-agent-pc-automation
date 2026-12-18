@@ -31,6 +31,25 @@ function failedJobs(jobs) {
     }));
 }
 
+function associatedPullRequestNumbers(run) {
+  return [...new Set(
+    (Array.isArray(run && run.pull_requests) ? run.pull_requests : [])
+      .map((item) => item && item.number)
+      .filter((number) => Number.isInteger(number) && number > 0),
+  )];
+}
+
+function reportMarker(runId) {
+  return `<!-- ci-failure-monitor-run-${Number(runId) || 0} -->`;
+}
+
+function findExistingReportComment(comments, runId) {
+  const marker = reportMarker(runId);
+  return (Array.isArray(comments) ? comments : []).find(
+    (comment) => typeof comment?.body === "string" && comment.body.includes(marker),
+  );
+}
+
 function buildReport({ run, jobs, prHeadSha }) {
   if (!run || run.conclusion !== "failure") {
     throw new Error("Only failed workflow runs can be reported");
@@ -45,7 +64,7 @@ function buildReport({ run, jobs, prHeadSha }) {
     : "";
 
   const lines = [
-    `<!-- ci-failure-monitor-run-${Number(run.id) || 0} -->`,
+    reportMarker(run.id),
     "## CI failure detected",
     "",
     isStale
@@ -83,4 +102,11 @@ function buildReport({ run, jobs, prHeadSha }) {
   return lines.join("\n");
 }
 
-module.exports = { buildReport, failedJobs, safeLabel };
+module.exports = {
+  associatedPullRequestNumbers,
+  buildReport,
+  failedJobs,
+  findExistingReportComment,
+  reportMarker,
+  safeLabel,
+};
