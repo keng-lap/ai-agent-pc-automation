@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from .platform_ports import PrivilegeState, PrivilegeStatus
+from ..platform_ports import PrivilegeState, PrivilegeStatus
 
 _PROVIDER = "linux-procfs"
 _CAPABILITY_FIELDS = ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")
