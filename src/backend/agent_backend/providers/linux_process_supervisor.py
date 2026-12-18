@@ -287,6 +287,7 @@ class LinuxProcessSupervisor:
         cgroup = None
         process = None
         readers = []
+        target_released = False
         stdout_data = bytearray()
         stderr_data = bytearray()
         stdout_truncated = [False]
@@ -329,6 +330,9 @@ class LinuxProcessSupervisor:
             ]
             for reader in readers:
                 reader.start()
+            # Treat an uncertain/partial gate write as target release so every
+            # subsequent failure is handled only through cgroup-wide cleanup.
+            target_released = True
             process.stdin.write(b"1")
             process.stdin.flush()
             process.stdin.close()
@@ -362,23 +366,17 @@ class LinuxProcessSupervisor:
                 request.max_output_bytes,
             )
         except BaseException:
-            if process is not None and process.poll() is None:
-                contained = False
-                if cgroup is not None and cgroup.exists():
-                    try:
-                        contained = str(process.pid) in (
-                            cgroup / "cgroup.procs"
-                        ).read_text(encoding="ascii").split()
-                    except OSError:
-                        contained = False
-                if contained:
+            if target_released:
+                # Once the target may have executed, never fall back to killing
+                # only its root PID. cgroup-wide cleanup is mandatory.
+                self._kill_and_wait(cgroup)
+            elif process is not None and process.poll() is None:
+                # Before the gate is released this is only the fixed bootstrap;
+                # direct termination cannot leave target descendants behind.
+                process.kill()
+                process.wait(timeout=_CGROUP_EMPTY_TIMEOUT_SECONDS)
+                if cgroup is not None and cgroup.exists() and not self._is_empty(cgroup):
                     self._kill_and_wait(cgroup)
-                else:
-                    # Before membership is verified the bootstrap is still
-                    # gated and has not executed target code; terminate it
-                    # directly rather than leak an uncontained bootstrap.
-                    process.kill()
-                    process.wait(timeout=_CGROUP_EMPTY_TIMEOUT_SECONDS)
             elif cgroup is not None and cgroup.exists():
                 self._kill_and_wait(cgroup)
             raise
