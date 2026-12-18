@@ -2,7 +2,13 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildReport, failedJobs, safeLabel } = require("./ci_failure_monitor.cjs");
+const {
+  associatedPullRequestNumbers,
+  buildReport,
+  failedJobs,
+  findExistingReportComment,
+  safeLabel,
+} = require("./ci_failure_monitor.cjs");
 
 const run = {
   id: 1234,
@@ -35,6 +41,36 @@ test("failedJobs includes only failed or timed-out jobs and steps", () => {
   ]);
 });
 
+test("failedJobs bounds the number of jobs and failed steps", () => {
+  const jobs = Array.from({ length: 12 }, (_, index) => ({
+    name: `job-${index}`,
+    conclusion: "failure",
+    steps: Array.from({ length: 8 }, (_, step) => ({
+      name: `step-${step}`,
+      conclusion: "failure",
+    })),
+  }));
+  const result = failedJobs(jobs);
+  assert.equal(result.length, 8);
+  assert.equal(result[0].steps.length, 5);
+});
+
+test("missing PR association returns no target and duplicate PR numbers are removed", () => {
+  assert.deepEqual(associatedPullRequestNumbers({ pull_requests: [] }), []);
+  assert.deepEqual(associatedPullRequestNumbers({ pull_requests: [
+    { number: 12 }, { number: 12 }, { number: 13 }, { number: 0 }, {},
+  ] }), [12, 13]);
+});
+
+test("duplicate workflow delivery finds the existing run comment", () => {
+  const comments = [
+    { id: 1, body: "unrelated" },
+    { id: 2, body: "report <!-- ci-failure-monitor-run-1234 -->" },
+  ];
+  assert.equal(findExistingReportComment(comments, 1234).id, 2);
+  assert.equal(findExistingReportComment(comments, 9999), undefined);
+});
+
 test("buildReport clearly identifies a failure on the current PR HEAD", () => {
   const body = buildReport({
     run,
@@ -47,7 +83,7 @@ test("buildReport clearly identifies a failure on the current PR HEAD", () => {
   assert.match(body, /backend/);
   assert.match(body, /pytest/);
   assert.match(body, /ci-failure-monitor-run-1234/);
-  assert.doesNotMatch(body, /raw logs/i);
+  assert.match(body, /does not copy raw logs/);
 });
 
 test("buildReport marks an older commit as stale", () => {
@@ -56,14 +92,16 @@ test("buildReport marks an older commit as stale", () => {
   assert.match(body, /not evidence for the current PR commit/);
 });
 
-test("buildReport rejects non-failure conclusions", () => {
-  assert.throws(
-    () => buildReport({ run: { ...run, conclusion: "cancelled" }, prHeadSha: run.head_sha, jobs: [] }),
-    /Only failed workflow runs/,
-  );
+test("buildReport rejects cancelled, skipped, and neutral conclusions", () => {
+  for (const conclusion of ["cancelled", "skipped", "neutral", "success"]) {
+    assert.throws(
+      () => buildReport({ run: { ...run, conclusion }, prHeadSha: run.head_sha, jobs: [] }),
+      /Only failed workflow runs/,
+    );
+  }
 });
 
-test("buildReport bounds and sanitizes untrusted job and step labels", () => {
+test("buildReport sanitizes untrusted workflow, job, and step labels", () => {
   const body = buildReport({
     run: { ...run, name: "@all <img src=x>" },
     prHeadSha: run.head_sha,
@@ -71,5 +109,5 @@ test("buildReport bounds and sanitizes untrusted job and step labels", () => {
       { name: "[inject](javascript:alert(1))", conclusion: "failure" },
     ] }],
   });
-  assert.doesNotMatch(body, /@all|@here|<img|javascript:/);
+  assert.doesNotMatch(body, /@all|@here|<img|javascript:|\[inject\]/);
 });
