@@ -263,6 +263,16 @@ class LinuxProcessSupervisor:
             duration_ms=max(0, int((time.monotonic() - started) * 1000)),
         )
 
+    @staticmethod
+    def _wait_for_process_exit(process, deadline: float, cancellation=None) -> ProcessExecutionState:
+        while process.poll() is None:
+            if cancellation is not None and cancellation.is_set():
+                return ProcessExecutionState.CANCELLED
+            if time.monotonic() >= deadline:
+                return ProcessExecutionState.TIMED_OUT
+            time.sleep(0.02)
+        return ProcessExecutionState.SUCCEEDED
+
     def run(
         self,
         request: ProcessLaunchSpec,
@@ -337,15 +347,7 @@ class LinuxProcessSupervisor:
             process.stdin.flush()
             process.stdin.close()
             deadline = started + request.timeout_seconds
-            state = ProcessExecutionState.SUCCEEDED
-            while process.poll() is None:
-                if cancellation is not None and cancellation.is_set():
-                    state = ProcessExecutionState.CANCELLED
-                    break
-                if time.monotonic() >= deadline:
-                    state = ProcessExecutionState.TIMED_OUT
-                    break
-                time.sleep(0.02)
+            state = self._wait_for_process_exit(process, deadline, cancellation)
             # Root exit does not imply descendants exited. Kill and verify the
             # complete cgroup before returning any terminal state.
             self._kill_and_wait(cgroup)
