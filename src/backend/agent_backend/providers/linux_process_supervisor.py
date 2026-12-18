@@ -362,11 +362,25 @@ class LinuxProcessSupervisor:
                 request.max_output_bytes,
             )
         except BaseException:
-            if cgroup is not None and cgroup.exists():
+            if process is not None and process.poll() is None:
+                contained = False
+                if cgroup is not None and cgroup.exists():
+                    try:
+                        contained = str(process.pid) in (
+                            cgroup / "cgroup.procs"
+                        ).read_text(encoding="ascii").split()
+                    except OSError:
+                        contained = False
+                if contained:
+                    self._kill_and_wait(cgroup)
+                else:
+                    # Before membership is verified the bootstrap is still
+                    # gated and has not executed target code; terminate it
+                    # directly rather than leak an uncontained bootstrap.
+                    process.kill()
+                    process.wait(timeout=_CGROUP_EMPTY_TIMEOUT_SECONDS)
+            elif cgroup is not None and cgroup.exists():
                 self._kill_and_wait(cgroup)
-            elif process is not None and process.poll() is None:
-                process.kill()
-                process.wait(timeout=_CGROUP_EMPTY_TIMEOUT_SECONDS)
             raise
         finally:
             if process is not None and process.stdin is not None and not process.stdin.closed:
