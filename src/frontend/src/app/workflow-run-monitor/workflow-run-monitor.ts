@@ -108,6 +108,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
   protected readonly detailStatus = signal<MonitorStatus>('loading');
   protected readonly detailCheckedAt = signal<string | null>(null);
   protected readonly selectedForGroup = signal<string[]>([]);
+  protected readonly editingManualGroup = signal(false);
   protected readonly groups = signal<MonitorGroup[]>([]);
   protected readonly groupName = signal('');
   protected readonly groupKind = signal<GroupKind>('manual');
@@ -118,6 +119,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
     const group = this.groups().find((item) => String(item.id) === this.selectedGroupId());
     if (!group) return this.runs();
     if (group.kind === 'manual') {
+      if (this.editingManualGroup()) return this.runs();
       const ids = new Set(group.runIds);
       return this.runs().filter((run) => ids.has(run.workflow_run_id));
     }
@@ -202,7 +204,27 @@ export class WorkflowRunMonitorComponent implements OnInit {
     ).subscribe();
   }
 
+  protected isRunSelectedForGroup(runId: string): boolean {
+    const group = this.selectedGroup();
+    if (group?.kind === 'manual' && this.editingManualGroup()) {
+      return group.runIds.includes(runId);
+    }
+    if (group?.kind === 'manual') return group.runIds.includes(runId);
+    return this.selectedForGroup().includes(runId);
+  }
+
   protected toggleRunForGroup(runId: string, checked: boolean): void {
+    const group = this.selectedGroup();
+    if (group?.kind === 'manual' && this.editingManualGroup()) {
+      this.groups.update((current) => current.map((item) => {
+        if (item.id !== group.id) return item;
+        const runIds = new Set(item.runIds);
+        if (checked) runIds.add(runId);
+        else runIds.delete(runId);
+        return { ...item, runIds: [...runIds] };
+      }));
+      return;
+    }
     this.selectedForGroup.update((current) => {
       const next = new Set(current);
       if (checked) next.add(runId);
@@ -225,6 +247,13 @@ export class WorkflowRunMonitorComponent implements OnInit {
 
   protected selectGroup(value: string): void {
     this.selectedGroupId.set(value || null);
+    this.editingManualGroup.set(false);
+  }
+
+  protected toggleManualGroupEditing(): void {
+    if (this.selectedGroup()?.kind === 'manual') {
+      this.editingManualGroup.update((editing) => !editing);
+    }
   }
 
   protected createGroup(): void {
@@ -238,6 +267,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
     };
     this.groups.update((current) => [...current, group]);
     this.selectedGroupId.set(String(group.id));
+    this.editingManualGroup.set(false);
     this.groupName.set('');
     this.selectedForGroup.set([]);
   }
@@ -247,6 +277,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
     if (id === null) return;
     this.groups.update((current) => current.filter((group) => String(group.id) !== id));
     this.selectedGroupId.set(null);
+    this.editingManualGroup.set(false);
   }
 
   protected stateLabel(state: WorkflowRunState): string {
