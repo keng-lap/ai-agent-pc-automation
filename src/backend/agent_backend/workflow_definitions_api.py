@@ -6,10 +6,11 @@ dispatch nodes, or invoke Jobs, Bundles, processes, or installers.
 
 from __future__ import annotations
 
+import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .auth_api import require_session
 from .oidc import SessionPrincipal
@@ -33,6 +34,28 @@ class WorkflowDraftRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     nodes: tuple[NodeDefinition, ...] = Field(min_length=2, max_length=100)
     edges: tuple[WorkflowEdge, ...] = Field(max_length=200)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_json_arrays(cls, value):
+        if not isinstance(value, dict):
+            return value
+        normalized = dict(value)
+        nodes = normalized.get("nodes")
+        if isinstance(nodes, list):
+            normalized["nodes"] = tuple(
+                {
+                    **node,
+                    "ports": tuple(node.get("ports", ())),
+                }
+                if isinstance(node, dict)
+                else node
+                for node in nodes
+            )
+        edges = normalized.get("edges")
+        if isinstance(edges, list):
+            normalized["edges"] = tuple(edges)
+        return normalized
 
 
 class WorkflowVersionRequest(WorkflowDraftRequest):
@@ -114,6 +137,14 @@ def _store(request: Request) -> SQLiteWorkflowDefinitionStore:
     return store
 
 
+def _version_response(record: dict) -> WorkflowVersionResponse:
+    payload = dict(record)
+    payload["definition"] = WorkflowDefinition.model_validate_json(
+        json.dumps(payload["definition"], ensure_ascii=False, allow_nan=False)
+    )
+    return WorkflowVersionResponse(**payload)
+
+
 def _raise_store_error(exc: Exception) -> None:
     if isinstance(exc, WorkflowDefinitionNotFound):
         raise HTTPException(status_code=404, detail="Workflow definition not found.") from None
@@ -159,7 +190,7 @@ def create_workflow(
             edges=body.edges,
             idempotency_key=idempotency_key,
         )
-        return WorkflowVersionResponse(**result)
+        return _version_response(result)
     except (
         WorkflowDefinitionNotFound,
         WorkflowDefinitionConflict,
@@ -197,8 +228,8 @@ def get_workflow(
     version: int | None = Query(default=None, ge=1),
 ) -> WorkflowVersionResponse:
     try:
-        return WorkflowVersionResponse(
-            **_store(request).get_for_owner(
+        return _version_response(
+            _store(request).get_for_owner(
                 definition_id,
                 principal.owner_sub,
                 version=version,
@@ -263,8 +294,8 @@ def _lifecycle_response(
             "activate": store.activate,
             "deactivate": store.deactivate,
         }[operation]
-        return WorkflowVersionResponse(
-            **method(
+        return _version_response(
+            method(
                 definition_id,
                 version,
                 owner_id=principal.owner_sub,
