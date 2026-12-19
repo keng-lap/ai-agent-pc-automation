@@ -276,6 +276,39 @@ def test_invalid_graph_is_rejected_before_persistence(tmp_path):
     assert store.list_for_owner("owner-1") == []
 
 
+
+def test_owner_workflow_and_per_definition_version_quotas_are_bounded(
+    tmp_path, monkeypatch
+):
+    import agent_backend.workflow_definition_store as store_module
+
+    monkeypatch.setattr(store_module, "MAX_WORKFLOWS_PER_OWNER", 1)
+    store = _store(tmp_path / "workflows.sqlite3")
+    first = _create(store)
+    nodes, edges = _graph()
+
+    with pytest.raises(WorkflowDefinitionConflict, match="owner quota"):
+        store.create_draft(
+            owner_id="owner-1",
+            name="Second workflow",
+            nodes=nodes,
+            edges=edges,
+            idempotency_key="create-key-0000002",
+        )
+
+    monkeypatch.setattr(store_module, "MAX_VERSIONS_PER_DEFINITION", 1)
+    with pytest.raises(WorkflowDefinitionConflict, match="version quota"):
+        store.create_version(
+            first["definition"]["definition_id"],
+            owner_id="owner-1",
+            expected_version=1,
+            name="Version two",
+            nodes=nodes,
+            edges=edges,
+            idempotency_key="version-key-000001",
+        )
+
+
 def test_schema_migrates_to_current_version(tmp_path):
     path = tmp_path / "workflows.sqlite3"
     _store(path)
