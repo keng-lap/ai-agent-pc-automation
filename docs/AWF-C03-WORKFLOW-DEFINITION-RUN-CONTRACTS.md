@@ -57,17 +57,25 @@ All resources carry an owner identity. Cross-owner lookup must be indistinguisha
 
 Operational run data is distinct from Chat transcripts, prompts, raw model responses and secrets. This contract stores none of those. Apply ADR-007 retention classes when persistence is separately designed; Chat retention remains a separate Product Owner decision.
 
-## 5. API envelope proposal (not yet mounted)
+## 5. API envelope and implementation status
 
-Future authenticated endpoints should preserve these resource boundaries:
-- `POST /api/workflows` — create a DRAFT definition.
-- `GET /api/workflows/{definition_id}` — retrieve the caller-owned definition/version.
-- `POST /api/workflows/{definition_id}/versions` — create a new immutable DRAFT version.
-- `POST /api/workflow-runs` — create a Workflow Run snapshot from an exact caller-owned definition version; this is a record-creation contract only until execution is separately authorized and implemented.
+C12-A mounts authenticated, owner-scoped Workflow Definition endpoints:
+- `POST /api/workflows` — create a DRAFT definition (requires an Idempotency-Key).
+- `GET /api/workflows` — list caller-owned workflow definitions.
+- `GET /api/workflows/{definition_id}` — retrieve the caller-owned current or exact version.
+- `POST /api/workflows/{definition_id}/versions` — create a new immutable DRAFT version (requires expected version and Idempotency-Key).
+- `POST /api/workflows/{definition_id}/versions/{version}/publish` — explicit DRAFT-to-PUBLISHED transition.
+- `POST /api/workflows/{definition_id}/versions/{version}/activate` — explicit PUBLISHED-to-ACTIVE transition.
+- `POST /api/workflows/{definition_id}/versions/{version}/deactivate` — explicit ACTIVE-to-PUBLISHED transition.
+
+Publish and activation update lifecycle metadata only; they do not create a Workflow Run or execute nodes. See `docs/AWF-C12-A-WORKFLOW-DEFINITION-STORAGE.md` for the storage and API contract.
+
+The following Workflow Run endpoints remain future work for C12-B/C:
+- `POST /api/workflow-runs` — create a Workflow Run snapshot from an exact caller-owned definition version.
 - `GET /api/workflow-runs/{workflow_run_id}` — read one owner-scoped run and bounded events.
 - `GET /api/workflow-runs/{workflow_run_id}/nodes` — read bounded Node Run records.
 
-Every mutation should require an explicit expected version or idempotency key as appropriate. Do not add these routes to the existing read-only `/api/jobs` surface. Do not expose an endpoint that turns an AI draft directly into an executable or published workflow.
+Every mutation requires an expected version or idempotency key as appropriate. Do not add workflow endpoints to the existing read-only `/api/jobs` surface. Do not expose an endpoint that turns an AI draft directly into an executable workflow.
 
 ## 6. Migration and compatibility note
 
