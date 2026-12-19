@@ -43,7 +43,7 @@ def _validate_condition_config(config: dict[str, object]) -> None:
     operator = config["operator"]
     if not _is_json_scalar(left) or not _is_json_scalar(right):
         raise NodeRegistryError("condition operands must be finite JSON scalar values")
-    if operator not in {
+    if not isinstance(operator, str) or operator not in {
         "equals",
         "not_equals",
         "greater_than",
