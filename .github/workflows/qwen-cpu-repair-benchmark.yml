@@ -1,0 +1,83 @@
+name: Qwen CPU Repair Benchmark
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/qwen-cpu-repair-benchmark.yml"
+      - "scripts/ci_recovery/**"
+      - "tests/fixtures/ci_recovery/qwen_calculator/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qwen-cpu-repair-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  patch-safety-tests:
+    if: github.event_name == 'pull_request'
+    name: Patch safety gate (no model download)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test patch safety gate
+        run: |
+          python -m unittest discover \
+            -s scripts/ci_recovery \
+            -p "test_*.py" \
+            -v
+
+  benchmark:
+    if: github.event_name == 'workflow_dispatch'
+    name: Synthetic repair benchmark (CPU only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_ENABLE_HF_TRANSFER: "0"
+      CMAKE_ARGS: "-DGGML_NATIVE=OFF -DGGML_AVX2=ON"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Record runner profile
+        run: |
+          echo "Runner: $(uname -srm)"
+          echo "CPU cores: $(nproc)"
+          free -h
+
+      - name: Install pinned CPU inference dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            "llama-cpp-python==0.3.16" \
+            "huggingface_hub==0.36.2" \
+            "pytest==8.3.5"
+
+      - name: Test patch safety gate
+        run: |
+          python -m unittest discover \
+            -s scripts/ci_recovery \
+            -p "test_*.py" \
+            -v
+
+      - name: Run Qwen2.5-Coder 1.5B Q4_K_M benchmark
+        run: python scripts/ci_recovery/benchmark_qwen.py
