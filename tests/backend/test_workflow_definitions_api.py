@@ -597,7 +597,7 @@ def test_workflow_queue_endpoint_executes_only_explicitly_queued_control_nodes(t
     assert run_response.status_code == 201
     run_id = run_response.json()["workflow_run"]["workflow_run_id"]
 
-    queued = client.post(f"/api/workflow-runs/{run_id}/queue")
+    queued = client.post(f"/api/workflow-runs/{run_id}/queue", json={})
     assert queued.status_code == 200, queued.text
     assert queued.json()["workflow_run"]["state"] == "QUEUED"
 
@@ -689,7 +689,7 @@ def test_workflow_cancel_endpoint_cancels_unstarted_run_and_is_owner_scoped(tmp_
     assert run.status_code == 201
     run_id = run.json()["workflow_run"]["workflow_run_id"]
 
-    cancelled = client.post(f"/api/workflow-runs/{run_id}/cancel")
+    cancelled = client.post(f"/api/workflow-runs/{run_id}/cancel", json={})
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["workflow_run"]["state"] == "CANCELLED"
     node_runs = client.get(f"/api/workflow-runs/{run_id}/nodes")
