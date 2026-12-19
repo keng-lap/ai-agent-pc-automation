@@ -193,6 +193,7 @@ class WorkflowRunSnapshot(BaseModel):
     definition_version: int = Field(ge=1)
     definition_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     nodes: tuple[NodeDefinition, ...] = Field(min_length=2, max_length=MAX_WORKFLOW_NODES)
+    edges: tuple[WorkflowEdge, ...] = Field(default=(), max_length=MAX_WORKFLOW_EDGES)
     created_at: datetime
     state: WorkflowRunState = WorkflowRunState.CREATED
     version: int = Field(default=0, ge=0)
@@ -306,6 +307,7 @@ def create_run_snapshot(definition: WorkflowDefinition, *, now: datetime | None 
         definition_version=definition.version,
         definition_digest=definition.definition_digest,
         nodes=definition.nodes,
+        edges=definition.edges,
         created_at=created_at,
     )
 
