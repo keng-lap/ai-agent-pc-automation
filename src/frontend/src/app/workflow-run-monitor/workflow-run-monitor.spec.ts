@@ -227,6 +227,16 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(groupSelect.textContent).toContain('Failed only');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Example workflow');
+
+    const deleteGroup = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('ลบกลุ่ม')) as HTMLButtonElement;
+    deleteGroup.click();
+    fixture.detectChanges();
+    groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
+    groupSelect = groupSelects[groupSelects.length - 1];
+    expect(groupSelect.value).toBe('');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
     expect(localStorage.getItem('workflow-monitor-groups')).toBeNull();
   });
 
