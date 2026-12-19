@@ -71,7 +71,7 @@ class WorkflowRuntimeWorker:
                     )
                 except Exception:
                     pass
-                logging.getLogger(__name__).exception(
+                logging.getLogger(__name__).error(
                     "Workflow runtime cycle failed; unresolved runs will be reconciled as UNKNOWN."
                 )
         return True
@@ -81,7 +81,7 @@ class WorkflowRuntimeWorker:
             try:
                 worked = self.run_once()
             except Exception:
-                logging.getLogger(__name__).exception(
+                logging.getLogger(__name__).error(
                     "Workflow runtime poll failed; queued work remains durable."
                 )
                 worked = False
