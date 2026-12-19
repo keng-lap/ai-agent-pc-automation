@@ -279,7 +279,7 @@ def create_workflow_version(
             edges=body.edges,
             idempotency_key=idempotency_key,
         )
-        return WorkflowVersionResponse(**result)
+        return _version_response(result)
     except (
         WorkflowDefinitionNotFound,
         WorkflowDefinitionConflict,
