@@ -10,6 +10,7 @@ from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
 from agent_backend.workflow_contract import NodeDefinition, NodeType, WorkflowEdge, WorkflowPort
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
+from agent_backend.workflow_definitions_api import WorkflowVersionRequest
 
 HEADERS = {
     "origin": "http://127.0.0.1:4200",
@@ -123,6 +124,16 @@ def _create(client, *, name="Example"):
     )
     assert response.status_code == 201
     return response.json()
+
+
+
+def test_version_request_model_accepts_json_graph_arrays():
+    body = WorkflowVersionRequest.model_validate(
+        {"expected_version": 1, "name": "Version two", **_graph_payload()}
+    )
+
+    assert body.nodes[0].type_id is NodeType.START
+    assert body.edges[0].edge_id == "edge-1"
 
 
 def test_workflow_api_creates_lists_reopens_and_versions(tmp_path):
