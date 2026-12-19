@@ -25,13 +25,13 @@ from .workflow_contract import (
     NodeDefinition,
     NodeRunRecord,
     NodeRunState,
+    WorkflowConflictError,
+    WorkflowContractError,
     WorkflowDefinition,
     WorkflowEdge,
     WorkflowRunEvent,
     WorkflowRunSnapshot,
     WorkflowRunState,
-    WorkflowConflictError,
-    WorkflowContractError,
     create_run_snapshot,
     transition_node_run,
     transition_workflow_run,
@@ -1025,7 +1025,8 @@ class SQLiteWorkflowDefinitionStore:
                         and not node_states.issubset(successful_node_states)
                     ):
                         raise WorkflowRunConflict(
-                            "all node runs must succeed or be skipped before run success"
+                            "all node runs must succeed or be skipped "
+                            "before run success"
                         )
                     if (
                         next_state == WorkflowRunState.FAILED
@@ -1043,7 +1044,8 @@ class SQLiteWorkflowDefinitionStore:
                         and not node_states.issubset(successful_node_states)
                     ):
                         raise WorkflowRunConflict(
-                            "running workflow nodes must succeed or be skipped before cancellation"
+                            "running workflow nodes must succeed or be skipped "
+                            "before cancellation"
                         )
                     try:
                         updated = transition_workflow_run(
@@ -1145,9 +1147,13 @@ class SQLiteWorkflowDefinitionStore:
                     record = self._get_run_record(
                         connection, owner_id=owner_id, workflow_run_id=workflow_run_id
                     )
-                    if record["workflow_run"]["state"] != WorkflowRunState.RUNNING.value:
+                    if (
+                        record["workflow_run"]["state"]
+                        != WorkflowRunState.RUNNING.value
+                    ):
                         raise WorkflowRunConflict(
-                            "node runs may transition only while the workflow run is RUNNING"
+                            "node runs may transition only while the workflow "
+                            "run is RUNNING"
                         )
                     node_payload = next(
                         (
@@ -1172,7 +1178,8 @@ class SQLiteWorkflowDefinitionStore:
                         """
                         UPDATE workflow_node_runs
                         SET state=?, version=?, updated_at=?
-                        WHERE owner_id=? AND workflow_run_id=? AND node_run_id=? AND version=?
+                        WHERE owner_id=? AND workflow_run_id=?
+                          AND node_run_id=? AND version=?
                         """,
                         (
                             next_state.value,
