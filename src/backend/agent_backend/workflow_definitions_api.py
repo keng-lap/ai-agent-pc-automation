@@ -85,6 +85,10 @@ class WorkflowLifecycleRequest(BaseModel):
     expected_lifecycle_version: int = Field(ge=0)
 
 
+class EmptyWorkflowRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class WorkflowEventResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -514,6 +518,7 @@ def create_workflow_run(
 def queue_workflow_run(
     workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
     request: Request,
+    body: EmptyWorkflowRunRequest,
     principal: Annotated[SessionPrincipal, Depends(require_session)],
 ) -> WorkflowRunResponse:
     try:
@@ -555,6 +560,7 @@ def queue_workflow_run(
 def cancel_workflow_run(
     workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
     request: Request,
+    body: EmptyWorkflowRunRequest,
     principal: Annotated[SessionPrincipal, Depends(require_session)],
 ) -> WorkflowRunResponse:
     try:
