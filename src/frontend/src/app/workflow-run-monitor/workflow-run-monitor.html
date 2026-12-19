@@ -82,6 +82,11 @@
             }
           </select>
         </label>
+        @if (selectedGroup()?.kind === 'manual') {
+          <button type="button" class="wrm-button" (click)="toggleManualGroupEditing()">
+            {{ editingManualGroup() ? (isThai() ? 'บันทึกสมาชิก' : 'Save members') : (isThai() ? 'แก้ไขสมาชิก' : 'Edit members') }}
+          </button>
+        }
         <button type="button" class="wrm-button" [disabled]="!selectedGroup()" (click)="deleteSelectedGroup()">
           {{ isThai() ? 'ลบกลุ่ม' : 'Delete group' }}
         </button>
@@ -99,7 +104,8 @@
         @for (run of visibleRuns(); track run.workflow_run_id) {
           <article class="wrm-run">
             <input class="wrm-run-check" type="checkbox"
-              [checked]="selectedForGroup().includes(run.workflow_run_id)"
+              [checked]="isRunSelectedForGroup(run.workflow_run_id)"
+              [disabled]="selectedGroup()?.kind === 'manual' && !editingManualGroup()"
               (change)="toggleRunForGroup(run.workflow_run_id, ($any($event.target)).checked)"
               [attr.aria-label]="(isThai() ? 'เลือก ' : 'Select ') + run.definition_name + ' ' + run.workflow_run_id">
             <button type="button" class="wrm-run" [attr.aria-pressed]="selectedRunId() === run.workflow_run_id"
