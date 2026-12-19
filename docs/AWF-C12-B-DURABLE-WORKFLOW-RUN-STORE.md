@@ -1,9 +1,11 @@
 # AWF-C12-B — Durable Workflow Run and Node Run Store
 
-- **Status:** Initial persistence/API slice implemented on branch; CI evidence pending.
+- **Status:** Initial persistence/API slice merged in PR #336; state-transition persistence in progress.
 - **Issue:** #291
-- **Base main:** 67024c98a72ca6ebcdd2f300c98ff65456510c06
-- **Branch:** feat/AWF-C12-B-durable-workflow-runtime
+- **Base main for initial slice:** 67024c98a72ca6ebcdd2f300c98ff65456510c06
+- **Initial PR:** #336, merged as `70c9a53e7fd30eb32ea9f4e1d2a23826fbbff2cb`
+- **Current branch:** feat/AWF-C12-B-durable-state-transitions
+- **Current branch base:** 70c9a53e7fd30eb32ea9f4e1d2a23826fbbff2cb
 - **Contract:** AWF-C03 v1.0, with the complete immutable graph (nodes and edges) captured in each run snapshot.
 - **Storage:** Existing protected Workflow SQLite database; schema migration v2 → v3.
 
@@ -11,7 +13,7 @@
 
 This slice creates durable, owner-scoped Workflow Run and Node Run records from an exact ACTIVE Workflow Definition version. It stores the immutable definition graph, version and digest; creates distinct backend-generated Node Run IDs; and appends a bounded creation event.
 
-It deliberately stops at `CREATED`. It does not queue or execute nodes, start a worker, call capability providers, create Background Jobs/Bundles, perform PC actions, or infer authorization from provider availability. Execution, state transitions, cancellation, timeout and crash recovery remain subsequent C12-B work.
+It deliberately stops short of execution: the initial PR #336 persists `CREATED` runs and exposes read APIs only. The current follow-on adds internal store methods for guarded Workflow Run / Node Run state transitions and bounded events. It still does not queue work, start a worker, dispatch or execute nodes, call capability providers, create Background Jobs/Bundles, perform PC actions, or infer authorization from provider availability.
 
 ## 2. Storage model
 
@@ -56,6 +58,9 @@ Draft/unpublished/inactive versions cannot create runs. Foreign-owner and missin
 - Full graph/digest snapshot immutability across reopen.
 - Distinct Workflow Run / Node Run identities and PENDING initial state.
 - Contiguous initial event sequence and event bounds.
+- Workflow Run / Node Run transition maps, stale-version conflicts, owner isolation and parent RUNNING precondition.
+- Aggregate terminal-state invariants: SUCCEEDED requires all nodes SUCCEEDED/SKIPPED; FAILED requires a failed node and no unfinished nodes; RUNNING cancellation requires all nodes SUCCEEDED/SKIPPED and at least one SKIPPED node.
+- Atomic row/snapshot/event updates, rollback on event-write failure, and persistence across database reopen.
 - API authentication, strict request fields, idempotency header and no Job Store calls.
 - Existing C12-A migration, lifecycle, Job and Bundle regression suites.
 
@@ -65,9 +70,9 @@ Remove only schema-v3 run tables, run routes and run-store methods from a forwar
 
 ## 7. Remaining C12-B work
 
+- Verify and merge the current state-transition persistence slice after exact-head CI.
 - Deterministic fixed node registry and bounded sequential execution.
 - Explicit condition-node semantics and graph traversal.
-- Optimistic Workflow Run / Node Run state transitions and event production.
 - Timeout, cancellation, shutdown and crash reconciliation; UNKNOWN is terminal and is never auto-retried.
 - Side-effecting capability nodes remain unavailable until their separate provider, policy and exact-action approval gates are complete.
 - No AI-generated draft may self-publish, self-approve or start a run.
