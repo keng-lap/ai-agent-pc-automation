@@ -105,7 +105,7 @@ On timeout, shutdown interruption, or process restart, unfinished Node Runs beco
 
 ## 8. Privacy, logging, and retention
 
-No new external destination, provider, credential, prompt history, node output, or raw log storage is introduced. Events use fixed backend-authored messages. Worker errors log only fixed context and sanitized stack metadata through the existing logger; exception text is not persisted to Workflow Run events. Existing protected SQLite storage and event quotas remain authoritative.
+No new external destination, provider, credential, prompt history, node output, or raw log storage is introduced. Events use fixed backend-authored messages. Worker errors log fixed context only; raw exception text is not persisted to Workflow Run events. Existing protected SQLite storage and event quotas remain authoritative.
 
 ## 9. Residual risks and limits
 
