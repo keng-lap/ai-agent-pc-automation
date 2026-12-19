@@ -177,6 +177,7 @@ def test_node_run_transitions_require_running_parent_and_exact_run_identity(tmp_
             expected_version=0,
         )
 
+    _start_run(store, run_id)
     with pytest.raises(WorkflowRunNotFound):
         store.transition_node_run_state(
             run_id,
@@ -186,7 +187,6 @@ def test_node_run_transitions_require_running_parent_and_exact_run_identity(tmp_
             expected_version=0,
         )
 
-    _start_run(store, run_id)
     ready = store.transition_node_run_state(
         run_id,
         node_run_id,
