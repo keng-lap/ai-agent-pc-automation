@@ -357,5 +357,6 @@ def test_future_schema_version_fails_closed(tmp_path):
     connection = sqlite3.connect(path)
     try:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 99
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "delete"
     finally:
         connection.close()
