@@ -88,7 +88,7 @@ def test_store_creates_reopens_and_keeps_definition_versions_immutable(tmp_path)
     definition_id = first["definition"]["definition_id"]
 
     nodes, edges = _graph()
-    store.create_version(
+    second = store.create_version(
         definition_id,
         owner_id="owner-1",
         expected_version=1,
@@ -182,7 +182,7 @@ def test_publish_activate_and_rollback_are_explicit_and_audited(tmp_path):
     assert active_first["lifecycle_status"] == "ACTIVE"
 
     nodes, edges = _graph()
-    second = store.create_version(
+    store.create_version(
         definition_id,
         owner_id="owner-1",
         expected_version=1,
