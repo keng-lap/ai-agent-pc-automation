@@ -53,7 +53,7 @@ Backend caller → validate owner and opaque identifiers → begin IMMEDIATE tra
 - A rejected mutation MUST append zero events and make zero capability/Job/Bundle calls.
 - Workflow SUCCEEDED requires every Node Run to be SUCCEEDED or SKIPPED.
 - Workflow FAILED requires at least one FAILED Node Run and no unfinished Node Runs.
-- A RUNNING workflow may become CANCELLED only after every Node Run is SUCCEEDED or SKIPPED.
+- A RUNNING workflow may become CANCELLED only after every Node Run is SUCCEEDED or SKIPPED and at least one Node Run is SKIPPED; active, failed or unknown node outcomes cannot be labelled CANCELLED.
 - Node transitions are permitted only while the parent Workflow Run is RUNNING.
 - No public API, scheduler, worker, or side-effect dispatcher is added.
 
