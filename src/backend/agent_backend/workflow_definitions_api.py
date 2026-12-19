@@ -430,7 +430,10 @@ def _run_response(record: dict) -> WorkflowRunResponse:
         json.dumps(payload["definition_snapshot"], ensure_ascii=False, allow_nan=False)
     )
     payload["events"] = [
-        WorkflowRunEvent.model_validate(event) for event in payload["events"]
+        WorkflowRunEvent.model_validate_json(
+            json.dumps(event, ensure_ascii=False, allow_nan=False)
+        )
+        for event in payload["events"]
     ]
     return WorkflowRunResponse(**payload)
 
@@ -531,10 +534,15 @@ def list_workflow_run_nodes(
 ) -> WorkflowRunNodesResponse:
     try:
         return WorkflowRunNodesResponse(
-            node_runs=_store(request).list_node_runs_for_owner(
-                workflow_run_id,
-                principal.owner_sub,
-            )
+            node_runs=[
+                NodeRunRecord.model_validate_json(
+                    json.dumps(node_run, ensure_ascii=False, allow_nan=False)
+                )
+                for node_run in _store(request).list_node_runs_for_owner(
+                    workflow_run_id,
+                    principal.owner_sub,
+                )
+            ]
         )
     except (
         WorkflowRunNotFound,
