@@ -322,14 +322,14 @@ def test_workflow_terminal_states_require_consistent_node_outcomes(tmp_path):
         owner_id="owner-1",
         expected_version=1,
     )
-    failed_nodes = store.transition_node_run_state(
+    store.transition_node_run_state(
         run_id,
         first_node["node_run_id"],
         NodeRunState.FAILED,
         owner_id="owner-1",
         expected_version=2,
     )
-    failed_nodes = store.transition_node_run_state(
+    store.transition_node_run_state(
         run_id,
         second_node["node_run_id"],
         NodeRunState.SKIPPED,
