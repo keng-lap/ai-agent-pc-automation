@@ -140,7 +140,10 @@ class WorkflowRuntimeWorker:
             except (NodeRegistryError, TypeError, ValueError):
                 self._fail_node(workflow_run_id, owner_id, active_node, completed)
                 return
-            if self._monotonic() - node_started_at > MAX_NODE_EXECUTION_SECONDS:
+            if (
+                self._monotonic() - node_started_at > MAX_NODE_EXECUTION_SECONDS
+                or self._monotonic() - started_at > MAX_WORKFLOW_RUN_SECONDS
+            ):
                 self._mark_unknown(workflow_run_id, owner_id)
                 return
             self.store.transition_node_run_state(
