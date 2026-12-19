@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .auth_api import require_session
 from .oidc import SessionPrincipal
-from .workflow_contract import NodeDefinition, WorkflowDefinition, WorkflowEdge
+from .workflow_contract import NodeDefinition, NodeType, WorkflowDefinition, WorkflowEdge
 from .workflow_definition_store import (
     WorkflowDefinitionCommittedButUnverified,
     WorkflowDefinitionConflict,
@@ -43,15 +43,17 @@ class WorkflowDraftRequest(BaseModel):
         normalized = dict(value)
         nodes = normalized.get("nodes")
         if isinstance(nodes, list):
-            normalized["nodes"] = tuple(
-                {
-                    **node,
-                    "ports": tuple(node.get("ports", ())),
-                }
-                if isinstance(node, dict)
-                else node
-                for node in nodes
-            )
+            normalized_nodes = []
+            for node in nodes:
+                if not isinstance(node, dict):
+                    normalized_nodes.append(node)
+                    continue
+                node_data = dict(node)
+                if isinstance(node_data.get("type_id"), str):
+                    node_data["type_id"] = NodeType(node_data["type_id"])
+                node_data["ports"] = tuple(node_data.get("ports", ()))
+                normalized_nodes.append(node_data)
+            normalized["nodes"] = tuple(normalized_nodes)
         edges = normalized.get("edges")
         if isinstance(edges, list):
             normalized["edges"] = tuple(edges)
@@ -149,7 +151,10 @@ def _raise_store_error(exc: Exception) -> None:
     if isinstance(exc, WorkflowDefinitionNotFound):
         raise HTTPException(status_code=404, detail="Workflow definition not found.") from None
     if isinstance(exc, WorkflowDefinitionConflict):
-        raise HTTPException(status_code=409, detail="Workflow definition version or state conflict.") from None
+        raise HTTPException(
+            status_code=409,
+            detail="Workflow definition version or state conflict.",
+        ) from None
     if isinstance(exc, WorkflowDefinitionCommittedButUnverified):
         raise HTTPException(
             status_code=503,
@@ -179,7 +184,12 @@ def create_workflow(
     principal: Annotated[SessionPrincipal, Depends(require_session)],
     idempotency_key: Annotated[
         str,
-        Header(alias="Idempotency-Key", min_length=16, max_length=128, pattern=_IDEMPOTENCY_PATTERN),
+        Header(
+            alias="Idempotency-Key",
+            min_length=16,
+            max_length=128,
+            pattern=_IDEMPOTENCY_PATTERN,
+        ),
     ],
 ) -> WorkflowVersionResponse:
     try:
