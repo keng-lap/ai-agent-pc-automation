@@ -1,7 +1,8 @@
-"""Owner-scoped Workflow Definition lifecycle API (AWF-C12-A).
+"""Owner-scoped Workflow Definition and bounded Workflow Run API.
 
-Lifecycle operations persist metadata only. They do not create Workflow Runs,
-dispatch nodes, or invoke Jobs, Bundles, processes, or installers.
+Definition lifecycle operations persist metadata only. Run endpoints create and
+read durable snapshots, explicitly queue fixed pure-control workflows, and
+record cancellation; capability nodes remain unavailable.
 """
 
 from __future__ import annotations
