@@ -75,7 +75,9 @@ def extract_single_file_patch(output: str) -> str:
 def extract_replacement_source(output: str) -> str:
     """Extract one complete Python source file from model output."""
     text = output.strip()
-    fenced = re.fullmatch(r"`{3}(?:python)?\s*(.*?)\s*`{3}", text, re.DOTALL)
+    fenced = re.fullmatch(
+        r"`{3}(?:python)?\s*(.*?)\s*`{3}", text, re.DOTALL
+    )
     if fenced:
         text = fenced.group(1).strip()
     if not text or "diff --git " in text:
@@ -90,7 +92,9 @@ def validate_replacement_source(source: str) -> None:
     except SyntaxError:
         raise ValueError("INVALID_PYTHON_SYNTAX") from None
 
-    if len(module.body) != 1 or not isinstance(module.body[0], ast.FunctionDef):
+    if len(module.body) != 1 or not isinstance(
+        module.body[0], ast.FunctionDef
+    ):
         raise ValueError("UNEXPECTED_MODULE_CONTENT")
     function = module.body[0]
     if (
@@ -106,7 +110,12 @@ def validate_replacement_source(source: str) -> None:
         raise ValueError("UNEXPECTED_FUNCTION_SIGNATURE")
 
     allowed = (
-        ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.BinOp,
+        ast.Module,
+        ast.FunctionDef,
+        ast.arguments,
+        ast.arg,
+        ast.Return,
+        ast.BinOp,
         ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Name,
         ast.Load, ast.Constant, ast.Expr,
     )
@@ -399,7 +408,7 @@ def main() -> int:
     print(json.dumps(result, sort_keys=True))
     # A completed inference is a successful benchmark run even when the model
     # fails the repair task. The model outcome is reported separately above.
-    return 0
+    return 0 if model_result == "PATCH_AND_TESTS_PASS" else 1
 
 
 if __name__ == "__main__":
