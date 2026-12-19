@@ -1,6 +1,7 @@
 """Deterministic sequential executor for explicitly queued pure-control workflows."""
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -9,6 +10,7 @@ from collections.abc import Callable
 from .workflow_contract import (
     NodeRunState,
     WorkflowDefinition,
+    NodeType,
     WorkflowRunState,
 )
 from .workflow_definition_store import (
@@ -62,6 +64,12 @@ class WorkflowRuntimeWorker:
                 # Another lifecycle operation won the race; the durable state is authoritative.
                 continue
             except Exception:
+                try:
+                    self.store.mark_run_unknown(
+                        item["workflow_run_id"], owner_id=item["owner_id"]
+                    )
+                except Exception:
+                    pass
                 logging.getLogger(__name__).exception(
                     "Workflow runtime cycle failed; unresolved runs will be reconciled as UNKNOWN."
                 )
@@ -86,9 +94,7 @@ class WorkflowRuntimeWorker:
         started_at = self._monotonic()
         try:
             definition = WorkflowDefinition.model_validate_json(
-                __import__("json").dumps(
-                    record["definition_snapshot"], ensure_ascii=False, allow_nan=False
-                )
+                json.dumps(record["definition_snapshot"], ensure_ascii=False, allow_nan=False)
             )
             plan = build_execution_plan(definition)
         except Exception:
@@ -145,7 +151,7 @@ class WorkflowRuntimeWorker:
                 expected_version=active_node["version"],
             )
             completed.add(current_id)
-            if node.type_id.value == "core.end":
+            if node.type_id == NodeType.END:
                 current_id = None
             else:
                 selected = next(
@@ -156,19 +162,6 @@ class WorkflowRuntimeWorker:
                 current_id = selected.target_node_id
 
         self._skip_unselected_nodes(workflow_run_id, owner_id, completed)
-        final = self.store.get_run_for_owner(workflow_run_id, owner_id)
-        if self.store.is_run_cancellation_requested(workflow_run_id, owner_id):
-            states = {item["state"] for item in final["node_runs"]}
-            if states.issubset({NodeRunState.SUCCEEDED.value, NodeRunState.SKIPPED.value}) and (
-                NodeRunState.SKIPPED.value in states
-            ):
-                self.store.transition_run_state(
-                    workflow_run_id,
-                    WorkflowRunState.CANCELLED,
-                    owner_id=owner_id,
-                    expected_version=final["workflow_run"]["version"],
-                )
-                return
         self.store.transition_run_state(
             workflow_run_id,
             WorkflowRunState.SUCCEEDED,
