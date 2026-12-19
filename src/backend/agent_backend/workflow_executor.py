@@ -60,9 +60,17 @@ class WorkflowRuntimeWorker:
                 return False
             try:
                 self._execute_queued_run(item["workflow_run_id"], item["owner_id"])
-            except (WorkflowRunConflict, WorkflowRunNotFound):
-                # A concurrent worker or owner lifecycle operation may have won
-                # the state transition. Never mark another worker's RUNNING run UNKNOWN.
+            except WorkflowRunConflict:
+                # A conflict after this worker claimed the run is an uncertain
+                # execution outcome. A conflict on the initial claim is handled below.
+                try:
+                    self.store.mark_run_unknown(
+                        item["workflow_run_id"], owner_id=item["owner_id"]
+                    )
+                except (WorkflowRunConflict, WorkflowRunNotFound):
+                    pass
+                continue
+            except WorkflowRunNotFound:
                 continue
             except Exception:
                 try:
@@ -92,12 +100,16 @@ class WorkflowRuntimeWorker:
         record = self.store.get_run_for_owner(workflow_run_id, owner_id)
         if record["workflow_run"]["state"] != WorkflowRunState.QUEUED.value:
             return
-        self.store.transition_run_state(
-            workflow_run_id,
-            WorkflowRunState.RUNNING,
-            owner_id=owner_id,
-            expected_version=record["workflow_run"]["version"],
-        )
+        try:
+            self.store.transition_run_state(
+                workflow_run_id,
+                WorkflowRunState.RUNNING,
+                owner_id=owner_id,
+                expected_version=record["workflow_run"]["version"],
+            )
+        except WorkflowRunConflict:
+            # Another worker or cancellation request won the claim; do not touch its run.
+            return
         started_at = self._monotonic()
         try:
             definition = WorkflowDefinition.model_validate_json(
