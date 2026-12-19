@@ -746,3 +746,28 @@ def test_workflow_cancel_endpoint_hides_foreign_owner_run(tmp_path):
     response = client.post(f"/api/workflow-runs/{run_id}/cancel")
     assert response.status_code == 404
     assert store.get_run_for_owner(run_id, "another-owner")["workflow_run"]["state"] == "CREATED"
+
+
+
+def test_workflow_queue_rechecks_active_version_atomically(tmp_path):
+    client, store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": "deactivated-run-create-01"},
+    )
+    assert run.status_code == 201
+    run_id = run.json()["workflow_run"]["workflow_run_id"]
+
+    deactivated = client.post(
+        f"/api/workflows/{definition_id}/versions/1/deactivate",
+        json={"expected_lifecycle_version": 2},
+    )
+    assert deactivated.status_code == 200
+    rejected = client.post(f"/api/workflow-runs/{run_id}/queue")
+    assert rejected.status_code == 409
+    assert client.get(f"/api/workflow-runs/{run_id}").json()["workflow_run"]["state"] == "CREATED"
+    assert jobs.calls == 0
