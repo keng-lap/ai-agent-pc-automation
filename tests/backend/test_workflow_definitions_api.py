@@ -273,6 +273,31 @@ def test_workflow_api_rejects_missing_idempotency_and_invalid_graph(tmp_path):
     )
     assert response.status_code == 422
 
+    malformed_ports = {
+        "name": "Malformed",
+        "nodes": [
+            {
+                "node_id": "start",
+                "type_id": "core.start",
+                "label": "Start",
+                "ports": None,
+            },
+            {
+                "node_id": "finish",
+                "type_id": "core.end",
+                "label": "Finish",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+        ],
+        "edges": [],
+    }
+    malformed = client.post(
+        "/api/workflows",
+        json=malformed_ports,
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert malformed.status_code == 422
+
 
 def test_workflow_api_rejects_stale_definition_and_lifecycle_versions(tmp_path):
     client, _store, _jobs = build_client(tmp_path)
