@@ -61,14 +61,8 @@ class WorkflowRuntimeWorker:
             try:
                 self._execute_queued_run(item["workflow_run_id"], item["owner_id"])
             except (WorkflowRunConflict, WorkflowRunNotFound):
-                # A concurrent terminal transition is authoritative. If this worker
-                # left the run RUNNING, close the uncertainty as UNKNOWN.
-                try:
-                    self.store.mark_run_unknown(
-                        item["workflow_run_id"], owner_id=item["owner_id"]
-                    )
-                except (WorkflowRunConflict, WorkflowRunNotFound):
-                    pass
+                # A concurrent worker or owner lifecycle operation may have won
+                # the state transition. Never mark another worker's RUNNING run UNKNOWN.
                 continue
             except Exception:
                 try:
