@@ -23,9 +23,9 @@ The C03 WorkflowDefinition graph remains immutable and DRAFT-only. Publish/activ
 - ACTIVE → PUBLISHED is available through explicit deactivation.
 - Only one version per owner/definition may be ACTIVE.
 - Rollback means explicitly activating an older PUBLISHED version. The previously active version is demoted to PUBLISHED.
-- Publish, activate and rollback only change metadata. They do not start execution.
+- Publish, activate and rollback only change metadata. They do not start execution. C12-A does not implement a separate human-presence approval token, so automated agents must not be given direct access to these lifecycle routes.
 
-Every lifecycle mutation requires the expected lifecycle version. Version creation requires the expected current definition version and an Idempotency-Key. Create and version-create requests are idempotent for the same owner/key/payload; reusing a key with a different payload returns a conflict.
+Every lifecycle mutation requires the expected lifecycle version. Version creation requires the expected current definition version and an Idempotency-Key. Create and version-create requests are idempotent for the same owner/key/payload; reusing a key with a different payload returns a conflict. C12-A does not expose lifecycle operations as AI tools; future Workflow Studio work must invoke publish/activate only from direct user actions.
 
 ## 3. API
 
