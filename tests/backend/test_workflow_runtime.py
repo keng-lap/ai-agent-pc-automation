@@ -19,6 +19,7 @@ from agent_backend.workflow_definition_store import (
 )
 from agent_backend.workflow_executor import WorkflowRuntimeWorker
 from agent_backend.workflow_node_registry import (
+    NodeExecutionResult,
     NodeRegistryError,
     build_execution_plan,
     execute_registered_node,
