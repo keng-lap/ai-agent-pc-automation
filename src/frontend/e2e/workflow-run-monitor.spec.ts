@@ -73,8 +73,8 @@ test('Workflow Run monitor displays backend state, node timeline and session-onl
         ],
       },
       node_runs: [
-        { node_run_id: 'c'.repeat(32), workflow_run_id: runId, node_id: 'start', state: 'SUCCEEDED', version: 2, correlated_job_id: null },
-        { node_run_id: 'd'.repeat(32), workflow_run_id: runId, node_id: 'finish', state: 'READY', version: 1, correlated_job_id: null },
+        { node_run_id: 'c'.repeat(32), workflow_run_id: runId, node_id: 'start', state: 'SUCCEEDED', version: 2 },
+        { node_run_id: 'd'.repeat(32), workflow_run_id: runId, node_id: 'finish', state: 'READY', version: 1 },
       ],
       events: [{
         sequence: 1,
