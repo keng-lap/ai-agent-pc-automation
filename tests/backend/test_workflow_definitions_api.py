@@ -1,3 +1,4 @@
+import json
 import uuid
 from contextlib import contextmanager
 from dataclasses import replace
@@ -8,7 +9,13 @@ from agent_backend.auth_api import require_session
 from agent_backend.config import load_settings
 from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
-from agent_backend.workflow_contract import NodeDefinition, NodeType, WorkflowEdge, WorkflowPort
+from agent_backend.workflow_contract import (
+    NodeDefinition,
+    NodeType,
+    WorkflowDefinition,
+    WorkflowEdge,
+    WorkflowPort,
+)
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
 from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
 
@@ -477,7 +484,10 @@ def test_workflow_run_api_requires_active_version_and_persists_snapshot(tmp_path
     run_id = payload["workflow_run"]["workflow_run_id"]
 
     assert payload["workflow_run"]["state"] == "CREATED"
-    assert payload["snapshot"]["definition_digest"] == created["definition"]["definition_digest"]
+    expected_definition = WorkflowDefinition.model_validate_json(
+        json.dumps(created["definition"])
+    )
+    assert payload["snapshot"]["definition_digest"] == expected_definition.definition_digest
     assert len(payload["snapshot"]["edges"]) == 1
     assert payload["events"][0]["event_type"] == "workflow.created"
 
