@@ -197,6 +197,14 @@ def test_workflow_api_requires_explicit_publish_activate_and_rollback(tmp_path):
     assert rollback.json()["active_version"] == 1
     assert rollback.json()["lifecycle_status"] == "ACTIVE"
 
+    deactivated = client.post(
+        f"/api/workflows/{definition_id}/versions/1/deactivate",
+        json={"expected_lifecycle_version": rollback.json()["lifecycle_version"]},
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["lifecycle_status"] == "PUBLISHED"
+    assert deactivated.json()["active_version"] is None
+
     # Workflow lifecycle is metadata-only and must not call the Job Store.
     assert jobs.calls == 0
 
@@ -238,6 +246,13 @@ def test_workflow_api_rejects_missing_idempotency_and_invalid_graph(tmp_path):
 
     missing_key = client.post("/api/workflows", json=payload)
     assert missing_key.status_code == 422
+
+    forged_owner = client.post(
+        "/api/workflows",
+        json={**payload, "owner_id": "different-owner"},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert forged_owner.status_code == 422
 
     invalid = {
         "name": "Unsafe",
