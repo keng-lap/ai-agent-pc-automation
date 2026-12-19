@@ -1,6 +1,6 @@
+import uuid
 from contextlib import contextmanager
 from dataclasses import replace
-import uuid
 
 from fastapi.testclient import TestClient
 
