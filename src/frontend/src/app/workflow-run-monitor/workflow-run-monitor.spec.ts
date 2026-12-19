@@ -184,7 +184,7 @@ describe('WorkflowRunMonitorComponent', () => {
     let groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
     let groupSelect = groupSelects[groupSelects.length - 1];
     expect(groupSelect.textContent).toContain('กลุ่มของฉัน');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('กลุ่มเหล่านี้อยู่ในหน้านี้เท่านั้น');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('กลุ่มเหล่านี้อยู่ใน Session ของ Workflow Monitor');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Failed workflow');
 
