@@ -50,7 +50,55 @@ function findExistingReportComment(comments, runId) {
   );
 }
 
-function buildReport({ run, jobs, prHeadSha }) {
+
+function classifyFailure({ run, jobs }) {
+  const unknown = {
+    classification: "UNKNOWN",
+    confidence: "INSUFFICIENT_EVIDENCE",
+    ruleId: null,
+    evidenceFields: [],
+  };
+  if (!run || run.conclusion !== "failure" || !Array.isArray(jobs)) return unknown;
+
+  const failed = [];
+  for (const job of jobs.slice(0, MAX_JOBS)) {
+    if (!job || !["failure", "timed_out"].includes(job.conclusion)) continue;
+    if (job.conclusion === "timed_out") {
+      failed.push({ kind: "TIMEOUT", field: "job.conclusion" });
+    }
+    for (const step of (Array.isArray(job.steps) ? job.steps : []).slice(0, MAX_STEPS_PER_JOB)) {
+      if (!step || !["failure", "timed_out"].includes(step.conclusion)) continue;
+      if (step.conclusion === "timed_out") {
+        failed.push({ kind: "TIMEOUT", field: "step.conclusion" });
+        continue;
+      }
+      const label = String(step.name ?? "").toLowerCase();
+      const matches = [];
+      if (/\\b(pytest|unit tests?|e2e|playwright|jest|vitest|mocha|test suite)\\b/.test(label)) matches.push("TEST_FAILURE");
+      if (/\\b(ruff|eslint|stylelint|lint)\\b/.test(label)) matches.push("LINT_FAILURE");
+      if (/\\b(build|compile|bundl(e|ing))\\b/.test(label)) matches.push("BUILD_FAILURE");
+      if (matches.length === 1) failed.push({ kind: matches[0], field: "step.name" });
+      else if (matches.length > 1) failed.push({ kind: "AMBIGUOUS", field: "step.name" });
+    }
+  }
+
+  const kinds = [...new Set(failed.map((item) => item.kind))];
+  if (kinds.length !== 1 || kinds[0] === "AMBIGUOUS") return unknown;
+  const classification = kinds[0];
+  const ruleIds = {
+    TEST_FAILURE: "ci-step-label-test-v1",
+    LINT_FAILURE: "ci-step-label-lint-v1",
+    BUILD_FAILURE: "ci-step-label-build-v1",
+    TIMEOUT: "github-conclusion-timeout-v1",
+  };
+  return {
+    classification,
+    confidence: "RULE_MATCH",
+    ruleId: ruleIds[classification],
+    evidenceFields: [...new Set(failed.map((item) => item.field))],
+  };
+}
+\nfunction buildReport({ run, jobs, prHeadSha }) {
   if (!run || run.conclusion !== "failure") {
     throw new Error("Only failed workflow runs can be reported");
   }
