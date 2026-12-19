@@ -118,7 +118,7 @@ test('Workflow Run monitor displays backend state, node timeline and session-onl
 
 test('Workflow Run monitor remains usable at a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/api/workflow-runs?limit=25', (route) => route.fulfill({
+  await page.route(/\\/api\\/workflow-runs\\?limit=25$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ runs: [] }),
