@@ -81,6 +81,16 @@ def build_client(tmp_path, *, authenticated=True):
         app_env="test",
         workflow_store_path=tmp_path / "workflow-state" / "workflows.sqlite3",
     )
+    if not authenticated:
+        settings = replace(
+            settings,
+            google_oidc_client_id=None,
+            google_oidc_client_secret=None,
+            google_oidc_redirect_uri=None,
+            master_google_sub=None,
+            app_session_ttl_seconds=None,
+            authenticator_secret_path=None,
+        )
     store = SQLiteWorkflowDefinitionStore(
         settings.workflow_store_path,
         secure_storage=_TestSecureStorage(),
