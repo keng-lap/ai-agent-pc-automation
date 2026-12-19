@@ -61,7 +61,14 @@ class WorkflowRuntimeWorker:
             try:
                 self._execute_queued_run(item["workflow_run_id"], item["owner_id"])
             except (WorkflowRunConflict, WorkflowRunNotFound):
-                # Another lifecycle operation won the race; the durable state is authoritative.
+                # A concurrent terminal transition is authoritative. If this worker
+                # left the run RUNNING, close the uncertainty as UNKNOWN.
+                try:
+                    self.store.mark_run_unknown(
+                        item["workflow_run_id"], owner_id=item["owner_id"]
+                    )
+                except (WorkflowRunConflict, WorkflowRunNotFound):
+                    pass
                 continue
             except Exception:
                 try:
@@ -77,7 +84,13 @@ class WorkflowRuntimeWorker:
 
     def run_forever(self) -> None:
         while not self.stop_event.is_set():
-            worked = self.run_once()
+            try:
+                worked = self.run_once()
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Workflow runtime poll failed; queued work remains durable."
+                )
+                worked = False
             if not worked:
                 self.stop_event.wait(self.poll_interval)
 
