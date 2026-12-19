@@ -1241,6 +1241,336 @@ class SQLiteWorkflowDefinitionStore:
                 "Workflow node state could not be persisted."
             ) from None
 
+    def list_queued_runs(self, *, limit: int = 5) -> list[dict[str, Any]]:
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise ValueError("queued run limit must be between 1 and 10")
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT owner_id, workflow_run_id
+                    FROM workflow_runs
+                    WHERE state='QUEUED'
+                    ORDER BY created_at, workflow_run_id
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+                return [
+                    {"owner_id": row["owner_id"], "workflow_run_id": row["workflow_run_id"]}
+                    for row in rows
+                ]
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Queued workflow runs could not be read."
+            ) from None
+
+    def is_run_cancellation_requested(
+        self, workflow_run_id: str, owner_id: str
+    ) -> bool:
+        owner_id = _validate_owner(owner_id)
+        if (
+            not isinstance(workflow_run_id, str)
+            or len(workflow_run_id) != 32
+            or any(character not in "0123456789abcdef" for character in workflow_run_id)
+        ):
+            raise ValueError("workflow run ID is invalid")
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT 1 FROM workflow_run_events
+                    WHERE owner_id=? AND workflow_run_id=?
+                      AND event_type='workflow.cancel_requested'
+                    LIMIT 1
+                    """,
+                    (owner_id, workflow_run_id),
+                ).fetchone()
+                return row is not None
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow cancellation state could not be read."
+            ) from None
+
+    def request_run_cancellation(
+        self, workflow_run_id: str, *, owner_id: str, now: datetime | None = None
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        if (
+            not isinstance(workflow_run_id, str)
+            or len(workflow_run_id) != 32
+            or any(character not in "0123456789abcdef" for character in workflow_run_id)
+        ):
+            raise ValueError("workflow run ID is invalid")
+        timestamp = _utc_text(_utc_datetime(now or self._clock()))
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    record = self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                    current_state = WorkflowRunState(record["workflow_run"]["state"])
+                    if current_state == WorkflowRunState.RUNNING:
+                        existing = connection.execute(
+                            """
+                            SELECT 1 FROM workflow_run_events
+                            WHERE owner_id=? AND workflow_run_id=?
+                              AND event_type='workflow.cancel_requested'
+                            LIMIT 1
+                            """,
+                            (owner_id, workflow_run_id),
+                        ).fetchone()
+                        if existing is not None:
+                            connection.commit()
+                            committed = True
+                            return self._get_run_record(
+                                connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                            )
+                        node_states = {item["state"] for item in record["node_runs"]}
+                        if node_states.issubset({
+                            NodeRunState.SUCCEEDED.value,
+                            NodeRunState.FAILED.value,
+                            NodeRunState.SKIPPED.value,
+                            NodeRunState.UNKNOWN.value,
+                        }):
+                            raise WorkflowRunConflict("workflow run has no cancellable work")
+                        self._append_run_event(
+                            connection,
+                            owner_id=owner_id,
+                            workflow_run_id=workflow_run_id,
+                            event_type="workflow.cancel_requested",
+                            message="Workflow cancellation requested",
+                            occurred_at=timestamp,
+                        )
+                    elif current_state in {WorkflowRunState.CREATED, WorkflowRunState.QUEUED}:
+                        for node_run in record["node_runs"]:
+                            if node_run["state"] != NodeRunState.PENDING.value:
+                                raise WorkflowRunConflict(
+                                    "unstarted workflow contains an unexpected node state"
+                                )
+                            cursor = connection.execute(
+                                """
+                                UPDATE workflow_node_runs
+                                SET state='SKIPPED', version=version+1, updated_at=?
+                                WHERE owner_id=? AND workflow_run_id=?
+                                  AND node_run_id=? AND version=?
+                                """,
+                                (
+                                    timestamp,
+                                    owner_id,
+                                    workflow_run_id,
+                                    node_run["node_run_id"],
+                                    node_run["version"],
+                                ),
+                            )
+                            if cursor.rowcount != 1:
+                                raise WorkflowRunConflict("node run changed during cancellation")
+                            self._append_run_event(
+                                connection,
+                                owner_id=owner_id,
+                                workflow_run_id=workflow_run_id,
+                                node_run_id=node_run["node_run_id"],
+                                event_type="node.skipped",
+                                message="Workflow node skipped",
+                                occurred_at=timestamp,
+                            )
+                        snapshot = WorkflowRunSnapshot.model_validate_json(
+                            _canonical_json(record["snapshot"])
+                        )
+                        updated = transition_workflow_run(
+                            snapshot,
+                            WorkflowRunState.CANCELLED,
+                            expected_version=record["workflow_run"]["version"],
+                        )
+                        cursor = connection.execute(
+                            """
+                            UPDATE workflow_runs
+                            SET state='CANCELLED', version=?, snapshot_json=?, updated_at=?
+                            WHERE owner_id=? AND workflow_run_id=? AND version=?
+                            """,
+                            (
+                                updated.version,
+                                _canonical_json(updated.model_dump(mode="json")),
+                                timestamp,
+                                owner_id,
+                                workflow_run_id,
+                                record["workflow_run"]["version"],
+                            ),
+                        )
+                        if cursor.rowcount != 1:
+                            raise WorkflowRunConflict("workflow run changed during cancellation")
+                        self._append_run_event(
+                            connection,
+                            owner_id=owner_id,
+                            workflow_run_id=workflow_run_id,
+                            event_type="workflow.cancelled",
+                            message="Workflow run cancelled",
+                            occurred_at=timestamp,
+                        )
+                    else:
+                        raise WorkflowRunConflict("workflow run is already terminal")
+                    connection.commit()
+                    committed = True
+                    return self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowRunNotFound, WorkflowRunConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow cancellation could not be persisted."
+            ) from None
+
+    def mark_run_unknown(
+        self, workflow_run_id: str, *, owner_id: str, now: datetime | None = None
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        if (
+            not isinstance(workflow_run_id, str)
+            or len(workflow_run_id) != 32
+            or any(character not in "0123456789abcdef" for character in workflow_run_id)
+        ):
+            raise ValueError("workflow run ID is invalid")
+        timestamp = _utc_text(_utc_datetime(now or self._clock()))
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    record = self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                    if record["workflow_run"]["state"] == WorkflowRunState.UNKNOWN.value:
+                        connection.commit()
+                        committed = True
+                        return record
+                    if record["workflow_run"]["state"] != WorkflowRunState.RUNNING.value:
+                        raise WorkflowRunConflict("only an interrupted running workflow can become unknown")
+                    for node_run in record["node_runs"]:
+                        if node_run["state"] not in {
+                            NodeRunState.PENDING.value,
+                            NodeRunState.READY.value,
+                            NodeRunState.RUNNING.value,
+                        }:
+                            continue
+                        parsed = NodeRunRecord.model_validate_json(_canonical_json(node_run))
+                        updated_node = transition_node_run(
+                            parsed, NodeRunState.UNKNOWN, expected_version=parsed.version
+                        )
+                        cursor = connection.execute(
+                            """
+                            UPDATE workflow_node_runs
+                            SET state='UNKNOWN', version=?, updated_at=?
+                            WHERE owner_id=? AND workflow_run_id=?
+                              AND node_run_id=? AND version=?
+                            """,
+                            (
+                                updated_node.version,
+                                timestamp,
+                                owner_id,
+                                workflow_run_id,
+                                parsed.node_run_id,
+                                parsed.version,
+                            ),
+                        )
+                        if cursor.rowcount != 1:
+                            raise WorkflowRunConflict("node run changed during recovery")
+                        self._append_run_event(
+                            connection,
+                            owner_id=owner_id,
+                            workflow_run_id=workflow_run_id,
+                            node_run_id=parsed.node_run_id,
+                            event_type="node.unknown",
+                            message="Workflow node outcome unknown",
+                            occurred_at=timestamp,
+                        )
+                    snapshot = WorkflowRunSnapshot.model_validate_json(
+                        _canonical_json(record["snapshot"])
+                    )
+                    updated_run = transition_workflow_run(
+                        snapshot,
+                        WorkflowRunState.UNKNOWN,
+                        expected_version=record["workflow_run"]["version"],
+                    )
+                    cursor = connection.execute(
+                        """
+                        UPDATE workflow_runs
+                        SET state='UNKNOWN', version=?, snapshot_json=?, updated_at=?
+                        WHERE owner_id=? AND workflow_run_id=? AND version=?
+                        """,
+                        (
+                            updated_run.version,
+                            _canonical_json(updated_run.model_dump(mode="json")),
+                            timestamp,
+                            owner_id,
+                            workflow_run_id,
+                            record["workflow_run"]["version"],
+                        ),
+                    )
+                    if cursor.rowcount != 1:
+                        raise WorkflowRunConflict("workflow run changed during recovery")
+                    self._append_run_event(
+                        connection,
+                        owner_id=owner_id,
+                        workflow_run_id=workflow_run_id,
+                        event_type="workflow.unknown",
+                        message="Workflow run outcome unknown",
+                        occurred_at=timestamp,
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowRunNotFound, WorkflowRunConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow run recovery could not be persisted."
+            ) from None
+
+    def recover_interrupted_runs(self) -> int:
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT owner_id, workflow_run_id
+                    FROM workflow_runs WHERE state='RUNNING'
+                    ORDER BY created_at, workflow_run_id
+                    """
+                ).fetchall()
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Interrupted workflow runs could not be listed."
+            ) from None
+        recovered = 0
+        for row in rows:
+            self.mark_run_unknown(row["workflow_run_id"], owner_id=row["owner_id"])
+            recovered += 1
+        return recovered
+
     def create_draft(
         self,
         *,
