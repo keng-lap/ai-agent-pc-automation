@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {
   associatedPullRequestNumbers,
   buildReport,
+  classifyFailure,
   failedJobs,
   findExistingReportComment,
   safeLabel,
@@ -110,4 +111,46 @@ test("buildReport sanitizes untrusted workflow, job, and step labels", () => {
     ] }],
   });
   assert.doesNotMatch(body, /@all|@here|<img|javascript:|\[inject\]/);
+});
+
+test("classifyFailure identifies a single evidence-backed test, lint, or build category", () => {
+  const cases = [
+    [{ conclusion: "failure", steps: [{ name: "Run pytest", conclusion: "failure" }] }, "TEST_FAILURE"],
+    [{ conclusion: "failure", steps: [{ name: "Ruff lint", conclusion: "failure" }] }, "LINT_FAILURE"],
+    [{ conclusion: "failure", steps: [{ name: "Frontend build", conclusion: "failure" }] }, "BUILD_FAILURE"],
+    [{ conclusion: "timed_out", steps: [] }, "TIMEOUT"],
+  ];
+  for (const [job, expected] of cases) {
+    const result = classifyFailure({ run, jobs: [job] });
+    assert.equal(result.classification, expected);
+    assert.equal(result.confidence, "RULE_MATCH");
+    assert.ok(result.ruleId);
+  }
+});
+
+test("classifyFailure returns UNKNOWN for ambiguous, missing, or conflicting evidence", () => {
+  const cases = [
+    [{ conclusion: "failure", steps: [{ name: "Run lint and build", conclusion: "failure" }] }],
+    [{ conclusion: "failure", steps: [{ name: "Run custom command", conclusion: "failure" }] }],
+    [
+      { conclusion: "failure", steps: [{ name: "Run pytest", conclusion: "failure" }] },
+      { conclusion: "failure", steps: [{ name: "Ruff lint", conclusion: "failure" }] },
+    ],
+  ];
+  for (const jobs of cases) {
+    assert.equal(classifyFailure({ run, jobs }).classification, "UNKNOWN");
+  }
+  assert.equal(classifyFailure({ run: { ...run, conclusion: "cancelled" }, jobs: [] }).classification, "UNKNOWN");
+});
+
+test("buildReport includes deterministic classification but never claims a confirmed root cause", () => {
+  const body = buildReport({
+    run,
+    prHeadSha: run.head_sha,
+    jobs: [{ name: "backend", conclusion: "failure", steps: [
+      { name: "Run pytest", conclusion: "failure" },
+    ] }],
+  });
+  assert.match(body, /Classification: TEST_FAILURE/);
+  assert.match(body, /metadata-only heuristic, not a confirmed root cause/);
 });
