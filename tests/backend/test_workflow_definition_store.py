@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -7,6 +8,7 @@ import pytest
 from agent_backend.workflow_contract import (
     NodeDefinition,
     NodeType,
+    WorkflowDefinition,
     WorkflowEdge,
     WorkflowPort,
 )
@@ -360,7 +362,10 @@ def test_run_snapshot_is_durable_idempotent_and_keeps_distinct_node_ids(tmp_path
 
     assert replay["workflow_run"]["workflow_run_id"] == run["workflow_run_id"]
     assert run["state"] == "CREATED"
-    assert snapshot["definition_digest"] == created["definition"]["definition_digest"]
+    expected_definition = WorkflowDefinition.model_validate_json(
+        json.dumps(created["definition"])
+    )
+    assert snapshot["definition_digest"] == expected_definition.definition_digest
     assert len(snapshot["edges"]) == 1
     assert len(node_runs) == len(created["definition"]["nodes"]) == 2
     assert all(item["state"] == "PENDING" for item in node_runs)
