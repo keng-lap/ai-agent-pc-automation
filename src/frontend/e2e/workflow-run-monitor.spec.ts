@@ -108,6 +108,11 @@ test('Workflow Run monitor displays backend state, node timeline and session-onl
   await page.getByRole('button', { name: 'สร้างกลุ่ม' }).click();
   await expect(page.getByRole('combobox').nth(2)).toContainText('กำลังทำงาน');
   await expect(page.getByText('กลุ่มเหล่านี้อยู่ในหน้านี้เท่านั้น')).toBeVisible();
+  await page.screenshot({
+    path: 'test-results/ui-review/awf-c12-c-workflow-monitor-desktop.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
 
   const dimensions = await page.evaluate(() => ({
     documentWidth: document.documentElement.scrollWidth,
@@ -130,6 +135,11 @@ test('Workflow Run monitor remains usable at a mobile viewport', async ({ page }
   await page.getByRole('tab', { name: 'Workflow Runs' }).click();
   await expect(page.getByRole('heading', { name: 'ติดตาม Workflow Runs' })).toBeVisible();
   await expect(page.getByText('ยังไม่มี Workflow Run ในกลุ่มนี้')).toBeVisible();
+  await page.screenshot({
+    path: 'test-results/ui-review/awf-c12-c-workflow-monitor-mobile.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
 
   const dimensions = await page.evaluate(() => ({
     documentWidth: document.documentElement.scrollWidth,
