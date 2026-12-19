@@ -108,7 +108,7 @@ The monitor must not call queue/cancel/publish/activate APIs, Jobs/Bundles handl
 
 ## 9. Privacy, logging, and retention
 
-The monitor reads existing operational Workflow Run, Node Run and fixed lifecycle event data under the existing protected Workflow SQLite database. It adds no database table, retention class, event, prompt, transcript, node input/output, arbitrary log, external destination or telemetry. Session-only groups are discarded when the component/page is destroyed. No new logging is required; API errors use fixed safe messages.
+The monitor reads existing operational Workflow Run, Node Run and fixed lifecycle event data under the existing protected Workflow SQLite database. It adds no database table, retention class, event, prompt, transcript, node input/output, arbitrary log, external destination or telemetry. Session-only groups are discarded when the Job Monitor component is destroyed. No new logging is required; API errors use fixed safe messages.
 
 ## 10. Residual risks and decisions required
 
