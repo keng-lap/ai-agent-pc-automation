@@ -9,8 +9,8 @@ from collections.abc import Callable
 
 from .workflow_contract import (
     NodeRunState,
-    WorkflowDefinition,
     NodeType,
+    WorkflowDefinition,
     WorkflowRunState,
 )
 from .workflow_definition_store import (
@@ -85,7 +85,7 @@ class WorkflowRuntimeWorker:
         record = self.store.get_run_for_owner(workflow_run_id, owner_id)
         if record["workflow_run"]["state"] != WorkflowRunState.QUEUED.value:
             return
-        running = self.store.transition_run_state(
+        self.store.transition_run_state(
             workflow_run_id,
             WorkflowRunState.RUNNING,
             owner_id=owner_id,
@@ -162,6 +162,7 @@ class WorkflowRuntimeWorker:
                 current_id = selected.target_node_id
 
         self._skip_unselected_nodes(workflow_run_id, owner_id, completed)
+        final = self.store.get_run_for_owner(workflow_run_id, owner_id)
         self.store.transition_run_state(
             workflow_run_id,
             WorkflowRunState.SUCCEEDED,
