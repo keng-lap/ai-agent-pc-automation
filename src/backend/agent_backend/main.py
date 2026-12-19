@@ -203,6 +203,8 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
         # Check the effective token immediately before serving requests.
         enforce_backend_not_elevated()
         if settings.app_env != "test":
+            application.state.workflow_runtime_stop = threading.Event()
+            application.state.workflow_runtime_thread = None
             try:
                 workflow_store = application.state.workflow_definition_store
                 if workflow_store is None and application.state.workflow_definition_store_path is not None:
