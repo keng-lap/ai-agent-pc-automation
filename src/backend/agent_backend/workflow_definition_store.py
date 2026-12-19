@@ -603,7 +603,7 @@ class SQLiteWorkflowDefinitionStore:
             event_id=uuid.uuid4().hex,
             workflow_run_id=workflow_run_id,
             node_run_id=node_run_id,
-            occurred_at=datetime.fromisoformat(occurred_at.replace("Z", "+00:00")),
+            occurred_at=datetime.fromisoformat(occurred_at),
             event_type=event_type,
             message=message,
         )
@@ -732,9 +732,7 @@ class SQLiteWorkflowDefinitionStore:
                     event_id=event_row["event_id"],
                     workflow_run_id=event_row["workflow_run_id"],
                     node_run_id=event_row["node_run_id"],
-                    occurred_at=datetime.fromisoformat(
-                        event_row["occurred_at"].replace("Z", "+00:00")
-                    ),
+                    occurred_at=datetime.fromisoformat(event_row["occurred_at"]),
                     event_type=event_row["event_type"],
                     message=event_row["message"],
                 )
