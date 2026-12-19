@@ -52,7 +52,7 @@ Publish/activate requests follow the same path, then check the exact owner, defi
 | T-03 | Graph contains arbitrary execution payload | C03 registry and forbidden config validation; no dispatch code in this task | Invalid node/config tests |
 | T-04 | Concurrent edits overwrite newer version | BEGIN IMMEDIATE, expected current version and unique version key | Stale version conflict tests |
 | T-05 | Concurrent publish/activate races | Transactional lifecycle version check and one-active-version index | Stale lifecycle and activation race tests |
-| T-06 | AI draft self-publishes | API requires an authenticated explicit publish/activate request; create/version endpoints always DRAFT | Draft-only and lifecycle endpoint tests |
+| T-06 | AI draft self-publishes | Create/version endpoints always DRAFT; lifecycle routes require an authenticated owner request and expected lifecycle version; no AI tool route is mounted | Draft-only and lifecycle endpoint tests |
 | T-07 | Retry after lost response creates duplicate | Owner-scoped idempotency keys for create/version operations | Same-key replay and changed-payload conflict tests |
 | T-08 | Corrupt/newer schema silently opens | Explicit schema version; unsupported versions fail closed; migrations are transactional | Migration, rollback and future-version tests |
 | T-09 | DB path/sidecar is replaced or insecure | Reuse SecureStorageAdapter.protect_database for entire SQLite connection; no weaker fallback | Lease tests plus native platform CI |
@@ -66,7 +66,7 @@ Publish/activate requests follow the same path, then check the exact owner, defi
 2. Every resource lookup and mutation is owner-scoped.
 3. A Workflow Definition version is immutable after creation.
 4. A new edit creates a new DRAFT version; prior versions are retained.
-5. Publish and activation require explicit authenticated requests and expected lifecycle versions.
+5. Publish and activation require explicit authenticated owner requests and expected lifecycle versions; no AI-generation route invokes them.
 6. At most one version per owner/definition may be ACTIVE.
 7. Activation and rollback change metadata only; they MUST NOT start a Workflow Run or call a side-effect handler.
 8. Unknown schema versions, storage failures, invalid graphs and concurrency conflicts fail closed.
@@ -100,6 +100,7 @@ Only validated workflow definitions, lifecycle metadata and minimal lifecycle ev
 ## 10. Residual risks and decisions required
 
 - macOS secure SQLite storage remains disabled by the current platform adapter; the API must return storage unavailable there until C08 native storage is accepted.
+- C12-A does not implement a separate human-presence approval token. Lifecycle endpoints are authenticated HTTP routes and are not exposed as AI tools; C12-B/C must keep them out of automated agent tools and invoke them only from explicit user UI actions. If agents later gain direct API access, add a one-use human-approval gate first.
 - Independent security review is NOT VERIFIED; no separate A4 review task is created under the Product Owner's project direction.
 - Physical Windows 11 acceptance is not replaced by hosted CI.
 
