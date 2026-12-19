@@ -2,6 +2,7 @@ import json
 import uuid
 from contextlib import contextmanager
 from dataclasses import replace
+from threading import Event
 
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,7 @@ from agent_backend.workflow_contract import (
 )
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
 from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
+from agent_backend.workflow_executor import WorkflowRuntimeWorker
 
 HEADERS = {
     "origin": "http://127.0.0.1:4200",
@@ -580,3 +582,192 @@ def test_workflow_run_api_rejects_forged_fields_and_missing_idempotency(tmp_path
     assert forged.status_code == 422
 
 
+
+
+def test_workflow_queue_endpoint_executes_only_explicitly_queued_control_nodes(tmp_path):
+    client, store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run_response = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": "explicit-run-queue-key-01"},
+    )
+    assert run_response.status_code == 201
+    run_id = run_response.json()["workflow_run"]["workflow_run_id"]
+
+    queued = client.post(f"/api/workflow-runs/{run_id}/queue", json={})
+    assert queued.status_code == 200, queued.text
+    assert queued.json()["workflow_run"]["state"] == "QUEUED"
+
+    worker = WorkflowRuntimeWorker(store, stop_event=Event())
+    assert worker.run_once() is True
+    completed = client.get(f"/api/workflow-runs/{run_id}")
+    assert completed.status_code == 200
+    assert completed.json()["workflow_run"]["state"] == "SUCCEEDED"
+    assert jobs.calls == 0
+
+
+def test_workflow_queue_endpoint_rejects_capability_nodes_without_side_effects(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    payload = {
+        "name": "Capability must remain unavailable",
+        "nodes": [
+            {
+                "node_id": "start",
+                "type_id": "core.start",
+                "label": "Start",
+                "ports": [{"port_id": "out", "direction": "output"}],
+            },
+            {
+                "node_id": "capability",
+                "type_id": "capability.request",
+                "label": "Capability",
+                "ports": [
+                    {"port_id": "in", "direction": "input"},
+                    {"port_id": "out", "direction": "output"},
+                ],
+            },
+            {
+                "node_id": "finish",
+                "type_id": "core.end",
+                "label": "Finish",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+        ],
+        "edges": [
+            {
+                "edge_id": "edge-1",
+                "source_node_id": "start",
+                "source_port_id": "out",
+                "target_node_id": "capability",
+                "target_port_id": "in",
+            },
+            {
+                "edge_id": "edge-2",
+                "source_node_id": "capability",
+                "source_port_id": "out",
+                "target_node_id": "finish",
+                "target_port_id": "in",
+            },
+        ],
+    }
+    created = client.post(
+        "/api/workflows",
+        json=payload,
+        headers={"Idempotency-Key": "capability-definition-01"},
+    )
+    assert created.status_code == 201, created.text
+    definition_id = created.json()["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": "capability-run-create-01"},
+    )
+    assert run.status_code == 201
+    run_id = run.json()["workflow_run"]["workflow_run_id"]
+
+    rejected = client.post(f"/api/workflow-runs/{run_id}/queue", json={})
+    assert rejected.status_code == 409
+    unchanged = client.get(f"/api/workflow-runs/{run_id}")
+    assert unchanged.json()["workflow_run"]["state"] == "CREATED"
+    assert jobs.calls == 0
+
+
+def test_workflow_cancel_endpoint_cancels_unstarted_run_and_is_owner_scoped(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": "cancel-run-create-key-01"},
+    )
+    assert run.status_code == 201
+    run_id = run.json()["workflow_run"]["workflow_run_id"]
+
+    cancelled = client.post(f"/api/workflow-runs/{run_id}/cancel", json={})
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["workflow_run"]["state"] == "CANCELLED"
+    node_runs = client.get(f"/api/workflow-runs/{run_id}/nodes")
+    assert node_runs.status_code == 200
+    assert all(node["state"] == "SKIPPED" for node in node_runs.json()["node_runs"])
+    assert jobs.calls == 0
+
+
+
+
+def test_workflow_cancel_endpoint_hides_foreign_owner_run(tmp_path):
+    client, store, _jobs = build_client(tmp_path)
+    foreign = store.create_draft(
+        owner_id="another-owner",
+        name="Foreign workflow",
+        nodes=tuple(
+            NodeDefinition(
+                node_id=node_id,
+                type_id=node_type,
+                label=label,
+                ports=(WorkflowPort(port_id=port_id, direction=direction),),
+            )
+            for node_id, node_type, label, port_id, direction in (
+                ("start", NodeType.START, "Start", "out", "output"),
+                ("finish", NodeType.END, "Finish", "in", "input"),
+            )
+        ),
+        edges=(
+            WorkflowEdge(
+                edge_id="edge-1",
+                source_node_id="start",
+                source_port_id="out",
+                target_node_id="finish",
+                target_port_id="in",
+            ),
+        ),
+        idempotency_key="foreign-cancel-definition-01",
+    )
+    definition_id = foreign["definition"]["definition_id"]
+    store.publish(
+        definition_id, 1, owner_id="another-owner", expected_lifecycle_version=0
+    )
+    store.activate(
+        definition_id, 1, owner_id="another-owner", expected_lifecycle_version=1
+    )
+    run = store.create_run(
+        definition_id,
+        1,
+        owner_id="another-owner",
+        idempotency_key="foreign-cancel-run-0001",
+    )
+    run_id = run["workflow_run"]["workflow_run_id"]
+
+    response = client.post(f"/api/workflow-runs/{run_id}/cancel", json={})
+    assert response.status_code == 404
+    assert store.get_run_for_owner(run_id, "another-owner")["workflow_run"]["state"] == "CREATED"
+
+
+
+def test_workflow_queue_rechecks_active_version_atomically(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": "deactivated-run-create-01"},
+    )
+    assert run.status_code == 201
+    run_id = run.json()["workflow_run"]["workflow_run_id"]
+
+    deactivated = client.post(
+        f"/api/workflows/{definition_id}/versions/1/deactivate",
+        json={"expected_lifecycle_version": 2},
+    )
+    assert deactivated.status_code == 200
+    rejected = client.post(f"/api/workflow-runs/{run_id}/queue", json={})
+    assert rejected.status_code == 409
+    assert client.get(f"/api/workflow-runs/{run_id}").json()["workflow_run"]["state"] == "CREATED"
+    assert jobs.calls == 0

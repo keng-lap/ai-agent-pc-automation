@@ -49,7 +49,9 @@ from .software_uninstall_api import router as software_uninstall_router
 from .software_uninstall_approval_store import SQLiteSoftwareUninstallApprovalStore
 from .software_uninstall_worker import SoftwareUninstallWorker
 from .storage_api import router as storage_router
+from .workflow_definition_store import SQLiteWorkflowDefinitionStore
 from .workflow_definitions_api import router as workflow_definitions_router
+from .workflow_executor import WorkflowRuntimeWorker
 
 
 def enforce_single_worker(*, environ=None, argv=None) -> None:
@@ -114,6 +116,8 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
     application.state.workflow_definition_store = workflow_store
     application.state.workflow_definition_store_path = getattr(settings, "workflow_store_path", None)
     application.state.workflow_definition_store_lock = threading.Lock()
+    application.state.workflow_runtime_stop = threading.Event()
+    application.state.workflow_runtime_thread = None
     application.state.approval_reservation_store = None
     application.state.approval_reservation_store_lock = threading.Lock()
     application.state.bundle_store = None
@@ -198,6 +202,38 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
         # Installation execution uses the current user's WinGet context only.
         # Check the effective token immediately before serving requests.
         enforce_backend_not_elevated()
+        if settings.app_env != "test":
+            application.state.workflow_runtime_stop = threading.Event()
+            application.state.workflow_runtime_thread = None
+            try:
+                workflow_store = application.state.workflow_definition_store
+                if workflow_store is None and application.state.workflow_definition_store_path is not None:
+                    with application.state.workflow_definition_store_lock:
+                        workflow_store = application.state.workflow_definition_store
+                        if workflow_store is None:
+                            workflow_store = SQLiteWorkflowDefinitionStore(
+                                application.state.workflow_definition_store_path
+                            )
+                            application.state.workflow_definition_store = workflow_store
+                if workflow_store is not None:
+                    workflow_worker = WorkflowRuntimeWorker(
+                        workflow_store,
+                        stop_event=application.state.workflow_runtime_stop,
+                    )
+                    # Any run left RUNNING by a process crash becomes terminal UNKNOWN.
+                    # UNKNOWN runs are never automatically retried.
+                    workflow_worker.recover_interrupted_runs()
+                    workflow_thread = threading.Thread(
+                        target=workflow_worker.run_forever,
+                        name="local-workflow-runtime-worker",
+                        daemon=True,
+                    )
+                    application.state.workflow_runtime_thread = workflow_thread
+                    workflow_thread.start()
+            except (OSError, RuntimeError, ValueError):
+                logging.getLogger(__name__).error(
+                    "Workflow runtime is unavailable; queued runs will remain durable and unexecuted."
+                )
         if settings.app_env != "test":
             job_state_directory = Path(settings.job_store_path).parent
             diagnostics_directory = job_state_directory.with_name(
@@ -349,6 +385,10 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
 
     @application.on_event("shutdown")
     def stop_local_install_worker() -> None:
+        application.state.workflow_runtime_stop.set()
+        workflow_thread = application.state.workflow_runtime_thread
+        if workflow_thread is not None and workflow_thread.is_alive():
+            workflow_thread.join()
         application.state.bundle_coordinator_stop.set()
         coordinator_thread = application.state.bundle_coordinator_thread
         if coordinator_thread is not None:
