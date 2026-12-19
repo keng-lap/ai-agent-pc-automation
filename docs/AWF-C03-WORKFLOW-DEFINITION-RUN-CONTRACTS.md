@@ -1,6 +1,6 @@
 # AWF-C03 — Workflow Definition, Run and Node Run Contracts
 
-- **Status:** Contract foundation implemented; C12-A definition lifecycle and C12-B run persistence/read APIs are implemented. C12-B state-transition persistence is in progress; dispatch remains future work.
+- **Status:** C12-A definitions and C12-B durable runs, guarded transitions, fixed pure-control registry and sequential runtime are implemented on the current #291 branch; exact-head verification and Product Owner review remain pending.
 - **Issue:** #281
 - **ADR authority:** ADR-004 (accepted); ADR-007 (accepted for operational data classes and retention principles).
 - **Contract version:** `1.0`
@@ -53,7 +53,7 @@ State transitions require an expected version. This rejects stale concurrent upd
 
 ## 4. Ownership and privacy
 
-All resources carry an owner identity. Cross-owner lookup must be indistinguishable from a missing resource (`404` semantics); do not reveal that another owner's resource exists. C12-B's run store enforces owner-scoped reads and internal state transitions. No public state-mutation route is exposed by the transition slice.
+All resources carry an owner identity. Cross-owner lookup must be indistinguishable from a missing resource (`404` semantics); do not reveal that another owner's resource exists. C12-B's run store enforces owner-scoped reads and internal state transitions. Public lifecycle operations are limited to explicit owner-authenticated queue and cancellation requests; no arbitrary state mutation is exposed.
 
 Operational run data is distinct from Chat transcripts, prompts, raw model responses and secrets. This contract stores none of those. Apply ADR-007 retention classes when persistence is separately designed; Chat retention remains a separate Product Owner decision.
 
@@ -75,7 +75,7 @@ C12-B's first durable run slice now implements:
 - `GET /api/workflow-runs/{workflow_run_id}` — read one owner-scoped immutable run/graph snapshot and bounded events.
 - `GET /api/workflow-runs/{workflow_run_id}/nodes` — read owner-scoped Node Run records.
 
-Run creation is record-only: it does not queue or execute nodes, publish or activate definitions, dispatch capabilities, or invoke Jobs/Bundles/processes/installers. Every run is bound to the exact ACTIVE definition version and digest in one SQLite transaction. Run and Node Run IDs remain distinct. A follow-on C12-B store slice adds internal transactional state-transition methods with optimistic versions and append-only events; it adds no public mutation route, worker or dispatcher. Do not add workflow endpoints to the existing `/api/jobs` surface or expose an endpoint that turns an AI draft directly into an executable workflow.
+Run creation is record-only: it does not queue or execute nodes, publish or activate definitions, dispatch capabilities, or invoke Jobs/Bundles/processes/installers. Every run is bound to the exact ACTIVE definition version and digest in one SQLite transaction. Run and Node Run IDs remain distinct. PR #337 adds internal transactional state-transition methods with optimistic versions and append-only events. The #291 runtime continuation adds a local sequential worker and only the bounded queue/cancel endpoints. No caller can select a handler or set an arbitrary state. Do not add workflow endpoints to the existing `/api/jobs` surface or expose an endpoint that turns an AI draft directly into an executable workflow.
 
 ## 6. Migration and compatibility note
 
@@ -91,7 +91,7 @@ Run creation is record-only: it does not queue or execute nodes, publish or acti
 AI-generated workflow output is untrusted draft content. The lifecycle is:
 **AI proposes → user reviews → user edits → backend validates → save DRAFT**.
 
-This contract does not implement publish, approve, execute, schedule, or auto-activate. C12-A implements explicit owner lifecycle requests; C12-B run creation accepts only ACTIVE versions and currently records a CREATED snapshot without execution. Future execution requires fixed registered node implementations, capability-specific policy and exact-action approval for side effects, and platform adapter readiness. AI must never publish, approve or start a run on its own. Capability discovery is never authorization.
+This contract does not implement publish, approve, execute, schedule, or auto-activate. C12-A implements explicit owner lifecycle requests; C12-B run creation accepts only ACTIVE versions and records a CREATED snapshot. Execution begins only after an authenticated owner explicitly queues the run. The current registry executes only pure `core.start`, `core.end`, and `core.condition` nodes. `capability.request` is unavailable and rejected before queueing; future side-effecting nodes require capability-specific policy, exact-action approval, and platform adapter readiness. AI must never publish, approve or start a run on its own. Capability discovery is never authorization.
 
 ## 8. Verification matrix
 
