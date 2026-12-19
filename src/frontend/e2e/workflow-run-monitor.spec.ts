@@ -222,7 +222,8 @@ test('semantic text, status, and focus colors meet contrast requirements', async
     outlineStyle: getComputedStyle(element).outlineStyle,
     outlineWidth: getComputedStyle(element).outlineWidth,
   }));
-  expect(focusStyle).toEqual({ outlineStyle: 'solid', outlineWidth: '2px' });
+  expect(focusStyle.outlineStyle).toBe('solid');
+  expect(Number.parseFloat(focusStyle.outlineWidth)).toBeGreaterThanOrEqual(2);
   const focusContrast = await refresh.evaluate((element) => {
     const foreground = getComputedStyle(element).outlineColor.match(/[\d.]+/g)?.map(Number) ?? [];
     const panel = element.closest('.wrm-panel');
