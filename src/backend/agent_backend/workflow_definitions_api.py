@@ -207,6 +207,16 @@ class WorkflowRunMonitorDefinition(BaseModel):
     nodes: list[WorkflowRunMonitorNode] = Field(min_length=2, max_length=100)
 
 
+class WorkflowRunMonitorNodeRun(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    node_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    workflow_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    node_id: str = Field(min_length=1, max_length=64)
+    state: Literal["PENDING", "READY", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "UNKNOWN"]
+    version: int = Field(ge=0)
+
+
 class WorkflowRunMonitorSummary(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -224,7 +234,7 @@ class WorkflowRunMonitorDetailResponse(BaseModel):
 
     workflow_run: WorkflowRunMonitorSummary
     definition: WorkflowRunMonitorDefinition
-    node_runs: list[NodeRunRecord] = Field(max_length=100)
+    node_runs: list[WorkflowRunMonitorNodeRun] = Field(max_length=100)
     events: list[WorkflowRunEvent] = Field(max_length=100)
     events_truncated: bool
 
@@ -785,7 +795,16 @@ def get_workflow_run_monitor_detail(
                     for node in definition.nodes
                 ],
             ),
-            node_runs=node_runs,
+            node_runs=[
+                WorkflowRunMonitorNodeRun(
+                    node_run_id=item.node_run_id,
+                    workflow_run_id=item.workflow_run_id,
+                    node_id=item.node_id,
+                    state=item.state.value,
+                    version=item.version,
+                )
+                for item in node_runs
+            ],
             events=events[-event_limit:],
             events_truncated=events_truncated,
         )
