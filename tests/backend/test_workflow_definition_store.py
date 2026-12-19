@@ -1,6 +1,6 @@
+import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
-import sqlite3
 
 import pytest
 
@@ -11,10 +11,10 @@ from agent_backend.workflow_contract import (
     WorkflowPort,
 )
 from agent_backend.workflow_definition_store import (
+    SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionConflict,
     WorkflowDefinitionNotFound,
     WorkflowDefinitionStoreUnavailable,
-    SQLiteWorkflowDefinitionStore,
 )
 
 
