@@ -74,9 +74,9 @@ function classifyFailure({ run, jobs }) {
       }
       const label = String(step.name ?? "").toLowerCase();
       const matches = [];
-      if (/\\b(pytest|unit tests?|e2e|playwright|jest|vitest|mocha|test suite)\\b/.test(label)) matches.push("TEST_FAILURE");
-      if (/\\b(ruff|eslint|stylelint|lint)\\b/.test(label)) matches.push("LINT_FAILURE");
-      if (/\\b(build|compile|bundl(e|ing))\\b/.test(label)) matches.push("BUILD_FAILURE");
+      if (/\b(pytest|unit tests?|e2e|playwright|jest|vitest|mocha|test suite)\b/.test(label)) matches.push("TEST_FAILURE");
+      if (/\b(ruff|eslint|stylelint|lint)\b/.test(label)) matches.push("LINT_FAILURE");
+      if (/\b(build|compile|bundl(e|ing))\b/.test(label)) matches.push("BUILD_FAILURE");
       if (matches.length === 1) failed.push({ kind: matches[0], field: "step.name" });
       else if (matches.length > 1) failed.push({ kind: "AMBIGUOUS", field: "step.name" });
     }
