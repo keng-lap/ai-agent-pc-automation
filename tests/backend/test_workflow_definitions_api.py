@@ -941,3 +941,9 @@ def test_workflow_run_monitor_rejects_unknown_event_types_and_truncates_history(
     rejected = client.get(f"/api/workflow-runs/{run_id}/monitor")
     assert rejected.status_code == 503
     assert rejected.json() == {"detail": "Workflow run monitor data is unavailable."}
+
+    expanded["events"][0]["event_type"] = "workflow.created"
+    expanded["events"][0]["message"] = "sensitive prompt or raw log"
+    rejected_message = client.get(f"/api/workflow-runs/{run_id}/monitor")
+    assert rejected_message.status_code == 503
+    assert "sensitive prompt" not in rejected_message.text
