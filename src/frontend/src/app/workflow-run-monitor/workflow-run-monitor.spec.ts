@@ -140,7 +140,7 @@ describe('WorkflowRunMonitorComponent', () => {
 
   it('loads safe node states and chronological lifecycle events for a selected run', async () => {
     await loadRuns();
-    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
     select.click();
     fixture.detectChanges();
@@ -175,7 +175,7 @@ describe('WorkflowRunMonitorComponent', () => {
     name.value = 'กลุ่มของฉัน';
     name.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const create = Array.from(fixture.nativeElement.querySelectorAll('button'))
+    const create = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('สร้างกลุ่ม')) as HTMLButtonElement;
     expect(create.disabled).toBe(false);
     create.click();
@@ -188,7 +188,7 @@ describe('WorkflowRunMonitorComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Failed workflow');
 
-    const editMembers = Array.from(fixture.nativeElement.querySelectorAll('button'))
+    const editMembers = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('แก้ไขสมาชิก')) as HTMLButtonElement;
     editMembers.click();
     fixture.detectChanges();
@@ -199,7 +199,7 @@ describe('WorkflowRunMonitorComponent', () => {
     editChecks[1].checked = true;
     editChecks[1].dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    const saveMembers = Array.from(fixture.nativeElement.querySelectorAll('button'))
+    const saveMembers = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('บันทึกสมาชิก')) as HTMLButtonElement;
     saveMembers.click();
     fixture.detectChanges();
@@ -216,7 +216,7 @@ describe('WorkflowRunMonitorComponent', () => {
     ruleName.value = 'Failed only';
     ruleName.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const createRule = Array.from(fixture.nativeElement.querySelectorAll('button'))
+    const createRule = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('สร้างกลุ่ม')) as HTMLButtonElement;
     createRule.click();
     fixture.detectChanges();
@@ -231,7 +231,7 @@ describe('WorkflowRunMonitorComponent', () => {
 
   it('keeps the last successful list visible with a stale marker after a refresh failure', async () => {
     await loadRuns();
-    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button'))
+    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('รีเฟรชรายการ')) as HTMLButtonElement;
     refresh.click();
     fixture.detectChanges();
@@ -247,14 +247,14 @@ describe('WorkflowRunMonitorComponent', () => {
 
   it('retains the last successful detail with a stale marker after a refresh failure', async () => {
     await loadRuns();
-    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
     select.click();
     fixture.detectChanges();
     http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`).flush(detailPayload());
     fixture.detectChanges();
 
-    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button'))
+    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('รีเฟรชรายละเอียด')) as HTMLButtonElement;
     refresh.click();
     fixture.detectChanges();
@@ -272,7 +272,7 @@ describe('WorkflowRunMonitorComponent', () => {
 
   it('shows unavailable instead of fabricated details when a selected run cannot be read', async () => {
     await loadRuns();
-    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
     select.click();
     fixture.detectChanges();
