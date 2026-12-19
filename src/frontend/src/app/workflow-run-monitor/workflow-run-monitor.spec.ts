@@ -66,7 +66,6 @@ function detailPayload() {
         node_id: 'start',
         state: 'SUCCEEDED',
         version: 2,
-        correlated_job_id: null,
       },
       {
         node_run_id: NODE_RUN_END,
@@ -161,6 +160,7 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(text).toContain('Workflow node succeeded');
     expect(text).toContain('ยังไม่บันทึก Node Inputs/Outputs หรือ Raw Logs');
     expect(text).not.toContain('private_note');
+    expect(text).not.toContain('correlated_job_id');
     expect(fixture.nativeElement.querySelectorAll('.wrm-events li')).toHaveLength(2);
   });
 
