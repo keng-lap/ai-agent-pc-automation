@@ -20,6 +20,7 @@ from pathlib import Path
 
 MODEL_REPO = "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF"
 MODEL_REVISION = "f86cb2c1fa58255f8052cc32aeede1b7482d4361"
+MODEL_CHAT_FORMAT = "chatml"
 MODEL_FILENAME = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
 FIXTURE_DIR = (
     Path(__file__).resolve().parents[2]
@@ -298,6 +299,7 @@ def main() -> int:
             n_ctx=4096,
             n_threads=threads,
             n_batch=128,
+            chat_format=MODEL_CHAT_FORMAT,
             verbose=False,
         )
         model_load_seconds = time.perf_counter() - load_started
@@ -315,16 +317,19 @@ def main() -> int:
                 },
                 {"role": "user", "content": prompt},
             ],
-            temperature=0.1,
-            top_p=0.9,
+            temperature=0.0,
+            top_p=1.0,
             max_tokens=512,
-            repeat_penalty=1.05,
+            repeat_penalty=1.0,
         )
         inference_seconds = time.perf_counter() - inference_started
         choice = response["choices"][0]
         answer = choice["message"].get("content") or ""
         finish_reason = safe_finish_reason(choice.get("finish_reason"))
         usage = response.get("usage") or {}
+        prompt_token_count = usage.get("prompt_tokens")
+        if not isinstance(prompt_token_count, int):
+            prompt_token_count = len(model.tokenize(prompt.encode("utf-8")))
         token_count = usage.get("completion_tokens")
         if not isinstance(token_count, int):
             token_count = len(model.tokenize(answer.encode("utf-8")))
@@ -387,6 +392,7 @@ def main() -> int:
     result: dict[str, object] = {
         "model": MODEL_REPO,
         "model_revision": MODEL_REVISION,
+        "chat_format": MODEL_CHAT_FORMAT,
         "quantization": "Q4_K_M",
         "runner_platform": platform.platform(),
         "cpu_threads": max(1, min(4, os.cpu_count() or 2)),
@@ -394,7 +400,9 @@ def main() -> int:
         "model_download_seconds": round(download_seconds, 2),
         "model_load_seconds": round(model_load_seconds, 2),
         "inference_seconds": round(inference_seconds, 2),
+        "prompt_tokens": prompt_token_count,
         "generated_tokens": token_count,
+        "answer_characters": len(answer),
         "tokens_per_second": tokens_per_second,
         "peak_rss_mb": peak_rss_mb,
         "baseline_failed_as_expected": True,
