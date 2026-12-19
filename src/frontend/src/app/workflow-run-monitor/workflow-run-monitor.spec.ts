@@ -298,7 +298,7 @@ describe('WorkflowRunMonitorComponent', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('ข้อมูลอาจล้าสมัย');
-    expect(text).not.toContain('Workflow Runs could not be loaded');
+    expect(text).not.toContain('อ่าน Workflow Runs ไม่สำเร็จ');
     expect(text).toContain('ยังไม่มี Workflow Run ในกลุ่มนี้');
   });
 
