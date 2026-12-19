@@ -1,11 +1,12 @@
 # AWF-C12-B — Durable Workflow Run and Node Run Store
 
-- **Status:** Durable run snapshots and guarded transitions are merged (#336, #337); fixed core-node registry, sequential executor, queue/cancel lifecycle and crash reconciliation are implemented on the current #291 branch pending exact-head CI and Product Owner review.
+- **Status:** Complete and merged in PR #338 (main commit `9a88c522c4e6d154098116c207e7dc5fee60f713`). Durable snapshots, guarded transitions, fixed core-node registry, sequential executor, queue/cancel lifecycle, timeout and crash reconciliation are in main.
 - **Issue:** #291
 - **Base main for initial slice:** 67024c98a72ca6ebcdd2f300c98ff65456510c06
 - **Initial PR:** #336, merged as `70c9a53e7fd30eb32ea9f4e1d2a23826fbbff2cb`
-- **Current branch:** feat/AWF-C12-B-fixed-runtime-executor
-- **Current branch base:** bbfb7aa7ede1c3f652137ec931225a3427c1eefa
+- **Merged PR:** #338 — https://github.com/keng-lap/ai-agent-pc-automation/pull/338
+- **Merged PR head:** `76a803223f5694008ef1529819f64bd350d1a955`
+- **Merge commit:** `9a88c522c4e6d154098116c207e7dc5fee60f713`
 - **Contract:** AWF-C03 v1.0, with the complete immutable graph (nodes and edges) captured in each run snapshot.
 - **Storage:** Existing protected Workflow SQLite database; schema migration v2 → v3.
 
@@ -86,10 +87,11 @@ Remove only schema-v3 run tables, run routes and run-store methods from a forwar
 - A node failure is terminal for that run; remaining nodes are skipped. No automatic retry or rollback is performed.
 - Capability/side-effect nodes remain unavailable until separate provider, policy and exact-action approval gates exist. No AI-generated draft may self-publish, self-approve, queue, or start a run.
 
-## 8. Remaining C12-B verification
+## 8. C12-B verification record
 
-- Exact-head backend tests and Ruff.
-- Exact-head Core CI, applicable platform workflows and CodeQL.
-- Verify the complete diff and ensure no Jobs/Bundles/PC side-effect path was added.
-- Product Owner review and separate merge approval.
-- Local checks are NOT VERIFIED when no matching local checkout/runtime is available.
+- Core CI on exact PR head: PASS — Backend 1,021 passed / 41 skipped; Ruff all checks passed; Frontend Unit, Desktop/Mobile E2E, UI Quality Evidence and Build passed.
+- Windows Process Containment: PASS.
+- Windows Authenticator DPAPI: PASS.
+- Dynamic CodeQL: JavaScript/TypeScript, Python and Actions PASS; Swift remained queued on a macOS runner and no Swift files changed in PR #338.
+- Local tests/Ruff: NOT VERIFIED in the GitHub-only session.
+- PR #338 was merged after separate Product Owner approval. No independent security review was added.
