@@ -135,6 +135,8 @@ def test_run_snapshot_has_its_own_identity_and_immutable_definition_digest():
     assert first.workflow_run_id != second.workflow_run_id
     assert first.definition_digest == item.definition_digest
     assert first.definition_version == item.version
+    assert first.nodes == item.nodes
+    assert first.edges == item.edges
     assert first.owner_id == item.owner_id
     assert first.state == WorkflowRunState.CREATED
 

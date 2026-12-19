@@ -1,11 +1,11 @@
 # AWF-C12-A — Versioned Workflow Definition Storage and Lifecycle API
 
-- **Status:** Implementation on branch; exact-head CI pending
+- **Status:** Merged via PR #335 on 2026-12-19; exact-head CI passed
 - **Issue:** #290
 - **Base:** main at a515ecebf7099b67e79d942967e947368a3370fe
 - **Branch:** feat/AWF-C12-A-versioned-workflow-definitions
 - **Contract authority:** AWF-C03 v1.0; ADR-004, ADR-005 and ADR-007
-- **Storage schema:** SQLite user_version 2
+- **C12-A schema:** SQLite user_version 2 (C12-B extends the same protected database to schema version 3)
 
 ## 1. Delivered boundary
 
@@ -62,7 +62,9 @@ The store uses the reviewed platform storage factory. Windows and Linux use thei
 
 ## 6. Verification and remaining work
 
+- C12-A was merged in PR #335 as `67024c98a72ca6ebcdd2f300c98ff65456510c06`; exact tested head `12dfc8cd2ca52e464eb78c15fcf82cb0bf863ce3` passed backend, frontend, Windows DPAPI, Windows Process Containment and all CodeQL language/workflow checks.
+
 - Store tests cover reopen, immutable versions, idempotency, owner isolation, lifecycle transitions, rollback, event history and migration failure behavior.
 - API tests cover authentication, owner boundaries, draft-only creation, explicit lifecycle requests, stale versions and no Job Store calls.
-- Exact-head CI is pending; do not describe this feature as production-ready until the applicable checks pass.
+- The C12-A definition/lifecycle implementation is merged and CI-verified. C12-B extends the schema to v3 with separate Workflow Run/Node Run/Event tables; see `docs/AWF-C03-WORKFLOW-DEFINITION-RUN-CONTRACTS.md` for the current run API boundary.
 - Workflow execution, run monitoring, scheduling, node dispatch, retries and crash reconciliation belong to later C12-B/C work.

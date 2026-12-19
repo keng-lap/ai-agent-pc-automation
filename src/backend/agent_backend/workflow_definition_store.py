@@ -20,15 +20,27 @@ from typing import Any
 from pydantic import ValidationError
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
-from .workflow_contract import NodeDefinition, WorkflowDefinition, WorkflowEdge
+from .workflow_contract import (
+    MAX_EVENTS_PER_RUN,
+    NodeDefinition,
+    NodeRunRecord,
+    NodeRunState,
+    WorkflowDefinition,
+    WorkflowEdge,
+    WorkflowRunEvent,
+    WorkflowRunSnapshot,
+    create_run_snapshot,
+)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_WORKFLOWS_PER_QUERY = 25
 MAX_WORKFLOWS_PER_OWNER = 100
 MAX_VERSIONS_PER_DEFINITION = 100
 MAX_EVENTS_PER_DEFINITION = 500
 MAX_EVENTS_PER_RESPONSE = 50
 MAX_DEFINITION_BYTES = 65_536
+MAX_WORKFLOW_RUNS_PER_OWNER = 100
+MAX_RUN_SNAPSHOT_BYTES = 131_072
 _LIFECYCLE_STATES = frozenset({"DRAFT", "PUBLISHED", "ACTIVE"})
 
 
@@ -42,6 +54,25 @@ class WorkflowDefinitionNotFound(LookupError):
 
 class WorkflowDefinitionConflict(RuntimeError):
     """An expected version, lifecycle transition or idempotency key conflicts."""
+
+
+class WorkflowRunNotFound(LookupError):
+    """The requested Workflow Run is unavailable to this owner."""
+
+
+class WorkflowRunConflict(RuntimeError):
+    """A Workflow Run precondition or idempotency key conflicts."""
+
+
+class WorkflowRunCommittedButUnverified(RuntimeError):
+    """A Workflow Run write committed but could not be verified afterward."""
+
+    def __init__(self, workflow_run_id: str) -> None:
+        self.workflow_run_id = workflow_run_id
+        super().__init__(
+            "Workflow Run write may have committed but could not be verified; "
+            "read the owner-scoped run before retrying."
+        )
 
 
 class WorkflowDefinitionCommittedButUnverified(RuntimeError):
@@ -314,6 +345,99 @@ class SQLiteWorkflowDefinitionStore:
                         target_version=2,
                     )
                     version = 2
+                if version == 2:
+                    self._run_migration(
+                        connection,
+                        (
+                            """
+                            CREATE TABLE workflow_runs (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL
+                                    CHECK(length(workflow_run_id) = 32),
+                                definition_id TEXT NOT NULL,
+                                definition_version INTEGER NOT NULL
+                                    CHECK(definition_version >= 1),
+                                definition_digest TEXT NOT NULL
+                                    CHECK(length(definition_digest) = 64),
+                                definition_json TEXT NOT NULL,
+                                snapshot_json TEXT NOT NULL,
+                                state TEXT NOT NULL CHECK(state IN (
+                                    'CREATED','QUEUED','RUNNING','SUCCEEDED',
+                                    'FAILED','CANCELLED','UNKNOWN'
+                                )),
+                                version INTEGER NOT NULL CHECK(version >= 0),
+                                idempotency_key TEXT NOT NULL,
+                                request_digest TEXT NOT NULL
+                                    CHECK(length(request_digest) = 64),
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, workflow_run_id),
+                                UNIQUE(owner_id, idempotency_key),
+                                FOREIGN KEY(owner_id, definition_id, definition_version)
+                                    REFERENCES workflow_versions(owner_id, definition_id, version)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_runs_owner_created
+                                ON workflow_runs(owner_id, created_at DESC)
+                            """,
+                            """
+                            CREATE TABLE workflow_node_runs (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL,
+                                node_run_id TEXT NOT NULL
+                                    CHECK(length(node_run_id) = 32),
+                                node_id TEXT NOT NULL
+                                    CHECK(length(node_id) BETWEEN 1 AND 64),
+                                state TEXT NOT NULL CHECK(state IN (
+                                    'PENDING','READY','RUNNING','SUCCEEDED',
+                                    'FAILED','SKIPPED','UNKNOWN'
+                                )),
+                                version INTEGER NOT NULL CHECK(version >= 0),
+                                correlated_job_id TEXT,
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, workflow_run_id, node_run_id),
+                                UNIQUE(owner_id, workflow_run_id, node_id),
+                                FOREIGN KEY(owner_id, workflow_run_id)
+                                    REFERENCES workflow_runs(owner_id, workflow_run_id)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_node_runs_owner_run
+                                ON workflow_node_runs(owner_id, workflow_run_id, node_id)
+                            """,
+                            """
+                            CREATE TABLE workflow_run_events (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL,
+                                sequence INTEGER NOT NULL CHECK(sequence >= 1),
+                                event_id TEXT NOT NULL UNIQUE,
+                                node_run_id TEXT,
+                                occurred_at TEXT NOT NULL,
+                                event_type TEXT NOT NULL
+                                    CHECK(length(event_type) BETWEEN 2 AND 64),
+                                message TEXT NOT NULL
+                                    CHECK(length(message) BETWEEN 1 AND 240),
+                                PRIMARY KEY(owner_id, workflow_run_id, sequence),
+                                FOREIGN KEY(owner_id, workflow_run_id)
+                                    REFERENCES workflow_runs(owner_id, workflow_run_id)
+                                    ON DELETE RESTRICT,
+                                FOREIGN KEY(owner_id, workflow_run_id, node_run_id)
+                                    REFERENCES workflow_node_runs(owner_id, workflow_run_id, node_run_id)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_run_events_owner_run
+                                ON workflow_run_events(owner_id, workflow_run_id, sequence)
+                            """,
+                        ),
+                        target_version=3,
+                    )
+                    version = 3
                 if version != SCHEMA_VERSION:
                     raise WorkflowDefinitionStoreUnavailable(
                         "Workflow database migration did not reach the supported schema."
@@ -452,6 +576,402 @@ class SQLiteWorkflowDefinitionStore:
                 for event in reversed(events)
             ],
         }
+
+    @staticmethod
+    def _append_run_event(
+        connection: sqlite3.Connection,
+        *,
+        owner_id: str,
+        workflow_run_id: str,
+        event_type: str,
+        message: str,
+        occurred_at: str,
+        node_run_id: str | None = None,
+    ) -> None:
+        count = connection.execute(
+            """
+            SELECT COUNT(*) FROM workflow_run_events
+            WHERE owner_id=? AND workflow_run_id=?
+            """,
+            (owner_id, workflow_run_id),
+        ).fetchone()[0]
+        if count >= MAX_EVENTS_PER_RUN:
+            raise WorkflowRunConflict("workflow run event limit reached")
+        sequence = int(count) + 1
+        event = WorkflowRunEvent(
+            sequence=sequence,
+            event_id=uuid.uuid4().hex,
+            workflow_run_id=workflow_run_id,
+            node_run_id=node_run_id,
+            occurred_at=datetime.fromisoformat(occurred_at),
+            event_type=event_type,
+            message=message,
+        )
+        connection.execute(
+            """
+            INSERT INTO workflow_run_events (
+                owner_id, workflow_run_id, sequence, event_id, node_run_id,
+                occurred_at, event_type, message
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                owner_id,
+                workflow_run_id,
+                event.sequence,
+                event.event_id,
+                event.node_run_id,
+                _utc_text(event.occurred_at),
+                event.event_type,
+                event.message,
+            ),
+        )
+
+    @staticmethod
+    def _get_run_record(
+        connection: sqlite3.Connection,
+        *,
+        owner_id: str,
+        workflow_run_id: str,
+    ) -> dict[str, Any]:
+        row = connection.execute(
+            """
+            SELECT * FROM workflow_runs
+            WHERE owner_id=? AND workflow_run_id=?
+            """,
+            (owner_id, workflow_run_id),
+        ).fetchone()
+        if row is None:
+            raise WorkflowRunNotFound("workflow run not found")
+        try:
+            if (
+                len(row["definition_json"].encode("utf-8")) > MAX_DEFINITION_BYTES
+                or len(row["snapshot_json"].encode("utf-8")) > MAX_RUN_SNAPSHOT_BYTES
+            ):
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow run snapshot exceeds its size limit."
+                )
+            definition = WorkflowDefinition.model_validate_json(row["definition_json"])
+            snapshot = WorkflowRunSnapshot.model_validate_json(row["snapshot_json"])
+        except (ValidationError, ValueError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow run snapshot failed schema validation."
+            ) from None
+        if (
+            definition.owner_id != owner_id
+            or definition.definition_id != row["definition_id"]
+            or definition.version != int(row["definition_version"])
+            or definition.definition_digest != row["definition_digest"]
+            or snapshot.owner_id != owner_id
+            or snapshot.workflow_run_id != workflow_run_id
+            or snapshot.definition_id != definition.definition_id
+            or snapshot.definition_version != definition.version
+            or snapshot.definition_digest != definition.definition_digest
+            or snapshot.nodes != definition.nodes
+            or snapshot.edges != definition.edges
+            or snapshot.state.value != row["state"]
+            or snapshot.version != int(row["version"])
+        ):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow run identity or digest does not match."
+            )
+        node_rows = connection.execute(
+            """
+            SELECT node_run_id, workflow_run_id, node_id, state, version,
+                   correlated_job_id
+            FROM workflow_node_runs
+            WHERE owner_id=? AND workflow_run_id=?
+            ORDER BY node_id
+            """,
+            (owner_id, workflow_run_id),
+        ).fetchall()
+        if len(node_rows) != len(definition.nodes):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow node-run set does not match its definition."
+            )
+        node_runs: list[dict[str, Any]] = []
+        for node_row in node_rows:
+            try:
+                node_run = NodeRunRecord(
+                    node_run_id=node_row["node_run_id"],
+                    workflow_run_id=node_row["workflow_run_id"],
+                    node_id=node_row["node_id"],
+                    state=NodeRunState(node_row["state"]),
+                    version=int(node_row["version"]),
+                    correlated_job_id=node_row["correlated_job_id"],
+                )
+            except (ValidationError, ValueError):
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow node-run record failed schema validation."
+                ) from None
+            node_runs.append(node_run.model_dump(mode="json"))
+        if {item["node_id"] for item in node_runs} != {
+            node.node_id for node in definition.nodes
+        }:
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow node-run identities do not match the definition."
+            )
+        event_rows = connection.execute(
+            """
+            SELECT sequence, event_id, workflow_run_id, node_run_id,
+                   occurred_at, event_type, message
+            FROM workflow_run_events
+            WHERE owner_id=? AND workflow_run_id=?
+            ORDER BY sequence
+            """,
+            (owner_id, workflow_run_id),
+        ).fetchall()
+        if len(event_rows) > MAX_EVENTS_PER_RUN:
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow run event history exceeds its limit."
+            )
+        events: list[dict[str, Any]] = []
+        for expected_sequence, event_row in enumerate(event_rows, start=1):
+            try:
+                event = WorkflowRunEvent(
+                    sequence=int(event_row["sequence"]),
+                    event_id=event_row["event_id"],
+                    workflow_run_id=event_row["workflow_run_id"],
+                    node_run_id=event_row["node_run_id"],
+                    occurred_at=datetime.fromisoformat(event_row["occurred_at"]),
+                    event_type=event_row["event_type"],
+                    message=event_row["message"],
+                )
+            except (ValidationError, ValueError):
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow run event failed schema validation."
+                ) from None
+            if event.sequence != expected_sequence:
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow run event sequence is not contiguous."
+                )
+            events.append(event.model_dump(mode="json"))
+        return {
+            "workflow_run": {
+                "workflow_run_id": row["workflow_run_id"],
+                "owner_id": row["owner_id"],
+                "definition_id": row["definition_id"],
+                "definition_version": int(row["definition_version"]),
+                "definition_digest": row["definition_digest"],
+                "state": row["state"],
+                "version": int(row["version"]),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            },
+            "snapshot": snapshot.model_dump(mode="json"),
+            "definition_snapshot": definition.model_dump(mode="json"),
+            "node_runs": node_runs,
+            "events": events,
+        }
+
+    def create_run(
+        self,
+        definition_id: str,
+        definition_version: int,
+        *,
+        owner_id: str,
+        idempotency_key: str,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        definition_id = _validate_definition_id(definition_id)
+        idempotency_key = _validate_idempotency_key(idempotency_key)
+        if type(definition_version) is not int or definition_version < 1:
+            raise ValueError("definition_version must be a positive integer")
+        request_digest = hashlib.sha256(
+            _canonical_json(
+                {
+                    "definition_id": definition_id,
+                    "definition_version": definition_version,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+        current_time = _utc_datetime(now or self._clock())
+        timestamp = _utc_text(current_time)
+        workflow_run_id = ""
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    existing = connection.execute(
+                        """
+                        SELECT workflow_run_id, request_digest
+                        FROM workflow_runs
+                        WHERE owner_id=? AND idempotency_key=?
+                        """,
+                        (owner_id, idempotency_key),
+                    ).fetchone()
+                    if existing is not None:
+                        if existing["request_digest"] != request_digest:
+                            raise WorkflowRunConflict(
+                                "idempotency key was reused for another workflow run"
+                            )
+                        workflow_run_id = existing["workflow_run_id"]
+                        connection.commit()
+                        committed = True
+                        return self._get_run_record(
+                            connection,
+                            owner_id=owner_id,
+                            workflow_run_id=workflow_run_id,
+                        )
+                    definition_row = connection.execute(
+                        """
+                        SELECT definition_json, definition_digest, lifecycle_status
+                        FROM workflow_versions
+                        WHERE owner_id=? AND definition_id=? AND version=?
+                        """,
+                        (owner_id, definition_id, definition_version),
+                    ).fetchone()
+                    if definition_row is None:
+                        raise WorkflowRunNotFound("workflow definition not found")
+                    if definition_row["lifecycle_status"] != "ACTIVE":
+                        raise WorkflowRunConflict(
+                            "only an explicitly active workflow version can be run"
+                        )
+                    try:
+                        definition = WorkflowDefinition.model_validate_json(
+                            definition_row["definition_json"]
+                        )
+                    except (ValidationError, ValueError):
+                        raise WorkflowDefinitionStoreUnavailable(
+                            "Stored workflow definition failed schema validation."
+                        ) from None
+                    if (
+                        definition.owner_id != owner_id
+                        or definition.definition_id != definition_id
+                        or definition.version != definition_version
+                        or definition.definition_digest != definition_row["definition_digest"]
+                    ):
+                        raise WorkflowDefinitionStoreUnavailable(
+                            "Stored workflow definition identity or digest does not match."
+                        )
+                    owner_count = connection.execute(
+                        "SELECT COUNT(*) FROM workflow_runs WHERE owner_id=?",
+                        (owner_id,),
+                    ).fetchone()[0]
+                    if owner_count >= MAX_WORKFLOW_RUNS_PER_OWNER:
+                        raise WorkflowRunConflict("workflow run owner quota reached")
+                    snapshot = create_run_snapshot(definition, now=current_time)
+                    snapshot_json = _canonical_json(snapshot.model_dump(mode="json"))
+                    definition_json = _canonical_json(definition.model_dump(mode="json"))
+                    if (
+                        len(snapshot_json.encode("utf-8")) > MAX_RUN_SNAPSHOT_BYTES
+                        or len(definition_json.encode("utf-8")) > MAX_DEFINITION_BYTES
+                    ):
+                        raise WorkflowRunConflict("workflow run snapshot exceeds its size limit")
+                    workflow_run_id = snapshot.workflow_run_id
+                    connection.execute(
+                        """
+                        INSERT INTO workflow_runs (
+                            owner_id, workflow_run_id, definition_id, definition_version,
+                            definition_digest, definition_json, snapshot_json, state,
+                            version, idempotency_key, request_digest, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'CREATED', 0, ?, ?, ?, ?)
+                        """,
+                        (
+                            owner_id,
+                            workflow_run_id,
+                            definition_id,
+                            definition_version,
+                            definition.definition_digest,
+                            definition_json,
+                            snapshot_json,
+                            idempotency_key,
+                            request_digest,
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+                    for node in definition.nodes:
+                        node_run = NodeRunRecord(
+                            node_run_id=uuid.uuid4().hex,
+                            workflow_run_id=workflow_run_id,
+                            node_id=node.node_id,
+                        )
+                        connection.execute(
+                            """
+                            INSERT INTO workflow_node_runs (
+                                owner_id, workflow_run_id, node_run_id, node_id,
+                                state, version, correlated_job_id, created_at, updated_at
+                            ) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?)
+                            """,
+                            (
+                                owner_id,
+                                workflow_run_id,
+                                node_run.node_run_id,
+                                node_run.node_id,
+                                node_run.state.value,
+                                timestamp,
+                                timestamp,
+                            ),
+                        )
+                    self._append_run_event(
+                        connection,
+                        owner_id=owner_id,
+                        workflow_run_id=workflow_run_id,
+                        event_type="workflow.created",
+                        message="Workflow run created",
+                        occurred_at=timestamp,
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_run_record(
+                        connection,
+                        owner_id=owner_id,
+                        workflow_run_id=workflow_run_id,
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowRunNotFound, WorkflowRunConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow run could not be persisted."
+            ) from None
+
+    def get_run_for_owner(
+        self,
+        workflow_run_id: str,
+        owner_id: str,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        if (
+            not isinstance(workflow_run_id, str)
+            or len(workflow_run_id) != 32
+            or any(character not in "0123456789abcdef" for character in workflow_run_id)
+        ):
+            raise ValueError("workflow run ID is invalid")
+        try:
+            with self._connection() as connection:
+                return self._get_run_record(
+                    connection,
+                    owner_id=owner_id,
+                    workflow_run_id=workflow_run_id,
+                )
+        except WorkflowRunNotFound:
+            raise
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow run could not be read."
+            ) from None
+
+    def list_node_runs_for_owner(
+        self,
+        workflow_run_id: str,
+        owner_id: str,
+    ) -> list[dict[str, Any]]:
+        record = self.get_run_for_owner(workflow_run_id, owner_id)
+        return record["node_runs"]
 
     def create_draft(
         self,

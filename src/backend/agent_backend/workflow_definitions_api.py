@@ -14,13 +14,24 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .auth_api import require_session
 from .oidc import SessionPrincipal
-from .workflow_contract import NodeDefinition, NodeType, WorkflowDefinition, WorkflowEdge
+from .workflow_contract import (
+    NodeDefinition,
+    NodeRunRecord,
+    NodeType,
+    WorkflowDefinition,
+    WorkflowEdge,
+    WorkflowRunEvent,
+    WorkflowRunSnapshot,
+)
 from .workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionCommittedButUnverified,
     WorkflowDefinitionConflict,
     WorkflowDefinitionNotFound,
     WorkflowDefinitionStoreUnavailable,
+    WorkflowRunCommittedButUnverified,
+    WorkflowRunConflict,
+    WorkflowRunNotFound,
 )
 
 router = APIRouter()
@@ -114,6 +125,42 @@ class WorkflowListResponse(BaseModel):
 
     workflows: list[WorkflowListItem] = Field(max_length=25)
 
+
+
+class WorkflowRunCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    definition_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    definition_version: int = Field(ge=1)
+
+
+class WorkflowRunSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    workflow_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    owner_id: str = Field(min_length=1, max_length=128)
+    definition_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    definition_version: int = Field(ge=1)
+    definition_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    state: Literal["CREATED", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"]
+    version: int = Field(ge=0)
+    created_at: str = Field(min_length=20, max_length=40)
+    updated_at: str = Field(min_length=20, max_length=40)
+
+
+class WorkflowRunResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    workflow_run: WorkflowRunSummary
+    snapshot: WorkflowRunSnapshot
+    definition_snapshot: WorkflowDefinition
+    events: list[WorkflowRunEvent] = Field(max_length=500)
+
+
+class WorkflowRunNodesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    node_runs: list[NodeRunRecord] = Field(max_length=100)
 
 def _store(request: Request) -> SQLiteWorkflowDefinitionStore:
     store = getattr(request.app.state, "workflow_definition_store", None)
@@ -372,3 +419,135 @@ def deactivate_workflow(
         request, principal, definition_id, version,
         body.expected_lifecycle_version, "deactivate",
     )
+
+
+def _run_response(record: dict) -> WorkflowRunResponse:
+    payload = dict(record)
+    payload.pop("node_runs", None)
+    payload["snapshot"] = WorkflowRunSnapshot.model_validate_json(
+        json.dumps(payload["snapshot"], ensure_ascii=False, allow_nan=False)
+    )
+    payload["definition_snapshot"] = WorkflowDefinition.model_validate_json(
+        json.dumps(payload["definition_snapshot"], ensure_ascii=False, allow_nan=False)
+    )
+    payload["events"] = [
+        WorkflowRunEvent.model_validate_json(
+            json.dumps(event, ensure_ascii=False, allow_nan=False)
+        )
+        for event in payload["events"]
+    ]
+    return WorkflowRunResponse(**payload)
+
+
+def _raise_run_store_error(exc: Exception) -> None:
+    if isinstance(exc, WorkflowRunNotFound):
+        raise HTTPException(status_code=404, detail="Workflow run not found.") from None
+    if isinstance(exc, WorkflowRunConflict):
+        raise HTTPException(
+            status_code=409,
+            detail="Workflow run precondition or idempotency conflict.",
+        ) from None
+    if isinstance(exc, WorkflowRunCommittedButUnverified):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Workflow run write may have committed. Retrieve the run "
+                "before retrying the operation."
+            ),
+        ) from None
+    if isinstance(exc, WorkflowDefinitionStoreUnavailable):
+        raise HTTPException(
+            status_code=503,
+            detail="Workflow run storage is unavailable.",
+        ) from None
+    if isinstance(exc, ValueError):
+        raise HTTPException(status_code=422, detail="Workflow run request is invalid.") from None
+    raise exc
+
+
+@router.post(
+    "/api/workflow-runs",
+    response_model=WorkflowRunResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workflow_run(
+    body: WorkflowRunCreateRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias="Idempotency-Key",
+            min_length=16,
+            max_length=128,
+            pattern=_IDEMPOTENCY_PATTERN,
+        ),
+    ],
+) -> WorkflowRunResponse:
+    try:
+        return _run_response(
+            _store(request).create_run(
+                body.definition_id,
+                body.definition_version,
+                owner_id=principal.owner_sub,
+                idempotency_key=idempotency_key,
+            )
+        )
+    except (
+        WorkflowRunNotFound,
+        WorkflowRunConflict,
+        WorkflowRunCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
+
+
+@router.get(
+    "/api/workflow-runs/{workflow_run_id}",
+    response_model=WorkflowRunResponse,
+)
+def get_workflow_run(
+    workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowRunResponse:
+    try:
+        return _run_response(
+            _store(request).get_run_for_owner(workflow_run_id, principal.owner_sub)
+        )
+    except (
+        WorkflowRunNotFound,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
+
+
+@router.get(
+    "/api/workflow-runs/{workflow_run_id}/nodes",
+    response_model=WorkflowRunNodesResponse,
+)
+def list_workflow_run_nodes(
+    workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowRunNodesResponse:
+    try:
+        return WorkflowRunNodesResponse(
+            node_runs=[
+                NodeRunRecord.model_validate_json(
+                    json.dumps(node_run, ensure_ascii=False, allow_nan=False)
+                )
+                for node_run in _store(request).list_node_runs_for_owner(
+                    workflow_run_id,
+                    principal.owner_sub,
+                )
+            ]
+        )
+    except (
+        WorkflowRunNotFound,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
