@@ -229,7 +229,7 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
                     application.state.workflow_runtime_thread = workflow_thread
                     workflow_thread.start()
             except Exception:
-                logging.getLogger(__name__).exception(
+                logging.getLogger(__name__).error(
                     "Workflow runtime is unavailable; queued runs will remain durable and unexecuted."
                 )
         if settings.app_env != "test":
