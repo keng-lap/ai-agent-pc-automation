@@ -1,0 +1,360 @@
+from contextlib import contextmanager
+from datetime import UTC, datetime
+import sqlite3
+
+import pytest
+
+from agent_backend.workflow_contract import (
+    NodeDefinition,
+    NodeType,
+    WorkflowEdge,
+    WorkflowPort,
+)
+from agent_backend.workflow_definition_store import (
+    WorkflowDefinitionConflict,
+    WorkflowDefinitionNotFound,
+    WorkflowDefinitionStoreUnavailable,
+    SQLiteWorkflowDefinitionStore,
+)
+
+
+class _TestLease:
+    def __init__(self, path):
+        self.path = path
+
+    def verify(self):
+        if not self.path.is_file():
+            raise AssertionError("workflow database disappeared while leased")
+
+
+class _TestSecureStorage:
+    @contextmanager
+    def protect_database(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lease = _TestLease(path)
+        try:
+            yield lease
+        finally:
+            lease.verify()
+
+
+def _graph():
+    nodes = (
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
+    return nodes, edges
+
+
+def _store(path):
+    return SQLiteWorkflowDefinitionStore(path, secure_storage=_TestSecureStorage())
+
+
+def _create(store, *, owner="owner-1", key="create-key-0000001", name="Example"):
+    nodes, edges = _graph()
+    return store.create_draft(
+        owner_id=owner,
+        name=name,
+        nodes=nodes,
+        edges=edges,
+        idempotency_key=key,
+        now=datetime(2026, 12, 19, tzinfo=UTC),
+    )
+
+
+def test_store_creates_reopens_and_keeps_definition_versions_immutable(tmp_path):
+    path = tmp_path / "workflow-state" / "workflows.sqlite3"
+    store = _store(path)
+    first = _create(store)
+    definition_id = first["definition"]["definition_id"]
+
+    nodes, edges = _graph()
+    second = store.create_version(
+        definition_id,
+        owner_id="owner-1",
+        expected_version=1,
+        name="Example revised",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key="version-key-000001",
+    )
+
+    reopened = _store(path)
+    old = reopened.get_for_owner(definition_id, "owner-1", version=1)
+    latest = reopened.get_for_owner(definition_id, "owner-1")
+
+    assert first["definition"]["version"] == 1
+    assert old["definition"]["name"] == "Example"
+    assert old["lifecycle_status"] == "DRAFT"
+    assert second["definition"]["version"] == 2
+    assert latest["current_version"] == 2
+    assert latest["definition"]["name"] == "Example revised"
+
+
+def test_create_idempotency_returns_same_definition_and_rejects_changed_payload(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    first = _create(store)
+    replay = _create(store)
+    assert replay["definition"]["definition_id"] == first["definition"]["definition_id"]
+
+    with pytest.raises(WorkflowDefinitionConflict):
+        _create(store, name="Different payload")
+
+
+def test_version_idempotency_returns_same_version_before_stale_version_check(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    first = _create(store)
+    definition_id = first["definition"]["definition_id"]
+    nodes, edges = _graph()
+    created = store.create_version(
+        definition_id,
+        owner_id="owner-1",
+        expected_version=1,
+        name="Version two",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key="version-key-000001",
+    )
+    replay = store.create_version(
+        definition_id,
+        owner_id="owner-1",
+        expected_version=1,
+        name="Version two",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key="version-key-000001",
+    )
+    assert replay["definition"]["version"] == created["definition"]["version"] == 2
+
+    with pytest.raises(WorkflowDefinitionConflict):
+        store.create_version(
+            definition_id,
+            owner_id="owner-1",
+            expected_version=1,
+            name="Different name",
+            nodes=nodes,
+            edges=edges,
+            idempotency_key="version-key-000002",
+        )
+
+
+def test_owner_scope_hides_foreign_definitions_and_lists(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    created = _create(store)
+    definition_id = created["definition"]["definition_id"]
+
+    assert store.list_for_owner("owner-2") == []
+    with pytest.raises(WorkflowDefinitionNotFound):
+        store.get_for_owner(definition_id, "owner-2")
+
+
+def test_publish_activate_and_rollback_are_explicit_and_audited(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    first = _create(store)
+    definition_id = first["definition"]["definition_id"]
+
+    published_first = store.publish(
+        definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0
+    )
+    active_first = store.activate(
+        definition_id, 1, owner_id="owner-1", expected_lifecycle_version=1
+    )
+    assert published_first["lifecycle_status"] == "PUBLISHED"
+    assert active_first["lifecycle_status"] == "ACTIVE"
+
+    nodes, edges = _graph()
+    second = store.create_version(
+        definition_id,
+        owner_id="owner-1",
+        expected_version=1,
+        name="Second version",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key="version-key-000001",
+    )
+    published_second = store.publish(
+        definition_id, 2, owner_id="owner-1", expected_lifecycle_version=0
+    )
+    active_second = store.activate(
+        definition_id, 2, owner_id="owner-1", expected_lifecycle_version=1
+    )
+    assert published_second["lifecycle_status"] == "PUBLISHED"
+    assert active_second["lifecycle_status"] == "ACTIVE"
+    assert active_second["active_version"] == 2
+
+    old_after_switch = store.get_for_owner(definition_id, "owner-1", version=1)
+    assert old_after_switch["lifecycle_status"] == "PUBLISHED"
+    assert old_after_switch["lifecycle_version"] == 3
+
+    rolled_back = store.activate(
+        definition_id, 1, owner_id="owner-1", expected_lifecycle_version=3
+    )
+    newer = store.get_for_owner(definition_id, "owner-1", version=2)
+    assert rolled_back["lifecycle_status"] == "ACTIVE"
+    assert rolled_back["active_version"] == 1
+    assert newer["lifecycle_status"] == "PUBLISHED"
+    assert [event["event_type"] for event in rolled_back["events"]] == [
+        "CREATED",
+        "PUBLISHED",
+        "ACTIVATED",
+        "VERSION_CREATED",
+        "PUBLISHED",
+        "DEACTIVATED",
+        "ACTIVATED",
+        "DEACTIVATED",
+        "ACTIVATED",
+    ]
+
+
+def test_deactivate_requires_active_state_and_stale_lifecycle_version_conflicts(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    created = _create(store)
+    definition_id = created["definition"]["definition_id"]
+
+    with pytest.raises(WorkflowDefinitionConflict):
+        store.activate(
+            definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0
+        )
+    published = store.publish(
+        definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0
+    )
+    with pytest.raises(WorkflowDefinitionConflict):
+        store.publish(
+            definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0
+        )
+    active = store.activate(
+        definition_id, 1, owner_id="owner-1", expected_lifecycle_version=1
+    )
+    inactive = store.deactivate(
+        definition_id, 1, owner_id="owner-1", expected_lifecycle_version=2
+    )
+    assert published["lifecycle_status"] == "PUBLISHED"
+    assert active["lifecycle_status"] == "ACTIVE"
+    assert inactive["lifecycle_status"] == "PUBLISHED"
+    assert inactive["active_version"] is None
+
+
+def test_invalid_graph_is_rejected_before_persistence(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    nodes, edges = _graph()
+    invalid = (
+        NodeDefinition(
+            node_id="bad",
+            type_id="shell.execute",
+            label="Unsafe",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+    )
+    with pytest.raises(ValueError):
+        store.create_draft(
+            owner_id="owner-1",
+            name="Unsafe",
+            nodes=invalid,
+            edges=edges,
+            idempotency_key="invalid-key-000001",
+        )
+    assert store.list_for_owner("owner-1") == []
+
+
+def test_schema_migrates_to_current_version(tmp_path):
+    path = tmp_path / "workflows.sqlite3"
+    _store(path)
+    connection = sqlite3.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(workflow_versions)")
+        }
+        assert {"lifecycle_status", "lifecycle_version", "published_at", "activated_at"} <= columns
+    finally:
+        connection.close()
+
+
+def test_failed_v1_to_v2_migration_rolls_back_partial_schema_changes(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.executescript(
+            """
+            CREATE TABLE workflow_heads (
+                owner_id TEXT NOT NULL,
+                definition_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                current_version INTEGER NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                creation_digest TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(owner_id, definition_id)
+            );
+            CREATE TABLE workflow_versions (
+                owner_id TEXT NOT NULL,
+                definition_id TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                schema_version TEXT NOT NULL,
+                definition_json TEXT NOT NULL,
+                definition_digest TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                request_digest TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(owner_id, definition_id, version)
+            );
+            CREATE TABLE workflow_definition_events (sequence INTEGER);
+            PRAGMA user_version = 1;
+            """
+        )
+    finally:
+        connection.close()
+
+    with pytest.raises(WorkflowDefinitionStoreUnavailable):
+        _store(path)
+
+    connection = sqlite3.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(workflow_versions)")
+        }
+        assert "lifecycle_status" not in columns
+    finally:
+        connection.close()
+
+
+def test_future_schema_version_fails_closed(tmp_path):
+    path = tmp_path / "future.sqlite3"
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("PRAGMA user_version = 99")
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(WorkflowDefinitionStoreUnavailable):
+        _store(path)
+
+    connection = sqlite3.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 99
+    finally:
+        connection.close()
