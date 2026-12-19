@@ -8,6 +8,7 @@ from agent_backend.auth_api import require_session
 from agent_backend.config import load_settings
 from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
+from agent_backend.workflow_contract import NodeDefinition, WorkflowEdge
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
 
 HEADERS = {
@@ -202,16 +203,7 @@ def test_workflow_api_requires_explicit_publish_activate_and_rollback(tmp_path):
 
 def test_workflow_api_hides_foreign_owner_resources(tmp_path):
     client, store, _jobs = build_client(tmp_path)
-    foreign = store.create_draft(
-        owner_id="different-owner",
-        name="Foreign workflow",
-        nodes=tuple(),
-        edges=tuple(),
-        idempotency_key="foreign-key-000001",
-    ) if False else None
     nodes_payload = _graph_payload()
-    from agent_backend.workflow_contract import NodeDefinition, WorkflowEdge
-
     nodes = tuple(NodeDefinition.model_validate(item) for item in nodes_payload["nodes"])
     edges = tuple(WorkflowEdge.model_validate(item) for item in nodes_payload["edges"])
     foreign = store.create_draft(
