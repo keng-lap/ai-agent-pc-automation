@@ -1,6 +1,6 @@
 # AWF-C03 — Workflow Definition, Run and Node Run Contracts
 
-- **Status:** C12-A definitions and C12-B durable runs, guarded transitions, fixed pure-control registry and sequential runtime are implemented on the current #291 branch; exact-head verification and Product Owner review remain pending.
+- **Status:** C12-A and C12-B are merged. C12-B fixed pure-control registry, sequential runtime, timeout/cancellation and crash-to-UNKNOWN reconciliation were merged via PR #338 (main commit `9a88c522c4e6d154098116c207e7dc5fee60f713`).
 - **Issue:** #281
 - **ADR authority:** ADR-004 (accepted); ADR-007 (accepted for operational data classes and retention principles).
 - **Contract version:** `1.0`
@@ -112,4 +112,4 @@ The accompanying backend tests cover:
 - capability-node rejection and zero Job/Bundle calls;
 - cancellation, timeout, shutdown, failure and crash recovery to terminal UNKNOWN without automatic retry.
 
-This document records the C12-B contract and implementation boundary. The current #291 branch adds the queue/cancel routes and local worker; exact-head CI and Product Owner review are still required before merge.
+This document records the C12-B contract and implementation boundary. PR #338 merged the queue/cancel routes, fixed registry, sequential local worker, timeouts, cancellation boundaries and startup crash reconciliation. Its Core CI, Windows Process Containment, Windows Authenticator DPAPI, and CodeQL JavaScript/TypeScript, Python and Actions checks passed on exact HEAD `76a803223f5694008ef1529819f64bd350d1a955`; CodeQL Swift was queued but no Swift files changed. Local checks were not verified in that GitHub-only session.
