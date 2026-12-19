@@ -37,7 +37,7 @@ A `workflow.cancel_requested` event is a request marker, not a terminal state. T
 - `limit` is an integer from 1 through 25 (default 25).
 - Results are ordered by `updated_at DESC, workflow_run_id DESC` for deterministic ties.
 - The response is a safe summary only: run ID, definition ID/version/name, run state/version, created/updated timestamps and node count.
-- No owner ID, definition digest, node config, input/output, prompt, provider response, or raw log is returned.
+- No owner ID, definition digest, correlated Job ID, node config, input/output, prompt, provider response, or raw log is returned.
 - Unknown/foreign resources are not enumerated; the query is owner-filtered in the database.
 
 ### Detail
@@ -45,7 +45,7 @@ A `workflow.cancel_requested` event is a request marker, not a terminal state. T
 `GET /api/workflow-runs/{workflow_run_id}/monitor`
 
 - Same authentication and owner scope.
-- Returns the run summary, safe workflow metadata, node descriptors (`node_id`, registered `type_id`, bounded display `label`), Node Run records, and at most the latest 100 persisted lifecycle events in chronological order.
+- Returns the run summary, safe workflow metadata, node descriptors (`node_id`, registered `type_id`, bounded display `label`), Node Run IDs/states/versions (without correlated Job IDs), and at most the latest 100 persisted lifecycle events in chronological order.
 - Does not return node config, graph edge payloads, inputs, outputs, prompts, provider responses, secrets, arbitrary logs, local paths or machine inventory.
 - The detail DTO includes an explicit `events_truncated` indicator when older events exist outside the returned window.
 - Event messages originate only from the fixed C12-B store lifecycle messages. Event type must be in the monitor allowlist; unknown event types fail the response rather than being rendered as trusted activity.
