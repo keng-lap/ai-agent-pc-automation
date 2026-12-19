@@ -127,6 +127,22 @@ def _create(client, *, name="Example"):
 
 
 
+
+
+def _activate(client, definition_id):
+    published = client.post(
+        f"/api/workflows/{definition_id}/versions/1/publish",
+        json={"expected_lifecycle_version": 0},
+    )
+    assert published.status_code == 200
+    activated = client.post(
+        f"/api/workflows/{definition_id}/versions/1/activate",
+        json={"expected_lifecycle_version": 1},
+    )
+    assert activated.status_code == 200
+    return activated.json()
+
+
 def test_version_request_model_accepts_json_graph_arrays():
     body = WorkflowVersionRequest.model_validate(
         {"expected_version": 1, "name": "Version two", **_graph_payload()}
@@ -435,3 +451,122 @@ def test_workflow_api_rejects_stale_definition_and_lifecycle_versions(tmp_path):
         json={"expected_lifecycle_version": 0},
     )
     assert stale_publish.status_code == 409
+
+
+def test_workflow_run_api_requires_active_version_and_persists_snapshot(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    headers = {"Idempotency-Key": uuid.uuid4().hex}
+
+    draft_attempt = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers=headers,
+    )
+    assert draft_attempt.status_code == 409
+
+    _activate(client, definition_id)
+    created_run = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers=headers,
+    )
+    assert created_run.status_code == 201, created_run.text
+    payload = created_run.json()
+    run_id = payload["workflow_run"]["workflow_run_id"]
+
+    assert payload["workflow_run"]["state"] == "CREATED"
+    assert payload["snapshot"]["definition_digest"] == created["definition"]["definition_digest"]
+    assert len(payload["snapshot"]["edges"]) == 1
+    assert payload["events"][0]["event_type"] == "workflow.created"
+
+    replay = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers=headers,
+    )
+    assert replay.status_code == 201
+    assert replay.json()["workflow_run"]["workflow_run_id"] == run_id
+
+    detail = client.get(f"/api/workflow-runs/{run_id}")
+    assert detail.status_code == 200
+    assert detail.json()["snapshot"] == payload["snapshot"]
+
+    nodes = client.get(f"/api/workflow-runs/{run_id}/nodes")
+    assert nodes.status_code == 200
+    assert len(nodes.json()["node_runs"]) == 2
+    assert all(item["state"] == "PENDING" for item in nodes.json()["node_runs"])
+    assert len({item["node_run_id"] for item in nodes.json()["node_runs"]}) == 2
+    assert run_id not in {item["node_run_id"] for item in nodes.json()["node_runs"]}
+    assert jobs.calls == 0
+
+
+def test_workflow_run_api_hides_foreign_owner_and_requires_authentication(tmp_path):
+    client, store, _jobs = build_client(tmp_path)
+    foreign = store.create_draft(
+        owner_id="another-owner",
+        name="Foreign workflow",
+        nodes=tuple(
+            NodeDefinition(
+                node_id=node_id,
+                type_id=node_type,
+                label=label,
+                ports=(WorkflowPort(port_id=port_id, direction=direction),),
+            )
+            for node_id, node_type, label, port_id, direction in (
+                ("start", NodeType.START, "Start", "out", "output"),
+                ("finish", NodeType.END, "Finish", "in", "input"),
+            )
+        ),
+        edges=(
+            WorkflowEdge(
+                edge_id="edge-1",
+                source_node_id="start",
+                source_port_id="out",
+                target_node_id="finish",
+                target_port_id="in",
+            ),
+        ),
+        idempotency_key="foreign-run-definition-1",
+    )
+    foreign_id = foreign["definition"]["definition_id"]
+    client2, _store2, _jobs2 = build_client(tmp_path / "unauthenticated", authenticated=False)
+
+    assert client.post(
+        "/api/workflow-runs",
+        json={"definition_id": foreign_id, "definition_version": 1},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    ).status_code == 404
+    assert client2.post(
+        "/api/workflow-runs",
+        json={"definition_id": foreign_id, "definition_version": 1},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    ).status_code == 503
+    assert client2.get(f"/api/workflow-runs/{uuid.uuid4().hex}").status_code == 503
+
+
+def test_workflow_run_api_rejects_forged_fields_and_missing_idempotency(tmp_path):
+    client, _store, _jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+
+    missing_key = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+    )
+    assert missing_key.status_code == 422
+
+    forged = client.post(
+        "/api/workflow-runs",
+        json={
+            "definition_id": definition_id,
+            "definition_version": 1,
+            "owner_id": "another-owner",
+            "state": "RUNNING",
+        },
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert forged.status_code == 422
+
+
