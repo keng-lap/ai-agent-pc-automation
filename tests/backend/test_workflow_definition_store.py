@@ -88,7 +88,7 @@ def test_store_creates_reopens_and_keeps_definition_versions_immutable(tmp_path)
     definition_id = first["definition"]["definition_id"]
 
     nodes, edges = _graph()
-    second = store.create_version(
+    store.create_version(
         definition_id,
         owner_id="owner-1",
         expected_version=1,
