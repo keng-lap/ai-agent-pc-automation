@@ -282,6 +282,53 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(text).toContain('Workflow run created');
   });
 
+  it('does not overlap list requests when refresh is triggered repeatedly', async () => {
+    await loadRuns();
+    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('รีเฟรชรายการ')) as HTMLButtonElement;
+    refresh.click();
+    refresh.click();
+    fixture.detectChanges();
+
+    const request = http.expectOne('/api/workflow-runs?limit=25');
+    expect(request.request.method).toBe('GET');
+    request.flush(listPayload());
+    fixture.detectChanges();
+    http.expectNone('/api/workflow-runs?limit=25');
+  });
+
+  it('cancels the previous detail request when selection changes', async () => {
+    await loadRuns();
+    const runA = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
+    runA.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const requestA = http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`);
+
+    const runB = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes(RUN_B)) as HTMLButtonElement;
+    runB.click();
+    fixture.detectChanges();
+    expect(requestA.cancelled).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const requestB = http.expectOne(`/api/workflow-runs/${RUN_B}/monitor`);
+    const response = detailPayload();
+    response.workflow_run.workflow_run_id = RUN_B;
+    response.workflow_run.definition_id = 'f'.repeat(32);
+    response.workflow_run.state = 'FAILED';
+    response.definition.definition_id = 'f'.repeat(32);
+    response.definition.name = 'Failed workflow';
+    response.node_runs.forEach((nodeRun) => { nodeRun.workflow_run_id = RUN_B; });
+    response.events.forEach((event) => { event.workflow_run_id = RUN_B; });
+    requestB.flush(response);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Failed workflow');
+    expect(text).not.toContain('Example workflow');
+  });
+
   it('marks an empty successful list stale rather than unavailable after refresh failure', async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     http.expectOne('/api/workflow-runs?limit=25').flush({ runs: [] });
