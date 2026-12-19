@@ -20,15 +20,28 @@ from typing import Any
 from pydantic import ValidationError
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
-from .workflow_contract import NodeDefinition, WorkflowDefinition, WorkflowEdge
+from .workflow_contract import (
+    MAX_EVENTS_PER_RUN,
+    NodeDefinition,
+    NodeRunRecord,
+    NodeRunState,
+    WorkflowDefinition,
+    WorkflowEdge,
+    WorkflowRunEvent,
+    WorkflowRunSnapshot,
+    WorkflowRunState,
+    create_run_snapshot,
+)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_WORKFLOWS_PER_QUERY = 25
 MAX_WORKFLOWS_PER_OWNER = 100
 MAX_VERSIONS_PER_DEFINITION = 100
 MAX_EVENTS_PER_DEFINITION = 500
 MAX_EVENTS_PER_RESPONSE = 50
 MAX_DEFINITION_BYTES = 65_536
+MAX_WORKFLOW_RUNS_PER_OWNER = 100
+MAX_RUN_SNAPSHOT_BYTES = 131_072
 _LIFECYCLE_STATES = frozenset({"DRAFT", "PUBLISHED", "ACTIVE"})
 
 
@@ -42,6 +55,25 @@ class WorkflowDefinitionNotFound(LookupError):
 
 class WorkflowDefinitionConflict(RuntimeError):
     """An expected version, lifecycle transition or idempotency key conflicts."""
+
+
+class WorkflowRunNotFound(LookupError):
+    """The requested Workflow Run is unavailable to this owner."""
+
+
+class WorkflowRunConflict(RuntimeError):
+    """A Workflow Run precondition or idempotency key conflicts."""
+
+
+class WorkflowRunCommittedButUnverified(RuntimeError):
+    """A Workflow Run write committed but could not be verified afterward."""
+
+    def __init__(self, workflow_run_id: str) -> None:
+        self.workflow_run_id = workflow_run_id
+        super().__init__(
+            "Workflow Run write may have committed but could not be verified; "
+            "read the owner-scoped run before retrying."
+        )
 
 
 class WorkflowDefinitionCommittedButUnverified(RuntimeError):
@@ -314,6 +346,99 @@ class SQLiteWorkflowDefinitionStore:
                         target_version=2,
                     )
                     version = 2
+                if version == 2:
+                    self._run_migration(
+                        connection,
+                        (
+                            """
+                            CREATE TABLE workflow_runs (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL
+                                    CHECK(length(workflow_run_id) = 32),
+                                definition_id TEXT NOT NULL,
+                                definition_version INTEGER NOT NULL
+                                    CHECK(definition_version >= 1),
+                                definition_digest TEXT NOT NULL
+                                    CHECK(length(definition_digest) = 64),
+                                definition_json TEXT NOT NULL,
+                                snapshot_json TEXT NOT NULL,
+                                state TEXT NOT NULL CHECK(state IN (
+                                    'CREATED','QUEUED','RUNNING','SUCCEEDED',
+                                    'FAILED','CANCELLED','UNKNOWN'
+                                )),
+                                version INTEGER NOT NULL CHECK(version >= 0),
+                                idempotency_key TEXT NOT NULL,
+                                request_digest TEXT NOT NULL
+                                    CHECK(length(request_digest) = 64),
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, workflow_run_id),
+                                UNIQUE(owner_id, idempotency_key),
+                                FOREIGN KEY(owner_id, definition_id, definition_version)
+                                    REFERENCES workflow_versions(owner_id, definition_id, version)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_runs_owner_created
+                                ON workflow_runs(owner_id, created_at DESC)
+                            """,
+                            """
+                            CREATE TABLE workflow_node_runs (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL,
+                                node_run_id TEXT NOT NULL
+                                    CHECK(length(node_run_id) = 32),
+                                node_id TEXT NOT NULL
+                                    CHECK(length(node_id) BETWEEN 1 AND 64),
+                                state TEXT NOT NULL CHECK(state IN (
+                                    'PENDING','READY','RUNNING','SUCCEEDED',
+                                    'FAILED','SKIPPED','UNKNOWN'
+                                )),
+                                version INTEGER NOT NULL CHECK(version >= 0),
+                                correlated_job_id TEXT,
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, workflow_run_id, node_run_id),
+                                UNIQUE(owner_id, workflow_run_id, node_id),
+                                FOREIGN KEY(owner_id, workflow_run_id)
+                                    REFERENCES workflow_runs(owner_id, workflow_run_id)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_node_runs_owner_run
+                                ON workflow_node_runs(owner_id, workflow_run_id, node_id)
+                            """,
+                            """
+                            CREATE TABLE workflow_run_events (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL,
+                                sequence INTEGER NOT NULL CHECK(sequence >= 1),
+                                event_id TEXT NOT NULL UNIQUE,
+                                node_run_id TEXT,
+                                occurred_at TEXT NOT NULL,
+                                event_type TEXT NOT NULL
+                                    CHECK(length(event_type) BETWEEN 2 AND 64),
+                                message TEXT NOT NULL
+                                    CHECK(length(message) BETWEEN 1 AND 240),
+                                PRIMARY KEY(owner_id, workflow_run_id, sequence),
+                                FOREIGN KEY(owner_id, workflow_run_id)
+                                    REFERENCES workflow_runs(owner_id, workflow_run_id)
+                                    ON DELETE RESTRICT,
+                                FOREIGN KEY(owner_id, workflow_run_id, node_run_id)
+                                    REFERENCES workflow_node_runs(owner_id, workflow_run_id, node_run_id)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_run_events_owner_run
+                                ON workflow_run_events(owner_id, workflow_run_id, sequence)
+                            """,
+                        ),
+                        target_version=3,
+                    )
+                    version = 3
                 if version != SCHEMA_VERSION:
                     raise WorkflowDefinitionStoreUnavailable(
                         "Workflow database migration did not reach the supported schema."
