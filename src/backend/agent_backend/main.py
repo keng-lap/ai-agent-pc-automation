@@ -385,7 +385,7 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
     def stop_local_install_worker() -> None:
         application.state.workflow_runtime_stop.set()
         workflow_thread = application.state.workflow_runtime_thread
-        if workflow_thread is not None:
+        if workflow_thread is not None and workflow_thread.is_alive():
             workflow_thread.join()
         application.state.bundle_coordinator_stop.set()
         coordinator_thread = application.state.bundle_coordinator_thread
