@@ -112,7 +112,7 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
     application.state.job_store_path = settings.job_store_path
     application.state.job_store_lock = threading.Lock()
     application.state.workflow_definition_store = workflow_store
-    application.state.workflow_definition_store_path = settings.workflow_store_path
+    application.state.workflow_definition_store_path = getattr(settings, "workflow_store_path", None)
     application.state.workflow_definition_store_lock = threading.Lock()
     application.state.approval_reservation_store = None
     application.state.approval_reservation_store_lock = threading.Lock()
