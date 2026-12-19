@@ -113,7 +113,9 @@ def validate_replacement_source(source: str) -> None:
     if any(not isinstance(node, allowed) for node in ast.walk(module)):
         raise ValueError("UNSAFE_OR_UNSUPPORTED_SYNTAX")
     if (
-        ast.unparse(function.returns) != "int"
+        function.returns is None
+        or any(arg.annotation is None for arg in function.args.args)
+        or ast.unparse(function.returns) != "int"
         or any(ast.unparse(arg.annotation) != "int" for arg in function.args.args)
         or ast.get_docstring(function) != "Return the sum of two integers."
     ):
