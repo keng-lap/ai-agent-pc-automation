@@ -15,6 +15,8 @@ from agent_backend.workflow_definition_store import (
     WorkflowDefinitionConflict,
     WorkflowDefinitionNotFound,
     WorkflowDefinitionStoreUnavailable,
+    WorkflowRunConflict,
+    WorkflowRunNotFound,
 )
 
 
@@ -309,16 +311,148 @@ def test_owner_workflow_and_per_definition_version_quotas_are_bounded(
         )
 
 
+
+
+def test_run_requires_active_version_and_hides_foreign_owner(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    created = _create(store)
+    definition_id = created["definition"]["definition_id"]
+
+    with pytest.raises(WorkflowRunConflict, match="active"):
+        store.create_run(
+            definition_id,
+            1,
+            owner_id="owner-1",
+            idempotency_key="run-key-000000001",
+        )
+    with pytest.raises(WorkflowRunNotFound):
+        store.create_run(
+            definition_id,
+            1,
+            owner_id="owner-2",
+            idempotency_key="run-key-000000002",
+        )
+
+
+def test_run_snapshot_is_durable_idempotent_and_keeps_distinct_node_ids(tmp_path):
+    path = tmp_path / "workflow-state" / "workflows.sqlite3"
+    store = _store(path)
+    created = _create(store)
+    definition_id = created["definition"]["definition_id"]
+    store.publish(definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0)
+    store.activate(definition_id, 1, owner_id="owner-1", expected_lifecycle_version=1)
+
+    first = store.create_run(
+        definition_id,
+        1,
+        owner_id="owner-1",
+        idempotency_key="run-key-000000001",
+    )
+    replay = store.create_run(
+        definition_id,
+        1,
+        owner_id="owner-1",
+        idempotency_key="run-key-000000001",
+    )
+    run = first["workflow_run"]
+    snapshot = first["snapshot"]
+    node_runs = first["node_runs"]
+
+    assert replay["workflow_run"]["workflow_run_id"] == run["workflow_run_id"]
+    assert run["state"] == "CREATED"
+    assert snapshot["definition_digest"] == created["definition"]["definition_digest"]
+    assert len(snapshot["edges"]) == 1
+    assert len(node_runs) == len(created["definition"]["nodes"]) == 2
+    assert all(item["state"] == "PENDING" for item in node_runs)
+    assert len({item["node_run_id"] for item in node_runs}) == 2
+    assert run["workflow_run_id"] not in {item["node_run_id"] for item in node_runs}
+    assert first["events"][0]["event_type"] == "workflow.created"
+    assert first["events"][0]["sequence"] == 1
+
+    reopened = _store(path)
+    recovered = reopened.get_run_for_owner(run["workflow_run_id"], "owner-1")
+    assert recovered["snapshot"] == snapshot
+    assert recovered["definition_snapshot"] == first["definition_snapshot"]
+    assert recovered["node_runs"] == node_runs
+
+
+def test_run_idempotency_key_cannot_be_reused_for_another_definition(tmp_path):
+    store = _store(tmp_path / "workflows.sqlite3")
+    first = _create(store)
+    second = _create(
+        store,
+        key="create-key-0000002",
+        name="Another workflow",
+    )
+    for record in (first, second):
+        definition_id = record["definition"]["definition_id"]
+        store.publish(definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0)
+        store.activate(definition_id, 1, owner_id="owner-1", expected_lifecycle_version=1)
+    store.create_run(
+        first["definition"]["definition_id"],
+        1,
+        owner_id="owner-1",
+        idempotency_key="run-key-000000001",
+    )
+    with pytest.raises(WorkflowRunConflict, match="idempotency"):
+        store.create_run(
+            second["definition"]["definition_id"],
+            1,
+            owner_id="owner-1",
+            idempotency_key="run-key-000000001",
+        )
+
+
 def test_schema_migrates_to_current_version(tmp_path):
     path = tmp_path / "workflows.sqlite3"
     _store(path)
     connection = sqlite3.connect(path)
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(workflow_versions)")
         }
         assert {"lifecycle_status", "lifecycle_version", "published_at", "activated_at"} <= columns
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert {"workflow_runs", "workflow_node_runs", "workflow_run_events"} <= tables
+    finally:
+        connection.close()
+
+
+
+
+def test_failed_v2_to_v3_migration_rolls_back_all_run_tables(tmp_path):
+    path = tmp_path / "legacy-v2.sqlite3"
+    _store(path)
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("DROP TABLE workflow_run_events")
+        connection.execute("DROP TABLE workflow_node_runs")
+        connection.execute("DROP TABLE workflow_runs")
+        connection.execute("CREATE TABLE workflow_runs (conflicting_column TEXT)")
+        connection.execute("PRAGMA user_version = 2")
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(WorkflowDefinitionStoreUnavailable):
+        _store(path)
+
+    connection = sqlite3.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert "workflow_runs" in tables
+        assert "workflow_node_runs" not in tables
+        assert "workflow_run_events" not in tables
     finally:
         connection.close()
 
