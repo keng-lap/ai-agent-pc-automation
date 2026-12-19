@@ -51,14 +51,13 @@ def _validate_condition_config(config: dict[str, object]) -> None:
         "less_than_or_equal",
     }:
         raise NodeRegistryError("condition operator is not registered")
-    if operator not in {"equals", "not_equals"}:
-        if (
-            isinstance(left, bool)
-            or isinstance(right, bool)
-            or not isinstance(left, (int, float))
-            or not isinstance(right, (int, float))
-        ):
-            raise NodeRegistryError("ordered condition operands must both be numbers")
+    if operator not in {"equals", "not_equals"} and (
+        isinstance(left, bool)
+        or isinstance(right, bool)
+        or not isinstance(left, (int, float))
+        or not isinstance(right, (int, float))
+    ):
+        raise NodeRegistryError("ordered condition operands must both be numbers")
 
 
 def validate_registered_node(node: NodeDefinition) -> None:
