@@ -42,6 +42,7 @@ export class JobMonitorComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly monitorTab = signal<'jobs' | 'workflows'>('jobs');
+  protected readonly workflowMonitorOpened = signal(false);
   protected readonly tab = signal<'active' | 'history'>('active');
   protected readonly query = signal('');
   protected readonly selectedId = signal<string | null>(null);
@@ -387,6 +388,7 @@ export class JobMonitorComponent implements OnInit {
 
   protected setMonitorTab(tab: 'jobs' | 'workflows'): void {
     this.monitorTab.set(tab);
+    if (tab === 'workflows') this.workflowMonitorOpened.set(true);
   }
 
   protected setTab(tab: 'active' | 'history'): void {
