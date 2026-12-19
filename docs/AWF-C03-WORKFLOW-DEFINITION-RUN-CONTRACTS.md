@@ -106,6 +106,10 @@ The accompanying backend tests cover:
 - valid/invalid state transitions and optimistic version conflicts;
 - terminal UNKNOWN behavior;
 - monotonic event ordering, run correlation and bounded event messages;
-- rejection of unknown fields.
+- rejection of unknown fields;
+- fixed registry and sequential conditional execution;
+- explicit queue and current-ACTIVE-version revalidation;
+- capability-node rejection and zero Job/Bundle calls;
+- cancellation, timeout, shutdown, failure and crash recovery to terminal UNKNOWN without automatic retry.
 
 This document records the C12-B contract and implementation boundary. The current #291 branch adds the queue/cancel routes and local worker; exact-head CI and Product Owner review are still required before merge.
