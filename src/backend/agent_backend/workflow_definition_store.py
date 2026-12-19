@@ -995,7 +995,7 @@ class SQLiteWorkflowDefinitionStore:
         ):
             raise ValueError("workflow run ID is invalid")
         if not isinstance(next_state, WorkflowRunState):
-            raise ValueError("next_state must be a WorkflowRunState")
+            raise TypeError("next_state must be a WorkflowRunState")
         if type(expected_version) is not int or expected_version < 0:
             raise ValueError("expected_version must be a non-negative integer")
         timestamp = _utc_text(_utc_datetime(now or self._clock()))
@@ -1140,7 +1140,7 @@ class SQLiteWorkflowDefinitionStore:
             ):
                 raise ValueError(f"{label} is invalid")
         if not isinstance(next_state, NodeRunState):
-            raise ValueError("next_state must be a NodeRunState")
+            raise TypeError("next_state must be a NodeRunState")
         if type(expected_version) is not int or expected_version < 0:
             raise ValueError("expected_version must be a non-negative integer")
         timestamp = _utc_text(_utc_datetime(now or self._clock()))
