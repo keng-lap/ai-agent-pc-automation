@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 
 test('Workflow Run monitor displays backend state, node timeline and session-only smart groups', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.route(/\\/api\\/workflow-runs\\?limit=25$/, (route) => route.fulfill({
+  await page.route(/\/api\/workflow-runs\?limit=25$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
