@@ -1,0 +1,374 @@
+"""Owner-scoped Workflow Definition lifecycle API (AWF-C12-A).
+
+Lifecycle operations persist metadata only. They do not create Workflow Runs,
+dispatch nodes, or invoke Jobs, Bundles, processes, or installers.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .auth_api import require_session
+from .oidc import SessionPrincipal
+from .workflow_contract import NodeDefinition, NodeType, WorkflowDefinition, WorkflowEdge
+from .workflow_definition_store import (
+    SQLiteWorkflowDefinitionStore,
+    WorkflowDefinitionCommittedButUnverified,
+    WorkflowDefinitionConflict,
+    WorkflowDefinitionNotFound,
+    WorkflowDefinitionStoreUnavailable,
+)
+
+router = APIRouter()
+_DEFINITION_ID_PATTERN = r"^[0-9a-f]{32}$"
+_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{16,128}$"
+
+
+class WorkflowDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: str = Field(min_length=1, max_length=120)
+    nodes: tuple[NodeDefinition, ...] = Field(min_length=2, max_length=100)
+    edges: tuple[WorkflowEdge, ...] = Field(max_length=200)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_json_arrays(cls, value):
+        if not isinstance(value, dict):
+            return value
+        normalized = dict(value)
+        nodes = normalized.get("nodes")
+        if isinstance(nodes, list):
+            normalized_nodes = []
+            for node in nodes:
+                if not isinstance(node, dict):
+                    normalized_nodes.append(node)
+                    continue
+                node_data = dict(node)
+                if isinstance(node_data.get("type_id"), str):
+                    node_data["type_id"] = NodeType(node_data["type_id"])
+                if isinstance(node_data.get("ports"), list):
+                    node_data["ports"] = tuple(node_data["ports"])
+                normalized_nodes.append(node_data)
+            normalized["nodes"] = tuple(normalized_nodes)
+        edges = normalized.get("edges")
+        if isinstance(edges, list):
+            normalized["edges"] = tuple(edges)
+        return normalized
+
+
+class WorkflowVersionRequest(WorkflowDraftRequest):
+    expected_version: int = Field(ge=1)
+
+
+class WorkflowLifecycleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    expected_lifecycle_version: int = Field(ge=0)
+
+
+class WorkflowEventResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    sequence: int = Field(ge=1)
+    event_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    version: int = Field(ge=1)
+    event_type: Literal[
+        "CREATED", "VERSION_CREATED", "PUBLISHED", "ACTIVATED", "DEACTIVATED"
+    ]
+    occurred_at: str = Field(min_length=20, max_length=40)
+
+
+class WorkflowVersionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    definition: WorkflowDefinition
+    lifecycle_status: Literal["DRAFT", "PUBLISHED", "ACTIVE"]
+    lifecycle_version: int = Field(ge=0)
+    created_at: str = Field(min_length=20, max_length=40)
+    updated_at: str = Field(min_length=20, max_length=40)
+    published_at: str | None = Field(default=None, max_length=40)
+    activated_at: str | None = Field(default=None, max_length=40)
+    current_version: int = Field(ge=1)
+    active_version: int | None = Field(default=None, ge=1)
+    events: list[WorkflowEventResponse] = Field(max_length=50)
+
+
+class WorkflowListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    definition_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    name: str = Field(min_length=1, max_length=120)
+    current_version: int = Field(ge=1)
+    lifecycle_status: Literal["DRAFT", "PUBLISHED", "ACTIVE"]
+    active_version: int | None = Field(default=None, ge=1)
+    updated_at: str = Field(min_length=20, max_length=40)
+
+
+class WorkflowListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    workflows: list[WorkflowListItem] = Field(max_length=25)
+
+
+def _store(request: Request) -> SQLiteWorkflowDefinitionStore:
+    store = getattr(request.app.state, "workflow_definition_store", None)
+    if store is not None:
+        return store
+    path = getattr(request.app.state, "workflow_definition_store_path", None)
+    lock = getattr(request.app.state, "workflow_definition_store_lock", None)
+    if path is None or lock is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Workflow definition storage is unavailable.",
+        )
+    with lock:
+        store = getattr(request.app.state, "workflow_definition_store", None)
+        if store is None:
+            try:
+                store = SQLiteWorkflowDefinitionStore(path)
+            except WorkflowDefinitionStoreUnavailable:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Workflow definition storage is unavailable.",
+                ) from None
+            request.app.state.workflow_definition_store = store
+    return store
+
+
+def _version_response(record: dict) -> WorkflowVersionResponse:
+    payload = dict(record)
+    payload["definition"] = WorkflowDefinition.model_validate_json(
+        json.dumps(payload["definition"], ensure_ascii=False, allow_nan=False)
+    )
+    return WorkflowVersionResponse(**payload)
+
+
+def _raise_store_error(exc: Exception) -> None:
+    if isinstance(exc, WorkflowDefinitionNotFound):
+        raise HTTPException(status_code=404, detail="Workflow definition not found.") from None
+    if isinstance(exc, WorkflowDefinitionConflict):
+        raise HTTPException(
+            status_code=409,
+            detail="Workflow definition version or state conflict.",
+        ) from None
+    if isinstance(exc, WorkflowDefinitionCommittedButUnverified):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Workflow definition write may have committed. Retrieve the definition "
+                "before retrying the operation."
+            ),
+        ) from None
+    if isinstance(exc, WorkflowDefinitionStoreUnavailable):
+        raise HTTPException(
+            status_code=503,
+            detail="Workflow definition storage is unavailable.",
+        ) from None
+    if isinstance(exc, ValueError):
+        raise HTTPException(status_code=422, detail="Workflow definition is invalid.") from None
+    raise exc
+
+
+@router.post(
+    "/api/workflows",
+    response_model=WorkflowVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workflow(
+    body: WorkflowDraftRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias="Idempotency-Key",
+            min_length=16,
+            max_length=128,
+            pattern=_IDEMPOTENCY_PATTERN,
+        ),
+    ],
+) -> WorkflowVersionResponse:
+    try:
+        result = _store(request).create_draft(
+            owner_id=principal.owner_sub,
+            name=body.name,
+            nodes=body.nodes,
+            edges=body.edges,
+            idempotency_key=idempotency_key,
+        )
+        return _version_response(result)
+    except (
+        WorkflowDefinitionNotFound,
+        WorkflowDefinitionConflict,
+        WorkflowDefinitionCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_store_error(exc)
+
+
+@router.get("/api/workflows", response_model=WorkflowListResponse)
+def list_workflows(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    limit: int = Query(default=25, ge=1, le=25),
+) -> WorkflowListResponse:
+    try:
+        return WorkflowListResponse(
+            workflows=_store(request).list_for_owner(principal.owner_sub, limit=limit)
+        )
+    except WorkflowDefinitionStoreUnavailable as exc:
+        _raise_store_error(exc)
+    except ValueError as exc:
+        _raise_store_error(exc)
+
+
+@router.get(
+    "/api/workflows/{definition_id}",
+    response_model=WorkflowVersionResponse,
+)
+def get_workflow(
+    definition_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    version: int | None = Query(default=None, ge=1),
+) -> WorkflowVersionResponse:
+    try:
+        return _version_response(
+            _store(request).get_for_owner(
+                definition_id,
+                principal.owner_sub,
+                version=version,
+            )
+        )
+    except (
+        WorkflowDefinitionNotFound,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_store_error(exc)
+
+
+@router.post(
+    "/api/workflows/{definition_id}/versions",
+    response_model=WorkflowVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workflow_version(
+    definition_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    body: WorkflowVersionRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    idempotency_key: Annotated[
+        str,
+        Header(alias="Idempotency-Key", min_length=16, max_length=128, pattern=_IDEMPOTENCY_PATTERN),
+    ],
+) -> WorkflowVersionResponse:
+    try:
+        result = _store(request).create_version(
+            definition_id,
+            owner_id=principal.owner_sub,
+            expected_version=body.expected_version,
+            name=body.name,
+            nodes=body.nodes,
+            edges=body.edges,
+            idempotency_key=idempotency_key,
+        )
+        return _version_response(result)
+    except (
+        WorkflowDefinitionNotFound,
+        WorkflowDefinitionConflict,
+        WorkflowDefinitionCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_store_error(exc)
+
+
+def _lifecycle_response(
+    request: Request,
+    principal: SessionPrincipal,
+    definition_id: str,
+    version: int,
+    expected_lifecycle_version: int,
+    operation: Literal["publish", "activate", "deactivate"],
+) -> WorkflowVersionResponse:
+    try:
+        store = _store(request)
+        method = {
+            "publish": store.publish,
+            "activate": store.activate,
+            "deactivate": store.deactivate,
+        }[operation]
+        return _version_response(
+            method(
+                definition_id,
+                version,
+                owner_id=principal.owner_sub,
+                expected_lifecycle_version=expected_lifecycle_version,
+            )
+        )
+    except (
+        WorkflowDefinitionNotFound,
+        WorkflowDefinitionConflict,
+        WorkflowDefinitionCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_store_error(exc)
+
+
+@router.post(
+    "/api/workflows/{definition_id}/versions/{version}/publish",
+    response_model=WorkflowVersionResponse,
+)
+def publish_workflow(
+    definition_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    version: Annotated[int, Path(ge=1)],
+    body: WorkflowLifecycleRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowVersionResponse:
+    return _lifecycle_response(
+        request, principal, definition_id, version,
+        body.expected_lifecycle_version, "publish",
+    )
+
+
+@router.post(
+    "/api/workflows/{definition_id}/versions/{version}/activate",
+    response_model=WorkflowVersionResponse,
+)
+def activate_workflow(
+    definition_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    version: Annotated[int, Path(ge=1)],
+    body: WorkflowLifecycleRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowVersionResponse:
+    return _lifecycle_response(
+        request, principal, definition_id, version,
+        body.expected_lifecycle_version, "activate",
+    )
+
+
+@router.post(
+    "/api/workflows/{definition_id}/versions/{version}/deactivate",
+    response_model=WorkflowVersionResponse,
+)
+def deactivate_workflow(
+    definition_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    version: Annotated[int, Path(ge=1)],
+    body: WorkflowLifecycleRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowVersionResponse:
+    return _lifecycle_response(
+        request, principal, definition_id, version,
+        body.expected_lifecycle_version, "deactivate",
+    )

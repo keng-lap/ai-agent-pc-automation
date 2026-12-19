@@ -251,6 +251,8 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/plans/{plan_id}",
         "/api/jobs",
         "/api/jobs/{job_id}",
+        "/api/workflows",
+        "/api/workflows/{definition_id}",
         "/api/software/install/readiness",
         "/api/software/install/bundles/settings",
         "/api/software/install/bundles/{bundle_id}",
@@ -278,6 +280,12 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/diagnostics/browser-events"]) == {"post"}
     assert set(paths["/api/settings/gemini/test"]) == {"post"}
     assert set(paths["/api/plans"]) == {"post"}
+    assert set(paths["/api/workflows"]) == {"get", "post"}
+    assert set(paths["/api/workflows/{definition_id}"]) == {"get"}
+    assert set(paths["/api/workflows/{definition_id}/versions"]) == {"post"}
+    assert set(paths["/api/workflows/{definition_id}/versions/{version}/publish"]) == {"post"}
+    assert set(paths["/api/workflows/{definition_id}/versions/{version}/activate"]) == {"post"}
+    assert set(paths["/api/workflows/{definition_id}/versions/{version}/deactivate"]) == {"post"}
     assert set(paths["/api/software/uninstall/proposals"]) == {"post"}
     assert set(paths["/api/software/install/bundles/approval"]) == {"post"}
     assert set(paths["/api/software/install/bundles/settings"]) == {"get", "put"}

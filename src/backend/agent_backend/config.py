@@ -76,6 +76,7 @@ class Settings:
     app_session_ttl_seconds: int | None = None
     authenticator_secret_path: Path | None = None
     job_store_path: Path | None = None
+    workflow_store_path: Path | None = None
     bundle_install_enabled: bool = False
 
     @property
@@ -195,6 +196,16 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
             "authenticator_secret_path": secret_path,
         }
 
+    # Keep operational data classes in dedicated per-user state directories.
+    state_directory = default_state_directory()
+    job_store_default = (
+        state_directory.with_name(state_directory.name + "-Jobs") / "jobs.sqlite3"
+    )
+    workflow_store_default = (
+        state_directory.with_name(state_directory.name + "-Workflows") / "workflows.sqlite3"
+    )
+    workflow_store_override = os.environ.get("WORKFLOW_STORE_PATH", "").strip()
+
     # Live bundle execution is an explicit, persisted in-app setting. It is OFF
     # by default; changing it requires an owner/session-bound one-use TOTP step-up.
     bundle_install_enabled = False
@@ -207,7 +218,10 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
         log_level=os.environ.get("LOG_LEVEL", "info").strip().lower(),
         local_agent_token=token,
         job_store_path=Path(
-            os.environ.get("JOB_STORE_PATH", str(default_state_directory().with_name(default_state_directory().name + "-Jobs") / "jobs.sqlite3"))
+            os.environ.get("JOB_STORE_PATH", str(job_store_default))
+        ).expanduser(),
+        workflow_store_path=Path(
+            workflow_store_override or str(workflow_store_default)
         ).expanduser(),
         bundle_install_enabled=bundle_install_enabled,
         **auth_settings,

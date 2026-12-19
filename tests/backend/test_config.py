@@ -20,6 +20,7 @@ ENV_NAMES = [
     "GOOGLE_OIDC_REDIRECT_URI",
     "AUTHENTICATOR_SECRET_PATH",
     "JOB_STORE_PATH",
+    "WORKFLOW_STORE_PATH",
     "LOCALAPPDATA",
     "BUNDLE_INSTALL_ENABLED",
     "AI_AGENT_ENABLE_REAL_INSTALL",
@@ -44,6 +45,9 @@ def test_defaults_are_loopback_only():
     assert settings.frontend_port == 4200
     assert settings.app_env == "development"
     assert settings.job_store_path == REPO_ROOT / ".agent-state-Jobs" / "jobs.sqlite3"
+    assert settings.workflow_store_path == (
+        REPO_ROOT / ".agent-state-Workflows" / "workflows.sqlite3"
+    )
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.10", "::", "example.com", ""])
@@ -130,7 +134,14 @@ def test_windows_user_state_defaults_to_local_app_data(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     assert default_state_directory() == tmp_path / "Local" / "AI-Agent-PC-Automation"
     settings = load_settings(load_env_file=False)
-    assert settings.job_store_path == default_state_directory().with_name(default_state_directory().name + "-Jobs") / "jobs.sqlite3"
+    assert settings.job_store_path == (
+        default_state_directory().with_name(default_state_directory().name + "-Jobs")
+        / "jobs.sqlite3"
+    )
+    assert settings.workflow_store_path == (
+        default_state_directory().with_name(default_state_directory().name + "-Workflows")
+        / "workflows.sqlite3"
+    )
 
 
 def test_explicit_job_store_path_override_is_preserved(monkeypatch, tmp_path):
@@ -140,6 +151,27 @@ def test_explicit_job_store_path_override_is_preserved(monkeypatch, tmp_path):
     settings = load_settings(load_env_file=False)
 
     assert settings.job_store_path == custom_path
+
+
+def test_explicit_workflow_store_path_override_is_preserved(monkeypatch, tmp_path):
+    custom_path = tmp_path / "custom" / "workflows.sqlite3"
+    monkeypatch.setenv("WORKFLOW_STORE_PATH", str(custom_path))
+
+    settings = load_settings(load_env_file=False)
+
+    assert settings.workflow_store_path == custom_path
+
+
+
+def test_blank_workflow_store_path_uses_dedicated_default(monkeypatch):
+    monkeypatch.setenv("WORKFLOW_STORE_PATH", "")
+
+    settings = load_settings(load_env_file=False)
+
+    assert settings.workflow_store_path == (
+        REPO_ROOT / ".agent-state-Workflows" / "workflows.sqlite3"
+    )
+
 
 def test_two_windows_profiles_resolve_to_separate_state_roots(monkeypatch, tmp_path):
     monkeypatch.setenv(

@@ -1,0 +1,437 @@
+import uuid
+from contextlib import contextmanager
+from dataclasses import replace
+
+from fastapi.testclient import TestClient
+
+from agent_backend.auth_api import require_session
+from agent_backend.config import load_settings
+from agent_backend.main import create_app
+from agent_backend.oidc import SessionPrincipal
+from agent_backend.workflow_contract import NodeDefinition, NodeType, WorkflowEdge, WorkflowPort
+from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
+from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
+
+HEADERS = {
+    "origin": "http://127.0.0.1:4200",
+    "x-local-agent-token": "a" * 64,
+}
+OWNER = "google-owner-sub"
+
+
+class _TestLease:
+    def __init__(self, path):
+        self.path = path
+
+    def verify(self):
+        if not self.path.is_file():
+            raise AssertionError("workflow database disappeared while leased")
+
+
+class _TestSecureStorage:
+    @contextmanager
+    def protect_database(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lease = _TestLease(path)
+        try:
+            yield lease
+        finally:
+            lease.verify()
+
+
+class _JobStoreSpy:
+    def __init__(self):
+        self.calls = 0
+
+    def list_for_owner(self, *_args, **_kwargs):
+        self.calls += 1
+        return []
+
+
+def _graph_payload():
+    return {
+        "nodes": [
+            {
+                "node_id": "start",
+                "type_id": "core.start",
+                "label": "Start",
+                "ports": [{"port_id": "out", "direction": "output"}],
+            },
+            {
+                "node_id": "finish",
+                "type_id": "core.end",
+                "label": "Finish",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+        ],
+        "edges": [
+            {
+                "edge_id": "edge-1",
+                "source_node_id": "start",
+                "source_port_id": "out",
+                "target_node_id": "finish",
+                "target_port_id": "in",
+            }
+        ],
+    }
+
+
+def build_client(tmp_path, *, authenticated=True):
+    settings = replace(
+        load_settings(load_env_file=False),
+        app_env="test",
+        workflow_store_path=tmp_path / "workflow-state" / "workflows.sqlite3",
+    )
+    if not authenticated:
+        settings = replace(
+            settings,
+            google_oidc_client_id=None,
+            google_oidc_client_secret=None,
+            google_oidc_redirect_uri=None,
+            master_google_sub=None,
+            app_session_ttl_seconds=None,
+            authenticator_secret_path=None,
+        )
+    store = SQLiteWorkflowDefinitionStore(
+        settings.workflow_store_path,
+        secure_storage=_TestSecureStorage(),
+    )
+    job_store = _JobStoreSpy()
+    app = create_app(
+        settings,
+        auth_services=None,
+        job_store=job_store,
+        workflow_store=store,
+    )
+    if authenticated:
+        app.dependency_overrides[require_session] = lambda: SessionPrincipal(
+            owner_sub=OWNER,
+            session_id="session-1",
+        )
+    return TestClient(
+        app,
+        base_url="http://127.0.0.1:8000",
+        headers=HEADERS,
+    ), store, job_store
+
+
+def _create(client, *, name="Example"):
+    payload = {"name": name, **_graph_payload()}
+    response = client.post(
+        "/api/workflows",
+        json=payload,
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+
+def test_version_request_model_accepts_json_graph_arrays():
+    body = WorkflowVersionRequest.model_validate(
+        {"expected_version": 1, "name": "Version two", **_graph_payload()}
+    )
+
+    assert body.nodes[0].type_id is NodeType.START
+    assert body.edges[0].edge_id == "edge-1"
+
+
+
+
+def test_store_accepts_nodes_from_version_request_model(tmp_path):
+    _client, store, _jobs = build_client(tmp_path)
+    created = _create(_client)
+    definition_id = created["definition"]["definition_id"]
+    body = WorkflowVersionRequest.model_validate(
+        {"expected_version": 1, "name": "Version two", **_graph_payload()}
+    )
+
+    result = store.create_version(
+        definition_id,
+        owner_id=OWNER,
+        expected_version=body.expected_version,
+        name=body.name,
+        nodes=body.nodes,
+        edges=body.edges,
+        idempotency_key=uuid.uuid4().hex,
+    )
+
+    assert result["definition"]["version"] == 2
+
+
+def test_version_response_model_accepts_second_draft_version(tmp_path):
+    _client, store, _jobs = build_client(tmp_path)
+    created = _create(_client)
+    definition_id = created["definition"]["definition_id"]
+    nodes = (
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
+    record = store.create_version(
+        definition_id,
+        owner_id=OWNER,
+        expected_version=1,
+        name="Version two",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key=uuid.uuid4().hex,
+    )
+
+    response = _version_response(record)
+
+    assert response.definition.version == 2
+    assert response.events[-1].event_type == "VERSION_CREATED"
+
+
+def test_workflow_api_creates_lists_reopens_and_versions(tmp_path):
+    client, _store, _jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+
+    assert created["lifecycle_status"] == "DRAFT"
+    assert created["definition"]["owner_id"] == OWNER
+    assert created["definition"]["version"] == 1
+
+    listing = client.get("/api/workflows")
+    assert listing.status_code == 200
+    assert listing.json()["workflows"][0]["definition_id"] == definition_id
+
+    detail = client.get(f"/api/workflows/{definition_id}")
+    assert detail.status_code == 200
+    assert detail.json()["definition"]["name"] == "Example"
+
+    version_body = {
+        "expected_version": 1,
+        "name": "Example revised",
+        **_graph_payload(),
+    }
+    version = client.post(
+        f"/api/workflows/{definition_id}/versions",
+        json=version_body,
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert version.status_code == 201, version.text
+    assert version.json()["definition"]["version"] == 2
+    assert version.json()["lifecycle_status"] == "DRAFT"
+
+    old = client.get(f"/api/workflows/{definition_id}?version=1")
+    latest = client.get(f"/api/workflows/{definition_id}")
+    assert old.json()["definition"]["name"] == "Example"
+    assert latest.json()["definition"]["name"] == "Example revised"
+
+
+def test_workflow_api_requires_explicit_publish_activate_and_rollback(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+
+    published = client.post(
+        f"/api/workflows/{definition_id}/versions/1/publish",
+        json={"expected_lifecycle_version": 0},
+    )
+    assert published.status_code == 200
+    assert published.json()["lifecycle_status"] == "PUBLISHED"
+
+    active = client.post(
+        f"/api/workflows/{definition_id}/versions/1/activate",
+        json={"expected_lifecycle_version": 1},
+    )
+    assert active.status_code == 200
+    assert active.json()["lifecycle_status"] == "ACTIVE"
+
+    second = client.post(
+        f"/api/workflows/{definition_id}/versions",
+        json={"expected_version": 1, "name": "Version two", **_graph_payload()},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert second.status_code == 201, second.text
+    assert client.post(
+        f"/api/workflows/{definition_id}/versions/2/publish",
+        json={"expected_lifecycle_version": 0},
+    ).status_code == 200
+    second_active = client.post(
+        f"/api/workflows/{definition_id}/versions/2/activate",
+        json={"expected_lifecycle_version": 1},
+    )
+    assert second_active.status_code == 200
+    assert second_active.json()["active_version"] == 2
+
+    old = client.get(f"/api/workflows/{definition_id}?version=1").json()
+    rollback = client.post(
+        f"/api/workflows/{definition_id}/versions/1/activate",
+        json={"expected_lifecycle_version": old["lifecycle_version"]},
+    )
+    assert rollback.status_code == 200
+    assert rollback.json()["active_version"] == 1
+    assert rollback.json()["lifecycle_status"] == "ACTIVE"
+
+    deactivated = client.post(
+        f"/api/workflows/{definition_id}/versions/1/deactivate",
+        json={"expected_lifecycle_version": rollback.json()["lifecycle_version"]},
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["lifecycle_status"] == "PUBLISHED"
+    assert deactivated.json()["active_version"] is None
+
+    # Workflow lifecycle is metadata-only and must not call the Job Store.
+    assert jobs.calls == 0
+
+
+def test_workflow_api_hides_foreign_owner_resources(tmp_path):
+    client, store, _jobs = build_client(tmp_path)
+    nodes = (
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
+    foreign = store.create_draft(
+        owner_id="different-owner",
+        name="Foreign workflow",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key="foreign-key-000001",
+    )
+    definition_id = foreign["definition"]["definition_id"]
+
+    assert client.get(f"/api/workflows/{definition_id}").status_code == 404
+    assert client.post(
+        f"/api/workflows/{definition_id}/versions/1/publish",
+        json={"expected_lifecycle_version": 0},
+    ).status_code == 404
+    assert client.get("/api/workflows").json()["workflows"] == []
+
+
+def test_workflow_api_fails_closed_without_authentication(tmp_path):
+    client, _store, _jobs = build_client(tmp_path, authenticated=False)
+
+    response = client.get("/api/workflows")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Authentication is not configured."}
+
+
+def test_workflow_api_rejects_missing_idempotency_and_invalid_graph(tmp_path):
+    client, _store, _jobs = build_client(tmp_path)
+    payload = {"name": "Example", **_graph_payload()}
+
+    missing_key = client.post("/api/workflows", json=payload)
+    assert missing_key.status_code == 422
+
+    forged_owner = client.post(
+        "/api/workflows",
+        json={**payload, "owner_id": "different-owner"},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert forged_owner.status_code == 422
+
+    invalid = {
+        "name": "Unsafe",
+        "nodes": [
+            {
+                "node_id": "bad",
+                "type_id": "shell.execute",
+                "label": "Unsafe",
+                "ports": [{"port_id": "out", "direction": "output"}],
+            }
+        ],
+        "edges": [],
+    }
+    response = client.post(
+        "/api/workflows",
+        json=invalid,
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert response.status_code == 422
+
+    malformed_ports = {
+        "name": "Malformed",
+        "nodes": [
+            {
+                "node_id": "start",
+                "type_id": "core.start",
+                "label": "Start",
+                "ports": None,
+            },
+            {
+                "node_id": "finish",
+                "type_id": "core.end",
+                "label": "Finish",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+        ],
+        "edges": [],
+    }
+    malformed = client.post(
+        "/api/workflows",
+        json=malformed_ports,
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert malformed.status_code == 422
+
+
+def test_workflow_api_rejects_stale_definition_and_lifecycle_versions(tmp_path):
+    client, _store, _jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+
+    current = client.post(
+        f"/api/workflows/{definition_id}/versions",
+        json={"expected_version": 1, "name": "Version two", **_graph_payload()},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert current.status_code == 201, current.text
+
+    stale = client.post(
+        f"/api/workflows/{definition_id}/versions",
+        json={"expected_version": 1, "name": "Stale", **_graph_payload()},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert stale.status_code == 409
+
+    published = client.post(
+        f"/api/workflows/{definition_id}/versions/1/publish",
+        json={"expected_lifecycle_version": 0},
+    )
+    assert published.status_code == 200
+    stale_publish = client.post(
+        f"/api/workflows/{definition_id}/versions/1/publish",
+        json={"expected_lifecycle_version": 0},
+    )
+    assert stale_publish.status_code == 409
