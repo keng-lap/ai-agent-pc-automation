@@ -51,7 +51,8 @@ class WorkflowDraftRequest(BaseModel):
                 node_data = dict(node)
                 if isinstance(node_data.get("type_id"), str):
                     node_data["type_id"] = NodeType(node_data["type_id"])
-                node_data["ports"] = tuple(node_data.get("ports", ()))
+                if isinstance(node_data.get("ports"), list):
+                    node_data["ports"] = tuple(node_data["ports"])
                 normalized_nodes.append(node_data)
             normalized["nodes"] = tuple(normalized_nodes)
         edges = normalized.get("edges")
