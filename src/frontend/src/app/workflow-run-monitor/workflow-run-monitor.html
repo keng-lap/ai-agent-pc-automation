@@ -6,7 +6,7 @@
     </div>
     <div class="wrm-toolbar">
       <span class="wrm-state" [class.connected]="listStatus() === 'connected'">
-        @if (listStatus() === 'connected') {
+        @if (listHasSnapshot()) {
           {{ isThai() ? 'เชื่อมต่อแล้ว' : 'Connected' }}
         } @else if (listStatus() === 'loading') {
           {{ isThai() ? 'กำลังโหลด' : 'Loading' }}
