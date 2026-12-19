@@ -1,0 +1,243 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WorkflowRunMonitorComponent } from './workflow-run-monitor';
+
+const RUN_A = 'a'.repeat(32);
+const RUN_B = 'b'.repeat(32);
+const DEFINITION_A = 'c'.repeat(32);
+const NODE_RUN_START = 'd'.repeat(32);
+const NODE_RUN_END = 'e'.repeat(32);
+
+function listPayload() {
+  return {
+    runs: [
+      {
+        workflow_run_id: RUN_A,
+        definition_id: DEFINITION_A,
+        definition_version: 1,
+        definition_name: 'Example workflow',
+        state: 'CREATED',
+        version: 0,
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:00:00Z',
+        node_count: 2,
+      },
+      {
+        workflow_run_id: RUN_B,
+        definition_id: 'f'.repeat(32),
+        definition_version: 2,
+        definition_name: 'Failed workflow',
+        state: 'FAILED',
+        version: 4,
+        created_at: '2026-12-20T09:00:00Z',
+        updated_at: '2026-12-20T09:05:00Z',
+        node_count: 2,
+      },
+    ],
+  };
+}
+
+function detailPayload() {
+  return {
+    workflow_run: {
+      workflow_run_id: RUN_A,
+      definition_id: DEFINITION_A,
+      definition_version: 1,
+      state: 'RUNNING',
+      version: 2,
+      created_at: '2026-12-20T10:00:00Z',
+      updated_at: '2026-12-20T10:01:00Z',
+    },
+    definition: {
+      definition_id: DEFINITION_A,
+      version: 1,
+      name: 'Example workflow',
+      nodes: [
+        { node_id: 'start', type_id: 'core.start', label: 'Start node' },
+        { node_id: 'finish', type_id: 'core.end', label: 'Finish node' },
+      ],
+    },
+    node_runs: [
+      {
+        node_run_id: NODE_RUN_START,
+        workflow_run_id: RUN_A,
+        node_id: 'start',
+        state: 'SUCCEEDED',
+        version: 2,
+        correlated_job_id: null,
+      },
+      {
+        node_run_id: NODE_RUN_END,
+        workflow_run_id: RUN_A,
+        node_id: 'finish',
+        state: 'READY',
+        version: 1,
+        correlated_job_id: null,
+      },
+    ],
+    events: [
+      {
+        sequence: 1,
+        event_id: '1'.repeat(32),
+        workflow_run_id: RUN_A,
+        node_run_id: null,
+        occurred_at: '2026-12-20T10:00:00Z',
+        event_type: 'workflow.created',
+        message: 'Workflow run created',
+      },
+      {
+        sequence: 2,
+        event_id: '2'.repeat(32),
+        workflow_run_id: RUN_A,
+        node_run_id: NODE_RUN_START,
+        occurred_at: '2026-12-20T10:01:00Z',
+        event_type: 'node.succeeded',
+        message: 'Workflow node succeeded',
+      },
+    ],
+    events_truncated: false,
+  };
+}
+
+describe('WorkflowRunMonitorComponent', () => {
+  let fixture: ComponentFixture<WorkflowRunMonitorComponent>;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [WorkflowRunMonitorComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(WorkflowRunMonitorComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    http.verify();
+  });
+
+  async function loadRuns(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const request = http.expectOne('/api/workflow-runs?limit=25');
+    expect(request.request.method).toBe('GET');
+    request.flush(listPayload());
+    fixture.detectChanges();
+  }
+
+  it('shows backend Workflow Run states without inventing a run-level WAITING state', async () => {
+    await loadRuns();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Example workflow');
+    expect(text).toContain('สร้างแล้ว · ยังไม่เข้าคิว');
+    expect(text).toContain('ล้มเหลว');
+    expect(text).not.toContain('WAITING');
+    expect(http.match((request) => request.method !== 'GET')).toHaveLength(0);
+  });
+
+  it('loads safe node states and chronological lifecycle events for a selected run', async () => {
+    await loadRuns();
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
+      .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
+    select.click();
+    fixture.detectChanges();
+
+    const request = http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`);
+    expect(request.request.method).toBe('GET');
+    request.flush(detailPayload());
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Example workflow');
+    expect(text).toContain('Start node');
+    expect(text).toContain('Finish node');
+    expect(text).toContain('สำเร็จ');
+    expect(text).toContain('พร้อมทำงาน');
+    expect(text).toContain('Workflow run created');
+    expect(text).toContain('Workflow node succeeded');
+    expect(text).toContain('ยังไม่บันทึก Node Inputs/Outputs หรือ Raw Logs');
+    expect(text).not.toContain('private_note');
+    expect(fixture.nativeElement.querySelectorAll('.wrm-events li')).toHaveLength(2);
+  });
+
+  it('creates manual and state-rule groups only in the current component session', async () => {
+    await loadRuns();
+    const checks = fixture.nativeElement.querySelectorAll('input.wrm-run-check') as NodeListOf<HTMLInputElement>;
+    checks[0].checked = true;
+    checks[0].dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const name = fixture.nativeElement.querySelector('input[placeholder="เช่น งานที่ต้องตรวจสอบ"]') as HTMLInputElement;
+    name.value = 'กลุ่มของฉัน';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const create = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.includes('สร้างกลุ่ม')) as HTMLButtonElement;
+    expect(create.disabled).toBe(false);
+    create.click();
+    fixture.detectChanges();
+
+    let groupSelect = fixture.nativeElement.querySelectorAll('select')[2] as HTMLSelectElement;
+    expect(groupSelect.textContent).toContain('กลุ่มของฉัน');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('กลุ่มเหล่านี้อยู่ในหน้านี้เท่านั้น');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Failed workflow');
+
+    const kindSelect = fixture.nativeElement.querySelectorAll('select')[0] as HTMLSelectElement;
+    kindSelect.value = 'state';
+    kindSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const stateSelect = fixture.nativeElement.querySelectorAll('select')[1] as HTMLSelectElement;
+    stateSelect.value = 'FAILED';
+    stateSelect.dispatchEvent(new Event('change'));
+    const ruleName = fixture.nativeElement.querySelector('input[placeholder="เช่น งานที่ต้องตรวจสอบ"]') as HTMLInputElement;
+    ruleName.value = 'Failed only';
+    ruleName.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const createRule = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.includes('สร้างกลุ่ม')) as HTMLButtonElement;
+    createRule.click();
+    fixture.detectChanges();
+
+    groupSelect = fixture.nativeElement.querySelectorAll('select')[2] as HTMLSelectElement;
+    expect(groupSelect.textContent).toContain('Failed only');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Example workflow');
+    expect(localStorage.getItem('workflow-monitor-groups')).toBeNull();
+  });
+
+  it('keeps the last successful list visible with a stale marker after a refresh failure', async () => {
+    await loadRuns();
+    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.includes('รีเฟรชรายการ')) as HTMLButtonElement;
+    refresh.click();
+    fixture.detectChanges();
+
+    const request = http.expectOne('/api/workflow-runs?limit=25');
+    request.flush({}, { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('ข้อมูลอาจล้าสมัย');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('รีเฟรชไม่สำเร็จ');
+  });
+
+  it('shows unavailable instead of fabricated details when a selected run cannot be read', async () => {
+    await loadRuns();
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
+      .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
+    select.click();
+    fixture.detectChanges();
+
+    const request = http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`);
+    request.flush({}, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('อ่านรายละเอียด Run ไม่สำเร็จ');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Workflow run created');
+  });
+});
