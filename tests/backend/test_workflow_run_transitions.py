@@ -294,7 +294,7 @@ def test_workflow_terminal_states_require_consistent_node_outcomes(tmp_path):
             owner_id="owner-1",
             expected_version=2,
         )
-    with pytest.raises(WorkflowRunConflict, match="succeed or be skipped"):
+    with pytest.raises(WorkflowRunConflict, match="settled nodes"):
         store.transition_run_state(
             run_id,
             WorkflowRunState.CANCELLED,
