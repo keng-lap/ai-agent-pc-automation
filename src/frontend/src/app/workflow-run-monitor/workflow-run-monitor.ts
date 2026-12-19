@@ -31,13 +31,6 @@ const RUN_STATES: WorkflowRunState[] = [
   'UNKNOWN',
 ];
 const ACTIVE_RUN_STATES = new Set<WorkflowRunState>(['CREATED', 'QUEUED', 'RUNNING']);
-const TERMINAL_NODE_STATES = new Set<WorkflowNodeRunState>([
-  'SUCCEEDED',
-  'FAILED',
-  'SKIPPED',
-  'UNKNOWN',
-]);
-
 @Component({
   selector: 'app-workflow-run-monitor',
   standalone: true,
@@ -322,6 +315,14 @@ export class WorkflowRunMonitorComponent implements OnInit {
       'node.unknown': ['ไม่สามารถยืนยันผล Node', 'Node outcome unknown'],
     };
     return labels[eventType]?.[this.isThai() ? 0 : 1] ?? eventType;
+  }
+
+  protected nodeLabel(nodeId: string): string {
+    return this.detail()?.definition.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
+  }
+
+  protected nodeType(nodeId: string): string {
+    return this.detail()?.definition.nodes.find((node) => node.node_id === nodeId)?.type_id ?? '';
   }
 
   protected stateClass(state: string): string {
