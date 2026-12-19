@@ -76,6 +76,7 @@ class Settings:
     app_session_ttl_seconds: int | None = None
     authenticator_secret_path: Path | None = None
     job_store_path: Path | None = None
+    workflow_store_path: Path | None = None
     bundle_install_enabled: bool = False
 
     @property
@@ -208,6 +209,12 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
         local_agent_token=token,
         job_store_path=Path(
             os.environ.get("JOB_STORE_PATH", str(default_state_directory().with_name(default_state_directory().name + "-Jobs") / "jobs.sqlite3"))
+        ).expanduser(),
+        workflow_store_path=Path(
+            os.environ.get(
+                "WORKFLOW_STORE_PATH",
+                str(default_state_directory().with_name(default_state_directory().name + "-Workflows") / "workflows.sqlite3"),
+            )
         ).expanduser(),
         bundle_install_enabled=bundle_install_enabled,
         **auth_settings,
