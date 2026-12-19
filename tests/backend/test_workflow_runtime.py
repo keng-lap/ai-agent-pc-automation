@@ -14,6 +14,7 @@ from agent_backend.workflow_contract import (
 )
 from agent_backend.workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
+    WorkflowDefinitionStoreUnavailable,
     WorkflowRunConflict,
 )
 from agent_backend.workflow_executor import WorkflowRuntimeWorker
@@ -333,3 +334,60 @@ def test_timeout_marks_run_unknown_instead_of_retrying(tmp_path):
     assert timed_out["workflow_run"]["state"] == "UNKNOWN"
     assert all(item["state"] == "UNKNOWN" for item in timed_out["node_runs"])
     assert store.list_queued_runs() == []
+
+
+
+def test_shutdown_between_nodes_marks_unfinished_run_unknown(tmp_path, monkeypatch):
+    import agent_backend.workflow_executor as executor_module
+
+    store = _store(tmp_path / "workflow.sqlite3")
+    run = _active_run(store)
+    run_id = run["workflow_run"]["workflow_run_id"]
+    _queue(store, run)
+    stop_event = Event()
+
+    def stop_after_first_node(node):
+        stop_event.set()
+        return NodeExecutionResult(output_port_id="out")
+
+    monkeypatch.setattr(executor_module, "execute_registered_node", stop_after_first_node)
+    worker = WorkflowRuntimeWorker(store, stop_event=stop_event)
+    assert worker.run_once() is True
+
+    stopped = store.get_run_for_owner(run_id, "owner-1")
+    assert stopped["workflow_run"]["state"] == "UNKNOWN"
+    states = {item["node_id"]: item["state"] for item in stopped["node_runs"]}
+    assert states == {"start": "SUCCEEDED", "finish": "UNKNOWN"}
+
+
+def test_worker_waits_and_recovers_after_transient_poll_storage_error():
+    class _RecoveringStore:
+        def __init__(self):
+            self.calls = 0
+
+        def list_queued_runs(self, *, limit):
+            self.calls += 1
+            if self.calls == 1:
+                raise WorkflowDefinitionStoreUnavailable("synthetic storage outage")
+            return []
+
+    class _StopAfterTwoWaits:
+        def __init__(self):
+            self.waits = 0
+
+        def is_set(self):
+            return self.waits >= 2
+
+        def wait(self, _interval):
+            self.waits += 1
+            return self.waits >= 2
+
+    store = _RecoveringStore()
+    stop_event = _StopAfterTwoWaits()
+    worker = WorkflowRuntimeWorker(
+        store, stop_event=stop_event, poll_interval=0.001
+    )
+
+    worker.run_forever()
+    assert store.calls == 2
+    assert stop_event.waits == 2
