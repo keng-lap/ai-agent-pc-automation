@@ -876,8 +876,29 @@ def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_event
 
 def test_workflow_run_monitor_hides_foreign_run_as_not_found(tmp_path):
     client, store, _jobs = build_client(tmp_path)
-    nodes = tuple(NodeDefinition.model_validate(item) for item in _graph_payload()["nodes"])
-    edges = tuple(WorkflowEdge.model_validate(item) for item in _graph_payload()["edges"])
+    nodes = (
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
     foreign = store.create_draft(
         owner_id="another-owner",
         name="Foreign monitor run",
@@ -947,3 +968,10 @@ def test_workflow_run_monitor_rejects_unknown_event_types_and_truncates_history(
     rejected_message = client.get(f"/api/workflow-runs/{run_id}/monitor")
     assert rejected_message.status_code == 503
     assert "sensitive prompt" not in rejected_message.text
+
+
+def test_workflow_run_monitor_requires_authentication(tmp_path):
+    client, _store, _jobs = build_client(tmp_path, authenticated=False)
+
+    assert client.get("/api/workflow-runs").status_code == 503
+    assert client.get(f"/api/workflow-runs/{uuid.uuid4().hex}/monitor").status_code == 503
