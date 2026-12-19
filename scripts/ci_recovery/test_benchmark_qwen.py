@@ -1,6 +1,7 @@
 import unittest
 
 from benchmark_qwen import (
+    classify_git_apply_stderr,
     classify_patch_rejection,
     extract_single_file_patch,
     safe_finish_reason,
@@ -92,10 +93,28 @@ class SafeDiagnosticTests(unittest.TestCase):
             "UNSUPPORTED_PATCH_OPERATION",
         )
 
+    def test_classifies_git_apply_stderr_to_allowlisted_codes(self) -> None:
+        cases = {
+            "error: corrupt patch at line 4": "GIT_APPLY_CORRUPT_PATCH",
+            "error: patch failed: calculator.py:1\\nerror: calculator.py: patch does not apply": (
+                "GIT_APPLY_CONTEXT_MISMATCH"
+            ),
+            "error: No valid patches in input (allow with --allow-empty)": (
+                "GIT_APPLY_NO_VALID_PATCH"
+            ),
+            "error: unrecognized input": "GIT_APPLY_INVALID_INPUT",
+            "untrusted model-controlled detail": "GIT_APPLY_REJECTED",
+        }
+        for stderr, expected in cases.items():
+            with self.subTest(expected=expected):
+                self.assertEqual(classify_git_apply_stderr(stderr), expected)
+
     def test_classifies_apply_failure_without_exposing_stderr(self) -> None:
         self.assertEqual(
-            classify_patch_rejection(None, 1, "stop"),
-            "GIT_APPLY_CHECK_FAILED",
+            classify_patch_rejection(
+                None, 1, "stop", "error: patch does not apply: private text"
+            ),
+            "GIT_APPLY_CONTEXT_MISMATCH",
         )
 
     def test_classifies_truncated_generation(self) -> None:
