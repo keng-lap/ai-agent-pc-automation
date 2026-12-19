@@ -68,7 +68,7 @@ The monitor must not call queue/cancel/publish/activate APIs, Jobs/Bundles handl
 
 - Every list/detail response MUST be scoped to the authenticated owner derived from the session.
 - Missing and foreign Workflow Run IDs MUST return indistinguishable 404 responses.
-- Monitor DTOs MUST NOT contain node config, inputs/outputs, prompts, provider responses, secrets, raw logs, owner identifiers or definition digests.
+- Monitor DTOs MUST NOT contain correlated Job IDs, node config, inputs/outputs, prompts, provider responses, secrets, raw logs, owner identifiers or definition digests.
 - Event types MUST be allowlisted and event count bounded; returned events MUST be chronological and sequence-consistent.
 - Frontend MUST render untrusted strings as text and MUST NOT use unsafe HTML.
 - Polling and detail selection MUST NOT allow overlapping or stale responses to overwrite the current view.
