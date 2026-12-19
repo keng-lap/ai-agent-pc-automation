@@ -1007,6 +1007,22 @@ class SQLiteWorkflowDefinitionStore:
                     record = self._get_run_record(
                         connection, owner_id=owner_id, workflow_run_id=workflow_run_id
                     )
+                    if next_state == WorkflowRunState.QUEUED:
+                        active_version = connection.execute(
+                            """
+                            SELECT lifecycle_status FROM workflow_versions
+                            WHERE owner_id=? AND definition_id=? AND version=?
+                            """,
+                            (
+                                owner_id,
+                                record["workflow_run"]["definition_id"],
+                                record["workflow_run"]["definition_version"],
+                            ),
+                        ).fetchone()
+                        if active_version is None or active_version["lifecycle_status"] != "ACTIVE":
+                            raise WorkflowRunConflict(
+                                "only a currently active workflow version can be queued"
+                            )
                     snapshot = WorkflowRunSnapshot.model_validate_json(
                         _canonical_json(record["snapshot"])
                     )
