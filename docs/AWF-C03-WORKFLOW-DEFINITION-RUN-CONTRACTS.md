@@ -76,6 +76,8 @@ C12-B's first durable run slice now implements:
 - `GET /api/workflow-runs/{workflow_run_id}/nodes` — read owner-scoped Node Run records.
 - `POST /api/workflow-runs/{workflow_run_id}/queue` — explicitly queue a CREATED run after full fixed-registry validation and an atomic current-ACTIVE-version check.
 - `POST /api/workflow-runs/{workflow_run_id}/cancel` — cancel a CREATED/QUEUED run or persist a cancellation request for a RUNNING run.
+- `POST /api/workflow-runs/{workflow_run_id}/queue` — explicitly queue a CREATED run after full fixed-registry validation and an atomic current-ACTIVE-version check.
+- `POST /api/workflow-runs/{workflow_run_id}/cancel` — cancel a CREATED/QUEUED run or persist a cancellation request for a RUNNING run.
 
 Run creation is record-only: it does not queue or execute nodes, publish or activate definitions, dispatch capabilities, or invoke Jobs/Bundles/processes/installers. Every run is bound to the exact ACTIVE definition version and digest in one SQLite transaction. Run and Node Run IDs remain distinct. PR #337 adds internal transactional state-transition methods with optimistic versions and append-only events. The #291 runtime continuation adds a local sequential worker and only the bounded queue/cancel endpoints. No caller can select a handler or set an arbitrary state. Do not add workflow endpoints to the existing `/api/jobs` surface or expose an endpoint that turns an AI draft directly into an executable workflow.
 
