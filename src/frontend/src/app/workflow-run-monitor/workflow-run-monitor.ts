@@ -101,6 +101,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
   private nextGroupId = 1;
 
   protected readonly runs = signal<WorkflowRunMonitorListItem[]>([]);
+  protected readonly listHasSnapshot = signal(false);
   protected readonly listStatus = signal<MonitorStatus>('loading');
   protected readonly listCheckedAt = signal<string | null>(null);
   protected readonly selectedRunId = signal<string | null>(null);
@@ -148,11 +149,12 @@ export class WorkflowRunMonitorComponent implements OnInit {
       exhaustMap(() => this.api.listRuns(25).pipe(
         tap((response) => {
           this.runs.set(response.runs);
+          this.listHasSnapshot.set(true);
           this.listStatus.set('connected');
           this.listCheckedAt.set(new Date().toISOString());
         }),
         catchError(() => {
-          this.listStatus.set(this.runs().length > 0 ? 'stale' : 'unavailable');
+          this.listStatus.set(this.listHasSnapshot() ? 'stale' : 'unavailable');
           return EMPTY;
         }),
       )),
