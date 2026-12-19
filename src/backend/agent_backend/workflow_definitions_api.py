@@ -22,7 +22,9 @@ from .workflow_contract import (
     WorkflowEdge,
     WorkflowRunEvent,
     WorkflowRunSnapshot,
+    WorkflowRunState,
 )
+from .workflow_node_registry import NodeRegistryError, build_execution_plan
 from .workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionCommittedButUnverified,
@@ -502,6 +504,72 @@ def create_workflow_run(
     ) as exc:
         _raise_run_store_error(exc)
 
+
+
+@router.post(
+    "/api/workflow-runs/{workflow_run_id}/queue",
+    response_model=WorkflowRunResponse,
+)
+def queue_workflow_run(
+    workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowRunResponse:
+    try:
+        store = _store(request)
+        record = store.get_run_for_owner(workflow_run_id, principal.owner_sub)
+        definition = WorkflowDefinition.model_validate_json(
+            json.dumps(record["definition_snapshot"], ensure_ascii=False, allow_nan=False)
+        )
+        # Validate the complete graph and every fixed node implementation before
+        # changing CREATED to QUEUED. Unsupported capability nodes fail closed.
+        build_execution_plan(definition)
+        return _run_response(
+            store.transition_run_state(
+                workflow_run_id,
+                WorkflowRunState.QUEUED,
+                owner_id=principal.owner_sub,
+                expected_version=record["workflow_run"]["version"],
+            )
+        )
+    except NodeRegistryError:
+        raise HTTPException(
+            status_code=409,
+            detail="Workflow contains unsupported or invalid node definitions.",
+        ) from None
+    except (
+        WorkflowRunNotFound,
+        WorkflowRunConflict,
+        WorkflowRunCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
+
+
+@router.post(
+    "/api/workflow-runs/{workflow_run_id}/cancel",
+    response_model=WorkflowRunResponse,
+)
+def cancel_workflow_run(
+    workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowRunResponse:
+    try:
+        return _run_response(
+            _store(request).request_run_cancellation(
+                workflow_run_id, owner_id=principal.owner_sub
+            )
+        )
+    except (
+        WorkflowRunNotFound,
+        WorkflowRunConflict,
+        WorkflowRunCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
 
 @router.get(
     "/api/workflow-runs/{workflow_run_id}",
