@@ -87,7 +87,6 @@ export interface WorkflowRunMonitorNodeRun {
   node_id: string;
   state: WorkflowNodeRunState;
   version: number;
-  correlated_job_id: string | null;
 }
 
 export interface WorkflowRunMonitorEvent {
