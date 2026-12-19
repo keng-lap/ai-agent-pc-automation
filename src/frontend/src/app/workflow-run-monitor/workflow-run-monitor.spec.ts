@@ -144,6 +144,7 @@ describe('WorkflowRunMonitorComponent', () => {
       .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
     select.click();
     fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const request = http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`);
     expect(request.request.method).toBe('GET');
@@ -251,6 +252,7 @@ describe('WorkflowRunMonitorComponent', () => {
       .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
     select.click();
     fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`).flush(detailPayload());
     fixture.detectChanges();
 
@@ -276,6 +278,7 @@ describe('WorkflowRunMonitorComponent', () => {
       .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
     select.click();
     fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const request = http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`);
     request.flush({}, { status: 404, statusText: 'Not Found' });
