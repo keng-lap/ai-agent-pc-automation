@@ -831,7 +831,7 @@ def test_workflow_run_monitor_rejects_invalid_limits_and_preserves_unavailable(t
 
 
 def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_events(tmp_path):
-    client, store, jobs = build_client(tmp_path)
+    client, _store, jobs = build_client(tmp_path)
     payload = {
         "nodes": [
             {
