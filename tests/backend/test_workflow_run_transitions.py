@@ -272,3 +272,76 @@ def test_transition_event_failure_rolls_back_state_and_snapshot(tmp_path, monkey
     assert after["workflow_run"] == before["workflow_run"]
     assert after["snapshot"] == before["snapshot"]
     assert after["events"] == before["events"]
+
+
+def test_workflow_terminal_states_require_consistent_node_outcomes(tmp_path):
+    store = _store(tmp_path / "workflow.sqlite3")
+    created = _active_run(store)
+    run_id = created["workflow_run"]["workflow_run_id"]
+    _start_run(store, run_id)
+
+    with pytest.raises(WorkflowRunConflict, match="all node runs"):
+        store.transition_run_state(
+            run_id,
+            WorkflowRunState.SUCCEEDED,
+            owner_id="owner-1",
+            expected_version=2,
+        )
+    with pytest.raises(WorkflowRunConflict, match="failed node"):
+        store.transition_run_state(
+            run_id,
+            WorkflowRunState.FAILED,
+            owner_id="owner-1",
+            expected_version=2,
+        )
+    with pytest.raises(WorkflowRunConflict, match="settled"):
+        store.transition_run_state(
+            run_id,
+            WorkflowRunState.CANCELLED,
+            owner_id="owner-1",
+            expected_version=2,
+        )
+
+    unchanged = store.get_run_for_owner(run_id, "owner-1")
+    assert unchanged["workflow_run"]["state"] == "RUNNING"
+    assert unchanged["workflow_run"]["version"] == 2
+
+    first_node = created["node_runs"][0]
+    second_node = created["node_runs"][1]
+    store.transition_node_run_state(
+        run_id,
+        first_node["node_run_id"],
+        NodeRunState.READY,
+        owner_id="owner-1",
+        expected_version=0,
+    )
+    store.transition_node_run_state(
+        run_id,
+        first_node["node_run_id"],
+        NodeRunState.RUNNING,
+        owner_id="owner-1",
+        expected_version=1,
+    )
+    failed_nodes = store.transition_node_run_state(
+        run_id,
+        first_node["node_run_id"],
+        NodeRunState.FAILED,
+        owner_id="owner-1",
+        expected_version=2,
+    )
+    failed_nodes = store.transition_node_run_state(
+        run_id,
+        second_node["node_run_id"],
+        NodeRunState.SKIPPED,
+        owner_id="owner-1",
+        expected_version=0,
+    )
+    failed = store.transition_run_state(
+        run_id,
+        WorkflowRunState.FAILED,
+        owner_id="owner-1",
+        expected_version=2,
+    )
+    assert failed["workflow_run"]["state"] == "FAILED"
+    assert failed["workflow_run"]["version"] == 3
+    assert failed["events"][-1]["event_type"] == "workflow.failed"
