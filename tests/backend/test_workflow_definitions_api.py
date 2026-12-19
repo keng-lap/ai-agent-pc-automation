@@ -264,12 +264,19 @@ def test_workflow_api_rejects_stale_definition_and_lifecycle_versions(tmp_path):
     created = _create(client)
     definition_id = created["definition"]["definition_id"]
 
-    stale = client.post(
+    current = client.post(
         f"/api/workflows/{definition_id}/versions",
-        json={"expected_version": 0, "name": "Stale", **_graph_payload()},
+        json={"expected_version": 1, "name": "Version two", **_graph_payload()},
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
-    assert stale.status_code == 422
+    assert current.status_code == 201
+
+    stale = client.post(
+        f"/api/workflows/{definition_id}/versions",
+        json={"expected_version": 1, "name": "Stale", **_graph_payload()},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert stale.status_code == 409
 
     published = client.post(
         f"/api/workflows/{definition_id}/versions/1/publish",
