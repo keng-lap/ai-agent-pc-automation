@@ -90,7 +90,10 @@ def _validate_idempotency_key(value: str) -> str:
         not isinstance(value, str)
         or not 16 <= len(value) <= 128
         or any(
-            not (character.isalnum() or character in "._:-")
+            not (
+                character.isascii()
+                and (character.isalnum() or character in "._:-")
+            )
             for character in value
         )
     ):
