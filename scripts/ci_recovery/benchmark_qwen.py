@@ -32,6 +32,17 @@ FIXTURE_DIR = (
 ALLOWED_DIFF_HEADER = "diff --git a/calculator.py b/calculator.py"
 
 
+def model_runtime_options(threads: int) -> dict[str, object]:
+    """Pin the Qwen instruct model to its ChatML conversation format."""
+    return {
+        "n_ctx": 4096,
+        "n_threads": threads,
+        "n_batch": 128,
+        "chat_format": MODEL_CHAT_FORMAT,
+        "verbose": False,
+    }
+
+
 def extract_single_file_patch(output: str) -> str:
     """Accept one ordinary unified diff for calculator.py and nothing else."""
     text = output.strip()
@@ -296,11 +307,7 @@ def main() -> int:
         load_started = time.perf_counter()
         model = Llama(
             model_path=model_path,
-            n_ctx=4096,
-            n_threads=threads,
-            n_batch=128,
-            chat_format=MODEL_CHAT_FORMAT,
-            verbose=False,
+            **model_runtime_options(threads),
         )
         model_load_seconds = time.perf_counter() - load_started
 
