@@ -54,7 +54,7 @@ The database reuses the existing platform SecureStorageAdapter protection lease 
 - user_version 1 → 2 adds lifecycle columns, append-only events and a unique one-active-version index.
 - Unknown future schema versions are rejected without downgrade.
 
-Lifecycle events are bounded and contain only event codes, owner, definition/version identity and timestamps. Workflow prompts, model responses, secrets, arbitrary logs and machine inventory are not stored.
+Storage growth is bounded to 100 workflows per owner, 100 versions per definition, 500 lifecycle events per definition, and 64 KiB per canonical definition. API responses include at most 50 recent lifecycle events. Events contain only event codes, owner, definition/version identity and timestamps. Workflow prompts, model responses, secrets, arbitrary logs and machine inventory are not stored.
 
 ## 5. Platform support and limitations
 
