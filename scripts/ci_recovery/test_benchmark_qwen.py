@@ -96,7 +96,7 @@ class SafeDiagnosticTests(unittest.TestCase):
     def test_classifies_git_apply_stderr_to_allowlisted_codes(self) -> None:
         cases = {
             "error: corrupt patch at line 4": "GIT_APPLY_CORRUPT_PATCH",
-            "error: patch failed: calculator.py:1\\nerror: calculator.py: patch does not apply": (
+            "error: patch failed: calculator.py:1\nerror: calculator.py: patch does not apply": (
                 "GIT_APPLY_CONTEXT_MISMATCH"
             ),
             "error: No valid patches in input (allow with --allow-empty)": (
