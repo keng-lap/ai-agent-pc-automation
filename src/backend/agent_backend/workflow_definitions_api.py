@@ -229,22 +229,22 @@ class WorkflowRunMonitorDetailResponse(BaseModel):
     events_truncated: bool
 
 
-_MONITOR_EVENT_TYPES = frozenset({
-    "workflow.created",
-    "workflow.queued",
-    "workflow.running",
-    "workflow.succeeded",
-    "workflow.failed",
-    "workflow.cancelled",
-    "workflow.cancel_requested",
-    "workflow.unknown",
-    "node.ready",
-    "node.running",
-    "node.succeeded",
-    "node.failed",
-    "node.skipped",
-    "node.unknown",
-})
+_MONITOR_EVENT_MESSAGES = {
+    "workflow.created": "Workflow run created",
+    "workflow.queued": "Workflow run queued",
+    "workflow.running": "Workflow run started",
+    "workflow.succeeded": "Workflow run succeeded",
+    "workflow.failed": "Workflow run failed",
+    "workflow.cancelled": "Workflow run cancelled",
+    "workflow.cancel_requested": "Workflow cancellation requested",
+    "workflow.unknown": "Workflow run outcome unknown",
+    "node.ready": "Workflow node ready",
+    "node.running": "Workflow node started",
+    "node.succeeded": "Workflow node succeeded",
+    "node.failed": "Workflow node failed",
+    "node.skipped": "Workflow node skipped",
+    "node.unknown": "Workflow node outcome unknown",
+}
 
 def _store(request: Request) -> SQLiteWorkflowDefinitionStore:
     store = getattr(request.app.state, "workflow_definition_store", None)
@@ -748,7 +748,10 @@ def get_workflow_run_monitor_detail(
             or any(item.workflow_run_id != workflow_run_id for item in node_runs)
             or any(
                 event.workflow_run_id != workflow_run_id
-                or event.event_type not in _MONITOR_EVENT_TYPES
+                or event.event_type not in _MONITOR_EVENT_MESSAGES
+                or event.message != _MONITOR_EVENT_MESSAGES.get(event.event_type)
+                or (event.event_type.startswith("node.") and event.node_run_id is None)
+                or (event.event_type.startswith("workflow.") and event.node_run_id is not None)
                 or (event.node_run_id is not None and event.node_run_id not in node_run_ids)
                 for event in events
             )
