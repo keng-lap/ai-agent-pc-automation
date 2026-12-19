@@ -106,12 +106,18 @@ def validate_replacement_source(source: str) -> None:
         raise ValueError("UNEXPECTED_FUNCTION_SIGNATURE")
 
     allowed = (
-        ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.BinOp,
+        ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.BinOp,
         ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Name,
         ast.Load, ast.Constant, ast.Expr,
     )
     if any(not isinstance(node, allowed) for node in ast.walk(module)):
         raise ValueError("UNSAFE_OR_UNSUPPORTED_SYNTAX")
+    if (
+        ast.unparse(function.returns) != "int"
+        or any(ast.unparse(arg.annotation) != "int" for arg in function.args.args)
+        or ast.get_docstring(function) != "Return the sum of two integers."
+    ):
+        raise ValueError("PUBLIC_CONTRACT_CHANGED")
     if not function.body or not isinstance(function.body[-1], ast.Return):
         raise ValueError("MISSING_RETURN")
 
