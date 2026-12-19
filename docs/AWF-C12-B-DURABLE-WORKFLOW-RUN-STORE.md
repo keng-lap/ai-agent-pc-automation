@@ -35,7 +35,9 @@ All routes require the existing authenticated application session. Owner identit
 |---|---|---|
 | POST | `/api/workflow-runs` | Create a CREATED snapshot from an exact ACTIVE definition version; requires Idempotency-Key |
 | GET | `/api/workflow-runs/{workflow_run_id}` | Read owner-scoped run, full immutable graph snapshot and bounded events |
-| GET | `/api/workflow-runs/{workflow_run_id}/nodes` | Read owner-scoped Node Run records |\n| POST | `/api/workflow-runs/{workflow_run_id}/queue` | Explicitly queue an owner-scoped run after fixed-registry and current-ACTIVE-version preflight |\n| POST | `/api/workflow-runs/{workflow_run_id}/cancel` | Cancel an unstarted run immediately or persist a cancellation request for a running run |
+| GET | `/api/workflow-runs/{workflow_run_id}/nodes` | Read owner-scoped Node Run records |
+| POST | `/api/workflow-runs/{workflow_run_id}/queue` | Explicitly queue an owner-scoped run after fixed-registry and current-ACTIVE-version preflight |
+| POST | `/api/workflow-runs/{workflow_run_id}/cancel` | Cancel an unstarted run immediately or persist a cancellation request for a running run |
 
 Draft/unpublished/inactive versions cannot create runs. Foreign-owner and missing resources share 404 semantics. Stale or conflicting idempotency requests return 409. Storage uncertainty returns 503 and instructs the caller to read before retrying.
 
