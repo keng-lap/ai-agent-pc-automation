@@ -397,14 +397,25 @@ class SQLiteWorkflowDefinitionStore:
         if row is None:
             raise WorkflowDefinitionNotFound("workflow definition not found")
         try:
+            if len(row["definition_json"].encode("utf-8")) > MAX_DEFINITION_BYTES:
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow definition exceeds its size limit."
+                )
             definition = WorkflowDefinition.model_validate_json(row["definition_json"])
-        except ValidationError:
+            digest = definition.definition_digest
+        except (ValidationError, ValueError):
             raise WorkflowDefinitionStoreUnavailable(
                 "Stored workflow definition failed schema validation."
             ) from None
-        if definition.definition_digest != row["definition_digest"]:
+        if (
+            definition.owner_id != owner_id
+            or definition.definition_id != definition_id
+            or definition.version != version
+            or definition.schema_version != row["schema_version"]
+            or digest != row["definition_digest"]
+        ):
             raise WorkflowDefinitionStoreUnavailable(
-                "Stored workflow definition digest does not match."
+                "Stored workflow definition identity or digest does not match."
             )
         events = connection.execute(
             """
@@ -830,10 +841,11 @@ class SQLiteWorkflowDefinitionStore:
                                 """
                                 UPDATE workflow_versions
                                 SET lifecycle_status='PUBLISHED',
-                                    lifecycle_version=lifecycle_version+1
+                                    lifecycle_version=lifecycle_version+1,
+                                    updated_at=?
                                 WHERE owner_id=? AND definition_id=? AND version=?
                                 """,
-                                (owner_id, definition_id, previous_version),
+                                (timestamp, owner_id, definition_id, previous_version),
                             )
                             self._append_event(
                                 connection,
