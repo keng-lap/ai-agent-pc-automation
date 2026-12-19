@@ -1,4 +1,4 @@
-""""Synthetic-only Qwen CI diagnosis benchmark."""
+"""Synthetic-only Qwen CI diagnosis benchmark."""
 from __future__ import annotations
 
 import json
@@ -92,6 +92,7 @@ def write_summary(result: dict[str, object]) -> None:
         "## Qwen synthetic CI diagnosis benchmark",
         f"- Model: {MODEL_REPO} (Q4_K_M, pinned revision)",
         f"- Result: {result['model_result']}",
+        f"- Rejection reason: {result.get('rejection_reason', 'NONE')}",
         f"- Classification: {result.get('classification', 'REJECTED')}",
         f"- Root cause: {result.get('root_cause', 'REJECTED')}",
         f"- Next action: {result.get('next_action', 'REJECTED')}",
@@ -149,6 +150,7 @@ def main() -> int:
 
     result: dict[str, object] = {
         "model_result": "DIAGNOSIS_REJECTED",
+        "rejection_reason": "UNKNOWN",
         "inference_seconds": inference_seconds,
         "generated_tokens": generated_tokens,
         "prompt_tokens": prompt_tokens,
@@ -156,12 +158,15 @@ def main() -> int:
     }
     try:
         diagnosis = extract_json_object(answer)
-    except ValueError:
-        diagnosis = {}
+    except ValueError as exc:
+        result["rejection_reason"] = str(exc)
     else:
         result.update(diagnosis)
         if all(diagnosis[key] == value for key, value in EXPECTED.items()):
             result["model_result"] = "DIAGNOSIS_PASS"
+            result["rejection_reason"] = "NONE"
+        else:
+            result["rejection_reason"] = "EXPECTED_DIAGNOSIS_MISMATCH"
     write_summary(result)
     print(json.dumps(result, sort_keys=True))
     return 0 if result["model_result"] == "DIAGNOSIS_PASS" else 1
