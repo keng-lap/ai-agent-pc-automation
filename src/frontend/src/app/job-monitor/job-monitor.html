@@ -317,7 +317,11 @@
   }
   @if (workflowMonitorOpened()) {
     <div [hidden]="monitorTab() !== 'workflows'">
-      <app-workflow-run-monitor [language]="language" />
+      @defer (on immediate) {
+        <app-workflow-run-monitor [language]="language" />
+      } @placeholder {
+        <div class="jm-empty">{{ isThai() ? 'กำลังโหลด Workflow Monitor…' : 'Loading Workflow Run Monitor…' }}</div>
+      }
     </div>
   }
 </section>
