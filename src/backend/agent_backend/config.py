@@ -204,6 +204,7 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
     workflow_store_default = (
         state_directory.with_name(state_directory.name + "-Workflows") / "workflows.sqlite3"
     )
+    workflow_store_override = os.environ.get("WORKFLOW_STORE_PATH", "").strip()
 
     # Live bundle execution is an explicit, persisted in-app setting. It is OFF
     # by default; changing it requires an owner/session-bound one-use TOTP step-up.
@@ -220,7 +221,7 @@ def load_settings(*, load_env_file: bool = True) -> Settings:
             os.environ.get("JOB_STORE_PATH", str(job_store_default))
         ).expanduser(),
         workflow_store_path=Path(
-            os.environ.get("WORKFLOW_STORE_PATH", str(workflow_store_default))
+            workflow_store_override or str(workflow_store_default)
         ).expanduser(),
         bundle_install_enabled=bundle_install_enabled,
         **auth_settings,
