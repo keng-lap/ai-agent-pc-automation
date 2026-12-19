@@ -49,8 +49,8 @@ from .software_uninstall_api import router as software_uninstall_router
 from .software_uninstall_approval_store import SQLiteSoftwareUninstallApprovalStore
 from .software_uninstall_worker import SoftwareUninstallWorker
 from .storage_api import router as storage_router
-from .workflow_definitions_api import router as workflow_definitions_router
 from .workflow_definition_store import SQLiteWorkflowDefinitionStore
+from .workflow_definitions_api import router as workflow_definitions_router
 from .workflow_executor import WorkflowRuntimeWorker
 
 
@@ -230,7 +230,7 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
                     )
                     application.state.workflow_runtime_thread = workflow_thread
                     workflow_thread.start()
-            except Exception:
+            except (OSError, RuntimeError, ValueError):
                 logging.getLogger(__name__).error(
                     "Workflow runtime is unavailable; queued runs will remain durable and unexecuted."
                 )
