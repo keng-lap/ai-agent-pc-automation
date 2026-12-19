@@ -49,6 +49,7 @@ from .software_uninstall_api import router as software_uninstall_router
 from .software_uninstall_approval_store import SQLiteSoftwareUninstallApprovalStore
 from .software_uninstall_worker import SoftwareUninstallWorker
 from .storage_api import router as storage_router
+from .workflow_definitions_api import router as workflow_definitions_router
 
 
 def enforce_single_worker(*, environ=None, argv=None) -> None:
@@ -89,7 +90,7 @@ def enforce_single_worker(*, environ=None, argv=None) -> None:
             )
 
 
-def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
+def create_app(settings=None, auth_services=None, job_store=None, workflow_store=None) -> FastAPI:
     # The process privilege check runs at ASGI startup, not app construction.
     # Importing the app for tooling/tests must not be confused with running it.
     enforce_single_worker()
@@ -110,6 +111,9 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.state.job_store = job_store
     application.state.job_store_path = settings.job_store_path
     application.state.job_store_lock = threading.Lock()
+    application.state.workflow_definition_store = workflow_store
+    application.state.workflow_definition_store_path = settings.workflow_store_path
+    application.state.workflow_definition_store_lock = threading.Lock()
     application.state.approval_reservation_store = None
     application.state.approval_reservation_store_lock = threading.Lock()
     application.state.bundle_store = None
@@ -181,6 +185,7 @@ def create_app(settings=None, auth_services=None, job_store=None) -> FastAPI:
     application.include_router(software_bundle_router, dependencies=[Depends(require_session)])
     application.include_router(storage_router, dependencies=[Depends(require_session)])
     application.include_router(jobs_router)
+    application.include_router(workflow_definitions_router)
 
     application.state.install_worker_stop = threading.Event()
     application.state.install_worker_thread = None
