@@ -1008,6 +1008,43 @@ class SQLiteWorkflowDefinitionStore:
                         connection, owner_id=owner_id, workflow_run_id=workflow_run_id
                     )
                     snapshot = WorkflowRunSnapshot.model_validate(record["snapshot"])
+                    node_states = {
+                        NodeRunState(item["state"]) for item in record["node_runs"]
+                    }
+                    successful_node_states = {
+                        NodeRunState.SUCCEEDED,
+                        NodeRunState.SKIPPED,
+                    }
+                    terminal_node_states = {
+                        NodeRunState.SUCCEEDED,
+                        NodeRunState.FAILED,
+                        NodeRunState.SKIPPED,
+                    }
+                    if (
+                        next_state == WorkflowRunState.SUCCEEDED
+                        and not node_states.issubset(successful_node_states)
+                    ):
+                        raise WorkflowRunConflict(
+                            "all node runs must succeed or be skipped before run success"
+                        )
+                    if (
+                        next_state == WorkflowRunState.FAILED
+                        and (
+                            NodeRunState.FAILED not in node_states
+                            or not node_states.issubset(terminal_node_states)
+                        )
+                    ):
+                        raise WorkflowRunConflict(
+                            "failed run requires a failed node and no unfinished nodes"
+                        )
+                    if (
+                        next_state == WorkflowRunState.CANCELLED
+                        and snapshot.state == WorkflowRunState.RUNNING
+                        and not node_states.issubset(terminal_node_states)
+                    ):
+                        raise WorkflowRunConflict(
+                            "running workflow nodes must be settled before cancellation"
+                        )
                     try:
                         updated = transition_workflow_run(
                             snapshot, next_state, expected_version=expected_version
