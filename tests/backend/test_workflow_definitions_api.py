@@ -8,7 +8,7 @@ from agent_backend.auth_api import require_session
 from agent_backend.config import load_settings
 from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
-from agent_backend.workflow_contract import NodeDefinition, WorkflowEdge
+from agent_backend.workflow_contract import NodeDefinition, NodeType, WorkflowEdge, WorkflowPort
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
 
 HEADERS = {
@@ -152,7 +152,7 @@ def test_workflow_api_creates_lists_reopens_and_versions(tmp_path):
         json=version_body,
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
-    assert version.status_code == 201
+    assert version.status_code == 201, version.text
     assert version.json()["definition"]["version"] == 2
     assert version.json()["lifecycle_status"] == "DRAFT"
 
@@ -186,7 +186,7 @@ def test_workflow_api_requires_explicit_publish_activate_and_rollback(tmp_path):
         json={"expected_version": 1, "name": "Version two", **_graph_payload()},
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
-    assert second.status_code == 201
+    assert second.status_code == 201, second.text
     assert client.post(
         f"/api/workflows/{definition_id}/versions/2/publish",
         json={"expected_lifecycle_version": 0},
@@ -221,9 +221,29 @@ def test_workflow_api_requires_explicit_publish_activate_and_rollback(tmp_path):
 
 def test_workflow_api_hides_foreign_owner_resources(tmp_path):
     client, store, _jobs = build_client(tmp_path)
-    nodes_payload = _graph_payload()
-    nodes = tuple(NodeDefinition.model_validate(item) for item in nodes_payload["nodes"])
-    edges = tuple(WorkflowEdge.model_validate(item) for item in nodes_payload["edges"])
+    nodes = (
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
     foreign = store.create_draft(
         owner_id="different-owner",
         name="Foreign workflow",
@@ -319,7 +339,7 @@ def test_workflow_api_rejects_stale_definition_and_lifecycle_versions(tmp_path):
         json={"expected_version": 1, "name": "Version two", **_graph_payload()},
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
-    assert current.status_code == 201
+    assert current.status_code == 201, current.text
 
     stale = client.post(
         f"/api/workflows/{definition_id}/versions",
