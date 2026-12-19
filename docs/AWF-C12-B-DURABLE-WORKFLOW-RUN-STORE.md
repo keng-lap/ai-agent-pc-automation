@@ -64,6 +64,10 @@ Draft/unpublished/inactive versions cannot create runs. Foreign-owner and missin
 - Aggregate terminal-state invariants: SUCCEEDED requires all nodes SUCCEEDED/SKIPPED; FAILED requires a failed node and no unfinished nodes; RUNNING cancellation requires all nodes SUCCEEDED/SKIPPED and at least one SKIPPED node.
 - Atomic row/snapshot/event updates, rollback on event-write failure, and persistence across database reopen.
 - API authentication, strict request fields, idempotency header and no Job Store calls.
+- Fixed registry validation, explicit queue gating, condition true/false traversal and skipped unselected branches.
+- Capability-node rejection before queue mutation; deactivated-version queue rejection.
+- Owner-scoped cancellation, queued cancellation, running cancellation events and terminal node failure.
+- Monotonic timeout, shutdown boundary, transient worker storage recovery and crash-to-UNKNOWN reconciliation; UNKNOWN is never re-queued.
 - Existing C12-A migration, lifecycle, Job and Bundle regression suites.
 
 ## 6. Rollback
