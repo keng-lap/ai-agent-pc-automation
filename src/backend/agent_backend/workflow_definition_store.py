@@ -29,7 +29,12 @@ from .workflow_contract import (
     WorkflowEdge,
     WorkflowRunEvent,
     WorkflowRunSnapshot,
+    WorkflowRunState,
+    WorkflowConflictError,
+    WorkflowContractError,
     create_run_snapshot,
+    transition_node_run,
+    transition_workflow_run,
 )
 
 SCHEMA_VERSION = 3
@@ -972,6 +977,218 @@ class SQLiteWorkflowDefinitionStore:
     ) -> list[dict[str, Any]]:
         record = self.get_run_for_owner(workflow_run_id, owner_id)
         return record["node_runs"]
+
+    def transition_run_state(
+        self,
+        workflow_run_id: str,
+        next_state: WorkflowRunState,
+        *,
+        owner_id: str,
+        expected_version: int,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        if (
+            not isinstance(workflow_run_id, str)
+            or len(workflow_run_id) != 32
+            or any(character not in "0123456789abcdef" for character in workflow_run_id)
+        ):
+            raise ValueError("workflow run ID is invalid")
+        if not isinstance(next_state, WorkflowRunState):
+            raise ValueError("next_state must be a WorkflowRunState")
+        if type(expected_version) is not int or expected_version < 0:
+            raise ValueError("expected_version must be a non-negative integer")
+        timestamp = _utc_text(_utc_datetime(now or self._clock()))
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    record = self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                    snapshot = WorkflowRunSnapshot.model_validate(record["snapshot"])
+                    try:
+                        updated = transition_workflow_run(
+                            snapshot, next_state, expected_version=expected_version
+                        )
+                    except (WorkflowConflictError, WorkflowContractError):
+                        raise WorkflowRunConflict(
+                            "workflow run state or expected version conflicts"
+                        ) from None
+                    cursor = connection.execute(
+                        """
+                        UPDATE workflow_runs
+                        SET state=?, version=?, snapshot_json=?, updated_at=?
+                        WHERE owner_id=? AND workflow_run_id=? AND version=?
+                        """,
+                        (
+                            next_state.value,
+                            updated.version,
+                            _canonical_json(updated.model_dump(mode="json")),
+                            timestamp,
+                            owner_id,
+                            workflow_run_id,
+                            expected_version,
+                        ),
+                    )
+                    if cursor.rowcount != 1:
+                        raise WorkflowRunConflict(
+                            "workflow run state or expected version conflicts"
+                        )
+                    event_messages = {
+                        WorkflowRunState.QUEUED: "Workflow run queued",
+                        WorkflowRunState.RUNNING: "Workflow run started",
+                        WorkflowRunState.SUCCEEDED: "Workflow run succeeded",
+                        WorkflowRunState.FAILED: "Workflow run failed",
+                        WorkflowRunState.CANCELLED: "Workflow run cancelled",
+                        WorkflowRunState.UNKNOWN: "Workflow run outcome unknown",
+                    }
+                    self._append_run_event(
+                        connection,
+                        owner_id=owner_id,
+                        workflow_run_id=workflow_run_id,
+                        event_type=f"workflow.{next_state.value.casefold()}",
+                        message=event_messages[next_state],
+                        occurred_at=timestamp,
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowRunNotFound, WorkflowRunConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow run state could not be persisted."
+            ) from None
+
+    def transition_node_run_state(
+        self,
+        workflow_run_id: str,
+        node_run_id: str,
+        next_state: NodeRunState,
+        *,
+        owner_id: str,
+        expected_version: int,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        for value, label in (
+            (workflow_run_id, "workflow run ID"),
+            (node_run_id, "node run ID"),
+        ):
+            if (
+                not isinstance(value, str)
+                or len(value) != 32
+                or any(character not in "0123456789abcdef" for character in value)
+            ):
+                raise ValueError(f"{label} is invalid")
+        if not isinstance(next_state, NodeRunState):
+            raise ValueError("next_state must be a NodeRunState")
+        if type(expected_version) is not int or expected_version < 0:
+            raise ValueError("expected_version must be a non-negative integer")
+        timestamp = _utc_text(_utc_datetime(now or self._clock()))
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    record = self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                    if record["workflow_run"]["state"] != WorkflowRunState.RUNNING.value:
+                        raise WorkflowRunConflict(
+                            "node runs may transition only while the workflow run is RUNNING"
+                        )
+                    node_payload = next(
+                        (
+                            item
+                            for item in record["node_runs"]
+                            if item["node_run_id"] == node_run_id
+                        ),
+                        None,
+                    )
+                    if node_payload is None:
+                        raise WorkflowRunNotFound("node run not found")
+                    node_run = NodeRunRecord.model_validate(node_payload)
+                    try:
+                        updated = transition_node_run(
+                            node_run, next_state, expected_version=expected_version
+                        )
+                    except (WorkflowConflictError, WorkflowContractError):
+                        raise WorkflowRunConflict(
+                            "node run state or expected version conflicts"
+                        ) from None
+                    cursor = connection.execute(
+                        """
+                        UPDATE workflow_node_runs
+                        SET state=?, version=?, updated_at=?
+                        WHERE owner_id=? AND workflow_run_id=? AND node_run_id=? AND version=?
+                        """,
+                        (
+                            next_state.value,
+                            updated.version,
+                            timestamp,
+                            owner_id,
+                            workflow_run_id,
+                            node_run_id,
+                            expected_version,
+                        ),
+                    )
+                    if cursor.rowcount != 1:
+                        raise WorkflowRunConflict(
+                            "node run state or expected version conflicts"
+                        )
+                    event_messages = {
+                        NodeRunState.READY: "Workflow node ready",
+                        NodeRunState.RUNNING: "Workflow node started",
+                        NodeRunState.SUCCEEDED: "Workflow node succeeded",
+                        NodeRunState.FAILED: "Workflow node failed",
+                        NodeRunState.SKIPPED: "Workflow node skipped",
+                        NodeRunState.UNKNOWN: "Workflow node outcome unknown",
+                    }
+                    self._append_run_event(
+                        connection,
+                        owner_id=owner_id,
+                        workflow_run_id=workflow_run_id,
+                        node_run_id=node_run_id,
+                        event_type=f"node.{next_state.value.casefold()}",
+                        message=event_messages[next_state],
+                        occurred_at=timestamp,
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowRunNotFound, WorkflowRunConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowRunCommittedButUnverified(workflow_run_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow node state could not be persisted."
+            ) from None
 
     def create_draft(
         self,
