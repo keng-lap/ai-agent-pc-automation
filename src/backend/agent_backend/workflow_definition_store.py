@@ -105,7 +105,7 @@ def _validate_idempotency_key(value: str) -> str:
 
 def _safe_name(value: str) -> str:
     if not isinstance(value, str):
-        raise ValueError("workflow name must be a string")
+        raise TypeError("workflow name must be a string")
     normalized = " ".join(value.split())
     if (
         not normalized
