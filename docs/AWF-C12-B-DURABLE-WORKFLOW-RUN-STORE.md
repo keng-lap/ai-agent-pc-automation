@@ -1,0 +1,73 @@
+# AWF-C12-B — Durable Workflow Run and Node Run Store
+
+- **Status:** Initial persistence/API slice implemented on branch; CI evidence pending.
+- **Issue:** #291
+- **Base main:** 67024c98a72ca6ebcdd2f300c98ff65456510c06
+- **Branch:** feat/AWF-C12-B-durable-workflow-runtime
+- **Contract:** AWF-C03 v1.0, with the complete immutable graph (nodes and edges) captured in each run snapshot.
+- **Storage:** Existing protected Workflow SQLite database; schema migration v2 → v3.
+
+## 1. Delivered boundary
+
+This slice creates durable, owner-scoped Workflow Run and Node Run records from an exact ACTIVE Workflow Definition version. It stores the immutable definition graph, version and digest; creates distinct backend-generated Node Run IDs; and appends a bounded creation event.
+
+It deliberately stops at `CREATED`. It does not queue or execute nodes, start a worker, call capability providers, create Background Jobs/Bundles, perform PC actions, or infer authorization from provider availability. Execution, state transitions, cancellation, timeout and crash recovery remain subsequent C12-B work.
+
+## 2. Storage model
+
+Schema v3 adds three tables to the existing protected Workflow database:
+
+- `workflow_runs`: owner/run identity, exact definition identity/version/digest, canonical immutable definition and run snapshot, initial state/version, idempotency binding and timestamps.
+- `workflow_node_runs`: one distinct PENDING Node Run per node in the immutable graph; separate from Workflow Run, Job and Bundle identities.
+- `workflow_run_events`: append-only, contiguous per-run event sequence with unique event IDs, optional Node Run correlation and bounded allowlisted event text.
+
+Foreign keys keep Node Runs and events attached to the same owner/run. Unique constraints prevent duplicate node identity and duplicate owner-scoped idempotency keys. The migration is transactional; an unsupported/failing migration leaves the prior schema version intact. Existing Job and Bundle stores are unchanged.
+
+Run creation is performed in one `BEGIN IMMEDIATE` transaction against the definition lifecycle row. The exact requested version must be ACTIVE at the time of insertion. This closes the race between a separate ACTIVE check and concurrent deactivation. A repeated idempotency key with the same definition/version returns the existing run; reuse with a different payload conflicts.
+
+## 3. API
+
+All routes require the existing authenticated application session. Owner identity comes only from the server-side SessionPrincipal.
+
+| Method | Route | Behavior |
+|---|---|---|
+| POST | `/api/workflow-runs` | Create a CREATED snapshot from an exact ACTIVE definition version; requires Idempotency-Key |
+| GET | `/api/workflow-runs/{workflow_run_id}` | Read owner-scoped run, full immutable graph snapshot and bounded events |
+| GET | `/api/workflow-runs/{workflow_run_id}/nodes` | Read owner-scoped Node Run records |
+
+Draft/unpublished/inactive versions cannot create runs. Foreign-owner and missing resources share 404 semantics. Stale or conflicting idempotency requests return 409. Storage uncertainty returns 503 and instructs the caller to read before retrying.
+
+## 4. Limits and privacy
+
+- At most 100 Workflow Runs per owner in this initial bounded slice.
+- At most 100 Node Runs per run, matching the graph contract.
+- At most 500 events per run; event text is at most 240 characters.
+- Snapshot/definition payloads retain existing bounded graph limits.
+- No prompts, model responses, secrets, arbitrary node output, machine inventory or raw logs are persisted.
+- The existing platform secure-storage lease protects the SQLite database and sidecars; unsupported providers remain unavailable with no plaintext fallback.
+
+## 5. Test matrix
+
+- Fresh schema and v2 → v3 migration.
+- Transaction rollback on a failed v2 → v3 migration.
+- ACTIVE-only exact-version run creation; draft and inactive versions rejected.
+- Owner isolation and 404 equivalence.
+- Idempotent replay and changed-payload conflict.
+- Full graph/digest snapshot immutability across reopen.
+- Distinct Workflow Run / Node Run identities and PENDING initial state.
+- Contiguous initial event sequence and event bounds.
+- API authentication, strict request fields, idempotency header and no Job Store calls.
+- Existing C12-A migration, lifecycle, Job and Bundle regression suites.
+
+## 6. Rollback
+
+Remove only schema-v3 run tables, run routes and run-store methods from a forward corrective migration/PR. Do not downgrade or delete existing C12-A definitions/lifecycle data. Do not modify Job or Bundle stores. A code revert is safe only when no run records need preservation; otherwise retain the additive tables and disable run creation while preserving reads.
+
+## 7. Remaining C12-B work
+
+- Deterministic fixed node registry and bounded sequential execution.
+- Explicit condition-node semantics and graph traversal.
+- Optimistic Workflow Run / Node Run state transitions and event production.
+- Timeout, cancellation, shutdown and crash reconciliation; UNKNOWN is terminal and is never auto-retried.
+- Side-effecting capability nodes remain unavailable until their separate provider, policy and exact-action approval gates are complete.
+- No AI-generated draft may self-publish, self-approve or start a run.
