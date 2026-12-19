@@ -6,7 +6,7 @@
     </div>
     <div class="wrm-toolbar">
       <span class="wrm-state" [class.connected]="listStatus() === 'connected'">
-        @if (listHasSnapshot()) {
+        @if (listStatus() === 'connected') {
           {{ isThai() ? 'เชื่อมต่อแล้ว' : 'Connected' }}
         } @else if (listStatus() === 'loading') {
           {{ isThai() ? 'กำลังโหลด' : 'Loading' }}
@@ -120,7 +120,7 @@
           </article>
         } @empty {
           <p class="wrm-empty">
-            @if (listStatus() === 'connected') {
+            @if (listHasSnapshot()) {
               {{ isThai() ? 'ยังไม่มี Workflow Run ในกลุ่มนี้' : 'No Workflow Runs in this group.' }}
             } @else {
               {{ isThai() ? 'รอข้อมูลจาก Backend' : 'Waiting for backend data.' }}
