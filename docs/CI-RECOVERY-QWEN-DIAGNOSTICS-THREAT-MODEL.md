@@ -1,36 +1,45 @@
-# Qwen Benchmark Rejection Diagnostics — Threat Model
+# Qwen Benchmark Repair Path — Threat Model
 
 ## Scope
-This change adds diagnostic metadata to the existing manually dispatched, synthetic-only Qwen CPU benchmark. It does not enable CI-triggered model repair, repository-code prompts, automatic patching, commits, pushes, or external AI-provider calls.
+
+This change improves the manually dispatched, synthetic-only Qwen CPU benchmark so the model returns replacement source for one fixed fixture file. The trusted harness validates the source, constructs the Git patch itself, applies it in a disposable temporary repository, and runs the fixture tests. It does not enable CI-triggered repair of repository code, automatic commits, pushes, PR comments, or external AI-provider calls.
 
 ## Assets and trust boundaries
-- Model completion metadata and generated text are untrusted.
-- The benchmark runner and its step summary are observable CI outputs.
-- The synthetic calculator fixture is the only source content provided to the model.
-- GitHub Actions metadata is not a trusted source of patch correctness.
+
+- Model completion and fixture text are untrusted.
+- The only source supplied to the model is the synthetic calculator fixture and its acceptance tests.
+- The only writable path is the temporary workspace's `calculator.py`.
+- GitHub Actions metadata and a successful workflow conclusion are not proof of model repair.
 
 ## Threats and mitigations
+
 | Threat | Mitigation |
 |---|---|
-| Model output or fixture text leaks through logs | Never log prompt, completion text, patch, stderr, or raw exception text. |
-| Model-controlled metadata injects arbitrary text into logs | Normalize finish reason to the fixed values `stop`, `length`, or `other`. |
-| Parser exceptions reveal unexpected content | Map known parser errors to fixed allowlisted diagnostic codes; collapse unknown errors. |
-| Git rejection details disclose model-controlled text or fixture paths | Classify only known Git stderr patterns into fixed codes; never emit stderr or interpolate it into summaries. Unknown patterns collapse to `GIT_APPLY_REJECTED`. |
-| Invalid or malicious patch is applied | Preserve the existing single-file path checks and `git apply --check`; no relaxation of patch acceptance. |
-| Diagnostic change accidentally enables automation | Workflow remains manual-dispatch for model execution; permissions remain read-only; no commit, push, PR comment, or artifact upload. |
+| Model emits malformed Git diff | Model does not author diff syntax; trusted harness builds a deterministic unified diff. |
+| Model attempts extra files, imports, or executable behavior | Parse source with Python AST; allow only one fixed function, its exact public signature/docstring, and a restricted arithmetic expression grammar. |
+| Model output escapes the intended file/workspace | No model-selected paths or commands; fixed filename and disposable temporary directory. |
+| Model output or fixture text leaks through logs | Never log prompt, completion, replacement source, patch, stderr, or raw exception text. |
+| Invalid patch is applied | Preserve single-file patch validation and mandatory `git apply --check`. |
+| A green workflow is mistaken for a successful repair | Report workflow completion separately from `model_result`, `patch_accepted`, and `fixture_tests_passed`. |
+| Change accidentally enables production automation | Benchmark remains manual-dispatch, read-only token permissions, no commit/push/comment/artifact upload. |
 
 ## Security invariants
-1. Only fixed diagnostic codes and normalized completion categories may be emitted, including allowlisted Git apply rejection categories.
-2. Raw model output, prompt, patch, fixture content, stderr, and exception text MUST NOT be emitted.
-3. A patch is applied only after the existing parser restrictions and Git apply check pass.
-4. This instrumentation MUST NOT add network destinations, provider credentials, persistence, or write permissions.
-5. A benchmark process exit of zero continues to mean the benchmark completed, not that the model repaired the fixture.
+
+1. Model output is treated as untrusted source and must pass the fixed AST policy before use.
+2. The model cannot select paths, shell commands, imports, or additional files.
+3. The harness constructs the only patch; it applies only after the existing path checks and `git apply --check`.
+4. The test process runs only against the synthetic fixture in a disposable workspace.
+5. Raw model output, prompt, patch, fixture content, stderr, and exception text MUST NOT be emitted.
+6. No new network destination, provider credential, persistence, or write permission is added.
+7. Workflow exit success means the benchmark completed; only `PATCH_AND_TESTS_PASS` means the model repaired the fixture.
 
 ## Verification plan
-- Unit tests cover every allowlisted parser rejection, Git apply stderr classification (including unknown text collapsing to one code), apply-check failure, truncated generation, unknown parser errors, and finish-reason normalization.
-- Existing patch safety tests remain unchanged and must pass.
-- GitHub Actions PR workflow runs the safety tests without downloading the model.
-- The manual benchmark may be rerun only after the diagnostic PR is merged; its safe summary should identify the rejection category without exposing generated content.
+
+- Unit tests cover source extraction, syntax and AST allowlisting, public contract preservation, deterministic patch generation, and all existing patch rejection categories.
+- PR CI runs the CPU-free safety/unit tests.
+- Manual benchmark downloads the pinned model and executes it against the synthetic fixture only.
+- Acceptance requires patch application and all fixture tests passing; a successful Actions run with model rejection remains a failed repair result.
 
 ## Residual limitations
-This change diagnoses future runs only. The previous run did not retain the reason code or raw completion, so its exact rejection reason cannot be reconstructed retrospectively.
+
+The AST policy is intentionally narrow and suitable only for this synthetic calculator proof-of-capability. It is not a general-purpose sandbox or authorization to run arbitrary model-generated code. A successful fixture repair demonstrates only this bounded task, not general CI repair capability.

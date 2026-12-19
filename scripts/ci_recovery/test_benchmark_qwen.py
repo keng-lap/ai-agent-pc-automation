@@ -1,10 +1,16 @@
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from benchmark_qwen import (
+    build_single_file_patch,
     classify_git_apply_stderr,
     classify_patch_rejection,
+    extract_replacement_source,
     extract_single_file_patch,
     safe_finish_reason,
+    validate_replacement_source,
 )
 
 
@@ -66,6 +72,61 @@ new mode 100755
         with self.assertRaisesRegex(ValueError, "NO_UNIFIED_DIFF"):
             extract_single_file_patch("I fixed it. Run rm -rf /")
 
+
+
+class ModelSourceRepairTests(unittest.TestCase):
+    VALID_SOURCE = '''def add(left: int, right: int) -> int:
+    """Return the sum of two integers."""
+    return left + right
+'''
+
+    def test_extracts_complete_source_from_model_fence(self) -> None:
+        source = extract_replacement_source(
+            "```python\n" + self.VALID_SOURCE + "```"
+        )
+        self.assertEqual(source, self.VALID_SOURCE)
+        validate_replacement_source(source)
+
+    def test_rejects_model_authored_diff(self) -> None:
+        with self.assertRaisesRegex(ValueError, "INVALID_REPLACEMENT_FORMAT"):
+            extract_replacement_source("diff --git a/calculator.py b/calculator.py")
+
+    def test_rejects_imports_and_extra_module_content(self) -> None:
+        unsafe = "import os\n" + self.VALID_SOURCE
+        with self.assertRaisesRegex(ValueError, "UNEXPECTED_MODULE_CONTENT"):
+            validate_replacement_source(unsafe)
+
+    def test_rejects_changed_public_signature(self) -> None:
+        changed = self.VALID_SOURCE.replace("right: int", "other: int")
+        with self.assertRaisesRegex(ValueError, "UNEXPECTED_FUNCTION_SIGNATURE"):
+            validate_replacement_source(changed)
+
+    def test_builds_and_applies_patch_in_isolated_directory(self) -> None:
+        original = self.VALID_SOURCE.replace("left + right", "left - right")
+        patch = build_single_file_patch(original, self.VALID_SOURCE)
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            target = workspace / "calculator.py"
+            target.write_text(original, encoding="utf-8")
+            check = subprocess.run(
+                ["git", "apply", "--check"],
+                input=patch,
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(check.returncode, 0, check.stderr)
+            applied = subprocess.run(
+                ["git", "apply"],
+                input=patch,
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(applied.returncode, 0, applied.stderr)
+            self.assertEqual(target.read_text(encoding="utf-8"), self.VALID_SOURCE)
 
 
 class SafeDiagnosticTests(unittest.TestCase):
