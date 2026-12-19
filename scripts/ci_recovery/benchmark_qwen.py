@@ -79,10 +79,25 @@ def safe_finish_reason(value: object) -> str:
     return "other"
 
 
+def classify_git_apply_stderr(stderr: str) -> str:
+    """Map Git's untrusted stderr to fixed categories without exposing its text."""
+    normalized = stderr.casefold()
+    if "corrupt patch" in normalized or "patch fragment without header" in normalized:
+        return "GIT_APPLY_CORRUPT_PATCH"
+    if "patch does not apply" in normalized or "patch failed:" in normalized:
+        return "GIT_APPLY_CONTEXT_MISMATCH"
+    if "no valid patches in input" in normalized:
+        return "GIT_APPLY_NO_VALID_PATCH"
+    if "unrecognized input" in normalized:
+        return "GIT_APPLY_INVALID_INPUT"
+    return "GIT_APPLY_REJECTED"
+
+
 def classify_patch_rejection(
     parse_error: str | None,
     apply_check_returncode: int | None,
     finish_reason: str,
+    apply_check_stderr: str = "",
 ) -> str:
     """Map internal failures to fixed diagnostic codes; never expose raw output."""
     if finish_reason == "length":
@@ -100,7 +115,7 @@ def classify_patch_rejection(
     if parse_error is not None:
         return "PATCH_FORMAT_REJECTED"
     if apply_check_returncode is not None and apply_check_returncode != 0:
-        return "GIT_APPLY_CHECK_FAILED"
+        return classify_git_apply_stderr(apply_check_stderr)
     return "PATCH_APPLY_ERROR"
 
 
@@ -259,7 +274,10 @@ def main() -> int:
                 )
                 if check.returncode != 0:
                     rejection_reason = classify_patch_rejection(
-                        None, check.returncode, finish_reason
+                        None,
+                        check.returncode,
+                        finish_reason,
+                        check.stderr,
                     )
                 else:
                     subprocess.run(
