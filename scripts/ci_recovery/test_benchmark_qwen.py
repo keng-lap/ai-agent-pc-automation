@@ -1,4 +1,7 @@
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from benchmark_qwen import (
     build_single_file_patch,
@@ -98,15 +101,32 @@ class ModelSourceRepairTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNEXPECTED_FUNCTION_SIGNATURE"):
             validate_replacement_source(changed)
 
-    def test_builds_git_patch_from_validated_source(self) -> None:
+    def test_builds_and_applies_patch_in_isolated_directory(self) -> None:
         original = self.VALID_SOURCE.replace("left + right", "left - right")
         patch = build_single_file_patch(original, self.VALID_SOURCE)
-        self.assertEqual(
-            extract_single_file_patch(patch),
-            patch,
-        )
-        self.assertIn("+    return left + right", patch)
-        self.assertNotIn("diff --git a/", patch.splitlines()[1])
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            target = workspace / "calculator.py"
+            target.write_text(original, encoding="utf-8")
+            check = subprocess.run(
+                ["git", "apply", "--check"],
+                input=patch,
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(check.returncode, 0, check.stderr)
+            applied = subprocess.run(
+                ["git", "apply"],
+                input=patch,
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(applied.returncode, 0, applied.stderr)
+            self.assertEqual(target.read_text(encoding="utf-8"), self.VALID_SOURCE)
 
 
 class SafeDiagnosticTests(unittest.TestCase):
