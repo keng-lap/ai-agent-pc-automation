@@ -5,6 +5,8 @@ repository source, CI logs, credentials, or pull-request diffs.
 """
 from __future__ import annotations
 
+import ast
+import difflib
 import json
 import os
 import platform
@@ -68,6 +70,65 @@ def extract_single_file_patch(output: str) -> str:
     if any(marker in patch for marker in forbidden):
         raise ValueError("UNSUPPORTED_PATCH_OPERATION")
     return patch.rstrip() + "\n"
+
+
+def extract_replacement_source(output: str) -> str:
+    """Extract one complete Python source file from model output."""
+    text = output.strip()
+    fenced = re.fullmatch(r"`{3}(?:python)?\s*(.*?)\s*`{3}", text, re.DOTALL)
+    if fenced:
+        text = fenced.group(1).strip()
+    if not text or "diff --git " in text:
+        raise ValueError("INVALID_REPLACEMENT_FORMAT")
+    return text.rstrip() + "\n"
+
+
+def validate_replacement_source(source: str) -> None:
+    """Allow only a single, side-effect-free arithmetic fixture function."""
+    try:
+        module = ast.parse(source)
+    except SyntaxError:
+        raise ValueError("INVALID_PYTHON_SYNTAX") from None
+
+    if len(module.body) != 1 or not isinstance(module.body[0], ast.FunctionDef):
+        raise ValueError("UNEXPECTED_MODULE_CONTENT")
+    function = module.body[0]
+    if (
+        function.name != "add"
+        or [arg.arg for arg in function.args.args] != ["left", "right"]
+        or function.args.posonlyargs
+        or function.args.kwonlyargs
+        or function.args.vararg is not None
+        or function.args.kwarg is not None
+        or function.args.defaults
+        or function.decorator_list
+    ):
+        raise ValueError("UNEXPECTED_FUNCTION_SIGNATURE")
+
+    allowed = (
+        ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.BinOp,
+        ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.Name,
+        ast.Load, ast.Constant, ast.Expr,
+    )
+    if any(not isinstance(node, allowed) for node in ast.walk(module)):
+        raise ValueError("UNSAFE_OR_UNSUPPORTED_SYNTAX")
+    if not function.body or not isinstance(function.body[-1], ast.Return):
+        raise ValueError("MISSING_RETURN")
+
+
+def build_single_file_patch(original: str, replacement: str) -> str:
+    """Build a deterministic Git patch; the model never authors patch syntax."""
+    validate_replacement_source(replacement)
+    diff = difflib.unified_diff(
+        original.splitlines(keepends=True),
+        replacement.splitlines(keepends=True),
+        fromfile="a/calculator.py",
+        tofile="b/calculator.py",
+    )
+    body = "".join(diff)
+    if not body:
+        raise ValueError("NO_SOURCE_CHANGE")
+    return "diff --git a/calculator.py b/calculator.py\n" + body
 
 
 def safe_finish_reason(value: object) -> str:
@@ -201,14 +262,15 @@ def main() -> int:
         source_text = (workspace / "calculator.py").read_text(encoding="utf-8")
         test_text = (workspace / "test_calculator.py").read_text(encoding="utf-8")
         prompt = (
-            "Repair the failing Python function using the supplied synthetic "
-            "fixture only. Return exactly one unified git diff that changes "
-            "calculator.py and no other file. Do not return explanations, "
-            "shell commands, markdown fences, or extra files. Preserve the "
-            "public function signature. The tests are the acceptance criteria.\n\n"
-            "calculator.py:\n"
+            "Repair this synthetic Python fixture. Return the COMPLETE "
+            "replacement source code for calculator.py only. Do not produce "
+            "a git diff, JSON, explanation, shell command, import, or extra "
+            "file. Keep exactly one function named add(left: int, right: int) "
+            "and preserve its docstring and return type. Its implementation "
+            "must satisfy every supplied test.\n\n"
+            "CURRENT calculator.py:\n"
             f"{source_text}\n\n"
-            "test_calculator.py:\n"
+            "ACCEPTANCE TESTS (test_calculator.py):\n"
             f"{test_text}\n"
         )
 
@@ -256,7 +318,10 @@ def main() -> int:
         model_result = "PATCH_REJECTED"
         rejection_reason = "PATCH_APPLY_ERROR"
         try:
-            patch = extract_single_file_patch(answer)
+            replacement_source = extract_replacement_source(answer)
+            validate_replacement_source(replacement_source)
+            patch = build_single_file_patch(source_text, replacement_source)
+            patch = extract_single_file_patch(patch)
         except ValueError as exc:
             rejection_reason = classify_patch_rejection(
                 str(exc), None, finish_reason
