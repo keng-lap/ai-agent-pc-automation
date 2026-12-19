@@ -138,10 +138,9 @@ def test_version_request_model_accepts_json_graph_arrays():
 
 
 def test_version_response_model_accepts_second_draft_version(tmp_path):
-    client, store, _jobs = build_client(tmp_path)
+    _client, store, _jobs = build_client(tmp_path)
     created = _create(client)
     definition_id = created["definition"]["definition_id"]
-    nodes_payload = _graph_payload()
     nodes = tuple(
         NodeDefinition(
             node_id="start",
