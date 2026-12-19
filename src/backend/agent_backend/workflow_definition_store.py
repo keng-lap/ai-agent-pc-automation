@@ -1040,10 +1040,10 @@ class SQLiteWorkflowDefinitionStore:
                     if (
                         next_state == WorkflowRunState.CANCELLED
                         and snapshot.state == WorkflowRunState.RUNNING
-                        and not node_states.issubset(terminal_node_states)
+                        and not node_states.issubset(successful_node_states)
                     ):
                         raise WorkflowRunConflict(
-                            "running workflow nodes must be settled before cancellation"
+                            "running workflow nodes must succeed or be skipped before cancellation"
                         )
                     try:
                         updated = transition_workflow_run(
