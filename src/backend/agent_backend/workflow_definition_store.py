@@ -1,0 +1,972 @@
+"""Dedicated durable storage for versioned Workflow Definitions (AWF-C12-A).
+
+This store persists validated immutable definitions and explicit lifecycle metadata.
+It never executes workflow nodes, creates Jobs/Bundles, or dispatches processes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import threading
+import uuid
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
+from .workflow_contract import NodeDefinition, WorkflowDefinition, WorkflowEdge
+
+SCHEMA_VERSION = 2
+MAX_WORKFLOWS_PER_QUERY = 25
+MAX_EVENTS_PER_DEFINITION = 500
+MAX_EVENTS_PER_RESPONSE = 50
+MAX_DEFINITION_BYTES = 65_536
+_LIFECYCLE_STATES = frozenset({"DRAFT", "PUBLISHED", "ACTIVE"})
+
+
+class WorkflowDefinitionStoreUnavailable(RuntimeError):
+    """Workflow definition storage is unavailable or cannot be trusted."""
+
+
+class WorkflowDefinitionNotFound(LookupError):
+    """The requested workflow definition is unavailable to this owner."""
+
+
+class WorkflowDefinitionConflict(RuntimeError):
+    """An expected version, lifecycle transition or idempotency key conflicts."""
+
+
+class WorkflowDefinitionCommittedButUnverified(RuntimeError):
+    """A write committed but the storage lease could not verify it afterward."""
+
+    def __init__(self, definition_id: str) -> None:
+        self.definition_id = definition_id
+        super().__init__(
+            "Workflow definition write may have committed but could not be verified; "
+            "read the owner-scoped definition before retrying."
+        )
+
+
+def _utc_datetime(value: datetime | None = None) -> datetime:
+    current = value or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("timestamps must be timezone-aware")
+    return current.astimezone(UTC)
+
+
+def _utc_text(value: datetime | None = None) -> str:
+    return _utc_datetime(value).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _validate_owner(owner_id: str) -> str:
+    if (
+        not isinstance(owner_id, str)
+        or not owner_id
+        or len(owner_id) > 128
+        or any(ord(character) < 0x20 or ord(character) == 0x7F for character in owner_id)
+    ):
+        raise ValueError("owner identity is invalid")
+    return owner_id
+
+
+def _validate_idempotency_key(value: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not 16 <= len(value) <= 128
+        or any(
+            not (character.isalnum() or character in "._:-")
+            for character in value
+        )
+    ):
+        raise ValueError("idempotency key is invalid")
+    return value
+
+
+def _safe_name(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("workflow name must be a string")
+    normalized = " ".join(value.split())
+    if (
+        not normalized
+        or len(normalized) > 120
+        or any(ord(character) < 0x20 or ord(character) == 0x7F for character in normalized)
+    ):
+        raise ValueError("workflow name is empty or exceeds its limit")
+    return normalized
+
+
+def _canonical_json(value: object) -> str:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+
+
+def _request_digest(name: str, nodes: Sequence[NodeDefinition], edges: Sequence[WorkflowEdge]) -> str:
+    payload = {
+        "name": name,
+        "nodes": [node.model_dump(mode="json") for node in nodes],
+        "edges": [edge.model_dump(mode="json") for edge in edges],
+    }
+    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def _serialize_definition(definition: WorkflowDefinition) -> str:
+    serialized = _canonical_json(definition.model_dump(mode="json"))
+    if len(serialized.encode("utf-8")) > MAX_DEFINITION_BYTES:
+        raise ValueError("workflow definition exceeds the storage limit")
+    return serialized
+
+
+class SQLiteWorkflowDefinitionStore:
+    """Owner-scoped immutable workflow versions in a dedicated protected SQLite DB."""
+
+    def __init__(self, path: Path | str, *, clock=None, secure_storage=None) -> None:
+        self.path = Path(path).expanduser()
+        if not self.path.is_absolute():
+            raise WorkflowDefinitionStoreUnavailable("Workflow-store path must be absolute.")
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._lock = threading.RLock()
+        self._secure_storage = secure_storage or create_platform_secure_storage()
+        self._initialize()
+
+    @contextmanager
+    def _connection(self, *, require_wal: bool = True) -> Iterator[sqlite3.Connection]:
+        try:
+            with self._secure_storage.protect_database(self.path) as lease:
+                connection = sqlite3.connect(
+                    self.path,
+                    timeout=5.0,
+                    isolation_level=None,
+                    check_same_thread=False,
+                )
+                try:
+                    connection.row_factory = sqlite3.Row
+                    connection.execute("PRAGMA foreign_keys = ON")
+                    connection.execute("PRAGMA busy_timeout = 5000")
+                    connection.execute("PRAGMA synchronous = FULL")
+                    if require_wal:
+                        journal_mode = connection.execute("PRAGMA journal_mode").fetchone()
+                        if not journal_mode or str(journal_mode[0]).lower() != "wal":
+                            raise WorkflowDefinitionStoreUnavailable(
+                                "Workflow database is not in the required WAL mode."
+                            )
+                    lease.verify()
+                    yield connection
+                    lease.verify()
+                finally:
+                    connection.close()
+        except PlatformStorageUnavailable as exc:
+            raise WorkflowDefinitionStoreUnavailable(str(exc)) from None
+
+    @staticmethod
+    def _run_migration(
+        connection: sqlite3.Connection,
+        statements: Sequence[str],
+        *,
+        target_version: int,
+    ) -> None:
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            for statement in statements:
+                connection.execute(statement)
+            connection.execute(f"PRAGMA user_version = {target_version}")
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+
+    def _initialize(self) -> None:
+        try:
+            with self._lock, self._connection(require_wal=False) as connection:
+                journal_mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()
+                if not journal_mode or str(journal_mode[0]).lower() != "wal":
+                    raise WorkflowDefinitionStoreUnavailable(
+                        "Workflow database could not enter required WAL mode."
+                    )
+                version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                if version > SCHEMA_VERSION or version < 0:
+                    raise WorkflowDefinitionStoreUnavailable(
+                        "Workflow database schema version is unsupported."
+                    )
+                if version == 0:
+                    self._run_migration(
+                        connection,
+                        (
+                            """
+                            CREATE TABLE workflow_heads (
+                                owner_id TEXT NOT NULL,
+                                definition_id TEXT NOT NULL,
+                                name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+                                current_version INTEGER NOT NULL CHECK(current_version >= 1),
+                                idempotency_key TEXT NOT NULL,
+                                creation_digest TEXT NOT NULL CHECK(length(creation_digest) = 64),
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, definition_id),
+                                UNIQUE(owner_id, idempotency_key)
+                            )
+                            """,
+                            """
+                            CREATE TABLE workflow_versions (
+                                owner_id TEXT NOT NULL,
+                                definition_id TEXT NOT NULL,
+                                version INTEGER NOT NULL CHECK(version >= 1),
+                                schema_version TEXT NOT NULL,
+                                definition_json TEXT NOT NULL,
+                                definition_digest TEXT NOT NULL
+                                    CHECK(length(definition_digest) = 64),
+                                idempotency_key TEXT NOT NULL,
+                                request_digest TEXT NOT NULL CHECK(length(request_digest) = 64),
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, definition_id, version),
+                                UNIQUE(owner_id, idempotency_key),
+                                FOREIGN KEY(owner_id, definition_id)
+                                    REFERENCES workflow_heads(owner_id, definition_id)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_versions_owner_updated
+                                ON workflow_versions(owner_id, updated_at DESC)
+                            """,
+                        ),
+                        target_version=1,
+                    )
+                    version = 1
+                if version == 1:
+                    self._run_migration(
+                        connection,
+                        (
+                            """
+                            ALTER TABLE workflow_versions
+                            ADD COLUMN lifecycle_status TEXT NOT NULL DEFAULT 'DRAFT'
+                                CHECK(lifecycle_status IN ('DRAFT','PUBLISHED','ACTIVE'))
+                            """,
+                            """
+                            ALTER TABLE workflow_versions
+                            ADD COLUMN lifecycle_version INTEGER NOT NULL DEFAULT 0
+                                CHECK(lifecycle_version >= 0)
+                            """,
+                            "ALTER TABLE workflow_versions ADD COLUMN published_at TEXT",
+                            "ALTER TABLE workflow_versions ADD COLUMN activated_at TEXT",
+                            """
+                            CREATE TABLE workflow_definition_events (
+                                owner_id TEXT NOT NULL,
+                                definition_id TEXT NOT NULL,
+                                sequence INTEGER NOT NULL CHECK(sequence >= 1),
+                                event_id TEXT NOT NULL UNIQUE,
+                                version INTEGER NOT NULL CHECK(version >= 1),
+                                event_type TEXT NOT NULL CHECK(event_type IN (
+                                    'CREATED','VERSION_CREATED','PUBLISHED',
+                                    'ACTIVATED','DEACTIVATED'
+                                )),
+                                occurred_at TEXT NOT NULL,
+                                actor_owner_id TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, definition_id, sequence),
+                                FOREIGN KEY(owner_id, definition_id, version)
+                                    REFERENCES workflow_versions(owner_id, definition_id, version)
+                                    ON DELETE RESTRICT
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_events_owner_definition
+                                ON workflow_definition_events(owner_id, definition_id, sequence DESC)
+                            """,
+                            """
+                            CREATE UNIQUE INDEX idx_workflow_one_active_version
+                                ON workflow_versions(owner_id, definition_id)
+                                WHERE lifecycle_status = 'ACTIVE'
+                            """,
+                        ),
+                        target_version=2,
+                    )
+                    version = 2
+                if version != SCHEMA_VERSION:
+                    raise WorkflowDefinitionStoreUnavailable(
+                        "Workflow database migration did not reach the supported schema."
+                    )
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (OSError, sqlite3.Error):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow definition database could not be initialized safely."
+            ) from None
+
+    @staticmethod
+    def _append_event(
+        connection: sqlite3.Connection,
+        *,
+        owner_id: str,
+        definition_id: str,
+        version: int,
+        event_type: str,
+        occurred_at: str,
+    ) -> None:
+        count = connection.execute(
+            """
+            SELECT COUNT(*) FROM workflow_definition_events
+            WHERE owner_id=? AND definition_id=?
+            """,
+            (owner_id, definition_id),
+        ).fetchone()[0]
+        if count >= MAX_EVENTS_PER_DEFINITION:
+            raise WorkflowDefinitionConflict("workflow lifecycle event limit reached")
+        sequence = connection.execute(
+            """
+            SELECT COALESCE(MAX(sequence), 0) + 1
+            FROM workflow_definition_events
+            WHERE owner_id=? AND definition_id=?
+            """,
+            (owner_id, definition_id),
+        ).fetchone()[0]
+        connection.execute(
+            """
+            INSERT INTO workflow_definition_events (
+                owner_id, definition_id, sequence, event_id, version,
+                event_type, occurred_at, actor_owner_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                owner_id,
+                definition_id,
+                sequence,
+                uuid.uuid4().hex,
+                version,
+                event_type,
+                occurred_at,
+                owner_id,
+            ),
+        )
+
+    @staticmethod
+    def _get_record(
+        connection: sqlite3.Connection,
+        *,
+        owner_id: str,
+        definition_id: str,
+        version: int,
+    ) -> dict[str, Any]:
+        row = connection.execute(
+            """
+            SELECT v.*, h.current_version,
+                (
+                    SELECT MAX(active.version)
+                    FROM workflow_versions AS active
+                    WHERE active.owner_id=h.owner_id
+                      AND active.definition_id=h.definition_id
+                      AND active.lifecycle_status='ACTIVE'
+                ) AS active_version
+            FROM workflow_versions AS v
+            JOIN workflow_heads AS h
+              ON h.owner_id=v.owner_id AND h.definition_id=v.definition_id
+            WHERE v.owner_id=? AND v.definition_id=? AND v.version=?
+            """,
+            (owner_id, definition_id, version),
+        ).fetchone()
+        if row is None:
+            raise WorkflowDefinitionNotFound("workflow definition not found")
+        try:
+            definition = WorkflowDefinition.model_validate_json(row["definition_json"])
+        except ValidationError:
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow definition failed schema validation."
+            ) from None
+        if definition.definition_digest != row["definition_digest"]:
+            raise WorkflowDefinitionStoreUnavailable(
+                "Stored workflow definition digest does not match."
+            )
+        events = connection.execute(
+            """
+            SELECT sequence, event_id, version, event_type, occurred_at
+            FROM workflow_definition_events
+            WHERE owner_id=? AND definition_id=?
+            ORDER BY sequence DESC
+            LIMIT ?
+            """,
+            (owner_id, definition_id, MAX_EVENTS_PER_RESPONSE),
+        ).fetchall()
+        return {
+            "definition": definition.model_dump(mode="json"),
+            "lifecycle_status": row["lifecycle_status"],
+            "lifecycle_version": int(row["lifecycle_version"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "published_at": row["published_at"],
+            "activated_at": row["activated_at"],
+            "current_version": int(row["current_version"]),
+            "active_version": (
+                int(row["active_version"]) if row["active_version"] is not None else None
+            ),
+            "events": [
+                {
+                    "sequence": int(event["sequence"]),
+                    "event_id": event["event_id"],
+                    "version": int(event["version"]),
+                    "event_type": event["event_type"],
+                    "occurred_at": event["occurred_at"],
+                }
+                for event in reversed(events)
+            ],
+        }
+
+    def create_draft(
+        self,
+        *,
+        owner_id: str,
+        name: str,
+        nodes: Sequence[NodeDefinition],
+        edges: Sequence[WorkflowEdge],
+        idempotency_key: str,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        name = _safe_name(name)
+        idempotency_key = _validate_idempotency_key(idempotency_key)
+        request_digest = _request_digest(name, nodes, edges)
+        current_time = _utc_datetime(now or self._clock())
+        timestamp = _utc_text(current_time)
+        definition_id = uuid.uuid4().hex
+        definition = WorkflowDefinition(
+            definition_id=definition_id,
+            owner_id=owner_id,
+            version=1,
+            name=name,
+            nodes=tuple(nodes),
+            edges=tuple(edges),
+            updated_at=current_time,
+        )
+        definition_json = _serialize_definition(definition)
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    existing = connection.execute(
+                        """
+                        SELECT definition_id, creation_digest
+                        FROM workflow_heads WHERE owner_id=? AND idempotency_key=?
+                        """,
+                        (owner_id, idempotency_key),
+                    ).fetchone()
+                    if existing is not None:
+                        if existing["creation_digest"] != request_digest:
+                            raise WorkflowDefinitionConflict(
+                                "idempotency key was reused for another workflow"
+                            )
+                        definition_id = existing["definition_id"]
+                        connection.commit()
+                        committed = True
+                        return self._get_record(
+                            connection,
+                            owner_id=owner_id,
+                            definition_id=definition_id,
+                            version=1,
+                        )
+                    connection.execute(
+                        """
+                        INSERT INTO workflow_heads (
+                            owner_id, definition_id, name, current_version,
+                            idempotency_key, creation_digest, created_at, updated_at
+                        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+                        """,
+                        (
+                            owner_id,
+                            definition_id,
+                            name,
+                            idempotency_key,
+                            request_digest,
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+                    connection.execute(
+                        """
+                        INSERT INTO workflow_versions (
+                            owner_id, definition_id, version, schema_version,
+                            definition_json, definition_digest, idempotency_key,
+                            request_digest, created_at, updated_at
+                        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            owner_id,
+                            definition_id,
+                            definition.schema_version,
+                            definition_json,
+                            definition.definition_digest,
+                            idempotency_key,
+                            request_digest,
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+                    self._append_event(
+                        connection,
+                        owner_id=owner_id,
+                        definition_id=definition_id,
+                        version=1,
+                        event_type="CREATED",
+                        occurred_at=timestamp,
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_record(
+                        connection,
+                        owner_id=owner_id,
+                        definition_id=definition_id,
+                        version=1,
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowDefinitionNotFound, WorkflowDefinitionConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowDefinitionCommittedButUnverified(definition_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowDefinitionCommittedButUnverified(definition_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow definition could not be persisted."
+            ) from None
+
+    def create_version(
+        self,
+        definition_id: str,
+        *,
+        owner_id: str,
+        expected_version: int,
+        name: str | None,
+        nodes: Sequence[NodeDefinition],
+        edges: Sequence[WorkflowEdge],
+        idempotency_key: str,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        idempotency_key = _validate_idempotency_key(idempotency_key)
+        if type(expected_version) is not int or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
+        request_name = _safe_name(name) if name is not None else None
+        request_digest = _request_digest(request_name or "", nodes, edges)
+        current_time = _utc_datetime(now or self._clock())
+        timestamp = _utc_text(current_time)
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    existing = connection.execute(
+                        """
+                        SELECT definition_id, version, request_digest
+                        FROM workflow_versions
+                        WHERE owner_id=? AND idempotency_key=?
+                        """,
+                        (owner_id, idempotency_key),
+                    ).fetchone()
+                    if existing is not None:
+                        if (
+                            existing["definition_id"] != definition_id
+                            or existing["request_digest"] != request_digest
+                        ):
+                            raise WorkflowDefinitionConflict(
+                                "idempotency key was reused for another workflow version"
+                            )
+                        version = int(existing["version"])
+                        connection.commit()
+                        committed = True
+                        return self._get_record(
+                            connection,
+                            owner_id=owner_id,
+                            definition_id=definition_id,
+                            version=version,
+                        )
+                    head = connection.execute(
+                        """
+                        SELECT current_version, name FROM workflow_heads
+                        WHERE owner_id=? AND definition_id=?
+                        """,
+                        (owner_id, definition_id),
+                    ).fetchone()
+                    if head is None:
+                        raise WorkflowDefinitionNotFound("workflow definition not found")
+                    if int(head["current_version"]) != expected_version:
+                        raise WorkflowDefinitionConflict("workflow definition version is stale")
+                    version = expected_version + 1
+                    version_name = request_name or head["name"]
+                    definition = WorkflowDefinition(
+                        definition_id=definition_id,
+                        owner_id=owner_id,
+                        version=version,
+                        name=version_name,
+                        nodes=tuple(nodes),
+                        edges=tuple(edges),
+                        updated_at=current_time,
+                    )
+                    definition_json = _serialize_definition(definition)
+                    actual_request_digest = _request_digest(version_name, nodes, edges)
+                    connection.execute(
+                        """
+                        INSERT INTO workflow_versions (
+                            owner_id, definition_id, version, schema_version,
+                            definition_json, definition_digest, idempotency_key,
+                            request_digest, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            owner_id,
+                            definition_id,
+                            version,
+                            definition.schema_version,
+                            definition_json,
+                            definition.definition_digest,
+                            idempotency_key,
+                            actual_request_digest,
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+                    connection.execute(
+                        """
+                        UPDATE workflow_heads
+                        SET name=?, current_version=?, updated_at=?
+                        WHERE owner_id=? AND definition_id=? AND current_version=?
+                        """,
+                        (
+                            version_name,
+                            version,
+                            timestamp,
+                            owner_id,
+                            definition_id,
+                            expected_version,
+                        ),
+                    )
+                    self._append_event(
+                        connection,
+                        owner_id=owner_id,
+                        definition_id=definition_id,
+                        version=version,
+                        event_type="VERSION_CREATED",
+                        occurred_at=timestamp,
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_record(
+                        connection,
+                        owner_id=owner_id,
+                        definition_id=definition_id,
+                        version=version,
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowDefinitionNotFound, WorkflowDefinitionConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowDefinitionCommittedButUnverified(definition_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowDefinitionCommittedButUnverified(definition_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow definition version could not be persisted."
+            ) from None
+
+    def publish(
+        self,
+        definition_id: str,
+        version: int,
+        *,
+        owner_id: str,
+        expected_lifecycle_version: int,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        return self._transition_lifecycle(
+            definition_id,
+            version,
+            owner_id=owner_id,
+            expected_lifecycle_version=expected_lifecycle_version,
+            target="PUBLISHED",
+            now=now,
+        )
+
+    def activate(
+        self,
+        definition_id: str,
+        version: int,
+        *,
+        owner_id: str,
+        expected_lifecycle_version: int,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        return self._transition_lifecycle(
+            definition_id,
+            version,
+            owner_id=owner_id,
+            expected_lifecycle_version=expected_lifecycle_version,
+            target="ACTIVE",
+            now=now,
+        )
+
+    def deactivate(
+        self,
+        definition_id: str,
+        version: int,
+        *,
+        owner_id: str,
+        expected_lifecycle_version: int,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        return self._transition_lifecycle(
+            definition_id,
+            version,
+            owner_id=owner_id,
+            expected_lifecycle_version=expected_lifecycle_version,
+            target="PUBLISHED",
+            now=now,
+            allow_active_only=True,
+        )
+
+    def _transition_lifecycle(
+        self,
+        definition_id: str,
+        version: int,
+        *,
+        owner_id: str,
+        expected_lifecycle_version: int,
+        target: str,
+        now: datetime | None,
+        allow_active_only: bool = False,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        if type(version) is not int or version < 1:
+            raise ValueError("version must be a positive integer")
+        if type(expected_lifecycle_version) is not int or expected_lifecycle_version < 0:
+            raise ValueError("expected_lifecycle_version must be a non-negative integer")
+        if target not in _LIFECYCLE_STATES:
+            raise ValueError("lifecycle target is invalid")
+        current_time = _utc_datetime(now or self._clock())
+        timestamp = _utc_text(current_time)
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    row = connection.execute(
+                        """
+                        SELECT lifecycle_status, lifecycle_version
+                        FROM workflow_versions
+                        WHERE owner_id=? AND definition_id=? AND version=?
+                        """,
+                        (owner_id, definition_id, version),
+                    ).fetchone()
+                    if row is None:
+                        raise WorkflowDefinitionNotFound("workflow definition not found")
+                    if int(row["lifecycle_version"]) != expected_lifecycle_version:
+                        raise WorkflowDefinitionConflict("workflow lifecycle version is stale")
+                    current = row["lifecycle_status"]
+                    allowed = (
+                        current == "ACTIVE" and target == "PUBLISHED"
+                        if allow_active_only
+                        else (
+                            (current == "DRAFT" and target == "PUBLISHED")
+                            or (current == "PUBLISHED" and target == "ACTIVE")
+                        )
+                    )
+                    if not allowed:
+                        raise WorkflowDefinitionConflict(
+                            "workflow lifecycle transition is not allowed"
+                        )
+                    if target == "ACTIVE":
+                        active = connection.execute(
+                            """
+                            SELECT version, lifecycle_version
+                            FROM workflow_versions
+                            WHERE owner_id=? AND definition_id=? AND lifecycle_status='ACTIVE'
+                            """,
+                            (owner_id, definition_id),
+                        ).fetchone()
+                        if active is not None:
+                            previous_version = int(active["version"])
+                            connection.execute(
+                                """
+                                UPDATE workflow_versions
+                                SET lifecycle_status='PUBLISHED',
+                                    lifecycle_version=lifecycle_version+1
+                                WHERE owner_id=? AND definition_id=? AND version=?
+                                """,
+                                (owner_id, definition_id, previous_version),
+                            )
+                            self._append_event(
+                                connection,
+                                owner_id=owner_id,
+                                definition_id=definition_id,
+                                version=previous_version,
+                                event_type="DEACTIVATED",
+                                occurred_at=timestamp,
+                            )
+                    published_at = timestamp if target == "PUBLISHED" else None
+                    activated_at = timestamp if target == "ACTIVE" else None
+                    connection.execute(
+                        """
+                        UPDATE workflow_versions
+                        SET lifecycle_status=?, lifecycle_version=lifecycle_version+1,
+                            published_at=COALESCE(?, published_at),
+                            activated_at=COALESCE(?, activated_at),
+                            updated_at=?
+                        WHERE owner_id=? AND definition_id=? AND version=?
+                          AND lifecycle_version=?
+                        """,
+                        (
+                            target,
+                            published_at,
+                            activated_at,
+                            timestamp,
+                            owner_id,
+                            definition_id,
+                            version,
+                            expected_lifecycle_version,
+                        ),
+                    )
+                    event_type = {
+                        "PUBLISHED": "PUBLISHED",
+                        "ACTIVE": "ACTIVATED",
+                    }[target]
+                    self._append_event(
+                        connection,
+                        owner_id=owner_id,
+                        definition_id=definition_id,
+                        version=version,
+                        event_type=event_type,
+                        occurred_at=timestamp,
+                    )
+                    connection.execute(
+                        """
+                        UPDATE workflow_heads SET updated_at=?
+                        WHERE owner_id=? AND definition_id=?
+                        """,
+                        (timestamp, owner_id, definition_id),
+                    )
+                    connection.commit()
+                    committed = True
+                    return self._get_record(
+                        connection,
+                        owner_id=owner_id,
+                        definition_id=definition_id,
+                        version=version,
+                    )
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowDefinitionNotFound, WorkflowDefinitionConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowDefinitionCommittedButUnverified(definition_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowDefinitionCommittedButUnverified(definition_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow lifecycle change could not be persisted."
+            ) from None
+
+    def get_for_owner(
+        self,
+        definition_id: str,
+        owner_id: str,
+        *,
+        version: int | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        try:
+            with self._connection() as connection:
+                if version is None:
+                    head = connection.execute(
+                        """
+                        SELECT current_version FROM workflow_heads
+                        WHERE owner_id=? AND definition_id=?
+                        """,
+                        (owner_id, definition_id),
+                    ).fetchone()
+                    if head is None:
+                        raise WorkflowDefinitionNotFound("workflow definition not found")
+                    version = int(head["current_version"])
+                return self._get_record(
+                    connection,
+                    owner_id=owner_id,
+                    definition_id=definition_id,
+                    version=version,
+                )
+        except WorkflowDefinitionNotFound:
+            raise
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow definition could not be read."
+            ) from None
+
+    def list_for_owner(self, owner_id: str, *, limit: int = 25) -> list[dict[str, Any]]:
+        owner_id = _validate_owner(owner_id)
+        if type(limit) is not int or not 1 <= limit <= MAX_WORKFLOWS_PER_QUERY:
+            raise ValueError("limit must be between 1 and 25")
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT h.definition_id, h.name, h.current_version, h.updated_at,
+                        v.lifecycle_status,
+                        (
+                            SELECT MAX(active.version)
+                            FROM workflow_versions AS active
+                            WHERE active.owner_id=h.owner_id
+                              AND active.definition_id=h.definition_id
+                              AND active.lifecycle_status='ACTIVE'
+                        ) AS active_version
+                    FROM workflow_heads AS h
+                    JOIN workflow_versions AS v
+                      ON v.owner_id=h.owner_id
+                     AND v.definition_id=h.definition_id
+                     AND v.version=h.current_version
+                    WHERE h.owner_id=?
+                    ORDER BY h.updated_at DESC, h.definition_id DESC
+                    LIMIT ?
+                    """,
+                    (owner_id, limit),
+                ).fetchall()
+                return [
+                    {
+                        "definition_id": row["definition_id"],
+                        "name": row["name"],
+                        "current_version": int(row["current_version"]),
+                        "lifecycle_status": row["lifecycle_status"],
+                        "active_version": (
+                            int(row["active_version"])
+                            if row["active_version"] is not None
+                            else None
+                        ),
+                        "updated_at": row["updated_at"],
+                    }
+                    for row in rows
+                ]
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow definitions could not be listed."
+            ) from None
