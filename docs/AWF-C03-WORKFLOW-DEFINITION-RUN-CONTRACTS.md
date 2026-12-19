@@ -53,7 +53,7 @@ State transitions require an expected version. This rejects stale concurrent upd
 
 ## 4. Ownership and privacy
 
-All resources carry an owner identity. Cross-owner lookup must be indistinguishable from a missing resource (`404` semantics); do not reveal that another owner's resource exists. The current contract module provides the owner-boundary rule for future stores/APIs; no HTTP route or persistent store is added by this change.
+All resources carry an owner identity. Cross-owner lookup must be indistinguishable from a missing resource (`404` semantics); do not reveal that another owner's resource exists. C12-B's run store enforces owner-scoped reads and internal state transitions. No public state-mutation route is exposed by the transition slice.
 
 Operational run data is distinct from Chat transcripts, prompts, raw model responses and secrets. This contract stores none of those. Apply ADR-007 retention classes when persistence is separately designed; Chat retention remains a separate Product Owner decision.
 
