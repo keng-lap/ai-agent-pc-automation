@@ -1007,7 +1007,9 @@ class SQLiteWorkflowDefinitionStore:
                     record = self._get_run_record(
                         connection, owner_id=owner_id, workflow_run_id=workflow_run_id
                     )
-                    snapshot = WorkflowRunSnapshot.model_validate(record["snapshot"])
+                    snapshot = WorkflowRunSnapshot.model_validate_json(
+                        _canonical_json(record["snapshot"])
+                    )
                     node_states = {
                         NodeRunState(item["state"]) for item in record["node_runs"]
                     }
@@ -1168,7 +1170,9 @@ class SQLiteWorkflowDefinitionStore:
                     )
                     if node_payload is None:
                         raise WorkflowRunNotFound("node run not found")
-                    node_run = NodeRunRecord.model_validate(node_payload)
+                    node_run = NodeRunRecord.model_validate_json(
+                        _canonical_json(node_payload)
+                    )
                     try:
                         updated = transition_node_run(
                             node_run, next_state, expected_version=expected_version
