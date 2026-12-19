@@ -287,6 +287,8 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/workflow-runs"]) == {"post"}
     assert set(paths["/api/workflow-runs/{workflow_run_id}"]) == {"get"}
     assert set(paths["/api/workflow-runs/{workflow_run_id}/nodes"]) == {"get"}
+    assert set(paths["/api/workflow-runs/{workflow_run_id}/queue"]) == {"post"}
+    assert set(paths["/api/workflow-runs/{workflow_run_id}/cancel"]) == {"post"}
     assert set(paths["/api/workflows/{definition_id}/versions"]) == {"post"}
     assert set(paths["/api/workflows/{definition_id}/versions/{version}/publish"]) == {"post"}
     assert set(paths["/api/workflows/{definition_id}/versions/{version}/activate"]) == {"post"}
@@ -308,7 +310,11 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/authenticator/enrollment"]) == {"post"}
     assert set(paths["/api/authenticator/enrollment/confirm"]) == {"post"}
     assert not any(
-        path.endswith(("/acknowledgement", "/cancel", "/execute"))
+        path.endswith(("/acknowledgement", "/execute"))
+        or (
+            path.endswith("/cancel")
+            and path != "/api/workflow-runs/{workflow_run_id}/cancel"
+        )
         for path in paths
     )
     assert "/api/execute" not in paths
