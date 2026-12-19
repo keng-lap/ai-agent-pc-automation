@@ -74,6 +74,8 @@ C12-B's first durable run slice now implements:
 - `POST /api/workflow-runs` — create a CREATED run snapshot only from an exact caller-owned ACTIVE definition version; requires an Idempotency-Key.
 - `GET /api/workflow-runs/{workflow_run_id}` — read one owner-scoped immutable run/graph snapshot and bounded events.
 - `GET /api/workflow-runs/{workflow_run_id}/nodes` — read owner-scoped Node Run records.
+- `POST /api/workflow-runs/{workflow_run_id}/queue` — explicitly queue a CREATED run after full fixed-registry validation and an atomic current-ACTIVE-version check.
+- `POST /api/workflow-runs/{workflow_run_id}/cancel` — cancel a CREATED/QUEUED run or persist a cancellation request for a RUNNING run.
 
 Run creation is record-only: it does not queue or execute nodes, publish or activate definitions, dispatch capabilities, or invoke Jobs/Bundles/processes/installers. Every run is bound to the exact ACTIVE definition version and digest in one SQLite transaction. Run and Node Run IDs remain distinct. PR #337 adds internal transactional state-transition methods with optimistic versions and append-only events. The #291 runtime continuation adds a local sequential worker and only the bounded queue/cancel endpoints. No caller can select a handler or set an arbitrary state. Do not add workflow endpoints to the existing `/api/jobs` surface or expose an endpoint that turns an AI draft directly into an executable workflow.
 
@@ -82,7 +84,7 @@ Run creation is record-only: it does not queue or execute nodes, publish or acti
 - Existing `/api/jobs`, `JobRecord`, Job Monitor and Bundle APIs retain their current meaning and behavior.
 - Existing Job IDs remain Background Job IDs. No backfill or reinterpretation as Workflow Run IDs is permitted.
 - Existing Workflow Builder local graph fixtures remain prototype-only until a separately reviewed API/persistence integration is delivered.
-- C12-A adds the definition schema and lifecycle API. C12-B adds separate Workflow Run, Node Run and Workflow Run Event tables in the same protected Workflow database; they remain distinct from Job and Bundle tables. C12-B state transitions update run/node rows, canonical run snapshots and bounded events in a single transaction. No worker, scheduler, node dispatcher or machine-changing side effect is enabled by these slices.
+- C12-A adds the definition schema and lifecycle API. C12-B adds separate Workflow Run, Node Run and Workflow Run Event tables in the same protected Workflow database; they remain distinct from Job and Bundle tables. C12-B state transitions update run/node rows, canonical run snapshots and bounded events in a single transaction. The #291 continuation adds a single-process sequential worker for fixed pure-control nodes only; it does not call Jobs, Bundles, processes, installers or any machine-changing capability.
 - Any future persistence migration must define owner-scoped foreign keys, immutable definition revisions, run snapshots, unique event sequence constraints, bounded retention and crash/UNKNOWN recovery before implementation.
 - The existing Windows installation and approval flows are unchanged. No Publisher Verification check is introduced.
 
@@ -91,7 +93,7 @@ Run creation is record-only: it does not queue or execute nodes, publish or acti
 AI-generated workflow output is untrusted draft content. The lifecycle is:
 **AI proposes → user reviews → user edits → backend validates → save DRAFT**.
 
-This contract does not implement publish, approve, execute, schedule, or auto-activate. C12-A implements explicit owner lifecycle requests; C12-B run creation accepts only ACTIVE versions and records a CREATED snapshot. Execution begins only after an authenticated owner explicitly queues the run. The current registry executes only pure `core.start`, `core.end`, and `core.condition` nodes. `capability.request` is unavailable and rejected before queueing; future side-effecting nodes require capability-specific policy, exact-action approval, and platform adapter readiness. AI must never publish, approve or start a run on its own. Capability discovery is never authorization.
+This contract does not implement auto-publish, AI approval, or scheduling. C12-A implements explicit owner lifecycle requests; C12-B run creation accepts only ACTIVE versions and records a CREATED snapshot. Execution begins only after an authenticated owner explicitly queues the run. The current registry executes only pure `core.start`, `core.end`, and `core.condition` nodes. `capability.request` is unavailable and rejected before queueing; future side-effecting nodes require capability-specific policy, exact-action approval, and platform adapter readiness. AI must never publish, approve or start a run on its own. Capability discovery is never authorization.
 
 ## 8. Verification matrix
 
@@ -106,4 +108,4 @@ The accompanying backend tests cover:
 - monotonic event ordering, run correlation and bounded event messages;
 - rejection of unknown fields.
 
-This document is a contract and migration note, not evidence that the proposed HTTP routes or execution lifecycle are live.
+This document records the C12-B contract and implementation boundary. The current #291 branch adds the queue/cancel routes and local worker; exact-head CI and Product Owner review are still required before merge.
