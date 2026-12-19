@@ -10,7 +10,7 @@ from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
 from agent_backend.workflow_contract import NodeDefinition, NodeType, WorkflowEdge, WorkflowPort
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
-from agent_backend.workflow_definitions_api import WorkflowVersionRequest
+from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
 
 HEADERS = {
     "origin": "http://127.0.0.1:4200",
@@ -134,6 +134,51 @@ def test_version_request_model_accepts_json_graph_arrays():
 
     assert body.nodes[0].type_id is NodeType.START
     assert body.edges[0].edge_id == "edge-1"
+
+
+
+def test_version_response_model_accepts_second_draft_version(tmp_path):
+    client, store, _jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    nodes_payload = _graph_payload()
+    nodes = tuple(
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
+    record = store.create_version(
+        definition_id,
+        owner_id=OWNER,
+        expected_version=1,
+        name="Version two",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key=uuid.uuid4().hex,
+    )
+
+    response = _version_response(record)
+
+    assert response.definition.version == 2
+    assert response.events[-1].event_type == "VERSION_CREATED"
 
 
 def test_workflow_api_creates_lists_reopens_and_versions(tmp_path):
