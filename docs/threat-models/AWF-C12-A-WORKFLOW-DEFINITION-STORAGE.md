@@ -58,6 +58,7 @@ Publish/activate requests follow the same path, then check the exact owner, defi
 | T-09 | DB path/sidecar is replaced or insecure | Reuse SecureStorageAdapter.protect_database for entire SQLite connection; no weaker fallback | Lease tests plus native platform CI |
 | T-10 | Lifecycle audit leaks content/secrets | Store only event code, owner, version and timestamp; no graph/config/log payload | Event redaction/bounds tests |
 | T-11 | Activation accidentally executes work | Store/API contain no dispatcher and do not call Jobs/Bundles or process providers | API test proves Jobs unchanged |
+| T-12 | Owner exhausts local storage with unbounded versions/events | Per-owner workflow, per-definition version, event and payload quotas | Store quota tests |
 
 ## 6. Security invariants
 
@@ -71,6 +72,7 @@ Publish/activate requests follow the same path, then check the exact owner, defi
 8. Unknown schema versions, storage failures, invalid graphs and concurrency conflicts fail closed.
 9. Workflow storage is a dedicated store and database, not the Job Store or Bundle Store.
 10. Unsupported native storage providers remain unavailable; no plaintext or weaker fallback is permitted.
+11. Per-owner workflows, per-definition versions, lifecycle events and definition payloads are bounded.
 
 ## 7. Design decisions
 
