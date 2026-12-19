@@ -312,7 +312,10 @@
     @if (lastCheckedAt()) { · {{ isThai() ? 'ตรวจสอบล่าสุด' : 'Last checked' }} {{ formatTime(lastCheckedAt()) }}
     }
   </footer>
-  } @else {
-    <app-workflow-run-monitor [language]="language" />
+  }
+  @if (workflowMonitorOpened()) {
+    <div [hidden]="monitorTab() !== 'workflows'">
+      <app-workflow-run-monitor [language]="language" />
+    </div>
   }
 </section>
