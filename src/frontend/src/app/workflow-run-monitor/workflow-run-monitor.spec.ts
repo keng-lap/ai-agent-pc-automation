@@ -324,9 +324,9 @@ describe('WorkflowRunMonitorComponent', () => {
     requestB.flush(response);
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Failed workflow');
-    expect(text).not.toContain('Example workflow');
+    const detailHeading = (fixture.nativeElement.querySelector('.wrm-detail-head') as HTMLElement).textContent ?? '';
+    expect(detailHeading).toContain('Failed workflow');
+    expect(detailHeading).not.toContain('Example workflow');
   });
 
   it('marks an empty successful list stale rather than unavailable after refresh failure', async () => {
