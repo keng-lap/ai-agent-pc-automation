@@ -392,3 +392,26 @@ def test_worker_waits_and_recovers_after_transient_poll_storage_error():
     worker.run_forever()
     assert store.calls == 2
     assert stop_event.waits == 2
+
+
+
+def test_node_failure_is_terminal_and_remaining_nodes_are_skipped(tmp_path, monkeypatch):
+    import agent_backend.workflow_executor as executor_module
+
+    store = _store(tmp_path / "workflow.sqlite3")
+    run = _active_run(store)
+    run_id = run["workflow_run"]["workflow_run_id"]
+    _queue(store, run)
+
+    def fail_node(_node):
+        raise NodeRegistryError("synthetic fixed-handler failure")
+
+    monkeypatch.setattr(executor_module, "execute_registered_node", fail_node)
+    worker = WorkflowRuntimeWorker(store, stop_event=Event())
+    assert worker.run_once() is True
+
+    failed = store.get_run_for_owner(run_id, "owner-1")
+    assert failed["workflow_run"]["state"] == "FAILED"
+    states = {item["node_id"]: item["state"] for item in failed["node_runs"]}
+    assert states == {"start": "FAILED", "finish": "SKIPPED"}
+    assert store.list_queued_runs() == []
