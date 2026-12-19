@@ -2,7 +2,7 @@
 
 - **Status:** Initial persistence/API slice merged in PR #336; state-transition persistence in progress.
 - **Issue:** #291
-- **Base main for initial slice:** 67024c98a72ca6ebebcdd2f300c98ff65456510c06
+- **Base main for initial slice:** 67024c98a72ca6ebcdd2f300c98ff65456510c06
 - **Initial PR:** #336, merged as `70c9a53e7fd30eb32ea9f4e1d2a23826fbbff2cb`
 - **Current branch:** feat/AWF-C12-B-durable-state-transitions
 - **Current branch base:** 70c9a53e7fd30eb32ea9f4e1d2a23826fbbff2cb
