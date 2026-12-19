@@ -282,6 +282,26 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(text).toContain('Workflow run created');
   });
 
+  it('marks an empty successful list stale rather than unavailable after refresh failure', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectOne('/api/workflow-runs?limit=25').flush({ runs: [] });
+    fixture.detectChanges();
+    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('รีเฟรชรายการ')) as HTMLButtonElement;
+    refresh.click();
+    fixture.detectChanges();
+    http.expectOne('/api/workflow-runs?limit=25').flush(
+      {},
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('ข้อมูลอาจล้าสมัย');
+    expect(text).not.toContain('Workflow Runs could not be loaded');
+    expect(text).toContain('ยังไม่มี Workflow Run ในกลุ่มนี้');
+  });
+
   it('shows unavailable instead of fabricated details when a selected run cannot be read', async () => {
     await loadRuns();
     const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
