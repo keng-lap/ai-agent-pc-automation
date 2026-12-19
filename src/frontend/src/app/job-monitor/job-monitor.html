@@ -14,7 +14,7 @@
 
   <nav class="jm-workspace-tabs" role="tablist" [attr.aria-label]="isThai() ? 'ประเภทการติดตาม' : 'Monitor type'">
     <button type="button" role="tab" [attr.aria-selected]="monitorTab() === 'jobs'" (click)="setMonitorTab('jobs')">
-      {{ isThai() ? 'งาน PC / Bundle' : 'PC Jobs / Bundles' }}
+      {{ isThai() ? 'งาน PC' : 'PC Jobs' }}
     </button>
     <button type="button" role="tab" [attr.aria-selected]="monitorTab() === 'workflows'" (click)="setMonitorTab('workflows')">
       {{ isThai() ? 'Workflow Runs' : 'Workflow Runs' }}
