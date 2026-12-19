@@ -137,6 +137,28 @@ def test_version_request_model_accepts_json_graph_arrays():
 
 
 
+
+def test_store_accepts_nodes_from_version_request_model(tmp_path):
+    _client, store, _jobs = build_client(tmp_path)
+    created = _create(_client)
+    definition_id = created["definition"]["definition_id"]
+    body = WorkflowVersionRequest.model_validate(
+        {"expected_version": 1, "name": "Version two", **_graph_payload()}
+    )
+
+    result = store.create_version(
+        definition_id,
+        owner_id=OWNER,
+        expected_version=body.expected_version,
+        name=body.name,
+        nodes=body.nodes,
+        edges=body.edges,
+        idempotency_key=uuid.uuid4().hex,
+    )
+
+    assert result["definition"]["version"] == 2
+
+
 def test_version_response_model_accepts_second_draft_version(tmp_path):
     _client, store, _jobs = build_client(tmp_path)
     created = _create(_client)
