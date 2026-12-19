@@ -107,7 +107,7 @@ test('Workflow Run monitor displays backend state, node timeline and session-onl
   await page.getByRole('combobox').nth(1).selectOption('RUNNING');
   await page.getByRole('button', { name: 'สร้างกลุ่ม' }).click();
   await expect(page.getByRole('combobox').nth(2)).toContainText('กำลังทำงาน');
-  await expect(page.getByText('กลุ่มเหล่านี้อยู่ในหน้านี้เท่านั้น')).toBeVisible();
+  await expect(page.getByText('กลุ่มเหล่านี้อยู่ใน Session ของ Workflow Monitor')).toBeVisible();
   await page.screenshot({
     path: 'test-results/ui-review/awf-c12-c-workflow-monitor-desktop.png',
     fullPage: true,
