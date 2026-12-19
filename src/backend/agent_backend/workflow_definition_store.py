@@ -901,7 +901,7 @@ class SQLiteWorkflowDefinitionStore:
                             (
                                 owner_id,
                                 workflow_run_id,
-                                node_run.node_id,
+                                node_run.node_run_id,
                                 node_run.node_id,
                                 node_run.state.value,
                                 timestamp,
