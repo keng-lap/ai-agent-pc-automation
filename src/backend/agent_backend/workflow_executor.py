@@ -55,6 +55,7 @@ class WorkflowRuntimeWorker:
         queued = self.store.list_queued_runs(limit=MAX_QUEUED_RUNS_PER_POLL)
         if not queued:
             return False
+        had_error = False
         for item in queued:
             if self.stop_event.is_set():
                 return False
@@ -73,6 +74,7 @@ class WorkflowRuntimeWorker:
             except WorkflowRunNotFound:
                 continue
             except Exception:
+                had_error = True
                 try:
                     self.store.mark_run_unknown(
                         item["workflow_run_id"], owner_id=item["owner_id"]
@@ -82,7 +84,7 @@ class WorkflowRuntimeWorker:
                 logging.getLogger(__name__).error(
                     "Workflow runtime cycle failed; unresolved runs will be reconciled as UNKNOWN."
                 )
-        return True
+        return not had_error
 
     def run_forever(self) -> None:
         while not self.stop_event.is_set():
