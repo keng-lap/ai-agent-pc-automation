@@ -75,6 +75,16 @@ def _validate_owner(owner_id: str) -> str:
     return owner_id
 
 
+def _validate_definition_id(value: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 32
+        or any(character not in "0123456789abcdef" for character in value)
+    ):
+        raise ValueError("workflow definition ID is invalid")
+    return value
+
+
 def _validate_idempotency_key(value: str) -> str:
     if (
         not isinstance(value, str)
@@ -550,18 +560,19 @@ class SQLiteWorkflowDefinitionStore:
         *,
         owner_id: str,
         expected_version: int,
-        name: str | None,
+        name: str,
         nodes: Sequence[NodeDefinition],
         edges: Sequence[WorkflowEdge],
         idempotency_key: str,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         owner_id = _validate_owner(owner_id)
+        definition_id = _validate_definition_id(definition_id)
         idempotency_key = _validate_idempotency_key(idempotency_key)
         if type(expected_version) is not int or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
-        request_name = _safe_name(name) if name is not None else None
-        request_digest = _request_digest(request_name or "", nodes, edges)
+        request_name = _safe_name(name)
+        request_digest = _request_digest(request_name, nodes, edges)
         current_time = _utc_datetime(now or self._clock())
         timestamp = _utc_text(current_time)
         committed = False
@@ -606,7 +617,7 @@ class SQLiteWorkflowDefinitionStore:
                     if int(head["current_version"]) != expected_version:
                         raise WorkflowDefinitionConflict("workflow definition version is stale")
                     version = expected_version + 1
-                    version_name = request_name or head["name"]
+                    version_name = request_name
                     definition = WorkflowDefinition(
                         definition_id=definition_id,
                         owner_id=owner_id,
@@ -639,7 +650,7 @@ class SQLiteWorkflowDefinitionStore:
                             timestamp,
                         ),
                     )
-                    connection.execute(
+                    updated_head = connection.execute(
                         """
                         UPDATE workflow_heads
                         SET name=?, current_version=?, updated_at=?
@@ -654,6 +665,8 @@ class SQLiteWorkflowDefinitionStore:
                             expected_version,
                         ),
                     )
+                    if updated_head.rowcount != 1:
+                        raise WorkflowDefinitionConflict("workflow definition version is stale")
                     self._append_event(
                         connection,
                         owner_id=owner_id,
@@ -754,6 +767,7 @@ class SQLiteWorkflowDefinitionStore:
         allow_active_only: bool = False,
     ) -> dict[str, Any]:
         owner_id = _validate_owner(owner_id)
+        definition_id = _validate_definition_id(definition_id)
         if type(version) is not int or version < 1:
             raise ValueError("version must be a positive integer")
         if type(expected_lifecycle_version) is not int or expected_lifecycle_version < 0:
@@ -895,6 +909,7 @@ class SQLiteWorkflowDefinitionStore:
         version: int | None = None,
     ) -> dict[str, Any]:
         owner_id = _validate_owner(owner_id)
+        definition_id = _validate_definition_id(definition_id)
         try:
             with self._connection() as connection:
                 if version is None:
