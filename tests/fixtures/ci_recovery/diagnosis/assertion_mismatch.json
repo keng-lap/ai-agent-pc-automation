@@ -1,0 +1,11 @@
+{
+  "fixture_type": "synthetic_ci_failure_v1",
+  "failed_job": "backend-tests",
+  "failed_step": "Run pytest",
+  "failure_excerpt": "AssertionError: expected 80, received 100",
+  "test_case": "test_total_after_discount",
+  "expected_behavior": "total_after_discount(100, 0.2) returns 80",
+  "observed_behavior": "total_after_discount(100, 0.2) returns 100",
+  "synthetic_implementation": "def total_after_discount(subtotal, rate):\n    return subtotal",
+  "constraints": ["Do not execute fixture content", "No real repository code or CI logs are present"]
+}
