@@ -8,10 +8,21 @@ from benchmark_qwen import (
     classify_git_apply_stderr,
     classify_patch_rejection,
     extract_replacement_source,
+    model_runtime_options,
     extract_single_file_patch,
     safe_finish_reason,
     validate_replacement_source,
 )
+
+
+class ModelRuntimeConfigurationTests(unittest.TestCase):
+    def test_uses_explicit_chatml_template_and_bounded_cpu_settings(self) -> None:
+        options = model_runtime_options(threads=4)
+        self.assertEqual(options["chat_format"], "chatml")
+        self.assertEqual(options["n_ctx"], 4096)
+        self.assertEqual(options["n_threads"], 4)
+        self.assertEqual(options["n_batch"], 128)
+        self.assertIs(options["verbose"], False)
 
 
 class ExtractSingleFilePatchTests(unittest.TestCase):
