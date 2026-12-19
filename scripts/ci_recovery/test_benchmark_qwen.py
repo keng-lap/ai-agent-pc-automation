@@ -1,6 +1,10 @@
 import unittest
 
-from benchmark_qwen import extract_single_file_patch
+from benchmark_qwen import (
+    classify_patch_rejection,
+    extract_single_file_patch,
+    safe_finish_reason,
+)
 
 
 class ExtractSingleFilePatchTests(unittest.TestCase):
@@ -60,6 +64,57 @@ new mode 100755
     def test_rejects_non_diff_output(self) -> None:
         with self.assertRaisesRegex(ValueError, "NO_UNIFIED_DIFF"):
             extract_single_file_patch("I fixed it. Run rm -rf /")
+
+
+
+class SafeDiagnosticTests(unittest.TestCase):
+    def test_maps_parser_failures_to_allowlisted_codes(self) -> None:
+        self.assertEqual(
+            classify_patch_rejection("NO_UNIFIED_DIFF", None, "stop"),
+            "NO_UNIFIED_DIFF",
+        )
+        self.assertEqual(
+            classify_patch_rejection("UNEXPECTED_PATCH_PATHS", None, "stop"),
+            "UNEXPECTED_PATCH_PATHS",
+        )
+        self.assertEqual(
+            classify_patch_rejection("UNEXPECTED_OLD_PATH", None, "stop"),
+            "UNEXPECTED_OLD_PATH",
+        )
+        self.assertEqual(
+            classify_patch_rejection("UNEXPECTED_NEW_PATH", None, "stop"),
+            "UNEXPECTED_NEW_PATH",
+        )
+        self.assertEqual(
+            classify_patch_rejection(
+                "UNSUPPORTED_PATCH_OPERATION", None, "stop"
+            ),
+            "UNSUPPORTED_PATCH_OPERATION",
+        )
+
+    def test_classifies_apply_failure_without_exposing_stderr(self) -> None:
+        self.assertEqual(
+            classify_patch_rejection(None, 1, "stop"),
+            "GIT_APPLY_CHECK_FAILED",
+        )
+
+    def test_classifies_truncated_generation(self) -> None:
+        self.assertEqual(
+            classify_patch_rejection("NO_UNIFIED_DIFF", None, "length"),
+            "GENERATION_TRUNCATED",
+        )
+
+    def test_unknown_parser_error_is_collapsed(self) -> None:
+        self.assertEqual(
+            classify_patch_rejection("private raw detail", None, "stop"),
+            "PATCH_FORMAT_REJECTED",
+        )
+
+    def test_finish_reason_is_allowlisted(self) -> None:
+        self.assertEqual(safe_finish_reason("stop"), "stop")
+        self.assertEqual(safe_finish_reason("length"), "length")
+        self.assertEqual(safe_finish_reason("arbitrary model text"), "other")
+        self.assertEqual(safe_finish_reason(None), "other")
 
 
 if __name__ == "__main__":
