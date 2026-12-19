@@ -29,7 +29,6 @@ from .workflow_contract import (
     WorkflowEdge,
     WorkflowRunEvent,
     WorkflowRunSnapshot,
-    WorkflowRunState,
     create_run_snapshot,
 )
 
