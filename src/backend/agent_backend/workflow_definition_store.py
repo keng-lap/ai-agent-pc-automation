@@ -206,15 +206,15 @@ class SQLiteWorkflowDefinitionStore:
     def _initialize(self) -> None:
         try:
             with self._lock, self._connection(require_wal=False) as connection:
-                journal_mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()
-                if not journal_mode or str(journal_mode[0]).lower() != "wal":
-                    raise WorkflowDefinitionStoreUnavailable(
-                        "Workflow database could not enter required WAL mode."
-                    )
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                 if version > SCHEMA_VERSION or version < 0:
                     raise WorkflowDefinitionStoreUnavailable(
                         "Workflow database schema version is unsupported."
+                    )
+                journal_mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()
+                if not journal_mode or str(journal_mode[0]).lower() != "wal":
+                    raise WorkflowDefinitionStoreUnavailable(
+                        "Workflow database could not enter required WAL mode."
                     )
                 if version == 0:
                     self._run_migration(
