@@ -162,6 +162,17 @@ def test_explicit_workflow_store_path_override_is_preserved(monkeypatch, tmp_pat
     assert settings.workflow_store_path == custom_path
 
 
+
+def test_blank_workflow_store_path_uses_dedicated_default(monkeypatch):
+    monkeypatch.setenv("WORKFLOW_STORE_PATH", "")
+
+    settings = load_settings(load_env_file=False)
+
+    assert settings.workflow_store_path == (
+        REPO_ROOT / ".agent-state-Workflows" / "workflows.sqlite3"
+    )
+
+
 def test_two_windows_profiles_resolve_to_separate_state_roots(monkeypatch, tmp_path):
     monkeypatch.setenv(
         "LOCALAPPDATA",
