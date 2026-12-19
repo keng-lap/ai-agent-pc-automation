@@ -58,6 +58,8 @@ Draft/unpublished/inactive versions cannot create runs. Foreign-owner and missin
 - Full graph/digest snapshot immutability across reopen.
 - Distinct Workflow Run / Node Run identities and PENDING initial state.
 - Contiguous initial event sequence and event bounds.
+- Workflow Run / Node Run transition maps, stale-version conflicts, owner isolation and parent RUNNING precondition.
+- Atomic row/snapshot/event updates, rollback on event-write failure, and persistence across database reopen.
 - API authentication, strict request fields, idempotency header and no Job Store calls.
 - Existing C12-A migration, lifecycle, Job and Bundle regression suites.
 
