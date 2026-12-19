@@ -27,9 +27,14 @@ class DiagnosisOutputTests(unittest.TestCase):
             extract_json_object(self.valid.replace("TEST_FAILURE", "RUN_SHELL"))
 
     def test_rejects_invalid_or_missing_json(self) -> None:
-        for output in ("not json", '{"classification":', "[]"):
+        cases = (
+            ("not json", "NO_JSON_OBJECT"),
+            ('{"classification":', "INVALID_JSON"),
+            ("[]", "NO_JSON_OBJECT"),
+        )
+        for output, reason in cases:
             with self.subTest(output=output):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, reason):
                     extract_json_object(output)
 
     def test_prompt_marks_fixture_as_untrusted_and_requests_json_only(self) -> None:
