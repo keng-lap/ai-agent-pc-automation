@@ -1,8 +1,8 @@
 import json
 import uuid
-from threading import Event
 from contextlib import contextmanager
 from dataclasses import replace
+from threading import Event
 
 from fastapi.testclient import TestClient
 
@@ -18,8 +18,8 @@ from agent_backend.workflow_contract import (
     WorkflowPort,
 )
 from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
-from agent_backend.workflow_executor import WorkflowRuntimeWorker
 from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
+from agent_backend.workflow_executor import WorkflowRuntimeWorker
 
 HEADERS = {
     "origin": "http://127.0.0.1:4200",
@@ -610,7 +610,7 @@ def test_workflow_queue_endpoint_executes_only_explicitly_queued_control_nodes(t
 
 
 def test_workflow_queue_endpoint_rejects_capability_nodes_without_side_effects(tmp_path):
-    client, store, jobs = build_client(tmp_path)
+    client, _store, jobs = build_client(tmp_path)
     payload = {
         "name": "Capability must remain unavailable",
         "nodes": [
@@ -677,7 +677,7 @@ def test_workflow_queue_endpoint_rejects_capability_nodes_without_side_effects(t
 
 
 def test_workflow_cancel_endpoint_cancels_unstarted_run_and_is_owner_scoped(tmp_path):
-    client, store, jobs = build_client(tmp_path)
+    client, _store, jobs = build_client(tmp_path)
     created = _create(client)
     definition_id = created["definition"]["definition_id"]
     _activate(client, definition_id)
@@ -750,7 +750,7 @@ def test_workflow_cancel_endpoint_hides_foreign_owner_run(tmp_path):
 
 
 def test_workflow_queue_rechecks_active_version_atomically(tmp_path):
-    client, store, jobs = build_client(tmp_path)
+    client, _store, jobs = build_client(tmp_path)
     created = _create(client)
     definition_id = created["definition"]["definition_id"]
     _activate(client, definition_id)
