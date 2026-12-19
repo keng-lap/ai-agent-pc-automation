@@ -124,7 +124,11 @@ def _canonical_json(value: object) -> str:
     )
 
 
-def _request_digest(name: str, nodes: Sequence[NodeDefinition], edges: Sequence[WorkflowEdge]) -> str:
+def _request_digest(
+    name: str,
+    nodes: Sequence[NodeDefinition],
+    edges: Sequence[WorkflowEdge],
+) -> str:
     payload = {
         "name": name,
         "nodes": [node.model_dump(mode="json") for node in nodes],
@@ -295,7 +299,9 @@ class SQLiteWorkflowDefinitionStore:
                             """,
                             """
                             CREATE INDEX idx_workflow_events_owner_definition
-                                ON workflow_definition_events(owner_id, definition_id, sequence DESC)
+                                ON workflow_definition_events(
+                                    owner_id, definition_id, sequence DESC
+                                )
                             """,
                             """
                             CREATE UNIQUE INDEX idx_workflow_one_active_version
