@@ -102,7 +102,7 @@
       </div>
       <div class="wrm-list">
         @for (run of visibleRuns(); track run.workflow_run_id) {
-          <article class="wrm-run">
+          <article class="wrm-run-row">
             <input class="wrm-run-check" type="checkbox"
               [checked]="isRunSelectedForGroup(run.workflow_run_id)"
               [disabled]="selectedGroup()?.kind === 'manual' && !editingManualGroup()"
