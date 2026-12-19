@@ -35,57 +35,6 @@ const ACTIVE_RUN_STATES = new Set<WorkflowRunState>(['CREATED', 'QUEUED', 'RUNNI
   selector: 'app-workflow-run-monitor',
   standalone: true,
   templateUrl: './workflow-run-monitor.html',
-  styles: [`
-    :host { display:block; color:var(--text-primary); }
-    .wrm { display:grid; gap:14px; min-width:0; }
-    .wrm-head,.wrm-panel-head,.wrm-detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
-    .wrm-head h3 { margin:0; font-size:16px; }
-    .wrm-head p,.wrm-subtle,.wrm-note { margin:4px 0 0; color:var(--text-secondary); font-size:12px; line-height:1.5; }
-    .wrm-connection,.wrm-empty,.wrm-notice { padding:12px; border:1px solid var(--border-subtle); border-radius:10px; color:var(--text-secondary); font-size:12px; }
-    .wrm-connection[role="alert"] { border-color:var(--status-error); }
-    .wrm-grid { display:grid; grid-template-columns:minmax(250px,.9fr) minmax(0,1.5fr); gap:14px; align-items:start; }
-    .wrm-panel { min-width:0; padding:12px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-surface); }
-    .wrm-panel h4 { margin:0; font-size:13px; }
-    .wrm-list { display:grid; gap:7px; margin-top:10px; }
-    .wrm-run-row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:9px; }
-    .wrm-run { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:9px; width:100%; padding:10px; border:1px solid var(--border-subtle); border-radius:9px; background:transparent; color:inherit; text-align:left; cursor:pointer; }
-    .wrm-run[aria-pressed="true"] { border-color:var(--action-primary); background:var(--bg-surface-elevated); }
-    .wrm-run:focus-visible,.wrm-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
-    .wrm-run-main { display:grid; gap:3px; min-width:0; }
-    .wrm-run-main strong { overflow-wrap:anywhere; font-size:12px; }
-    .wrm-run-main small { color:var(--text-secondary); font-size:10px; overflow-wrap:anywhere; }
-    .wrm-run-check { width:16px; height:16px; accent-color:var(--action-primary); }
-    .wrm-state { display:inline-flex; align-items:center; border:1px solid var(--border-subtle); border-radius:999px; padding:3px 8px; font-size:10px; font-weight:700; }
-    .wrm-state.succeeded { color:var(--status-success); }
-    .wrm-state.failed,.wrm-state.unknown { color:var(--status-error); }
-    .wrm-state.queued,.wrm-state.created,.wrm-state.ready,.wrm-state.pending { color:var(--status-warning); }
-    .wrm-state.cancelled,.wrm-state.skipped { color:var(--text-secondary); }
-    .wrm-group-tools { display:grid; gap:8px; margin-top:10px; }
-    .wrm-group-actions,.wrm-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-    .wrm-field { display:grid; gap:4px; min-width:0; color:var(--text-secondary); font-size:11px; }
-    .wrm-field input,.wrm-field select { width:100%; padding:8px; border:1px solid var(--border-subtle); border-radius:7px; background:var(--bg-surface-elevated); color:inherit; font:inherit; }
-    .wrm-button { padding:7px 10px; border:1px solid var(--border-subtle); border-radius:7px; background:var(--bg-surface-elevated); color:inherit; font:inherit; font-size:11px; cursor:pointer; }
-    .wrm-button:disabled { opacity:.5; cursor:not-allowed; }
-    .wrm-button.primary { border-color:var(--action-primary); }
-    .wrm-detail { display:grid; gap:14px; min-width:0; }
-    .wrm-detail-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
-    .wrm-meta-item { min-width:0; padding:9px; border-radius:8px; background:var(--bg-surface-elevated); }
-    .wrm-meta-item small { display:block; color:var(--text-secondary); font-size:10px; }
-    .wrm-meta-item strong,.wrm-meta-item code { display:block; margin-top:3px; font-size:11px; overflow-wrap:anywhere; }
-    .wrm-node-list,.wrm-events { display:grid; gap:7px; margin:10px 0 0; padding:0; list-style:none; }
-    .wrm-node { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:8px; border:1px solid var(--border-subtle); border-radius:8px; }
-    .wrm-node-main { display:grid; gap:3px; min-width:0; }
-    .wrm-node-main strong { font-size:11px; overflow-wrap:anywhere; }
-    .wrm-node-main small { color:var(--text-secondary); font-size:10px; }
-    .wrm-events li { padding:9px; border-radius:8px; background:var(--bg-surface-elevated); }
-    .wrm-events time { display:block; color:var(--text-secondary); font-size:10px; }
-    .wrm-events strong { display:block; margin-top:4px; font-size:11px; }
-    .wrm-events p { margin:4px 0 0; color:var(--text-secondary); font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
-    @media (max-width:760px) {
-      .wrm-grid { grid-template-columns:minmax(0,1fr); }
-      .wrm-detail-meta { grid-template-columns:minmax(0,1fr); }
-    }
-  `],
 })
 export class WorkflowRunMonitorComponent implements OnInit {
   @Input() language: UiLanguage = 'th';
