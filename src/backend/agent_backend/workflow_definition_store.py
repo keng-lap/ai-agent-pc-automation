@@ -24,6 +24,8 @@ from .workflow_contract import NodeDefinition, WorkflowDefinition, WorkflowEdge
 
 SCHEMA_VERSION = 2
 MAX_WORKFLOWS_PER_QUERY = 25
+MAX_WORKFLOWS_PER_OWNER = 100
+MAX_VERSIONS_PER_DEFINITION = 100
 MAX_EVENTS_PER_DEFINITION = 500
 MAX_EVENTS_PER_RESPONSE = 50
 MAX_DEFINITION_BYTES = 65_536
@@ -504,6 +506,12 @@ class SQLiteWorkflowDefinitionStore:
                             definition_id=definition_id,
                             version=1,
                         )
+                    owner_count = connection.execute(
+                        "SELECT COUNT(*) FROM workflow_heads WHERE owner_id=?",
+                        (owner_id,),
+                    ).fetchone()[0]
+                    if owner_count >= MAX_WORKFLOWS_PER_OWNER:
+                        raise WorkflowDefinitionConflict("workflow owner quota reached")
                     connection.execute(
                         """
                         INSERT INTO workflow_heads (
@@ -636,6 +644,15 @@ class SQLiteWorkflowDefinitionStore:
                         raise WorkflowDefinitionNotFound("workflow definition not found")
                     if int(head["current_version"]) != expected_version:
                         raise WorkflowDefinitionConflict("workflow definition version is stale")
+                    version_count = connection.execute(
+                        """
+                        SELECT COUNT(*) FROM workflow_versions
+                        WHERE owner_id=? AND definition_id=?
+                        """,
+                        (owner_id, definition_id),
+                    ).fetchone()[0]
+                    if version_count >= MAX_VERSIONS_PER_DEFINITION:
+                        raise WorkflowDefinitionConflict("workflow version quota reached")
                     version = expected_version + 1
                     version_name = request_name
                     definition = WorkflowDefinition(
