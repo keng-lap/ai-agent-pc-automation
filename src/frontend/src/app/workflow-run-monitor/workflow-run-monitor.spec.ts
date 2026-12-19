@@ -181,7 +181,8 @@ describe('WorkflowRunMonitorComponent', () => {
     create.click();
     fixture.detectChanges();
 
-    let groupSelect = fixture.nativeElement.querySelectorAll('select')[2] as HTMLSelectElement;
+    let groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
+    let groupSelect = groupSelects[groupSelects.length - 1];
     expect(groupSelect.textContent).toContain('กลุ่มของฉัน');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('กลุ่มเหล่านี้อยู่ในหน้านี้เท่านั้น');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
@@ -203,7 +204,8 @@ describe('WorkflowRunMonitorComponent', () => {
     createRule.click();
     fixture.detectChanges();
 
-    groupSelect = fixture.nativeElement.querySelectorAll('select')[2] as HTMLSelectElement;
+    groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
+    groupSelect = groupSelects[groupSelects.length - 1];
     expect(groupSelect.textContent).toContain('Failed only');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Example workflow');
