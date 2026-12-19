@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -27,6 +28,16 @@ from .workflow_node_registry import (
 MAX_WORKFLOW_RUN_SECONDS = 30.0
 MAX_NODE_EXECUTION_SECONDS = 1.0
 MAX_QUEUED_RUNS_PER_POLL = 5
+_RUNTIME_FAILURES = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    ArithmeticError,
+    StopIteration,
+    sqlite3.Error,
+)
 
 
 class WorkflowRuntimeWorker:
@@ -73,14 +84,16 @@ class WorkflowRuntimeWorker:
                 continue
             except WorkflowRunNotFound:
                 continue
-            except Exception:
+            except _RUNTIME_FAILURES:
                 had_error = True
                 try:
                     self.store.mark_run_unknown(
                         item["workflow_run_id"], owner_id=item["owner_id"]
                     )
-                except Exception:
-                    pass
+                except _RUNTIME_FAILURES:
+                    logging.getLogger(__name__).error(
+                        "Workflow runtime recovery could not be persisted; startup reconciliation remains required."
+                    )
                 logging.getLogger(__name__).error(
                     "Workflow runtime cycle failed; unresolved runs will be reconciled as UNKNOWN."
                 )
@@ -90,7 +103,7 @@ class WorkflowRuntimeWorker:
         while not self.stop_event.is_set():
             try:
                 worked = self.run_once()
-            except Exception:
+            except _RUNTIME_FAILURES:
                 logging.getLogger(__name__).error(
                     "Workflow runtime poll failed; queued work remains durable."
                 )
@@ -118,7 +131,7 @@ class WorkflowRuntimeWorker:
                 json.dumps(record["definition_snapshot"], ensure_ascii=False, allow_nan=False)
             )
             plan = build_execution_plan(definition)
-        except Exception:
+        except (ValueError, TypeError, LookupError, ArithmeticError, StopIteration):
             self._mark_unknown(workflow_run_id, owner_id)
             return
 
