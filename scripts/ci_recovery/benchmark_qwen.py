@@ -70,6 +70,40 @@ def extract_single_file_patch(output: str) -> str:
     return patch.rstrip() + "\n"
 
 
+def safe_finish_reason(value: object) -> str:
+    """Return only a bounded, non-model-authored completion category."""
+    if value == "stop":
+        return "stop"
+    if value == "length":
+        return "length"
+    return "other"
+
+
+def classify_patch_rejection(
+    parse_error: str | None,
+    apply_check_returncode: int | None,
+    finish_reason: str,
+) -> str:
+    """Map internal failures to fixed diagnostic codes; never expose raw output."""
+    if finish_reason == "length":
+        return "GENERATION_TRUNCATED"
+
+    parser_codes = {
+        "NO_UNIFIED_DIFF",
+        "UNEXPECTED_PATCH_PATHS",
+        "UNEXPECTED_OLD_PATH",
+        "UNEXPECTED_NEW_PATH",
+        "UNSUPPORTED_PATCH_OPERATION",
+    }
+    if parse_error in parser_codes:
+        return parse_error
+    if parse_error is not None:
+        return "PATCH_FORMAT_REJECTED"
+    if apply_check_returncode is not None and apply_check_returncode != 0:
+        return "GIT_APPLY_CHECK_FAILED"
+    return "PATCH_APPLY_ERROR"
+
+
 def run_fixture_tests(workspace: Path) -> subprocess.CompletedProcess[str]:
     """Run only the fixed, checked-in synthetic test file."""
     return subprocess.run(
@@ -98,6 +132,8 @@ def write_summary(result: dict[str, object]) -> None:
         f"- Peak process RSS: {result['peak_rss_mb']} MB",
         f"- Patch accepted: {result['patch_accepted']}",
         f"- Fixture tests passed: {result['fixture_tests_passed']}",
+        f"- Safe rejection reason: {result['rejection_reason']}",
+        f"- Completion category: {result['finish_reason']}",
         "",
         "Only synthetic fixture content was provided to the local model. "
         "No patch, repository diff, CI log, or model output is uploaded.",
@@ -191,7 +227,9 @@ def main() -> int:
             repeat_penalty=1.05,
         )
         inference_seconds = time.perf_counter() - inference_started
-        answer = response["choices"][0]["message"].get("content") or ""
+        choice = response["choices"][0]
+        answer = choice["message"].get("content") or ""
+        finish_reason = safe_finish_reason(choice.get("finish_reason"))
         usage = response.get("usage") or {}
         token_count = usage.get("completion_tokens")
         if not isinstance(token_count, int):
@@ -201,37 +239,49 @@ def main() -> int:
         patch_accepted = False
         fixture_tests_passed = False
         model_result = "PATCH_REJECTED"
+        rejection_reason = "PATCH_APPLY_ERROR"
         try:
             patch = extract_single_file_patch(answer)
-            check = subprocess.run(
-                ["git", "apply", "--check"],
-                input=patch,
-                cwd=workspace,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
+        except ValueError as exc:
+            rejection_reason = classify_patch_rejection(
+                str(exc), None, finish_reason
             )
-            if check.returncode == 0:
-                subprocess.run(
-                    ["git", "apply"],
+        else:
+            try:
+                check = subprocess.run(
+                    ["git", "apply", "--check"],
                     input=patch,
                     cwd=workspace,
                     capture_output=True,
                     text=True,
                     timeout=10,
-                    check=True,
+                    check=False,
                 )
-                patch_accepted = True
-                tests = run_fixture_tests(workspace)
-                fixture_tests_passed = tests.returncode == 0
-                model_result = (
-                    "PATCH_AND_TESTS_PASS"
-                    if fixture_tests_passed
-                    else "PATCH_APPLIED_TESTS_FAIL"
-                )
-        except (ValueError, subprocess.SubprocessError):
-            model_result = "PATCH_REJECTED"
+                if check.returncode != 0:
+                    rejection_reason = classify_patch_rejection(
+                        None, check.returncode, finish_reason
+                    )
+                else:
+                    subprocess.run(
+                        ["git", "apply"],
+                        input=patch,
+                        cwd=workspace,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=True,
+                    )
+                    patch_accepted = True
+                    rejection_reason = "NONE"
+                    tests = run_fixture_tests(workspace)
+                    fixture_tests_passed = tests.returncode == 0
+                    model_result = (
+                        "PATCH_AND_TESTS_PASS"
+                        if fixture_tests_passed
+                        else "PATCH_APPLIED_TESTS_FAIL"
+                    )
+            except subprocess.SubprocessError:
+                rejection_reason = "PATCH_APPLY_ERROR"
 
     peak_rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     result: dict[str, object] = {
@@ -251,6 +301,8 @@ def main() -> int:
         "patch_accepted": patch_accepted,
         "fixture_tests_passed": fixture_tests_passed,
         "model_result": model_result,
+        "rejection_reason": rejection_reason,
+        "finish_reason": finish_reason,
     }
     write_summary(result)
     print(json.dumps(result, sort_keys=True))
