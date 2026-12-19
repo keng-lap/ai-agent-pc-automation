@@ -245,6 +245,31 @@ describe('WorkflowRunMonitorComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('รีเฟรชไม่สำเร็จ');
   });
 
+  it('retains the last successful detail with a stale marker after a refresh failure', async () => {
+    await loadRuns();
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
+      .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
+    select.click();
+    fixture.detectChanges();
+    http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`).flush(detailPayload());
+    fixture.detectChanges();
+
+    const refresh = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.includes('รีเฟรชรายละเอียด')) as HTMLButtonElement;
+    refresh.click();
+    fixture.detectChanges();
+    http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`).flush(
+      {},
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('รีเฟรชรายละเอียดไม่สำเร็จ');
+    expect(text).toContain('Start node');
+    expect(text).toContain('Workflow run created');
+  });
+
   it('shows unavailable instead of fabricated details when a selected run cannot be read', async () => {
     await loadRuns();
     const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run'))
