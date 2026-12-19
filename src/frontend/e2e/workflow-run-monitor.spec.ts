@@ -224,16 +224,24 @@ test('semantic text, status, and focus colors meet contrast requirements', async
   }));
   expect(focusStyle.outlineStyle).toBe('solid');
   expect(Number.parseFloat(focusStyle.outlineWidth)).toBeGreaterThanOrEqual(2);
-  const focusContrast = await refresh.evaluate((element) => {
-    const foreground = getComputedStyle(element).outlineColor.match(/[\d.]+/g)?.map(Number) ?? [];
+  const runButton = page.locator('button.wrm-run').first();
+  await runButton.focus();
+  const runFocusStyle = await runButton.evaluate((element) => ({
+    outlineStyle: getComputedStyle(element).outlineStyle,
+    outlineWidth: getComputedStyle(element).outlineWidth,
+  }));
+  expect(runFocusStyle.outlineStyle).toBe('solid');
+  expect(Number.parseFloat(runFocusStyle.outlineWidth)).toBeGreaterThanOrEqual(2);
+  const focusContrast = await runButton.evaluate((element) => {
+    const foreground = getComputedStyle(element).outlineColor.match(/[\\d.]+/g)?.map(Number) ?? [];
     const panel = element.closest('.wrm-panel');
-    const background = panel ? getComputedStyle(panel).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [] : [];
+    const background = panel ? getComputedStyle(panel).backgroundColor.match(/[\\d.]+/g)?.map(Number) ?? [] : [];
     const luminance = (rgb: number[]) => {
       const channels = rgb.slice(0, 3).map((value) => {
         const normalized = value / 255;
         return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
       });
-      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      return (channels[0] ?? 0) * 0.2126 + (channels[1] ?? 0) * 0.7152 + (channels[2] ?? 0) * 0.0722;
     };
     const a = luminance(foreground);
     const b = luminance(background);
