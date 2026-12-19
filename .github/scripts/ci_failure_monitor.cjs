@@ -129,6 +129,14 @@ function buildReport({ run, jobs, prHeadSha }) {
 
   if (workflowUrl) lines.push(`- [Open failed workflow run](${workflowUrl})`);
 
+  const diagnosis = classifyFailure({ run, jobs });
+  lines.push("", "### Deterministic diagnosis");
+  lines.push(`- Classification: ${diagnosis.classification}`);
+  lines.push(`- Confidence: ${diagnosis.confidence}`);
+  lines.push(`- Rule: ${diagnosis.ruleId || "none"}`);
+  lines.push(`- Evidence fields: ${diagnosis.evidenceFields.join(", ") || "none"}`);
+  lines.push("- Metadata-only heuristic; this is not a confirmed root cause.");
+
   const failures = failedJobs(jobs);
   lines.push("", "### Failed jobs and steps");
   if (failures.length === 0) {
@@ -154,6 +162,7 @@ function buildReport({ run, jobs, prHeadSha }) {
 module.exports = {
   associatedPullRequestNumbers,
   buildReport,
+  classifyFailure,
   failedJobs,
   findExistingReportComment,
   reportMarker,
