@@ -76,7 +76,7 @@ C12-C supports manual and rule-based groups in the UI:
 - Manual groups contain explicitly selected Workflow Run IDs.
 - Rule-based groups match one exact Workflow Run state from the v1.0 state enum.
 - Group names and memberships exist only in component memory for the current page session.
-- No localStorage, browser database, backend table, API, or other persistence is introduced. Groups disappear when the page is reloaded or closed; the UI must disclose this.
+- No localStorage, browser database, backend table, API, or other persistence is introduced. Groups reset when leaving the Job Monitor or reloading the page; the UI must disclose this.
 - Group actions are local presentation/filter operations only and never change Workflow Run state.
 - Durable/shared organization groups require a separate card and an explicit data-retention/persistence decision.
 
