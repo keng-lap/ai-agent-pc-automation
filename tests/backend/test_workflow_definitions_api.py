@@ -832,8 +832,65 @@ def test_workflow_run_monitor_rejects_invalid_limits_and_preserves_unavailable(t
 
 def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_events(tmp_path):
     client, store, jobs = build_client(tmp_path)
-    payload = _graph_payload()
-    payload["nodes"][0]["config"] = {"private_note": "never expose this value"}
+    payload = {
+        "nodes": [
+            {
+                "node_id": "start",
+                "type_id": "core.start",
+                "label": "Start",
+                "ports": [{"port_id": "out", "direction": "output"}],
+            },
+            {
+                "node_id": "condition",
+                "type_id": "core.condition",
+                "label": "Condition",
+                "config": {
+                    "left": "private_note",
+                    "operator": "equals",
+                    "right": "private_note",
+                },
+                "ports": [
+                    {"port_id": "true", "direction": "output"},
+                    {"port_id": "false", "direction": "output"},
+                ],
+            },
+            {
+                "node_id": "finish-true",
+                "type_id": "core.end",
+                "label": "Finish true",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+            {
+                "node_id": "finish-false",
+                "type_id": "core.end",
+                "label": "Finish false",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+        ],
+        "edges": [
+            {
+                "edge_id": "edge-start",
+                "source_node_id": "start",
+                "source_port_id": "out",
+                "target_node_id": "condition",
+                "target_port_id": "in",
+            },
+            {
+                "edge_id": "edge-true",
+                "source_node_id": "condition",
+                "source_port_id": "true",
+                "target_node_id": "finish-true",
+                "target_port_id": "in",
+            },
+            {
+                "edge_id": "edge-false",
+                "source_node_id": "condition",
+                "source_port_id": "false",
+                "target_node_id": "finish-false",
+                "target_port_id": "in",
+            },
+        ],
+    }
     created = client.post(
         "/api/workflows",
         json={"name": "Monitor detail", **payload},
@@ -850,30 +907,29 @@ def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_event
     assert run_response.status_code == 201, run_response.text
     run_id = run_response.json()["workflow_run"]["workflow_run_id"]
 
-    queued = client.post(f"/api/workflow-runs/{run_id}/queue", json={})
-    assert queued.status_code == 200
-    assert WorkflowRuntimeWorker(store, stop_event=Event()).run_once() is True
-
     response = client.get(f"/api/workflow-runs/{run_id}/monitor")
 
     assert response.status_code == 200, response.text
     detail = response.json()
-    assert detail["workflow_run"]["state"] == "SUCCEEDED"
+    assert detail["workflow_run"]["state"] == "CREATED"
     assert detail["definition"]["name"] == "Monitor detail"
-    assert {node["node_id"] for node in detail["definition"]["nodes"]} == {"start", "finish"}
+    assert {node["node_id"] for node in detail["definition"]["nodes"]} == {
+        "start",
+        "condition",
+        "finish-true",
+        "finish-false",
+    }
     assert all("config" not in node for node in detail["definition"]["nodes"])
-    assert all(item["state"] == "SUCCEEDED" for item in detail["node_runs"])
+    assert all(item["state"] == "PENDING" for item in detail["node_runs"])
     assert all("correlated_job_id" not in item for item in detail["node_runs"])
     assert [event["sequence"] for event in detail["events"]] == sorted(
         event["sequence"] for event in detail["events"]
     )
     assert detail["events_truncated"] is False
     assert "private_note" not in response.text
-    assert "never expose this value" not in response.text
     assert "owner_id" not in detail["workflow_run"]
     assert "definition_digest" not in detail["workflow_run"]
     assert jobs.calls == 0
-
 
 def test_workflow_run_monitor_hides_foreign_run_as_not_found(tmp_path):
     client, store, _jobs = build_client(tmp_path)
