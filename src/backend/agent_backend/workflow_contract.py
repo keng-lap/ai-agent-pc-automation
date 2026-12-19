@@ -62,8 +62,8 @@ WORKFLOW_RUN_TRANSITIONS = {
     WorkflowRunState.UNKNOWN: frozenset(),
 }
 NODE_RUN_TRANSITIONS = {
-    NodeRunState.PENDING: frozenset({NodeRunState.READY, NodeRunState.SKIPPED}),
-    NodeRunState.READY: frozenset({NodeRunState.RUNNING, NodeRunState.SKIPPED}),
+    NodeRunState.PENDING: frozenset({NodeRunState.READY, NodeRunState.SKIPPED, NodeRunState.UNKNOWN}),
+    NodeRunState.READY: frozenset({NodeRunState.RUNNING, NodeRunState.SKIPPED, NodeRunState.UNKNOWN}),
     NodeRunState.RUNNING: frozenset({NodeRunState.SUCCEEDED, NodeRunState.FAILED, NodeRunState.UNKNOWN}),
     NodeRunState.SUCCEEDED: frozenset(),
     NodeRunState.FAILED: frozenset(),
