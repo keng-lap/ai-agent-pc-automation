@@ -124,10 +124,6 @@ export class WorkflowRunMonitorComponent implements OnInit {
     return this.runs().filter((run) => run.state === group.state);
   });
 
-  protected readonly selectedRun = computed(() =>
-    this.runs().find((run) => run.workflow_run_id === this.selectedRunId()) ?? null,
-  );
-
   protected readonly selectedGroup = computed(() =>
     this.groups().find((group) => String(group.id) === this.selectedGroupId()) ?? null,
   );
