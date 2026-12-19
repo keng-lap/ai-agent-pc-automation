@@ -26,7 +26,7 @@ const ACTIVE_STATES = new Set<JobState>([
   imports: [WorkflowRunMonitorComponent],
   styles: [`
     .jm-workspace-tabs { display:flex; gap:7px; margin:0 0 14px; border-bottom:1px solid var(--border,#dfe8e3); }
-    .jm-workspace-tabs button { padding:9px 12px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--text-secondary,#68736d); font:600 12px inherit; cursor:pointer; }
+    .jm-workspace-tabs button { padding:9px 12px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--text-secondary,#68736d); font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
     .jm-workspace-tabs button[aria-selected="true"] { border-bottom-color:var(--accent,#28734d); color:var(--text-primary,#1d302d); }
     .jm-result-code { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; color:var(--text-secondary,#68736d); font-size:11px; }
     .jm-result-code code { display:inline-block; max-width:100%; padding:3px 7px; border:1px solid var(--border-strong,#dfe8e3); border-radius:6px; color:var(--text-primary,#1d302d); background:var(--bg-surface-elevated,#f6f8f6); font:600 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
