@@ -18,7 +18,10 @@ from agent_backend.workflow_contract import (
     WorkflowEdge,
     WorkflowPort,
 )
-from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
+from agent_backend.workflow_definition_store import (
+    SQLiteWorkflowDefinitionStore,
+    WorkflowDefinitionStoreUnavailable,
+)
 from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
 from agent_backend.workflow_executor import WorkflowRuntimeWorker
 
