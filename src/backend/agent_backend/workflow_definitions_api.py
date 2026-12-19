@@ -25,7 +25,6 @@ from .workflow_contract import (
     WorkflowRunSnapshot,
     WorkflowRunState,
 )
-from .workflow_node_registry import NodeRegistryError, build_execution_plan
 from .workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionCommittedButUnverified,
@@ -36,6 +35,7 @@ from .workflow_definition_store import (
     WorkflowRunConflict,
     WorkflowRunNotFound,
 )
+from .workflow_node_registry import NodeRegistryError, build_execution_plan
 
 router = APIRouter()
 _DEFINITION_ID_PATTERN = r"^[0-9a-f]{32}$"
