@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
 
 from .workflow_contract import NodeDefinition, NodeType, WorkflowDefinition, WorkflowEdge
 
@@ -139,21 +138,18 @@ def execute_registered_node(node: NodeDefinition) -> NodeExecutionResult:
     if node.type_id == NodeType.CONDITION:
         left = node.config["left"]
         right = node.config["right"]
-        operator: Literal[
-            "equals",
-            "not_equals",
-            "greater_than",
-            "greater_than_or_equal",
-            "less_than",
-            "less_than_or_equal",
-        ] = node.config["operator"]  # validated against the fixed set above
-        comparisons = {
-            "equals": lambda: left == right,
-            "not_equals": lambda: left != right,
-            "greater_than": lambda: left > right,
-            "greater_than_or_equal": lambda: left >= right,
-            "less_than": lambda: left < right,
-            "less_than_or_equal": lambda: left <= right,
-        }
-        return NodeExecutionResult(output_port_id="true" if comparisons[operator]() else "false")
+        operator = node.config["operator"]
+        if operator == "equals":
+            matched = left == right
+        elif operator == "not_equals":
+            matched = left != right
+        elif operator == "greater_than":
+            matched = left > right
+        elif operator == "greater_than_or_equal":
+            matched = left >= right
+        elif operator == "less_than":
+            matched = left < right
+        else:
+            matched = left <= right
+        return NodeExecutionResult(output_port_id="true" if matched else "false")
     raise NodeRegistryError("node type is not registered")
