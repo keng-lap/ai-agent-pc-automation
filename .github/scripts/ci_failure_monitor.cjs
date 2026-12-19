@@ -98,7 +98,8 @@ function classifyFailure({ run, jobs }) {
     evidenceFields: [...new Set(failed.map((item) => item.field))],
   };
 }
-\nfunction buildReport({ run, jobs, prHeadSha }) {
+
+function buildReport({ run, jobs, prHeadSha }) {
   if (!run || run.conclusion !== "failure") {
     throw new Error("Only failed workflow runs can be reported");
   }
