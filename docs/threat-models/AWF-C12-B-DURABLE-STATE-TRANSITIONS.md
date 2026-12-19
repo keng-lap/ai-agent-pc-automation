@@ -51,6 +51,9 @@ Backend caller → validate owner and opaque identifiers → begin IMMEDIATE tra
 - No caller-provided free-form event text is accepted.
 - Every mutation is one atomic transaction and includes the expected version.
 - A rejected mutation MUST append zero events and make zero capability/Job/Bundle calls.
+- Workflow SUCCEEDED requires every Node Run to be SUCCEEDED or SKIPPED.
+- Workflow FAILED requires at least one FAILED Node Run and no unfinished Node Runs.
+- A RUNNING workflow may become CANCELLED only after every Node Run is SUCCEEDED or SKIPPED.
 - Node transitions are permitted only while the parent Workflow Run is RUNNING.
 - No public API, scheduler, worker, or side-effect dispatcher is added.
 
@@ -66,8 +69,9 @@ Backend caller → validate owner and opaque identifiers → begin IMMEDIATE tra
 | ST-06 | Node transition with parent not RUNNING | Conflict; no node/event mutation |
 | ST-07 | Wrong workflow_run_id + node_run_id pair | Not found; no mutation |
 | ST-08 | Event quota reached | Transaction rolls back state and snapshot update |
-| ST-09 | Reopen database | State, versions, snapshots and events remain consistent |
-| ST-10 | Inject storage failure | No partial state/event write |
+| ST-09 | Premature SUCCEEDED / FAILED / CANCELLED | Conflict until node outcomes satisfy the aggregate-state invariant |
+| ST-10 | Reopen database | State, versions, snapshots and events remain consistent |
+| ST-11 | Inject storage failure | No partial state/event write |
 
 ## 8. Privacy, logging, and retention
 
