@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
-test('Workflow Run monitor displays backend state, node timeline and session-only smart groups', async ({ page }) => {
+test('Workflow Run monitor navigation and keyboard interaction display backend state and session-only smart groups', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route(/\/api\/workflow-runs\?limit=25$/, (route) => route.fulfill({
     status: 200,
@@ -95,7 +95,9 @@ test('Workflow Run monitor displays backend state, node timeline and session-onl
   await expect(page.getByRole('heading', { name: 'ติดตาม Workflow Runs' })).toBeVisible();
   await expect(page.getByText('Approval-free control flow · v1')).toBeVisible();
 
-  await page.getByRole('button', { name: new RegExp(runId) }).click();
+  const runButton = page.getByRole('button', { name: new RegExp(runId) });
+  await runButton.focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByText('Start node')).toBeVisible();
   await expect(page.getByText('Finish node')).toBeVisible();
   await expect(page.getByText('Workflow run started')).toBeVisible();
