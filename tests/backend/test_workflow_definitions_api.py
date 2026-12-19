@@ -863,6 +863,7 @@ def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_event
     assert {node["node_id"] for node in detail["definition"]["nodes"]} == {"start", "finish"}
     assert all("config" not in node for node in detail["definition"]["nodes"])
     assert all(item["state"] == "SUCCEEDED" for item in detail["node_runs"])
+    assert all("correlated_job_id" not in item for item in detail["node_runs"])
     assert [event["sequence"] for event in detail["events"]] == sorted(
         event["sequence"] for event in detail["events"]
     )
