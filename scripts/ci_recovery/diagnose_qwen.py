@@ -36,8 +36,10 @@ EXPECTED = {
 def extract_json_object(output: str) -> dict[str, object]:
     """Accept only a strict four-field allowlisted JSON object."""
     start, end = output.find("{"), output.rfind("}")
-    if start < 0 or end <= start:
+    if start < 0:
         raise ValueError("NO_JSON_OBJECT")
+    if end < start:
+        raise ValueError("INVALID_JSON")
     try:
         value = json.loads(output[start : end + 1])
     except (json.JSONDecodeError, TypeError):
