@@ -408,6 +408,17 @@ def test_schema_migrates_to_current_version(tmp_path):
     _store(path)
     connection = sqlite3.connect(path)
     try:
+        connection.execute("DROP TABLE workflow_run_events")
+        connection.execute("DROP TABLE workflow_node_runs")
+        connection.execute("DROP TABLE workflow_runs")
+        connection.execute("PRAGMA user_version = 2")
+        connection.commit()
+    finally:
+        connection.close()
+
+    _store(path)
+    connection = sqlite3.connect(path)
+    try:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(workflow_versions)")
