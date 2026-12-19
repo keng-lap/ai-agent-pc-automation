@@ -850,6 +850,7 @@ def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_event
                     "right": "private_note",
                 },
                 "ports": [
+                    {"port_id": "in", "direction": "input"},
                     {"port_id": "true", "direction": "output"},
                     {"port_id": "false", "direction": "output"},
                 ],
