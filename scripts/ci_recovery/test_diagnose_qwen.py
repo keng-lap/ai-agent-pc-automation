@@ -34,9 +34,16 @@ class DiagnosisOutputTests(unittest.TestCase):
 
     def test_prompt_marks_fixture_as_untrusted_and_requests_json_only(self) -> None:
         prompt = build_prompt({"step": "synthetic failure"})
-        self.assertIn("untrusted data", prompt)
+        self.assertIn("untrusted evidence", prompt)
         self.assertIn("Return JSON only", prompt)
         self.assertIn("synthetic failure", prompt)
+
+    def test_prompt_prioritizes_test_assertion_evidence(self) -> None:
+        prompt = build_prompt({"failed_step": "Run pytest"})
+        self.assertIn("means classification TEST_FAILURE", prompt)
+        self.assertIn("next_action must be", prompt)
+        self.assertIn("INSPECT_IMPLEMENTATION_AND_ASSERTION", prompt)
+        self.assertIn("unless the evidence explicitly says a dependency is missing", prompt)
 
 
 if __name__ == "__main__":
