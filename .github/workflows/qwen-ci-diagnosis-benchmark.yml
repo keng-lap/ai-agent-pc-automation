@@ -38,7 +38,8 @@ jobs:
             -v
 
   benchmark:
-    if: github.event_name == 'workflow_dispatch'
+    # PR runs use only the checked-in synthetic fixture; no PR source or CI logs enter the model prompt.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
