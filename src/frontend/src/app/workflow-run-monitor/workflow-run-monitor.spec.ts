@@ -188,6 +188,23 @@ describe('WorkflowRunMonitorComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Failed workflow');
 
+    const editMembers = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.includes('แก้ไขสมาชิก')) as HTMLButtonElement;
+    editMembers.click();
+    fixture.detectChanges();
+    const editChecks = fixture.nativeElement.querySelectorAll('input.wrm-run-check') as NodeListOf<HTMLInputElement>;
+    expect(editChecks).toHaveLength(2);
+    expect(editChecks[0].checked).toBe(true);
+    expect(editChecks[1].checked).toBe(false);
+    editChecks[1].checked = true;
+    editChecks[1].dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const saveMembers = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((button: Element) => button.textContent?.includes('บันทึกสมาชิก')) as HTMLButtonElement;
+    saveMembers.click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
+
     const kindSelect = fixture.nativeElement.querySelectorAll('select')[0] as HTMLSelectElement;
     kindSelect.value = 'state';
     kindSelect.dispatchEvent(new Event('change'));
