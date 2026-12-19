@@ -152,5 +152,5 @@ test("buildReport includes deterministic classification but never claims a confi
     ] }],
   });
   assert.match(body, /Classification: TEST_FAILURE/);
-  assert.match(body, /metadata-only heuristic, not a confirmed root cause/);
+  assert.match(body, /^- Metadata-only heuristic; this is not a confirmed root cause\.$/m);
 });
