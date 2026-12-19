@@ -255,21 +255,22 @@ def test_deactivate_requires_active_state_and_stale_lifecycle_version_conflicts(
 
 def test_invalid_graph_is_rejected_before_persistence(tmp_path):
     store = _store(tmp_path / "workflows.sqlite3")
-    nodes, edges = _graph()
-    invalid = (
-        NodeDefinition(
-            node_id="bad",
-            type_id="shell.execute",
-            label="Unsafe",
-            ports=(WorkflowPort(port_id="out", direction="output"),),
+    nodes, _edges = _graph()
+    dangling_edges = (
+        WorkflowEdge(
+            edge_id="dangling",
+            source_node_id="missing",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
         ),
     )
     with pytest.raises(ValueError):
         store.create_draft(
             owner_id="owner-1",
-            name="Unsafe",
-            nodes=invalid,
-            edges=edges,
+            name="Invalid graph",
+            nodes=nodes,
+            edges=dangling_edges,
             idempotency_key="invalid-key-000001",
         )
     assert store.list_for_owner("owner-1") == []
