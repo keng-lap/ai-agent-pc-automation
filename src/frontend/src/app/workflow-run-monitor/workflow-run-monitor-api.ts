@@ -58,6 +58,34 @@ export interface WorkflowRunMonitorListResponse {
   runs: WorkflowRunMonitorListItem[];
 }
 
+export type WorkflowMonitorGroupKind = 'manual' | 'state';
+
+export interface WorkflowMonitorGroup {
+  group_id: string;
+  name: string;
+  kind: WorkflowMonitorGroupKind;
+  run_ids: string[];
+  state: WorkflowRunState | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowMonitorGroupListResponse {
+  groups: WorkflowMonitorGroup[];
+}
+
+export interface WorkflowMonitorGroupWriteRequest {
+  name: string;
+  kind: WorkflowMonitorGroupKind;
+  run_ids: string[];
+  state: WorkflowRunState | null;
+}
+
+export interface WorkflowMonitorGroupUpdateRequest extends WorkflowMonitorGroupWriteRequest {
+  expected_version: number;
+}
+
 export interface WorkflowRunMonitorNode {
   node_id: string;
   type_id: WorkflowNodeType;
@@ -142,6 +170,33 @@ export class WorkflowRunMonitorApi {
   getRunMonitor(workflowRunId: string): Observable<WorkflowRunMonitorDetail> {
     return this.http.get<WorkflowRunMonitorDetail>(
       `/api/workflow-runs/${encodeURIComponent(workflowRunId)}/monitor`,
+    );
+  }
+
+  listGroups(): Observable<WorkflowMonitorGroupListResponse> {
+    return this.http.get<WorkflowMonitorGroupListResponse>('/api/workflow-monitor-groups');
+  }
+
+  createGroup(body: WorkflowMonitorGroupWriteRequest): Observable<WorkflowMonitorGroup> {
+    return this.http.post<WorkflowMonitorGroup>('/api/workflow-monitor-groups', body, {
+      headers: { 'Idempotency-Key': crypto.randomUUID().replace(/-/g, '') },
+    });
+  }
+
+  updateGroup(
+    groupId: string,
+    body: WorkflowMonitorGroupUpdateRequest,
+  ): Observable<WorkflowMonitorGroup> {
+    return this.http.put<WorkflowMonitorGroup>(
+      `/api/workflow-monitor-groups/${encodeURIComponent(groupId)}`,
+      body,
+    );
+  }
+
+  deleteGroup(groupId: string): Observable<void> {
+    return this.http.delete<void>(
+      `/api/workflow-monitor-groups/${encodeURIComponent(groupId)}`,
+      { body: {} },
     );
   }
 }

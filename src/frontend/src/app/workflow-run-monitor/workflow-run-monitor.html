@@ -39,9 +39,22 @@
     <div class="wrm-panel-head">
       <div>
         <h4 id="wrm-groups-title">{{ isThai() ? 'กลุ่มติดตามงาน' : 'Monitor groups' }}</h4>
-        <p class="wrm-note">{{ isThai() ? 'กลุ่มเหล่านี้อยู่ใน Session ของ Workflow Monitor จะหายเมื่อออกจาก Job Monitor หรือโหลดหน้าใหม่' : 'Groups exist only in this Workflow Monitor session and reset when leaving Job Monitor or reloading the page.' }}</p>
+        <p class="wrm-note">{{ isThai() ? 'กลุ่มและตัวกรองบันทึกใน Workflow SQLite ที่ป้องกันในเครื่องและผูกกับบัญชีนี้ ไม่มีการส่งขึ้น Cloud' : 'Groups and saved filters are stored in the protected local Workflow SQLite database and scoped to this account. Nothing is sent to the cloud.' }}</p>
       </div>
     </div>
+    @if (groupsStatus() === 'loading') {
+      <p class="wrm-connection" role="status">{{ isThai() ? 'กำลังโหลดกลุ่มที่บันทึกไว้...' : 'Loading saved groups...' }}</p>
+    } @else if (groupsStatus() === 'unavailable') {
+      <p class="wrm-connection" role="alert">{{ isThai() ? 'ยังอ่านกลุ่มที่บันทึกไว้ไม่ได้ จึงไม่แสดงว่าเป็นรายการว่าง' : 'Saved groups are unavailable; this is not being shown as an empty list.' }}</p>
+    } @else if (groupsStatus() === 'stale') {
+      <p class="wrm-connection" role="status">{{ isThai() ? 'โหลดกลุ่มล่าสุดไม่สำเร็จ กำลังแสดงข้อมูลครั้งล่าสุดที่อ่านได้' : 'Could not refresh groups. Showing the last successfully loaded data.' }}</p>
+    }
+    @if (groupsError()) {
+      <p class="wrm-connection" role="alert">{{ groupsError() }}</p>
+      <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="refreshGroups()">
+        {{ isThai() ? 'โหลดกลุ่มอีกครั้ง' : 'Reload saved groups' }}
+      </button>
+    }
     <div class="wrm-group-tools">
       <div class="wrm-group-actions">
         <label class="wrm-field">
@@ -51,7 +64,7 @@
         </label>
         <label class="wrm-field">
           {{ isThai() ? 'ประเภทกลุ่ม' : 'Group type' }}
-          <select [value]="groupKind()" (change)="updateGroupKind(($any($event.target)).value)">
+          <select [value]="groupKind()" [disabled]="!!editingStateGroupId()" (change)="updateGroupKind(($any($event.target)).value)">
             <option value="manual">{{ isThai() ? 'เลือก Run เอง' : 'Manual selection' }}</option>
             <option value="state">{{ isThai() ? 'กรองตามสถานะ' : 'Rule by state' }}</option>
           </select>
@@ -68,9 +81,18 @@
         } @else {
           <span class="wrm-note">{{ isThai() ? 'เลือกรายการด้วยช่องทำเครื่องหมายในรายการ Run' : 'Select runs with the checkboxes in the run list.' }} ({{ selectedForGroupCount }})</span>
         }
-        <button type="button" class="wrm-button primary" [disabled]="!canCreateGroup()" (click)="createGroup()">
-          {{ isThai() ? 'สร้างกลุ่ม' : 'Create group' }}
-        </button>
+        @if (editingStateGroupId()) {
+          <button type="button" class="wrm-button primary" [disabled]="!canSaveStateGroup()" (click)="saveStateGroup()">
+            {{ isThai() ? 'บันทึกตัวกรอง' : 'Save filter' }}
+          </button>
+          <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="cancelStateGroupEditing()">
+            {{ isThai() ? 'ยกเลิก' : 'Cancel' }}
+          </button>
+        } @else {
+          <button type="button" class="wrm-button primary" [disabled]="!canCreateGroup() || groupWritePending()" (click)="createGroup()">
+            {{ isThai() ? 'สร้างกลุ่ม' : 'Create group' }}
+          </button>
+        }
       </div>
       <div class="wrm-group-actions">
         <label class="wrm-field">
@@ -82,16 +104,32 @@
             }
           </select>
         </label>
+        @if (selectedGroup()?.kind === 'state') {
+          <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="startStateGroupEditing()">
+            {{ isThai() ? 'แก้ไขตัวกรอง' : 'Edit filter' }}
+          </button>
+        }
         @if (selectedGroup()?.kind === 'manual') {
-          <button type="button" class="wrm-button" (click)="toggleManualGroupEditing()">
+          <button type="button" class="wrm-button" [disabled]="groupWritePending() || selectedGroup()?.runIds?.length === 0" (click)="toggleManualGroupEditing()">
             {{ editingManualGroup() ? (isThai() ? 'บันทึกสมาชิก' : 'Save members') : (isThai() ? 'แก้ไขสมาชิก' : 'Edit members') }}
           </button>
         }
-        <button type="button" class="wrm-button" [disabled]="!selectedGroup()" (click)="deleteSelectedGroup()">
+        <button type="button" class="wrm-button" [disabled]="!selectedGroup() || groupWritePending()" (click)="deleteSelectedGroup()">
           {{ isThai() ? 'ลบกลุ่ม' : 'Delete group' }}
         </button>
       </div>
     </div>
+    @if (selectedGroupMissingMemberCount() > 0) {
+      <p class="wrm-note" role="status">
+        {{ isThai() ? 'สมาชิกบางรายการไม่อยู่ในรายการ Run 25 รายการล่าสุด แต่ยังคงบันทึกไว้' : 'Some saved members are outside the latest 25-run list; their membership is retained.' }}
+        ({{ selectedGroupMissingMemberCount() }})
+      </p>
+    }
+    @if (selectedGroup()?.kind === 'manual' && selectedGroup()?.runIds?.length === 0) {
+      <p class="wrm-note" role="status">
+        {{ isThai() ? 'Run ที่อยู่ในกลุ่มนี้ถูกลบไปแล้ว กลุ่มยังคงอยู่และไม่มีสมาชิก' : 'The runs in this group were deleted. The group remains with no members.' }}
+      </p>
+    }
   </section>
 
   <div class="wrm-grid">

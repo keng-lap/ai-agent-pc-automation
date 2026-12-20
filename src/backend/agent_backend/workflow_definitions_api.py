@@ -10,7 +10,17 @@ from __future__ import annotations
 import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .auth_api import require_session
@@ -31,6 +41,9 @@ from .workflow_definition_store import (
     WorkflowDefinitionConflict,
     WorkflowDefinitionNotFound,
     WorkflowDefinitionStoreUnavailable,
+    WorkflowMonitorGroupCommittedButUnverified,
+    WorkflowMonitorGroupConflict,
+    WorkflowMonitorGroupNotFound,
     WorkflowRunCommittedButUnverified,
     WorkflowRunConflict,
     WorkflowRunNotFound,
@@ -41,6 +54,9 @@ from .workflow_node_registry import NodeRegistryError, build_execution_plan
 router = APIRouter()
 _DEFINITION_ID_PATTERN = r"^[0-9a-f]{32}$"
 _IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{16,128}$"
+WorkflowMonitorGroupState = Literal[
+    "CREATED", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"
+]
 
 
 class WorkflowDraftRequest(BaseModel):
@@ -269,6 +285,55 @@ class WorkflowRunMonitorDetailResponse(BaseModel):
     events: list[WorkflowRunEvent] = Field(max_length=100)
     events_truncated: bool
     failure_diagnostic: WorkflowRunMonitorFailureDiagnostic | None = None
+
+
+class WorkflowMonitorGroupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: str = Field(min_length=1, max_length=60)
+    kind: Literal["manual", "state"]
+    run_ids: list[str] = Field(default_factory=list, max_length=100)
+    state: WorkflowMonitorGroupState | None = None
+
+    @model_validator(mode="after")
+    def validate_group_shape(self):
+        if len(set(self.run_ids)) != len(self.run_ids):
+            raise ValueError("monitor group run IDs must be unique")
+        if any(
+            len(run_id) != 32
+            or any(character not in "0123456789abcdef" for character in run_id)
+            for run_id in self.run_ids
+        ):
+            raise ValueError("monitor group run ID is invalid")
+        if self.kind == "manual":
+            if not self.run_ids or self.state is not None:
+                raise ValueError("manual groups require run IDs and no state")
+        elif self.run_ids or self.state is None:
+            raise ValueError("state groups require one state and no run IDs")
+        return self
+
+
+class WorkflowMonitorGroupUpdateRequest(WorkflowMonitorGroupRequest):
+    expected_version: int = Field(ge=1)
+
+
+class WorkflowMonitorGroupResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    group_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    name: str = Field(min_length=1, max_length=60)
+    kind: Literal["manual", "state"]
+    run_ids: list[str] = Field(max_length=100)
+    state: WorkflowMonitorGroupState | None
+    version: int = Field(ge=1)
+    created_at: str = Field(min_length=20, max_length=40)
+    updated_at: str = Field(min_length=20, max_length=40)
+
+
+class WorkflowMonitorGroupListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    groups: list[WorkflowMonitorGroupResponse] = Field(max_length=50)
 
 
 _MONITOR_EVENT_MESSAGES = {
@@ -590,6 +655,140 @@ def _raise_run_store_error(exc: Exception) -> None:
     if isinstance(exc, ValueError):
         raise HTTPException(status_code=422, detail="Workflow run request is invalid.") from None
     raise exc
+
+
+def _raise_monitor_group_store_error(exc: Exception) -> None:
+    if isinstance(exc, (WorkflowMonitorGroupNotFound, WorkflowRunNotFound)):
+        raise HTTPException(
+            status_code=404, detail="Workflow Monitor group or member not found."
+        ) from None
+    if isinstance(exc, WorkflowMonitorGroupConflict):
+        raise HTTPException(
+            status_code=409, detail="Workflow Monitor group conflict."
+        ) from None
+    if isinstance(exc, WorkflowMonitorGroupCommittedButUnverified):
+        raise HTTPException(
+            status_code=503,
+            detail="Workflow Monitor group write may have committed. Retrieve groups before retrying.",
+        ) from None
+    if isinstance(exc, WorkflowDefinitionStoreUnavailable):
+        raise HTTPException(
+            status_code=503, detail="Workflow Monitor group storage is unavailable."
+        ) from None
+    if isinstance(exc, (ValueError, TypeError)):
+        raise HTTPException(
+            status_code=422, detail="Workflow Monitor group request is invalid."
+        ) from None
+    raise exc
+
+
+@router.get(
+    "/api/workflow-monitor-groups",
+    response_model=WorkflowMonitorGroupListResponse,
+)
+def list_workflow_monitor_groups(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowMonitorGroupListResponse:
+    try:
+        groups = _store(request).list_monitor_groups_for_owner(principal.owner_sub)
+        return WorkflowMonitorGroupListResponse(
+            groups=[WorkflowMonitorGroupResponse(**group) for group in groups]
+        )
+    except (WorkflowDefinitionStoreUnavailable, ValueError, TypeError) as exc:
+        _raise_monitor_group_store_error(exc)
+
+
+@router.post(
+    "/api/workflow-monitor-groups",
+    response_model=WorkflowMonitorGroupResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workflow_monitor_group(
+    body: WorkflowMonitorGroupRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    idempotency_key: Annotated[
+        str,
+        Header(alias="Idempotency-Key", min_length=16, max_length=128, pattern=_IDEMPOTENCY_PATTERN),
+    ],
+) -> WorkflowMonitorGroupResponse:
+    try:
+        group = _store(request).create_monitor_group(
+            owner_id=principal.owner_sub,
+            name=body.name,
+            kind=body.kind,
+            run_ids=body.run_ids,
+            state=body.state,
+            idempotency_key=idempotency_key,
+        )
+        return WorkflowMonitorGroupResponse(**group)
+    except (
+        WorkflowMonitorGroupConflict,
+        WorkflowMonitorGroupNotFound,
+        WorkflowRunNotFound,
+        WorkflowMonitorGroupCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+        TypeError,
+    ) as exc:
+        _raise_monitor_group_store_error(exc)
+
+
+@router.put(
+    "/api/workflow-monitor-groups/{group_id}",
+    response_model=WorkflowMonitorGroupResponse,
+)
+def update_workflow_monitor_group(
+    group_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    body: WorkflowMonitorGroupUpdateRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowMonitorGroupResponse:
+    try:
+        group = _store(request).update_monitor_group(
+            owner_id=principal.owner_sub,
+            group_id=group_id,
+            expected_version=body.expected_version,
+            name=body.name,
+            kind=body.kind,
+            run_ids=body.run_ids,
+            state=body.state,
+        )
+        return WorkflowMonitorGroupResponse(**group)
+    except (
+        WorkflowMonitorGroupConflict,
+        WorkflowMonitorGroupNotFound,
+        WorkflowRunNotFound,
+        WorkflowMonitorGroupCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+        TypeError,
+    ) as exc:
+        _raise_monitor_group_store_error(exc)
+
+
+@router.delete(
+    "/api/workflow-monitor-groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_workflow_monitor_group(
+    group_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> Response:
+    try:
+        _store(request).delete_monitor_group(
+            owner_id=principal.owner_sub, group_id=group_id
+        )
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except (
+        WorkflowMonitorGroupNotFound,
+        WorkflowMonitorGroupCommittedButUnverified,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_monitor_group_store_error(exc)
 
 
 @router.get(
