@@ -253,6 +253,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/jobs/{job_id}",
         "/api/workflows",
         "/api/workflows/{definition_id}",
+        "/api/workflow-monitor-groups",
         "/api/workflow-runs",
         "/api/workflow-runs/{workflow_run_id}",
         "/api/workflow-runs/{workflow_run_id}/monitor",
@@ -286,6 +287,8 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/plans"]) == {"post"}
     assert set(paths["/api/workflows"]) == {"get", "post"}
     assert set(paths["/api/workflows/{definition_id}"]) == {"get"}
+    assert set(paths["/api/workflow-monitor-groups"]) == {"get", "post"}
+    assert set(paths["/api/workflow-monitor-groups/{group_id}"]) == {"put", "delete"}
     assert set(paths["/api/workflow-runs"]) == {"get", "post"}
     assert set(paths["/api/workflow-runs/{workflow_run_id}"]) == {"get"}
     assert set(paths["/api/workflow-runs/{workflow_run_id}/monitor"]) == {"get"}
