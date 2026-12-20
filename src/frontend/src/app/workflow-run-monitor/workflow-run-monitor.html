@@ -191,6 +191,22 @@
             </div>
           </div>
 
+          @if (detail()!.failure_diagnostic; as diagnostic) {
+            <section class="wrm-diagnostic" aria-labelledby="wrm-diagnostic-title" data-testid="workflow-failure-diagnostic">
+              <h4 id="wrm-diagnostic-title">{{ isThai() ? 'รายละเอียดความล้มเหลว' : 'Failure details' }}</h4>
+              <p><strong>{{ failureCodeLabel(diagnostic.failure_code) }}</strong></p>
+              <p>{{ isThai() ? 'ขั้นตอน' : 'Stage' }}: {{ failureStageLabel(diagnostic.stage) }}</p>
+              @if (diagnostic.node_id) {
+                <p>{{ isThai() ? 'Node' : 'Node' }}: {{ nodeLabel(diagnostic.node_id) }} · {{ diagnostic.node_id }}</p>
+              }
+              <p>{{ isThai() ? 'แนวทางตรวจสอบ' : 'Suggested next step' }}: {{ remediationLabel(diagnostic.remediation_code) }}</p>
+              <small>
+                {{ isThai() ? 'บันทึกเมื่อ' : 'Recorded' }}: {{ formatTime(diagnostic.occurred_at) }}
+                · {{ isThai() ? 'ลบเมื่อครบกำหนด' : 'Expires' }}: {{ formatTime(diagnostic.expires_at) }}
+              </small>
+            </section>
+          }
+
           <section>
             <div class="wrm-panel-head">
               <h4>{{ isThai() ? 'สถานะ Node' : 'Node states' }}</h4>
