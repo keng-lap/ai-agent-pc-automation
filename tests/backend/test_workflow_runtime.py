@@ -336,6 +336,8 @@ def test_timeout_marks_run_unknown_instead_of_retrying(tmp_path):
     timed_out = store.get_run_for_owner(run_id, "owner-1")
     assert timed_out["workflow_run"]["state"] == "UNKNOWN"
     assert all(item["state"] == "UNKNOWN" for item in timed_out["node_runs"])
+    assert timed_out["failure_diagnostic"]["failure_code"] == "NODE_TIMEOUT"
+    assert timed_out["failure_diagnostic"]["node_id"] == "start"
     assert store.list_queued_runs() == []
 
 
