@@ -2533,7 +2533,7 @@ class SQLiteWorkflowDefinitionStore:
     ) -> dict[str, Any]:
         row = connection.execute(
             """
-            SELECT group_id, name, kind, match_state, version, created_at, updated_at
+            SELECT group_id, name, normalized_name, kind, match_state, version, created_at, updated_at
             FROM workflow_monitor_groups
             WHERE owner_id=? AND group_id=?
             """,
@@ -2557,7 +2557,7 @@ class SQLiteWorkflowDefinitionStore:
                 state=row["match_state"],
             )
             name, normalized_name = _validate_monitor_group_name(row["name"])
-            if normalized_name != row["normalized_name"] if "normalized_name" in row.keys() else False:
+            if normalized_name != row["normalized_name"]:
                 raise ValueError("monitor group name normalization is inconsistent")
         except (TypeError, ValueError):
             raise WorkflowDefinitionStoreUnavailable(
