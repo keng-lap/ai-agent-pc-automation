@@ -20,10 +20,6 @@ from typing import Any
 from pydantic import ValidationError
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
-from .workflow_diagnostics import (
-    WorkflowFailureDiagnostic,
-    create_workflow_failure_diagnostic,
-)
 from .workflow_contract import (
     MAX_EVENTS_PER_RUN,
     NodeDefinition,
@@ -39,6 +35,10 @@ from .workflow_contract import (
     create_run_snapshot,
     transition_node_run,
     transition_workflow_run,
+)
+from .workflow_diagnostics import (
+    WorkflowFailureDiagnostic,
+    create_workflow_failure_diagnostic,
 )
 
 SCHEMA_VERSION = 4
