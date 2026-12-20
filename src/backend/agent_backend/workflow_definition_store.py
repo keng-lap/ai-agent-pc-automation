@@ -919,7 +919,12 @@ class SQLiteWorkflowDefinitionStore:
                             occurred_at=datetime.fromisoformat(existing["occurred_at"]),
                             expires_at=datetime.fromisoformat(existing["expires_at"]),
                         )
-                        if existing_model != diagnostic:
+                        if (
+                            existing_model.node_id != diagnostic.node_id
+                            or existing_model.failure_code != diagnostic.failure_code
+                            or existing_model.stage != diagnostic.stage
+                            or existing_model.remediation_code != diagnostic.remediation_code
+                        ):
                             raise WorkflowRunConflict(
                                 "workflow run already has a different failure diagnostic"
                             )
