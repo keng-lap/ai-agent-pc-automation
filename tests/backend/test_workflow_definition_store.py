@@ -959,3 +959,34 @@ def test_deleting_a_workflow_run_removes_only_manual_membership_and_keeps_group(
     assert len(remaining) == 1
     assert remaining[0]["group_id"] == group["group_id"]
     assert remaining[0]["run_ids"] == []
+
+
+
+def test_monitor_group_owner_quota_is_enforced_at_transaction_boundary(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    store = SQLiteWorkflowDefinitionStore(
+        tmp_path / "workflows.sqlite3",
+        clock=lambda: now,
+        secure_storage=_TestSecureStorage(),
+    )
+    for index in range(50):
+        store.create_monitor_group(
+            owner_id="owner-1",
+            name=f"Saved filter {index:02d}",
+            kind="state",
+            run_ids=[],
+            state="FAILED",
+            idempotency_key=f"monitor-group-quota-{index:04d}",
+            now=now,
+        )
+    with pytest.raises(WorkflowMonitorGroupConflict):
+        store.create_monitor_group(
+            owner_id="owner-1",
+            name="One too many",
+            kind="state",
+            run_ids=[],
+            state="FAILED",
+            idempotency_key="monitor-group-quota-overflow",
+            now=now,
+        )
+    assert len(store.list_monitor_groups_for_owner("owner-1")) == 50
