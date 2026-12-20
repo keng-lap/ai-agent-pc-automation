@@ -1812,6 +1812,18 @@ class SQLiteWorkflowDefinitionStore:
             ) from None
         recovered = 0
         for row in rows:
+            try:
+                self.record_run_failure_diagnostic(
+                    row["workflow_run_id"],
+                    owner_id=row["owner_id"],
+                    failure_code="WORKER_INTERRUPTED",
+                    stage="RECOVERY",
+                    remediation_code="REVIEW_UNKNOWN_RUN",
+                )
+            except WorkflowRunConflict:
+                # Preserve the first fixed diagnostic if an earlier recovery
+                # attempt recorded one before the state transition completed.
+                pass
             self.mark_run_unknown(row["workflow_run_id"], owner_id=row["owner_id"])
             recovered += 1
         return recovered
