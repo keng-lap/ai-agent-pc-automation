@@ -1,12 +1,14 @@
 import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, Subscription, catchError, exhaustMap, filter, merge, tap, timer } from 'rxjs';
+import { EMPTY, Subject, Subscription, catchError, exhaustMap, filter, finalize, merge, tap, timer } from 'rxjs';
 import { UiLanguage } from '../chat/chat-api';
 import {
   WorkflowNodeRunState,
   WorkflowRunMonitorApi,
   WorkflowRunMonitorDetail,
   WorkflowRunMonitorListItem,
+  WorkflowMonitorGroup as ApiMonitorGroup,
+  WorkflowMonitorGroupWriteRequest,
   WorkflowRunState,
 } from './workflow-run-monitor-api';
 
@@ -14,11 +16,12 @@ type MonitorStatus = 'loading' | 'connected' | 'stale' | 'unavailable';
 type GroupKind = 'manual' | 'state';
 
 interface MonitorGroup {
-  id: number;
+  id: string;
   name: string;
   kind: GroupKind;
   runIds: string[];
   state: WorkflowRunState | null;
+  version: number;
 }
 
 const RUN_STATES: WorkflowRunState[] = [
@@ -93,7 +96,6 @@ export class WorkflowRunMonitorComponent implements OnInit {
   private readonly listRefresh$ = new Subject<void>();
   private readonly detailRefresh$ = new Subject<void>();
   private detailSubscription?: Subscription;
-  private nextGroupId = 1;
 
   protected readonly runs = signal<WorkflowRunMonitorListItem[]>([]);
   protected readonly listHasSnapshot = signal(false);
@@ -106,6 +108,9 @@ export class WorkflowRunMonitorComponent implements OnInit {
   protected readonly selectedForGroup = signal<string[]>([]);
   protected readonly editingManualGroup = signal(false);
   protected readonly groups = signal<MonitorGroup[]>([]);
+  protected readonly groupsStatus = signal<MonitorStatus>('loading');
+  protected readonly groupsError = signal<string | null>(null);
+  protected readonly groupWritePending = signal(false);
   protected readonly groupName = signal('');
   protected readonly groupKind = signal<GroupKind>('manual');
   protected readonly groupState = signal<WorkflowRunState>('RUNNING');
@@ -128,13 +133,27 @@ export class WorkflowRunMonitorComponent implements OnInit {
 
   protected readonly canCreateGroup = computed(() => {
     const name = this.groupName().trim();
-    if (!name || name.length > 60 || this.groups().some((group) => group.name.toLowerCase() === name.toLowerCase())) {
+    if (
+      this.groupsStatus() !== 'connected'
+      || this.groupWritePending()
+      || !name
+      || name.length > 60
+      || this.groups().some((group) => group.name.normalize('NFC').toLowerCase() === name.normalize('NFC').toLowerCase())
+    ) {
       return false;
     }
     return this.groupKind() === 'state' || this.selectedForGroup().length > 0;
   });
 
+  protected readonly selectedGroupMissingMemberCount = computed(() => {
+    const group = this.selectedGroup();
+    if (group?.kind !== 'manual') return 0;
+    const visibleIds = new Set(this.runs().map((run) => run.workflow_run_id));
+    return group.runIds.filter((runId) => !visibleIds.has(runId)).length;
+  });
+
   ngOnInit(): void {
+    this.loadGroups();
     merge(
       timer(0, 5000).pipe(
         filter((_, index) => this.hasActiveRuns() || index % 6 === 0),
@@ -282,33 +301,146 @@ export class WorkflowRunMonitorComponent implements OnInit {
   }
 
   protected toggleManualGroupEditing(): void {
-    if (this.selectedGroup()?.kind === 'manual') {
-      this.editingManualGroup.update((editing) => !editing);
+    const group = this.selectedGroup();
+    if (!group || group.kind !== 'manual' || this.groupWritePending()) return;
+    if (this.editingManualGroup()) {
+      this.persistGroup(group);
+      return;
     }
+    this.editingManualGroup.set(true);
+    this.groupsError.set(null);
   }
 
   protected createGroup(): void {
     if (!this.canCreateGroup()) return;
-    const group: MonitorGroup = {
-      id: this.nextGroupId++,
+    const body: WorkflowMonitorGroupWriteRequest = {
       name: this.groupName().trim(),
       kind: this.groupKind(),
-      runIds: this.groupKind() === 'manual' ? [...this.selectedForGroup()] : [],
+      run_ids: this.groupKind() === 'manual' ? [...this.selectedForGroup()] : [],
       state: this.groupKind() === 'state' ? this.groupState() : null,
     };
-    this.groups.update((current) => [...current, group]);
-    this.selectedGroupId.set(String(group.id));
-    this.editingManualGroup.set(false);
-    this.groupName.set('');
-    this.selectedForGroup.set([]);
+    this.groupWritePending.set(true);
+    this.groupsError.set(null);
+    this.api.createGroup(body).pipe(
+      tap((created) => {
+        const group = this.mapGroup(created);
+        this.groups.update((current) => [...current, group]);
+        this.groupsStatus.set('connected');
+        this.selectedGroupId.set(group.id);
+        this.editingManualGroup.set(false);
+        this.groupName.set('');
+        this.selectedForGroup.set([]);
+      }),
+      catchError((error: { status?: number }) => {
+        this.groupsError.set(this.groupErrorMessage(error.status));
+        if (error.status === 409) this.loadGroups();
+        return EMPTY;
+      }),
+      finalize(() => this.groupWritePending.set(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
   }
 
   protected deleteSelectedGroup(): void {
     const id = this.selectedGroupId();
-    if (id === null) return;
-    this.groups.update((current) => current.filter((group) => String(group.id) !== id));
-    this.selectedGroupId.set(null);
-    this.editingManualGroup.set(false);
+    if (id === null || this.groupWritePending()) return;
+    this.groupWritePending.set(true);
+    this.groupsError.set(null);
+    this.api.deleteGroup(id).pipe(
+      tap(() => {
+        this.groups.update((current) => current.filter((group) => group.id !== id));
+        this.selectedGroupId.set(null);
+        this.editingManualGroup.set(false);
+      }),
+      catchError((error: { status?: number }) => {
+        this.groupsError.set(this.groupErrorMessage(error.status));
+        if (error.status === 404 || error.status === 409) this.loadGroups();
+        return EMPTY;
+      }),
+      finalize(() => this.groupWritePending.set(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
+  }
+
+  private loadGroups(): void {
+    this.api.listGroups().pipe(
+      tap((response) => {
+        const groups = response.groups.map((group) => this.mapGroup(group));
+        this.groups.set(groups);
+        this.groupsStatus.set('connected');
+        this.groupsError.set(null);
+        if (this.selectedGroupId() && !groups.some((group) => group.id === this.selectedGroupId())) {
+          this.selectedGroupId.set(null);
+          this.editingManualGroup.set(false);
+        }
+      }),
+      catchError((error: { status?: number }) => {
+        this.groupsStatus.set(this.groups().length > 0 ? 'stale' : 'unavailable');
+        this.groupsError.set(this.groupErrorMessage(error.status));
+        return EMPTY;
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
+  }
+
+  private persistGroup(group: MonitorGroup): void {
+    this.groupWritePending.set(true);
+    this.groupsError.set(null);
+    this.api.updateGroup(group.id, {
+      name: group.name,
+      kind: group.kind,
+      run_ids: group.kind === 'manual' ? [...group.runIds] : [],
+      state: group.kind === 'state' ? group.state : null,
+      expected_version: group.version,
+    }).pipe(
+      tap((updated) => {
+        const next = this.mapGroup(updated);
+        this.groups.update((current) => current.map((item) => item.id === next.id ? next : item));
+        this.editingManualGroup.set(false);
+      }),
+      catchError((error: { status?: number }) => {
+        this.groupsError.set(this.groupErrorMessage(error.status));
+        if (error.status === 409 || error.status === 404) {
+          this.editingManualGroup.set(false);
+          this.loadGroups();
+        }
+        return EMPTY;
+      }),
+      finalize(() => this.groupWritePending.set(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe();
+  }
+
+  private mapGroup(group: ApiMonitorGroup): MonitorGroup {
+    return {
+      id: group.group_id,
+      name: group.name,
+      kind: group.kind,
+      runIds: [...group.run_ids],
+      state: group.state,
+      version: group.version,
+    };
+  }
+
+  private groupErrorMessage(status?: number): string {
+    if (status === 409) {
+      return this.isThai()
+        ? 'กลุ่มถูกแก้ไขจากที่อื่นหรือชื่อซ้ำ โปรดโหลดข้อมูลล่าสุดแล้วลองอีกครั้ง'
+        : 'The group changed elsewhere or the name is already used. Reload and try again.';
+    }
+    if (status === 404) {
+      return this.isThai()
+        ? 'ไม่พบกลุ่มหรือ Run บางรายการ โปรดโหลดข้อมูลล่าสุด'
+        : 'The group or one of its runs was not found. Reload the latest data.';
+    }
+    if (status === 503) {
+      return this.isThai()
+        ? 'พื้นที่จัดเก็บกลุ่มไม่พร้อมใช้งาน ข้อมูลเดิมยังไม่ถูกลบ'
+        : 'Group storage is unavailable. Existing data has not been cleared.';
+    }
+    return this.isThai()
+      ? 'บันทึกกลุ่มไม่สำเร็จ โปรดลองอีกครั้ง'
+      : 'Could not save the group. Please try again.';
   }
 
   protected stateLabel(state: WorkflowRunState): string {
