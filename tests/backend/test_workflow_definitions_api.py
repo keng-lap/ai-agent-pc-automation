@@ -1077,3 +1077,188 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
     assert "owner_id" not in diagnostic
     assert "private_note" not in response.text
     assert jobs.calls == 0
+
+
+
+def _create_monitor_run(client):
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert run.status_code == 201, run.text
+    return run.json()["workflow_run"]["workflow_run_id"]
+
+
+def test_workflow_monitor_groups_api_persists_crud_and_returns_safe_owner_dto(tmp_path):
+    client, store, jobs = build_client(tmp_path)
+    run_id = _create_monitor_run(client)
+
+    created = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "Needs review", "kind": "manual", "run_ids": [run_id], "state": None},
+        headers={"Idempotency-Key": "monitor-api-create-0001"},
+    )
+    assert created.status_code == 201, created.text
+    group = created.json()
+    assert group["name"] == "Needs review"
+    assert group["kind"] == "manual"
+    assert group["run_ids"] == [run_id]
+    assert group["state"] is None
+    assert group["version"] == 1
+    assert "owner_id" not in group
+
+    replay = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "Needs review", "kind": "manual", "run_ids": [run_id], "state": None},
+        headers={"Idempotency-Key": "monitor-api-create-0001"},
+    )
+    assert replay.status_code == 201
+    assert replay.json()["group_id"] == group["group_id"]
+
+    listed = client.get("/api/workflow-monitor-groups")
+    assert listed.status_code == 200
+    assert listed.json() == {"groups": [group]}
+
+    updated = client.put(
+        f"/api/workflow-monitor-groups/{group['group_id']}",
+        json={
+            "name": "Failed runs",
+            "kind": "state",
+            "run_ids": [],
+            "state": "FAILED",
+            "expected_version": 1,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["version"] == 2
+    assert updated.json()["state"] == "FAILED"
+    assert updated.json()["run_ids"] == []
+
+    stale = client.put(
+        f"/api/workflow-monitor-groups/{group['group_id']}",
+        json={
+            "name": "Stale update",
+            "kind": "state",
+            "run_ids": [],
+            "state": "FAILED",
+            "expected_version": 1,
+        },
+    )
+    assert stale.status_code == 409
+
+    deleted = client.delete(f"/api/workflow-monitor-groups/{group['group_id']}")
+    assert deleted.status_code == 204
+    assert client.get("/api/workflow-monitor-groups").json() == {"groups": []}
+    assert jobs.calls == 0
+
+
+def test_workflow_monitor_groups_api_rejects_foreign_group_and_run_ids(tmp_path):
+    client, store, jobs = build_client(tmp_path)
+    foreign_group = store.create_monitor_group(
+        owner_id="another-owner",
+        name="Private group",
+        kind="state",
+        run_ids=[],
+        state="FAILED",
+        idempotency_key="monitor-api-foreign-group-01",
+    )
+    foreign_run_created = _create(client)
+    foreign_definition_id = foreign_run_created["definition"]["definition_id"]
+    store.publish(
+        foreign_definition_id, 1, owner_id=OWNER, expected_lifecycle_version=0
+    )
+    store.activate(
+        foreign_definition_id, 1, owner_id=OWNER, expected_lifecycle_version=1
+    )
+    foreign_run = store.create_run(
+        foreign_definition_id,
+        1,
+        owner_id="another-owner",
+        idempotency_key="monitor-api-foreign-run-01",
+    )
+    foreign_run_id = foreign_run["workflow_run"]["workflow_run_id"]
+
+    foreign_response = client.get(
+        f"/api/workflow-monitor-groups/{foreign_group['group_id']}"
+    )
+    missing_response = client.get(
+        f"/api/workflow-monitor-groups/{uuid.uuid4().hex}"
+    )
+    assert foreign_response.status_code == missing_response.status_code == 404
+    assert foreign_response.json() == missing_response.json()
+
+    rejected = client.post(
+        "/api/workflow-monitor-groups",
+        json={
+            "name": "Foreign membership",
+            "kind": "manual",
+            "run_ids": [foreign_run_id],
+            "state": None,
+        },
+        headers={"Idempotency-Key": "monitor-api-foreign-member-01"},
+    )
+    assert rejected.status_code == 404
+    assert client.get("/api/workflow-monitor-groups").json() == {"groups": []}
+
+    assert client.put(
+        f"/api/workflow-monitor-groups/{foreign_group['group_id']}",
+        json={
+            "name": "Attempted edit",
+            "kind": "state",
+            "run_ids": [],
+            "state": "FAILED",
+            "expected_version": 1,
+        },
+    ).status_code == 404
+    assert client.delete(
+        f"/api/workflow-monitor-groups/{foreign_group['group_id']}"
+    ).status_code == 404
+    assert jobs.calls == 0
+
+
+def test_workflow_monitor_groups_api_rejects_unknown_fields_invalid_shapes_and_duplicate_names(tmp_path):
+    client, _store, _jobs = build_client(tmp_path)
+    unknown = client.post(
+        "/api/workflow-monitor-groups",
+        json={
+            "name": "Invalid",
+            "kind": "state",
+            "run_ids": [],
+            "state": "FAILED",
+            "owner_id": "attacker",
+        },
+        headers={"Idempotency-Key": "monitor-api-invalid-0001"},
+    )
+    assert unknown.status_code == 422
+
+    empty_manual = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "Empty", "kind": "manual", "run_ids": [], "state": None},
+        headers={"Idempotency-Key": "monitor-api-invalid-0002"},
+    )
+    assert empty_manual.status_code == 422
+
+    state_group = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "Failed", "kind": "state", "run_ids": [], "state": "FAILED"},
+        headers={"Idempotency-Key": "monitor-api-invalid-0003"},
+    )
+    assert state_group.status_code == 201
+
+    duplicate = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "  FAILED  ", "kind": "state", "run_ids": [], "state": "FAILED"},
+        headers={"Idempotency-Key": "monitor-api-invalid-0004"},
+    )
+    assert duplicate.status_code == 409
+
+    changed_replay = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "Different", "kind": "state", "run_ids": [], "state": "FAILED"},
+        headers={"Idempotency-Key": "monitor-api-invalid-0003"},
+    )
+    assert changed_replay.status_code == 409
