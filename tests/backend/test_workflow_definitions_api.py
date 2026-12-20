@@ -1328,3 +1328,40 @@ def test_workflow_monitor_groups_api_never_reports_storage_failure_as_empty(tmp_
         "detail": "Workflow Monitor group storage is unavailable."
     }
     assert jobs.calls == 0
+
+def test_workflow_node_registry_api_returns_fixed_catalog_and_requires_authentication(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    response = client.get("/api/workflow-node-registry")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["registry_version"] == "1.0"
+    entries = {entry["type_id"]: entry for entry in payload["nodes"]}
+    assert set(entries) == {
+        "core.start",
+        "core.end",
+        "core.condition",
+        "capability.request",
+    }
+    assert entries["core.condition"]["node_version"] == "1.0"
+    assert entries["core.condition"]["input_schema"]["required"] == [
+        "left",
+        "operator",
+        "right",
+    ]
+    assert entries["core.start"]["supported_platforms"] == [
+        "windows",
+        "macos",
+        "linux",
+    ]
+    assert entries["capability.request"]["implementation_status"] == "UNAVAILABLE"
+    assert entries["capability.request"]["input_schema"] is None
+    assert all("handler" not in entry for entry in payload["nodes"])
+    assert jobs.calls == 0
+
+    unauthenticated, _store, _jobs = build_client(
+        tmp_path / "unauthenticated", authenticated=False
+    )
+    denied = unauthenticated.get("/api/workflow-node-registry")
+    assert denied.status_code == 503
+    assert denied.json() == {"detail": "Authentication is not configured."}

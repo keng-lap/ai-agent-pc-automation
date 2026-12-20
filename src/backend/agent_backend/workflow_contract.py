@@ -96,6 +96,7 @@ class NodeDefinition(BaseModel):
 
     node_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     type_id: NodeType
+    node_version: str = Field(default="1.0", pattern=r"^[1-9][0-9]*\.[0-9]+$")
     label: str = Field(min_length=1, max_length=120)
     config: dict[str, object] = Field(default_factory=dict, max_length=32)
     ports: tuple[WorkflowPort, ...] = Field(min_length=1, max_length=8)

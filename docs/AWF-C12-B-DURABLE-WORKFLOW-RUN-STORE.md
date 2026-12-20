@@ -10,6 +10,10 @@
 - **Contract:** AWF-C03 v1.0, with the complete immutable graph (nodes and edges) captured in each run snapshot.
 - **Storage:** Existing protected Workflow SQLite database; schema migration v2 → v3.
 
+## Node Registry metadata boundary
+
+AWF-E02 / issue #345 adds the versioned read-only Node Registry catalog described in `docs/AWF-E02-NODE-REGISTRY-CATALOG.md`. C12-B continues to own the fixed runtime handlers and executor; the metadata catalog does not create a second dispatch table, plugin system or authorization source. Runtime preflight validates each node's explicit `node_version` against the same fixed catalog before execution. Capability-backed nodes remain unavailable.
+
 ## 1. Delivered boundary
 
 This slice creates durable, owner-scoped Workflow Run and Node Run records from an exact ACTIVE Workflow Definition version. It stores the immutable definition graph, version and digest; creates distinct backend-generated Node Run IDs; and appends a bounded creation event.

@@ -8,8 +8,149 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from .workflow_contract import NodeDefinition, NodeType, WorkflowDefinition, WorkflowEdge
+
+NODE_REGISTRY_VERSION = "1.0"
+
+
+class NodeRegistryPort(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    port_id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    direction: Literal["input", "output"]
+
+
+class NodeRegistryEntry(BaseModel):
+    """Public, non-executable metadata for one backend-owned node contract."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    type_id: NodeType
+    node_version: str = Field(pattern=r"^[1-9][0-9]*\.[0-9]+$")
+    display_name: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=240)
+    input_schema: dict[str, object] | None
+    output_schema: dict[str, object] | None
+    input_ports: tuple[NodeRegistryPort, ...]
+    output_ports: tuple[NodeRegistryPort, ...]
+    supported_platforms: tuple[Literal["windows", "macos", "linux"], ...]
+    implementation_status: Literal["IMPLEMENTED", "UNAVAILABLE"]
+    side_effect_class: Literal["PURE", "CAPABILITY"]
+    required_capabilities: tuple[str, ...]
+    availability_note: str = Field(min_length=1, max_length=240)
+
+
+def _empty_object_schema() -> dict[str, object]:
+    return {"type": "object", "properties": {}, "additionalProperties": False}
+
+
+_NODE_REGISTRY: tuple[NodeRegistryEntry, ...] = (
+    NodeRegistryEntry(
+        type_id=NodeType.START,
+        node_version="1.0",
+        display_name="Start",
+        description="Pure workflow entry control node.",
+        input_schema=_empty_object_schema(),
+        output_schema={
+            "type": "object",
+            "properties": {"port": {"const": "out"}},
+            "required": ["port"],
+            "additionalProperties": False,
+        },
+        input_ports=(),
+        output_ports=(NodeRegistryPort(port_id="out", direction="output"),),
+        supported_platforms=("windows", "macos", "linux"),
+        implementation_status="IMPLEMENTED",
+        side_effect_class="PURE",
+        required_capabilities=(),
+        availability_note="OS-neutral pure control logic; runtime storage must also be available.",
+    ),
+    NodeRegistryEntry(
+        type_id=NodeType.END,
+        node_version="1.0",
+        display_name="End",
+        description="Pure workflow terminal control node.",
+        input_schema=_empty_object_schema(),
+        output_schema=_empty_object_schema(),
+        input_ports=(NodeRegistryPort(port_id="in", direction="input"),),
+        output_ports=(),
+        supported_platforms=("windows", "macos", "linux"),
+        implementation_status="IMPLEMENTED",
+        side_effect_class="PURE",
+        required_capabilities=(),
+        availability_note="OS-neutral pure control logic; runtime storage must also be available.",
+    ),
+    NodeRegistryEntry(
+        type_id=NodeType.CONDITION,
+        node_version="1.0",
+        display_name="Condition",
+        description="Compares two finite JSON scalar literals and selects a fixed branch.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "left": {"type": ["string", "number", "integer", "boolean", "null"]},
+                "operator": {
+                    "type": "string",
+                    "enum": [
+                        "equals",
+                        "not_equals",
+                        "greater_than",
+                        "greater_than_or_equal",
+                        "less_than",
+                        "less_than_or_equal",
+                    ],
+                },
+                "right": {"type": ["string", "number", "integer", "boolean", "null"]},
+            },
+            "required": ["left", "operator", "right"],
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {"selected_port": {"type": "string", "enum": ["true", "false"]}},
+            "required": ["selected_port"],
+            "additionalProperties": False,
+        },
+        input_ports=(NodeRegistryPort(port_id="in", direction="input"),),
+        output_ports=(
+            NodeRegistryPort(port_id="true", direction="output"),
+            NodeRegistryPort(port_id="false", direction="output"),
+        ),
+        supported_platforms=("windows", "macos", "linux"),
+        implementation_status="IMPLEMENTED",
+        side_effect_class="PURE",
+        required_capabilities=(),
+        availability_note="Literal-only evaluation; no expressions, variables or dynamic handlers.",
+    ),
+    NodeRegistryEntry(
+        type_id=NodeType.CAPABILITY,
+        node_version="1.0",
+        display_name="Capability request",
+        description="Reserved contract identity for a future capability-backed node.",
+        input_schema=None,
+        output_schema=None,
+        input_ports=(NodeRegistryPort(port_id="in", direction="input"),),
+        output_ports=(NodeRegistryPort(port_id="out", direction="output"),),
+        supported_platforms=(),
+        implementation_status="UNAVAILABLE",
+        side_effect_class="CAPABILITY",
+        required_capabilities=(),
+        availability_note="No provider, policy or exact-action approval implementation is enabled.",
+    ),
+)
+
+
+def list_node_registry() -> tuple[NodeRegistryEntry, ...]:
+    """Return the fixed catalog; entries contain metadata only, never handlers."""
+    return _NODE_REGISTRY
+
+
+def get_node_registry_entry(type_id: NodeType) -> NodeRegistryEntry | None:
+    return next((entry for entry in _NODE_REGISTRY if entry.type_id == type_id), None)
 
 
 class NodeRegistryError(ValueError):
@@ -61,7 +202,16 @@ def _validate_condition_config(config: dict[str, object]) -> None:
 
 
 def validate_registered_node(node: NodeDefinition) -> None:
-    """Validate a node against the fixed registry; never trust a supplied handler."""
+    """Validate version and configuration against the fixed backend-owned registry."""
+    entry = get_node_registry_entry(node.type_id)
+    if entry is None:
+        raise NodeRegistryError("node type is not registered")
+    if node.node_version != entry.node_version:
+        raise NodeRegistryError("node version is not supported")
+    if entry.implementation_status != "IMPLEMENTED" or entry.side_effect_class != "PURE":
+        if node.type_id == NodeType.CAPABILITY:
+            raise NodeRegistryError("capability nodes are unavailable in this runtime")
+        raise NodeRegistryError("node implementation is unavailable in this runtime")
     if node.type_id in {NodeType.START, NodeType.END}:
         if node.config:
             raise NodeRegistryError("start and end nodes do not accept configuration")
@@ -69,8 +219,6 @@ def validate_registered_node(node: NodeDefinition) -> None:
     if node.type_id == NodeType.CONDITION:
         _validate_condition_config(node.config)
         return
-    if node.type_id == NodeType.CAPABILITY:
-        raise NodeRegistryError("capability nodes are unavailable in this runtime")
     raise NodeRegistryError("node type is not registered")
 
 

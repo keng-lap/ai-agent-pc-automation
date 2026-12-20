@@ -422,3 +422,49 @@ def test_node_failure_is_terminal_and_remaining_nodes_are_skipped(tmp_path, monk
     states = {item["node_id"]: item["state"] for item in failed["node_runs"]}
     assert states == {"start": "FAILED", "finish": "SKIPPED"}
     assert store.list_queued_runs() == []
+
+def test_node_registry_exposes_versioned_typed_platform_metadata_and_rejects_mismatch():
+    from agent_backend.workflow_node_registry import (
+        NODE_REGISTRY_VERSION,
+        get_node_registry_entry,
+        list_node_registry,
+    )
+
+    assert NODE_REGISTRY_VERSION == "1.0"
+    entries = {entry.type_id: entry for entry in list_node_registry()}
+    assert set(entries) == set(NodeType)
+
+    start = entries[NodeType.START]
+    assert start.node_version == "1.0"
+    assert start.implementation_status == "IMPLEMENTED"
+    assert start.side_effect_class == "PURE"
+    assert start.supported_platforms == ("windows", "macos", "linux")
+    assert start.input_schema == {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    }
+
+    condition = get_node_registry_entry(NodeType.CONDITION)
+    assert condition is not None
+    assert condition.input_schema["required"] == ["left", "operator", "right"]
+    assert condition.input_schema["additionalProperties"] is False
+    assert condition.output_schema["properties"]["selected_port"]["enum"] == [
+        "true",
+        "false",
+    ]
+
+    capability = entries[NodeType.CAPABILITY]
+    assert capability.implementation_status == "UNAVAILABLE"
+    assert capability.side_effect_class == "CAPABILITY"
+    assert capability.input_schema is None
+    assert capability.output_schema is None
+    assert capability.supported_platforms == ()
+    assert not hasattr(capability, "handler")
+
+    nodes, edges = _linear_graph()
+    unsupported_version = nodes[0].model_copy(update={"node_version": "2.0"})
+    with pytest.raises(NodeRegistryError, match="node version is not supported"):
+        build_execution_plan(
+            _definition_for_registry((unsupported_version, nodes[1]), edges)
+        )

@@ -254,6 +254,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/workflows",
         "/api/workflows/{definition_id}",
         "/api/workflow-monitor-groups",
+        "/api/workflow-node-registry",
         "/api/workflow-runs",
         "/api/workflow-runs/{workflow_run_id}",
         "/api/workflow-runs/{workflow_run_id}/monitor",

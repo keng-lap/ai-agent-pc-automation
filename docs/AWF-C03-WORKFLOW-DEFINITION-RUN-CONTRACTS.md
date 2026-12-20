@@ -25,7 +25,7 @@ A Workflow Definition is versioned, immutable after validation, and remains `DRA
 The v1.0 graph contract contains:
 - one backend-generated definition ID, owner ID, positive version, name and UTC update timestamp;
 - 2–100 nodes and at most 200 edges;
-- registry-controlled node types and ports (`core.start`, `core.end`, `core.condition`, `capability.request`);
+- registry-controlled node types with explicit `node_version` and fixed ports (`core.start`, `core.end`, `core.condition`, `capability.request`); the backend-owned v1.0 catalog defines typed input/output JSON Schemas, implementation status, side-effect class and platform metadata in `docs/AWF-E02-NODE-REGISTRY-CATALOG.md`;
 - unique node/edge IDs, valid source/output and target/input ports, at most one edge per input, and an acyclic graph;
 - bounded JSON configuration with execution-bearing fields (shell, command, executable, script, credentials/secrets and similar fields) rejected.
 
@@ -107,6 +107,7 @@ The accompanying backend tests cover:
 - terminal UNKNOWN behavior;
 - monotonic event ordering, run correlation and bounded event messages;
 - rejection of unknown fields;
+- fixed Node Registry catalog metadata, node-version compatibility and authenticated read-only catalog API;
 - fixed registry and sequential conditional execution;
 - explicit queue and current-ACTIVE-version revalidation;
 - capability-node rejection and zero Job/Bundle calls;
