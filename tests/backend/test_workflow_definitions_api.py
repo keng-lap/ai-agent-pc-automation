@@ -1286,3 +1286,19 @@ def test_workflow_monitor_groups_api_rejects_unknown_fields_invalid_shapes_and_d
         headers={"Idempotency-Key": "monitor-api-invalid-0003"},
     )
     assert changed_replay.status_code == 409
+
+
+
+def test_workflow_monitor_groups_api_never_reports_storage_failure_as_empty(tmp_path, monkeypatch):
+    client, store, jobs = build_client(tmp_path)
+
+    def unavailable(_owner_id):
+        raise WorkflowDefinitionStoreUnavailable("synthetic storage failure")
+
+    monkeypatch.setattr(store, "list_monitor_groups_for_owner", unavailable)
+    response = client.get("/api/workflow-monitor-groups")
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Workflow Monitor group storage is unavailable."
+    }
+    assert jobs.calls == 0
