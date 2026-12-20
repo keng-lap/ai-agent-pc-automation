@@ -209,6 +209,8 @@ def validate_registered_node(node: NodeDefinition) -> None:
     if node.node_version != entry.node_version:
         raise NodeRegistryError("node version is not supported")
     if entry.implementation_status != "IMPLEMENTED" or entry.side_effect_class != "PURE":
+        if node.type_id == NodeType.CAPABILITY:
+            raise NodeRegistryError("capability nodes are unavailable in this runtime")
         raise NodeRegistryError("node implementation is unavailable in this runtime")
     if node.type_id in {NodeType.START, NodeType.END}:
         if node.config:
