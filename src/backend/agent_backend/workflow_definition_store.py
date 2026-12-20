@@ -225,7 +225,7 @@ def _validate_monitor_group_fields(
         normalized_ids.append(run_id)
     allowed_states = {item.value for item in WorkflowRunState}
     if kind == "manual":
-        if not normalized_ids or state is not None:
+        if (not normalized_ids and not allow_empty_manual) or state is not None:
             raise ValueError("manual groups require run IDs and no state rule")
         return kind, normalized_ids, None
     if normalized_ids or not isinstance(state, str) or state not in allowed_states:
