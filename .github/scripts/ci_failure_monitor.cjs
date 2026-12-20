@@ -15,15 +15,15 @@ const CLASSIFICATIONS = Object.freeze([
 function safeLabel(value, maxLength = 100) {
   let text = String(value ?? "");
   text = text
-    .replace(/\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\\b/gi, "[REDACTED]")
-    .replace(/\\b(Bearer)\\s+[^\\s,;]+/gi, "$1 [REDACTED]")
-    .replace(/\\b(token|password|secret|api[_-]?key|authorization)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[REDACTED]");
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b/gi, "[REDACTED]")
+    .replace(/\b(Bearer)\s+[^\s,;]+/gi, "$1 [REDACTED]")
+    .replace(/\b(token|password|secret|api[_-]?key|authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]");
   return text
     .split("")
     .map((character) => {
       const code = character.charCodeAt(0);
       if (code < 32 || code === 127) return " ";
-      if ("<>[]()_*\\x60#|!@:/\\".includes(character)) return "";
+      if ("<>[]()_*`#|!@:/\\".includes(character)) return "";
       return character;
     })
     .join("")
@@ -80,9 +80,9 @@ function classifyFailure(run, jobs) {
   }
 
   const rules = [
-    { category: "TEST_FAILURE", pattern: /\\b(test|tests|pytest|jest|vitest|playwright|unittest)\\b/i },
-    { category: "LINT_FAILURE", pattern: /\\b(lint|ruff|eslint|flake8|mypy|typecheck|type-check)\\b/i },
-    { category: "BUILD_FAILURE", pattern: /\\b(build|compile|compilation|bundle)\\b/i },
+    { category: "TEST_FAILURE", pattern: /\b(test|tests|pytest|jest|vitest|playwright|unittest)\b/i },
+    { category: "LINT_FAILURE", pattern: /\b(lint|ruff|eslint|flake8|mypy|typecheck|type-check)\b/i },
+    { category: "BUILD_FAILURE", pattern: /\b(build|compile|compilation|bundle)\b/i },
   ];
   const matches = [];
   for (const job of jobs) {
