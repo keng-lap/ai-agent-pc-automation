@@ -416,6 +416,8 @@ def test_schema_migrates_to_current_version(tmp_path):
     _store(path)
     connection = sqlite3.connect(path)
     try:
+        connection.execute("DROP TABLE workflow_monitor_group_runs")
+        connection.execute("DROP TABLE workflow_monitor_groups")
         connection.execute("DROP TABLE workflow_run_diagnostics")
         connection.execute("DROP TABLE workflow_run_events")
         connection.execute("DROP TABLE workflow_node_runs")
@@ -668,6 +670,8 @@ def test_workflow_diagnostic_schema_v3_migrates_without_losing_runs(tmp_path):
     run_id = run["workflow_run"]["workflow_run_id"]
 
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE workflow_monitor_group_runs")
+        connection.execute("DROP TABLE workflow_monitor_groups")
         connection.execute("DROP TABLE workflow_run_diagnostics")
         connection.execute("PRAGMA user_version = 3")
 
