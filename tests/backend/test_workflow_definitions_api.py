@@ -1113,7 +1113,10 @@ def test_workflow_monitor_groups_api_persists_crud_and_returns_safe_owner_dto(tm
     assert group["run_ids"] == [run_id]
     assert group["state"] is None
     assert group["version"] == 1
-    assert "owner_id" not in group
+    assert set(group) == {
+        "group_id", "name", "kind", "run_ids", "state",
+        "version", "created_at", "updated_at",
+    }
 
     replay = client.post(
         "/api/workflow-monitor-groups",
@@ -1269,6 +1272,25 @@ def test_workflow_monitor_groups_api_rejects_unknown_fields_invalid_shapes_and_d
         headers={"Idempotency-Key": "monitor-api-invalid-0002"},
     )
     assert empty_manual.status_code == 422
+
+    too_many_members = client.post(
+        "/api/workflow-monitor-groups",
+        json={
+            "name": "Too many members",
+            "kind": "manual",
+            "run_ids": [f"{index:032x}" for index in range(101)],
+            "state": None,
+        },
+        headers={"Idempotency-Key": "monitor-api-boundary-0001"},
+    )
+    assert too_many_members.status_code == 422
+
+    too_long_name = client.post(
+        "/api/workflow-monitor-groups",
+        json={"name": "x" * 61, "kind": "state", "run_ids": [], "state": "FAILED"},
+        headers={"Idempotency-Key": "monitor-api-boundary-0002"},
+    )
+    assert too_long_name.status_code == 422
 
     state_group = client.post(
         "/api/workflow-monitor-groups",
