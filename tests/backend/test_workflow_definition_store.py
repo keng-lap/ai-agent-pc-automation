@@ -12,7 +12,6 @@ from agent_backend.workflow_contract import (
     WorkflowEdge,
     WorkflowPort,
 )
-from agent_backend.workflow_diagnostics import WorkflowFailureDiagnostic
 from agent_backend.workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionConflict,
@@ -21,6 +20,7 @@ from agent_backend.workflow_definition_store import (
     WorkflowRunConflict,
     WorkflowRunNotFound,
 )
+from agent_backend.workflow_diagnostics import WorkflowFailureDiagnostic
 
 
 class _TestLease:
@@ -596,7 +596,7 @@ def test_workflow_failure_diagnostic_is_fixed_owner_scoped_and_idempotent(tmp_pa
     )
 
     assert first == replay
-    assert datetime.fromisoformat(first["expires_at"].replace("Z", "+00:00")) == now + timedelta(days=7)
+    assert datetime.fromisoformat(first["expires_at"]) == now + timedelta(days=7)
     visible = store.get_run_for_owner(run_id, "owner-1")["failure_diagnostic"]
     assert visible["failure_code"] == "NODE_EXECUTION_REJECTED"
     assert visible["node_id"] == "finish"
