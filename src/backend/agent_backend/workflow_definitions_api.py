@@ -782,7 +782,15 @@ def get_workflow_run_monitor_detail(
         diagnostic_payload = record.get("failure_diagnostic")
         failure_diagnostic = None
         if diagnostic_payload is not None:
-            diagnostic = WorkflowFailureDiagnostic.model_validate(diagnostic_payload)
+            try:
+                diagnostic = WorkflowFailureDiagnostic.model_validate_json(
+                    json.dumps(diagnostic_payload, ensure_ascii=False, allow_nan=False)
+                )
+            except ValueError:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Workflow run monitor data is unavailable.",
+                ) from None
             if (
                 diagnostic.workflow_run_id != workflow_run_id
                 or (
