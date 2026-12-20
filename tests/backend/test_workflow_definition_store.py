@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -589,7 +589,7 @@ def test_workflow_failure_diagnostic_is_fixed_owner_scoped_and_idempotent(tmp_pa
     )
 
     assert first == replay
-    assert first["expires_at"] == "2026-12-27T12:00:00Z"
+    assert first["expires_at"] == "2026-12-27T12:00:00.000Z"
     visible = store.get_run_for_owner(run_id, "owner-1")["failure_diagnostic"]
     assert visible["failure_code"] == "NODE_EXECUTION_REJECTED"
     assert visible["node_id"] == "finish"
