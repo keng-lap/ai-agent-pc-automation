@@ -597,7 +597,10 @@ def test_workflow_failure_diagnostic_is_fixed_owner_scoped_and_idempotent(tmp_pa
 
     assert first == replay
     assert datetime.fromisoformat(first["expires_at"]) == now + timedelta(days=7)
-    visible = store.get_run_for_owner(run_id, "owner-1")["failure_diagnostic"]
+    visible_record = store.get_run_for_owner(run_id, "owner-1")
+    visible = visible_record["failure_diagnostic"]
+    assert visible_record["workflow_run"]["state"] == "CREATED"
+    assert [event["event_type"] for event in visible_record["events"]] == ["workflow.created"]
     assert visible["failure_code"] == "NODE_EXECUTION_REJECTED"
     assert visible["node_id"] == "finish"
     assert set(visible) == {
