@@ -2829,6 +2829,7 @@ class SQLiteWorkflowDefinitionStore:
     def delete_monitor_group(self, *, owner_id: str, group_id: str) -> None:
         owner_id = _validate_owner(owner_id)
         group_id = _validate_definition_id(group_id)
+        committed = False
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -2843,15 +2844,20 @@ class SQLiteWorkflowDefinitionStore:
                     if cursor.rowcount != 1:
                         raise WorkflowMonitorGroupNotFound("workflow monitor group not found")
                     connection.commit()
+                    committed = True
                 except Exception:
                     if connection.in_transaction:
                         connection.rollback()
                     raise
         except WorkflowMonitorGroupNotFound:
             raise
-        except WorkflowDefinitionStoreUnavailable:
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowMonitorGroupCommittedButUnverified(group_id) from exc
             raise
-        except (sqlite3.Error, OSError):
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowMonitorGroupCommittedButUnverified(group_id) from exc
             raise WorkflowDefinitionStoreUnavailable(
                 "Workflow Monitor group could not be deleted."
             ) from None
