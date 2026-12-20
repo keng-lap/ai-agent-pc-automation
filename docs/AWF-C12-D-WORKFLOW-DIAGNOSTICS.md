@@ -87,5 +87,8 @@ This is an implementation threat model, not an independent security review. Inde
 
 Starting main: 60c7bac2060e8f0a7856b856175e802f8f66c240.
 Task branch: feat/AWF-C12-D-workflow-diagnostics.
-PR: not created yet.
+PR: #341 (draft) — https://github.com/keng-lap/ai-agent-pc-automation/pull/341.
+Latest HEAD: 8f641a28adaef52884bd782d1c50d797f47152c5.
 Local checks: NOT VERIFIED (GitHub-only execution context).
+Exact-HEAD GitHub Actions: PENDING.
+UI Quality Gate scorecard / separate evaluator: NOT VERIFIED.
