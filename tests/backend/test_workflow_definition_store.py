@@ -426,7 +426,7 @@ def test_schema_migrates_to_current_version(tmp_path):
     _store(path)
     connection = sqlite3.connect(path)
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(workflow_versions)")
         }
@@ -436,7 +436,12 @@ def test_schema_migrates_to_current_version(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-        assert {"workflow_runs", "workflow_node_runs", "workflow_run_events"} <= tables
+        assert {
+            "workflow_runs",
+            "workflow_node_runs",
+            "workflow_run_events",
+            "workflow_run_diagnostics",
+        } <= tables
     finally:
         connection.close()
 
