@@ -122,6 +122,9 @@ describe('WorkflowRunMonitorComponent', () => {
 
   async function loadRuns(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
+    const groupsRequest = http.expectOne('/api/workflow-monitor-groups');
+    expect(groupsRequest.request.method).toBe('GET');
+    groupsRequest.flush({ groups: [] });
     const request = http.expectOne('/api/workflow-runs?limit=25');
     expect(request.request.method).toBe('GET');
     request.flush(listPayload());
@@ -200,7 +203,7 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(diagnostic.textContent).not.toContain('private_note');
   });
 
-  it('creates manual and state-rule groups only in the current component session', async () => {
+  it('persists manual groups and state filters through the owner-scoped API', async () => {
     await loadRuns();
     const checks = fixture.nativeElement.querySelectorAll('input.wrm-run-check') as NodeListOf<HTMLInputElement>;
     checks[0].checked = true;
@@ -217,10 +220,32 @@ describe('WorkflowRunMonitorComponent', () => {
     create.click();
     fixture.detectChanges();
 
+    const createRequest = http.expectOne('/api/workflow-monitor-groups');
+    expect(createRequest.request.method).toBe('POST');
+    expect(createRequest.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f]{32}$/);
+    expect(createRequest.request.body).toEqual({
+      name: 'กลุ่มของฉัน',
+      kind: 'manual',
+      run_ids: [RUN_A],
+      state: null,
+    });
+    const manualGroup = {
+      group_id: '1'.repeat(32),
+      name: 'กลุ่มของฉัน',
+      kind: 'manual',
+      run_ids: [RUN_A],
+      state: null,
+      version: 1,
+      created_at: '2026-12-20T10:00:00Z',
+      updated_at: '2026-12-20T10:00:00Z',
+    };
+    createRequest.flush(manualGroup);
+    fixture.detectChanges();
+
     let groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
     let groupSelect = groupSelects[groupSelects.length - 1];
     expect(groupSelect.textContent).toContain('กลุ่มของฉัน');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('กลุ่มเหล่านี้อยู่ใน Session ของ Workflow Monitor');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('บันทึกใน Workflow SQLite');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Failed workflow');
 
@@ -238,6 +263,18 @@ describe('WorkflowRunMonitorComponent', () => {
     const saveMembers = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('บันทึกสมาชิก')) as HTMLButtonElement;
     saveMembers.click();
+    fixture.detectChanges();
+
+    const updateRequest = http.expectOne('/api/workflow-monitor-groups/' + manualGroup.group_id);
+    expect(updateRequest.request.method).toBe('PUT');
+    expect(updateRequest.request.body).toEqual({
+      name: 'กลุ่มของฉัน',
+      kind: 'manual',
+      run_ids: [RUN_A, RUN_B],
+      state: null,
+      expected_version: 1,
+    });
+    updateRequest.flush({ ...manualGroup, run_ids: [RUN_A, RUN_B], version: 2 });
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
 
@@ -257,6 +294,27 @@ describe('WorkflowRunMonitorComponent', () => {
     createRule.click();
     fixture.detectChanges();
 
+    const ruleRequest = http.expectOne('/api/workflow-monitor-groups');
+    expect(ruleRequest.request.method).toBe('POST');
+    expect(ruleRequest.request.body).toEqual({
+      name: 'Failed only',
+      kind: 'state',
+      run_ids: [],
+      state: 'FAILED',
+    });
+    const stateGroup = {
+      group_id: '2'.repeat(32),
+      name: 'Failed only',
+      kind: 'state',
+      run_ids: [],
+      state: 'FAILED',
+      version: 1,
+      created_at: '2026-12-20T10:02:00Z',
+      updated_at: '2026-12-20T10:02:00Z',
+    };
+    ruleRequest.flush(stateGroup);
+    fixture.detectChanges();
+
     groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
     groupSelect = groupSelects[groupSelects.length - 1];
     expect(groupSelect.textContent).toContain('Failed only');
@@ -267,12 +325,16 @@ describe('WorkflowRunMonitorComponent', () => {
       .find((button: Element) => button.textContent?.includes('ลบกลุ่ม')) as HTMLButtonElement;
     deleteGroup.click();
     fixture.detectChanges();
+    const deleteRequest = http.expectOne('/api/workflow-monitor-groups/' + stateGroup.group_id);
+    expect(deleteRequest.request.method).toBe('DELETE');
+    deleteRequest.flush(null);
+    fixture.detectChanges();
+
     groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
     groupSelect = groupSelects[groupSelects.length - 1];
     expect(groupSelect.value).toBe('');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
-    expect(localStorage.getItem('workflow-monitor-groups')).toBeNull();
   });
 
   it('keeps the last successful list visible with a stale marker after a refresh failure', async () => {
