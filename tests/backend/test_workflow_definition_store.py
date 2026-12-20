@@ -917,3 +917,43 @@ def test_monitor_group_validation_rejects_invalid_shape_and_duplicate_names(tmp_
             idempotency_key="monitor-group-invalid-0003",
             now=now,
         )
+
+
+
+def test_deleting_a_workflow_run_removes_only_manual_membership_and_keeps_group(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    path = tmp_path / "workflows.sqlite3"
+    store = SQLiteWorkflowDefinitionStore(
+        path, clock=lambda: now, secure_storage=_TestSecureStorage()
+    )
+    run = _active_run_for_diagnostics(store, now=now)
+    run_id = run["workflow_run"]["workflow_run_id"]
+    group = store.create_monitor_group(
+        owner_id="owner-1",
+        name="Historical runs",
+        kind="manual",
+        run_ids=[run_id],
+        state=None,
+        idempotency_key="monitor-group-run-delete-01",
+        now=now,
+    )
+
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            "DELETE FROM workflow_run_events WHERE owner_id=? AND workflow_run_id=?",
+            ("owner-1", run_id),
+        )
+        connection.execute(
+            "DELETE FROM workflow_node_runs WHERE owner_id=? AND workflow_run_id=?",
+            ("owner-1", run_id),
+        )
+        connection.execute(
+            "DELETE FROM workflow_runs WHERE owner_id=? AND workflow_run_id=?",
+            ("owner-1", run_id),
+        )
+
+    remaining = store.list_monitor_groups_for_owner("owner-1")
+    assert len(remaining) == 1
+    assert remaining[0]["group_id"] == group["group_id"]
+    assert remaining[0]["run_ids"] == []
