@@ -113,6 +113,9 @@ describe('WorkflowRunMonitorComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(WorkflowRunMonitorComponent);
     fixture.detectChanges();
+    const groupsRequest = http.expectOne('/api/workflow-monitor-groups');
+    expect(groupsRequest.request.method).toBe('GET');
+    groupsRequest.flush({ groups: [] });
   });
 
   afterEach(() => {
@@ -122,9 +125,6 @@ describe('WorkflowRunMonitorComponent', () => {
 
   async function loadRuns(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const groupsRequest = http.expectOne('/api/workflow-monitor-groups');
-    expect(groupsRequest.request.method).toBe('GET');
-    groupsRequest.flush({ groups: [] });
     const request = http.expectOne('/api/workflow-runs?limit=25');
     expect(request.request.method).toBe('GET');
     request.flush(listPayload());
