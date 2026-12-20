@@ -36,6 +36,7 @@ from .workflow_definition_store import (
     WorkflowRunNotFound,
 )
 from .workflow_node_registry import NodeRegistryError, build_execution_plan
+from .workflow_diagnostics import WorkflowFailureDiagnostic
 
 router = APIRouter()
 _DEFINITION_ID_PATTERN = r"^[0-9a-f]{32}$"
@@ -229,6 +230,36 @@ class WorkflowRunMonitorSummary(BaseModel):
     updated_at: str = Field(min_length=20, max_length=40)
 
 
+class WorkflowRunMonitorFailureDiagnostic(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    failure_code: Literal[
+        "EXECUTION_PLAN_INVALID",
+        "NODE_EXECUTION_REJECTED",
+        "NODE_TIMEOUT",
+        "WORKFLOW_TIMEOUT",
+        "WORKER_INTERRUPTED",
+        "WORKER_FAILURE",
+    ]
+    stage: Literal[
+        "WORKFLOW_VALIDATION",
+        "NODE_EXECUTION",
+        "WORKFLOW_EXECUTION",
+        "RECOVERY",
+    ]
+    node_id: str | None = Field(default=None, min_length=1, max_length=64)
+    remediation_code: Literal[
+        "REVIEW_WORKFLOW_DEFINITION",
+        "CHECK_NODE_CONFIGURATION",
+        "REDUCE_NODE_WORK",
+        "INSPECT_WORKFLOW_DURATION",
+        "REVIEW_UNKNOWN_RUN",
+        "RETRY_AFTER_INSPECTION",
+    ]
+    occurred_at: str = Field(min_length=20, max_length=40)
+    expires_at: str = Field(min_length=20, max_length=40)
+
+
 class WorkflowRunMonitorDetailResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -237,6 +268,7 @@ class WorkflowRunMonitorDetailResponse(BaseModel):
     node_runs: list[WorkflowRunMonitorNodeRun] = Field(max_length=100)
     events: list[WorkflowRunEvent] = Field(max_length=100)
     events_truncated: bool
+    failure_diagnostic: WorkflowRunMonitorFailureDiagnostic | None = None
 
 
 _MONITOR_EVENT_MESSAGES = {
@@ -747,6 +779,29 @@ def get_workflow_run_monitor_detail(
             for item in record["node_runs"]
         ]
         node_run_ids = {item.node_run_id for item in node_runs}
+        diagnostic_payload = record.get("failure_diagnostic")
+        failure_diagnostic = None
+        if diagnostic_payload is not None:
+            diagnostic = WorkflowFailureDiagnostic.model_validate(diagnostic_payload)
+            if (
+                diagnostic.workflow_run_id != workflow_run_id
+                or (
+                    diagnostic.node_id is not None
+                    and diagnostic.node_id not in {node.node_id for node in definition.nodes}
+                )
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Workflow run monitor data is unavailable.",
+                )
+            failure_diagnostic = WorkflowRunMonitorFailureDiagnostic(
+                failure_code=diagnostic.failure_code,
+                stage=diagnostic.stage,
+                node_id=diagnostic.node_id,
+                remediation_code=diagnostic.remediation_code,
+                occurred_at=diagnostic.occurred_at.isoformat(),
+                expires_at=diagnostic.expires_at.isoformat(),
+            )
         events = [
             WorkflowRunEvent.model_validate_json(
                 json.dumps(item, ensure_ascii=False, allow_nan=False)
@@ -807,6 +862,7 @@ def get_workflow_run_monitor_detail(
             ],
             events=events[-event_limit:],
             events_truncated=events_truncated,
+            failure_diagnostic=failure_diagnostic,
         )
     except (
         WorkflowRunNotFound,
