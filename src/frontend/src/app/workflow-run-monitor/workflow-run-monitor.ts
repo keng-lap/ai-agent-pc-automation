@@ -137,6 +137,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
     if (
       this.groupsStatus() !== 'connected'
       || this.groupWritePending()
+      || this.groups().length >= 50
       || !name
       || name.length > 60
       || this.groups().some((group) => group.name.normalize('NFC').toLowerCase() === name.normalize('NFC').toLowerCase())
@@ -455,6 +456,8 @@ export class WorkflowRunMonitorComponent implements OnInit {
         this.groupsError.set(this.groupErrorMessage(error.status));
         if (error.status === 409 || error.status === 404) {
           this.editingManualGroup.set(false);
+          this.editingStateGroupId.set(null);
+          this.groupName.set('');
           this.loadGroups();
         }
         return EMPTY;
