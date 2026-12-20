@@ -137,7 +137,7 @@ function buildDiagnosticEnvelope({ run, jobs, prNumber, prHeadSha }) {
     : "";
   const normalizedJobs = failedJobs(jobs);
   const url = typeof run.html_url === "string" &&
-    /^https:\\/\\/github\\.com\\/[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+\\/actions\\/runs\\/[0-9]+$/.test(run.html_url)
+    /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(run.html_url)
     ? run.html_url
     : "";
 
