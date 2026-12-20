@@ -55,6 +55,7 @@ jobs:
               const body = buildReport({
                 run,
                 jobs,
+                prNumber: pullNumber,
                 prHeadSha: pr.head && pr.head.sha,
               });
 
