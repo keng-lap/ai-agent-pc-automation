@@ -115,6 +115,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
   protected readonly groupKind = signal<GroupKind>('manual');
   protected readonly groupState = signal<WorkflowRunState>('RUNNING');
   protected readonly selectedGroupId = signal<string | null>(null);
+  protected readonly editingStateGroupId = signal<string | null>(null);
 
   protected readonly visibleRuns = computed(() => {
     const group = this.groups().find((item) => String(item.id) === this.selectedGroupId());
@@ -150,6 +151,23 @@ export class WorkflowRunMonitorComponent implements OnInit {
     if (group?.kind !== 'manual') return 0;
     const visibleIds = new Set(this.runs().map((run) => run.workflow_run_id));
     return group.runIds.filter((runId) => !visibleIds.has(runId)).length;
+  });
+
+  protected readonly canSaveStateGroup = computed(() => {
+    const editingId = this.editingStateGroupId();
+    const name = this.groupName().trim();
+    const group = this.selectedGroup();
+    return !!editingId
+      && group?.id === editingId
+      && group.kind === 'state'
+      && this.groupsStatus() === 'connected'
+      && !this.groupWritePending()
+      && !!name
+      && name.length <= 60
+      && !this.groups().some((item) =>
+        item.id !== editingId
+        && item.name.normalize('NFC').toLowerCase() === name.normalize('NFC').toLowerCase()
+      );
   });
 
   ngOnInit(): void {
@@ -298,6 +316,34 @@ export class WorkflowRunMonitorComponent implements OnInit {
   protected selectGroup(value: string): void {
     this.selectedGroupId.set(value || null);
     this.editingManualGroup.set(false);
+    this.editingStateGroupId.set(null);
+    this.groupName.set('');
+  }
+
+  protected startStateGroupEditing(): void {
+    const group = this.selectedGroup();
+    if (!group || group.kind !== 'state' || this.groupWritePending()) return;
+    this.editingStateGroupId.set(group.id);
+    this.groupName.set(group.name);
+    this.groupKind.set('state');
+    this.groupState.set(group.state ?? 'RUNNING');
+    this.groupsError.set(null);
+  }
+
+  protected saveStateGroup(): void {
+    const group = this.selectedGroup();
+    if (!group || group.kind !== 'state' || !this.canSaveStateGroup()) return;
+    this.persistGroup({
+      ...group,
+      name: this.groupName().trim(),
+      state: this.groupState(),
+    }, true);
+  }
+
+  protected cancelStateGroupEditing(): void {
+    this.editingStateGroupId.set(null);
+    this.groupName.set('');
+    this.groupsError.set(null);
   }
 
   protected toggleManualGroupEditing(): void {
@@ -328,6 +374,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
         this.groupsStatus.set('connected');
         this.selectedGroupId.set(group.id);
         this.editingManualGroup.set(false);
+        this.editingStateGroupId.set(null);
         this.groupName.set('');
         this.selectedForGroup.set([]);
       }),
@@ -351,6 +398,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
         this.groups.update((current) => current.filter((group) => group.id !== id));
         this.selectedGroupId.set(null);
         this.editingManualGroup.set(false);
+        this.editingStateGroupId.set(null);
       }),
       catchError((error: { status?: number }) => {
         this.groupsError.set(this.groupErrorMessage(error.status));
@@ -372,6 +420,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
         if (this.selectedGroupId() && !groups.some((group) => group.id === this.selectedGroupId())) {
           this.selectedGroupId.set(null);
           this.editingManualGroup.set(false);
+          this.editingStateGroupId.set(null);
         }
       }),
       catchError((error: { status?: number }) => {
@@ -383,7 +432,7 @@ export class WorkflowRunMonitorComponent implements OnInit {
     ).subscribe();
   }
 
-  private persistGroup(group: MonitorGroup): void {
+  private persistGroup(group: MonitorGroup, resetForm = false): void {
     this.groupWritePending.set(true);
     this.groupsError.set(null);
     this.api.updateGroup(group.id, {
@@ -397,6 +446,10 @@ export class WorkflowRunMonitorComponent implements OnInit {
         const next = this.mapGroup(updated);
         this.groups.update((current) => current.map((item) => item.id === next.id ? next : item));
         this.editingManualGroup.set(false);
+        if (resetForm) {
+          this.editingStateGroupId.set(null);
+          this.groupName.set('');
+        }
       }),
       catchError((error: { status?: number }) => {
         this.groupsError.set(this.groupErrorMessage(error.status));
