@@ -942,6 +942,45 @@ class SQLiteWorkflowDefinitionStore:
                 "Workflow run could not be persisted."
             ) from None
 
+    def list_runs_for_owner(
+        self,
+        owner_id: str,
+        *,
+        limit: int = 25,
+    ) -> list[dict[str, Any]]:
+        """Return a bounded, stable, owner-scoped list of validated Workflow Runs."""
+        owner_id = _validate_owner(owner_id)
+        if type(limit) is not int or not 1 <= limit <= 25:
+            raise ValueError("workflow run list limit must be between 1 and 25")
+        try:
+            with self._lock, self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT workflow_run_id
+                    FROM workflow_runs
+                    WHERE owner_id=?
+                    ORDER BY updated_at DESC, workflow_run_id DESC
+                    LIMIT ?
+                    """,
+                    (owner_id, limit),
+                ).fetchall()
+                return [
+                    self._get_run_record(
+                        connection,
+                        owner_id=owner_id,
+                        workflow_run_id=row["workflow_run_id"],
+                    )
+                    for row in rows
+                ]
+        except WorkflowRunNotFound:
+            raise
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow run list could not be read."
+            ) from None
+
     def get_run_for_owner(
         self,
         workflow_run_id: str,

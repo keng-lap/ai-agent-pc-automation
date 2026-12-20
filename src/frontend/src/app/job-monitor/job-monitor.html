@@ -5,11 +5,23 @@
       <h2 id="jm-title">{{ isThai() ? 'ติดตามการทำงาน' : 'Job Monitor' }}</h2>
       <span>{{ isThai() ? 'สถานะงานและประวัติจาก Backend' : 'Live job status and history from the backend' }}</span>
     </div>
-    <b [class.connected]="apiStatus() === 'connected'">
-      {{ apiStatus() === 'connected' ? (isThai() ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (apiStatus() === 'loading' ? (isThai() ? 'กำลังเชื่อมต่อ' : 'CONNECTING') : (isThai() ? 'API ยังไม่พร้อม' : 'API unavailable')) }}
-    </b>
+    @if (monitorTab() === 'jobs') {
+      <b [class.connected]="apiStatus() === 'connected'">
+        {{ apiStatus() === 'connected' ? (isThai() ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (apiStatus() === 'loading' ? (isThai() ? 'กำลังเชื่อมต่อ' : 'CONNECTING') : (isThai() ? 'API ยังไม่พร้อม' : 'API unavailable')) }}
+      </b>
+    }
   </header>
 
+  <nav class="jm-workspace-tabs" role="tablist" [attr.aria-label]="isThai() ? 'ประเภทการติดตาม' : 'Monitor type'">
+    <button type="button" role="tab" [attr.aria-selected]="monitorTab() === 'jobs'" (click)="setMonitorTab('jobs')">
+      {{ isThai() ? 'งาน PC' : 'PC Jobs' }}
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="monitorTab() === 'workflows'" (click)="setMonitorTab('workflows')">
+      {{ isThai() ? 'Workflow Runs' : 'Workflow Runs' }}
+    </button>
+  </nav>
+
+  @if (monitorTab() === 'jobs') {
   @if (apiStatus() === 'unavailable') {
     <div class="jm-connection" role="status">
       <div>
@@ -302,4 +314,14 @@
     @if (lastCheckedAt()) { · {{ isThai() ? 'ตรวจสอบล่าสุด' : 'Last checked' }} {{ formatTime(lastCheckedAt()) }}
     }
   </footer>
+  }
+  @if (workflowMonitorOpened()) {
+    <div [hidden]="monitorTab() !== 'workflows'">
+      @defer (on immediate) {
+        <app-workflow-run-monitor [language]="language" />
+      } @placeholder {
+        <div class="jm-empty">{{ isThai() ? 'กำลังโหลด Workflow Monitor…' : 'Loading Workflow Run Monitor…' }}</div>
+      }
+    </div>
+  }
 </section>

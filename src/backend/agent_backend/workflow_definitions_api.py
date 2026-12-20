@@ -169,6 +169,93 @@ class WorkflowRunNodesResponse(BaseModel):
 
     node_runs: list[NodeRunRecord] = Field(max_length=100)
 
+
+class WorkflowRunMonitorListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    workflow_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    definition_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    definition_version: int = Field(ge=1)
+    definition_name: str = Field(min_length=1, max_length=120)
+    state: Literal["CREATED", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"]
+    version: int = Field(ge=0)
+    created_at: str = Field(min_length=20, max_length=40)
+    updated_at: str = Field(min_length=20, max_length=40)
+    node_count: int = Field(ge=2, le=100)
+
+
+class WorkflowRunMonitorListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    runs: list[WorkflowRunMonitorListItem] = Field(max_length=25)
+
+
+class WorkflowRunMonitorNode(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    node_id: str = Field(min_length=1, max_length=64)
+    type_id: NodeType
+    label: str = Field(min_length=1, max_length=120)
+
+
+class WorkflowRunMonitorDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    definition_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    version: int = Field(ge=1)
+    name: str = Field(min_length=1, max_length=120)
+    nodes: list[WorkflowRunMonitorNode] = Field(min_length=2, max_length=100)
+
+
+class WorkflowRunMonitorNodeRun(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    node_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    workflow_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    node_id: str = Field(min_length=1, max_length=64)
+    state: Literal["PENDING", "READY", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "UNKNOWN"]
+    version: int = Field(ge=0)
+
+
+class WorkflowRunMonitorSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    workflow_run_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    definition_id: str = Field(pattern=_DEFINITION_ID_PATTERN)
+    definition_version: int = Field(ge=1)
+    state: Literal["CREATED", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"]
+    version: int = Field(ge=0)
+    created_at: str = Field(min_length=20, max_length=40)
+    updated_at: str = Field(min_length=20, max_length=40)
+
+
+class WorkflowRunMonitorDetailResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    workflow_run: WorkflowRunMonitorSummary
+    definition: WorkflowRunMonitorDefinition
+    node_runs: list[WorkflowRunMonitorNodeRun] = Field(max_length=100)
+    events: list[WorkflowRunEvent] = Field(max_length=100)
+    events_truncated: bool
+
+
+_MONITOR_EVENT_MESSAGES = {
+    "workflow.created": "Workflow run created",
+    "workflow.queued": "Workflow run queued",
+    "workflow.running": "Workflow run started",
+    "workflow.succeeded": "Workflow run succeeded",
+    "workflow.failed": "Workflow run failed",
+    "workflow.cancelled": "Workflow run cancelled",
+    "workflow.cancel_requested": "Workflow cancellation requested",
+    "workflow.unknown": "Workflow run outcome unknown",
+    "node.ready": "Workflow node ready",
+    "node.running": "Workflow node started",
+    "node.succeeded": "Workflow node succeeded",
+    "node.failed": "Workflow node failed",
+    "node.skipped": "Workflow node skipped",
+    "node.unknown": "Workflow node outcome unknown",
+}
+
 def _store(request: Request) -> SQLiteWorkflowDefinitionStore:
     store = getattr(request.app.state, "workflow_definition_store", None)
     if store is not None:
@@ -472,6 +559,45 @@ def _raise_run_store_error(exc: Exception) -> None:
     raise exc
 
 
+@router.get(
+    "/api/workflow-runs",
+    response_model=WorkflowRunMonitorListResponse,
+)
+def list_workflow_runs_for_monitor(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+    limit: Annotated[int, Query(ge=1, le=25)] = 25,
+) -> WorkflowRunMonitorListResponse:
+    try:
+        records = _store(request).list_runs_for_owner(principal.owner_sub, limit=limit)
+        runs = []
+        for record in records:
+            definition = WorkflowDefinition.model_validate_json(
+                json.dumps(record["definition_snapshot"], ensure_ascii=False, allow_nan=False)
+            )
+            workflow_run = record["workflow_run"]
+            runs.append(
+                WorkflowRunMonitorListItem(
+                    workflow_run_id=workflow_run["workflow_run_id"],
+                    definition_id=workflow_run["definition_id"],
+                    definition_version=workflow_run["definition_version"],
+                    definition_name=definition.name,
+                    state=workflow_run["state"],
+                    version=workflow_run["version"],
+                    created_at=workflow_run["created_at"],
+                    updated_at=workflow_run["updated_at"],
+                    node_count=len(definition.nodes),
+                )
+            )
+        return WorkflowRunMonitorListResponse(runs=runs)
+    except (
+        WorkflowRunNotFound,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
+
+
 @router.post(
     "/api/workflow-runs",
     response_model=WorkflowRunResponse,
@@ -590,6 +716,97 @@ def get_workflow_run(
     try:
         return _run_response(
             _store(request).get_run_for_owner(workflow_run_id, principal.owner_sub)
+        )
+    except (
+        WorkflowRunNotFound,
+        WorkflowDefinitionStoreUnavailable,
+        ValueError,
+    ) as exc:
+        _raise_run_store_error(exc)
+
+
+@router.get(
+    "/api/workflow-runs/{workflow_run_id}/monitor",
+    response_model=WorkflowRunMonitorDetailResponse,
+)
+def get_workflow_run_monitor_detail(
+    workflow_run_id: Annotated[str, Path(pattern=_DEFINITION_ID_PATTERN)],
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowRunMonitorDetailResponse:
+    try:
+        record = _store(request).get_run_for_owner(workflow_run_id, principal.owner_sub)
+        definition = WorkflowDefinition.model_validate_json(
+            json.dumps(record["definition_snapshot"], ensure_ascii=False, allow_nan=False)
+        )
+        workflow_run = record["workflow_run"]
+        node_runs = [
+            NodeRunRecord.model_validate_json(
+                json.dumps(item, ensure_ascii=False, allow_nan=False)
+            )
+            for item in record["node_runs"]
+        ]
+        node_run_ids = {item.node_run_id for item in node_runs}
+        events = [
+            WorkflowRunEvent.model_validate_json(
+                json.dumps(item, ensure_ascii=False, allow_nan=False)
+            )
+            for item in record["events"]
+        ]
+        if (
+            {item.node_id for item in node_runs} != {node.node_id for node in definition.nodes}
+            or any(item.workflow_run_id != workflow_run_id for item in node_runs)
+            or any(
+                event.workflow_run_id != workflow_run_id
+                or event.event_type not in _MONITOR_EVENT_MESSAGES
+                or event.message != _MONITOR_EVENT_MESSAGES.get(event.event_type)
+                or (event.event_type.startswith("node.") and event.node_run_id is None)
+                or (event.event_type.startswith("workflow.") and event.node_run_id is not None)
+                or (event.node_run_id is not None and event.node_run_id not in node_run_ids)
+                for event in events
+            )
+        ):
+            raise HTTPException(
+                status_code=503,
+                detail="Workflow run monitor data is unavailable.",
+            )
+        event_limit = 100
+        events_truncated = len(events) > event_limit
+        return WorkflowRunMonitorDetailResponse(
+            workflow_run=WorkflowRunMonitorSummary(
+                workflow_run_id=workflow_run["workflow_run_id"],
+                definition_id=workflow_run["definition_id"],
+                definition_version=workflow_run["definition_version"],
+                state=workflow_run["state"],
+                version=workflow_run["version"],
+                created_at=workflow_run["created_at"],
+                updated_at=workflow_run["updated_at"],
+            ),
+            definition=WorkflowRunMonitorDefinition(
+                definition_id=definition.definition_id,
+                version=definition.version,
+                name=definition.name,
+                nodes=[
+                    WorkflowRunMonitorNode(
+                        node_id=node.node_id,
+                        type_id=node.type_id,
+                        label=node.label,
+                    )
+                    for node in definition.nodes
+                ],
+            ),
+            node_runs=[
+                WorkflowRunMonitorNodeRun(
+                    node_run_id=item.node_run_id,
+                    workflow_run_id=item.workflow_run_id,
+                    node_id=item.node_id,
+                    state=item.state.value,
+                    version=item.version,
+                )
+                for item in node_runs
+            ],
+            events=events[-event_limit:],
+            events_truncated=events_truncated,
         )
     except (
         WorkflowRunNotFound,

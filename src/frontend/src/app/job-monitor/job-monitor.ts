@@ -2,6 +2,7 @@ import { Component, DestroyRef, Input, OnInit, computed, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, exhaustMap, filter, finalize, of, switchMap, tap, timer } from 'rxjs';
 import { ChatApi, JobState, JobSummary, SoftwareInstallJobSummary, SoftwareUninstallJob, UiLanguage } from '../chat/chat-api';
+import { WorkflowRunMonitorComponent } from '../workflow-run-monitor/workflow-run-monitor';
 
 type InstalledInventoryReconciliation = {
   status: 'loading' | 'found' | 'not-listed' | 'ambiguous' | 'unavailable';
@@ -22,7 +23,11 @@ const ACTIVE_STATES = new Set<JobState>([
   selector: 'app-job-monitor',
   standalone: true,
   templateUrl: './job-monitor.html',
+  imports: [WorkflowRunMonitorComponent],
   styles: [`
+    .jm-workspace-tabs { display:flex; gap:7px; margin:0 0 14px; border-bottom:1px solid var(--border,#dfe8e3); }
+    .jm-workspace-tabs button { padding:9px 12px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--text-secondary,#68736d); font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+    .jm-workspace-tabs button[aria-selected="true"] { border-bottom-color:var(--accent,#28734d); color:var(--text-primary,#1d302d); }
     .jm-result-code { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; color:var(--text-secondary,#68736d); font-size:11px; }
     .jm-result-code code { display:inline-block; max-width:100%; padding:3px 7px; border:1px solid var(--border-strong,#dfe8e3); border-radius:6px; color:var(--text-primary,#1d302d); background:var(--bg-surface-elevated,#f6f8f6); font:600 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
     .jm-uninstall-item .status.queued, .jm-uninstall-item .status.claimed, .jm-uninstall-item .status.verifying { color:var(--status-warning,#9a6a16); }
@@ -36,6 +41,8 @@ export class JobMonitorComponent implements OnInit {
   private readonly api = inject(ChatApi);
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly monitorTab = signal<'jobs' | 'workflows'>('jobs');
+  protected readonly workflowMonitorOpened = signal(false);
   protected readonly tab = signal<'active' | 'history'>('active');
   protected readonly query = signal('');
   protected readonly selectedId = signal<string | null>(null);
@@ -377,6 +384,11 @@ export class JobMonitorComponent implements OnInit {
     if (!value) return this.isThai() ? '—' : '—';
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? value : date.toLocaleString(this.isThai() ? 'th-TH' : 'en-US');
+  }
+
+  protected setMonitorTab(tab: 'jobs' | 'workflows'): void {
+    this.monitorTab.set(tab);
+    if (tab === 'workflows') this.workflowMonitorOpened.set(true);
   }
 
   protected setTab(tab: 'active' | 'history'): void {

@@ -2,6 +2,7 @@ import json
 import uuid
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime
 from threading import Event
 
 from fastapi.testclient import TestClient
@@ -17,7 +18,10 @@ from agent_backend.workflow_contract import (
     WorkflowEdge,
     WorkflowPort,
 )
-from agent_backend.workflow_definition_store import SQLiteWorkflowDefinitionStore
+from agent_backend.workflow_definition_store import (
+    SQLiteWorkflowDefinitionStore,
+    WorkflowDefinitionStoreUnavailable,
+)
 from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
 from agent_backend.workflow_executor import WorkflowRuntimeWorker
 
@@ -771,3 +775,261 @@ def test_workflow_queue_rechecks_active_version_atomically(tmp_path):
     assert rejected.status_code == 409
     assert client.get(f"/api/workflow-runs/{run_id}").json()["workflow_run"]["state"] == "CREATED"
     assert jobs.calls == 0
+
+
+def test_workflow_run_monitor_lists_bounded_owner_scoped_safe_summaries(tmp_path):
+    client, store, jobs = build_client(tmp_path)
+    run_ids = []
+    for name, hour in (("Earlier", 10), ("Later", 11)):
+        created = _create(client, name=name)
+        definition_id = created["definition"]["definition_id"]
+        _activate(client, definition_id)
+        record = store.create_run(
+            definition_id,
+            1,
+            owner_id=OWNER,
+            idempotency_key=f"monitor-list-key-{hour:02d}",
+            now=datetime(2026, 12, 20, hour, 0, tzinfo=UTC),
+        )
+        run_ids.append(record["workflow_run"]["workflow_run_id"])
+
+    response = client.get("/api/workflow-runs?limit=2")
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert [item["workflow_run_id"] for item in payload["runs"]] == list(reversed(run_ids))
+    assert payload["runs"][0]["definition_name"] == "Later"
+    assert len(payload["runs"]) == 2
+    assert set(payload["runs"][0]) == {
+        "workflow_run_id",
+        "definition_id",
+        "definition_version",
+        "definition_name",
+        "state",
+        "version",
+        "created_at",
+        "updated_at",
+        "node_count",
+    }
+    assert jobs.calls == 0
+
+
+def test_workflow_run_monitor_rejects_invalid_limits_and_preserves_unavailable(tmp_path, monkeypatch):
+    client, store, _jobs = build_client(tmp_path)
+
+    assert client.get("/api/workflow-runs?limit=0").status_code == 422
+    assert client.get("/api/workflow-runs?limit=26").status_code == 422
+
+    def unavailable(_owner_id, *, limit=25):
+        raise WorkflowDefinitionStoreUnavailable("private storage failure")
+
+    monkeypatch.setattr(store, "list_runs_for_owner", unavailable)
+    response = client.get("/api/workflow-runs")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Workflow run storage is unavailable."}
+
+
+def test_workflow_run_monitor_detail_excludes_config_and_returns_nodes_and_events(tmp_path):
+    client, _store, jobs = build_client(tmp_path)
+    payload = {
+        "nodes": [
+            {
+                "node_id": "start",
+                "type_id": "core.start",
+                "label": "Start",
+                "ports": [{"port_id": "out", "direction": "output"}],
+            },
+            {
+                "node_id": "condition",
+                "type_id": "core.condition",
+                "label": "Condition",
+                "config": {
+                    "left": "private_note",
+                    "operator": "equals",
+                    "right": "private_note",
+                },
+                "ports": [
+                    {"port_id": "in", "direction": "input"},
+                    {"port_id": "true", "direction": "output"},
+                    {"port_id": "false", "direction": "output"},
+                ],
+            },
+            {
+                "node_id": "finish-true",
+                "type_id": "core.end",
+                "label": "Finish true",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+            {
+                "node_id": "finish-false",
+                "type_id": "core.end",
+                "label": "Finish false",
+                "ports": [{"port_id": "in", "direction": "input"}],
+            },
+        ],
+        "edges": [
+            {
+                "edge_id": "edge-start",
+                "source_node_id": "start",
+                "source_port_id": "out",
+                "target_node_id": "condition",
+                "target_port_id": "in",
+            },
+            {
+                "edge_id": "edge-true",
+                "source_node_id": "condition",
+                "source_port_id": "true",
+                "target_node_id": "finish-true",
+                "target_port_id": "in",
+            },
+            {
+                "edge_id": "edge-false",
+                "source_node_id": "condition",
+                "source_port_id": "false",
+                "target_node_id": "finish-false",
+                "target_port_id": "in",
+            },
+        ],
+    }
+    created = client.post(
+        "/api/workflows",
+        json={"name": "Monitor detail", **payload},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert created.status_code == 201, created.text
+    definition_id = created.json()["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run_response = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert run_response.status_code == 201, run_response.text
+    run_id = run_response.json()["workflow_run"]["workflow_run_id"]
+
+    response = client.get(f"/api/workflow-runs/{run_id}/monitor")
+
+    assert response.status_code == 200, response.text
+    detail = response.json()
+    assert detail["workflow_run"]["state"] == "CREATED"
+    assert detail["definition"]["name"] == "Monitor detail"
+    assert {node["node_id"] for node in detail["definition"]["nodes"]} == {
+        "start",
+        "condition",
+        "finish-true",
+        "finish-false",
+    }
+    assert all("config" not in node for node in detail["definition"]["nodes"])
+    assert all(item["state"] == "PENDING" for item in detail["node_runs"])
+    assert all("correlated_job_id" not in item for item in detail["node_runs"])
+    assert [event["sequence"] for event in detail["events"]] == sorted(
+        event["sequence"] for event in detail["events"]
+    )
+    assert detail["events_truncated"] is False
+    assert "private_note" not in response.text
+    assert "owner_id" not in detail["workflow_run"]
+    assert "definition_digest" not in detail["workflow_run"]
+    assert jobs.calls == 0
+
+def test_workflow_run_monitor_hides_foreign_run_as_not_found(tmp_path):
+    client, store, _jobs = build_client(tmp_path)
+    nodes = (
+        NodeDefinition(
+            node_id="start",
+            type_id=NodeType.START,
+            label="Start",
+            ports=(WorkflowPort(port_id="out", direction="output"),),
+        ),
+        NodeDefinition(
+            node_id="finish",
+            type_id=NodeType.END,
+            label="Finish",
+            ports=(WorkflowPort(port_id="in", direction="input"),),
+        ),
+    )
+    edges = (
+        WorkflowEdge(
+            edge_id="edge-1",
+            source_node_id="start",
+            source_port_id="out",
+            target_node_id="finish",
+            target_port_id="in",
+        ),
+    )
+    foreign = store.create_draft(
+        owner_id="another-owner",
+        name="Foreign monitor run",
+        nodes=nodes,
+        edges=edges,
+        idempotency_key="foreign-monitor-definition-01",
+    )
+    definition_id = foreign["definition"]["definition_id"]
+    store.publish(definition_id, 1, owner_id="another-owner", expected_lifecycle_version=0)
+    store.activate(definition_id, 1, owner_id="another-owner", expected_lifecycle_version=1)
+    foreign_run = store.create_run(
+        definition_id,
+        1,
+        owner_id="another-owner",
+        idempotency_key="foreign-monitor-run-0001",
+    )
+    foreign_id = foreign_run["workflow_run"]["workflow_run_id"]
+    missing_id = uuid.uuid4().hex
+
+    foreign_response = client.get(f"/api/workflow-runs/{foreign_id}/monitor")
+    missing_response = client.get(f"/api/workflow-runs/{missing_id}/monitor")
+
+    assert foreign_response.status_code == missing_response.status_code == 404
+    assert foreign_response.json() == missing_response.json()
+    assert client.get("/api/workflow-runs").json()["runs"] == []
+
+
+def test_workflow_run_monitor_rejects_unknown_event_types_and_truncates_history(tmp_path, monkeypatch):
+    client, store, _jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run_response = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    run_id = run_response.json()["workflow_run"]["workflow_run_id"]
+    original = store.get_run_for_owner(run_id, OWNER)
+
+    expanded = dict(original)
+    expanded["events"] = []
+    for sequence in range(1, 106):
+        event = dict(original["events"][0])
+        event["sequence"] = sequence
+        event["event_id"] = uuid.uuid4().hex
+        expanded["events"].append(event)
+    monkeypatch.setattr(
+        store,
+        "get_run_for_owner",
+        lambda _workflow_run_id, _owner_id: expanded,
+    )
+    response = client.get(f"/api/workflow-runs/{run_id}/monitor")
+    assert response.status_code == 200
+    assert len(response.json()["events"]) == 100
+    assert response.json()["events"][0]["sequence"] == 6
+    assert response.json()["events"][-1]["sequence"] == 105
+    assert response.json()["events_truncated"] is True
+
+    expanded["events"][0]["event_type"] = "workflow.untrusted"
+    rejected = client.get(f"/api/workflow-runs/{run_id}/monitor")
+    assert rejected.status_code == 503
+    assert rejected.json() == {"detail": "Workflow run monitor data is unavailable."}
+
+    expanded["events"][0]["event_type"] = "workflow.created"
+    expanded["events"][0]["message"] = "sensitive prompt or raw log"
+    rejected_message = client.get(f"/api/workflow-runs/{run_id}/monitor")
+    assert rejected_message.status_code == 503
+    assert "sensitive prompt" not in rejected_message.text
+
+
+def test_workflow_run_monitor_requires_authentication(tmp_path):
+    client, _store, _jobs = build_client(tmp_path, authenticated=False)
+
+    assert client.get("/api/workflow-runs").status_code == 503
+    assert client.get(f"/api/workflow-runs/{uuid.uuid4().hex}/monitor").status_code == 503

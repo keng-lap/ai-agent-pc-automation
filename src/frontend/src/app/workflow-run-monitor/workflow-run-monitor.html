@@ -1,0 +1,242 @@
+<section class="wrm" aria-labelledby="wrm-title">
+  <header class="wrm-head">
+    <div>
+      <h3 id="wrm-title">{{ isThai() ? 'ติดตาม Workflow Runs' : 'Workflow Run Monitor' }}</h3>
+      <p>{{ isThai() ? 'สถานะจริงจาก Workflow Runtime · อ่านอย่างเดียว' : 'Authoritative Workflow Runtime state · read-only' }}</p>
+    </div>
+    <div class="wrm-toolbar">
+      <span class="wrm-state" [class.connected]="listStatus() === 'connected'">
+        @if (listStatus() === 'connected') {
+          {{ isThai() ? 'เชื่อมต่อแล้ว' : 'Connected' }}
+        } @else if (listStatus() === 'loading') {
+          {{ isThai() ? 'กำลังโหลด' : 'Loading' }}
+        } @else if (listStatus() === 'stale') {
+          {{ isThai() ? 'ข้อมูลอาจล้าสมัย' : 'Stale data' }}
+        } @else {
+          {{ isThai() ? 'อ่านสถานะไม่ได้' : 'Unavailable' }}
+        }
+      </span>
+      <button type="button" class="wrm-button" (click)="refreshRuns()">
+        {{ isThai() ? 'รีเฟรชรายการ' : 'Refresh list' }}
+      </button>
+    </div>
+  </header>
+
+  @if (listStatus() === 'unavailable') {
+    <p class="wrm-connection" role="alert">
+      {{ isThai() ? 'อ่าน Workflow Runs ไม่สำเร็จ จะไม่แสดงข้อมูลจำลอง' : 'Workflow Runs could not be loaded. No sample data is shown.' }}
+    </p>
+  } @else if (listStatus() === 'stale') {
+    <p class="wrm-connection" role="status">
+      {{ isThai() ? 'รีเฟรชไม่สำเร็จ กำลังแสดงข้อมูลครั้งล่าสุดที่อ่านได้' : 'Refresh failed. Showing the last successfully retrieved snapshot.' }}
+      @if (listCheckedAt()) { · {{ formatTime(listCheckedAt()) }} }
+    </p>
+  } @else if (listStatus() === 'loading' && runs().length === 0) {
+    <p class="wrm-connection" role="status">{{ isThai() ? 'กำลังอ่านสถานะจาก Backend...' : 'Loading status from the backend...' }}</p>
+  }
+
+  <section class="wrm-panel" aria-labelledby="wrm-groups-title">
+    <div class="wrm-panel-head">
+      <div>
+        <h4 id="wrm-groups-title">{{ isThai() ? 'กลุ่มติดตามงาน' : 'Monitor groups' }}</h4>
+        <p class="wrm-note">{{ isThai() ? 'กลุ่มเหล่านี้อยู่ใน Session ของ Workflow Monitor จะหายเมื่อออกจาก Job Monitor หรือโหลดหน้าใหม่' : 'Groups exist only in this Workflow Monitor session and reset when leaving Job Monitor or reloading the page.' }}</p>
+      </div>
+    </div>
+    <div class="wrm-group-tools">
+      <div class="wrm-group-actions">
+        <label class="wrm-field">
+          {{ isThai() ? 'ชื่อกลุ่ม' : 'Group name' }}
+          <input type="text" maxlength="60" [value]="groupName()" (input)="updateGroupName(($any($event.target)).value)"
+            [placeholder]="isThai() ? 'เช่น งานที่ต้องตรวจสอบ' : 'e.g. Needs attention'">
+        </label>
+        <label class="wrm-field">
+          {{ isThai() ? 'ประเภทกลุ่ม' : 'Group type' }}
+          <select [value]="groupKind()" (change)="updateGroupKind(($any($event.target)).value)">
+            <option value="manual">{{ isThai() ? 'เลือก Run เอง' : 'Manual selection' }}</option>
+            <option value="state">{{ isThai() ? 'กรองตามสถานะ' : 'Rule by state' }}</option>
+          </select>
+        </label>
+        @if (groupKind() === 'state') {
+          <label class="wrm-field">
+            {{ isThai() ? 'สถานะที่ต้องการ' : 'Matching state' }}
+            <select [value]="groupState()" (change)="updateGroupState(($any($event.target)).value)">
+              @for (state of groupStateOptions; track state) {
+                <option [value]="state">{{ stateLabel(state) }}</option>
+              }
+            </select>
+          </label>
+        } @else {
+          <span class="wrm-note">{{ isThai() ? 'เลือกรายการด้วยช่องทำเครื่องหมายในรายการ Run' : 'Select runs with the checkboxes in the run list.' }} ({{ selectedForGroupCount }})</span>
+        }
+        <button type="button" class="wrm-button primary" [disabled]="!canCreateGroup()" (click)="createGroup()">
+          {{ isThai() ? 'สร้างกลุ่ม' : 'Create group' }}
+        </button>
+      </div>
+      <div class="wrm-group-actions">
+        <label class="wrm-field">
+          {{ isThai() ? 'กลุ่มที่กำลังดู' : 'Current group' }}
+          <select [value]="selectedGroupId() ?? ''" (change)="selectGroup(($any($event.target)).value)">
+            <option value="">{{ isThai() ? 'ทุก Workflow Run' : 'All workflow runs' }}</option>
+            @for (group of groups(); track group.id) {
+              <option [value]="group.id">{{ group.name }}</option>
+            }
+          </select>
+        </label>
+        @if (selectedGroup()?.kind === 'manual') {
+          <button type="button" class="wrm-button" (click)="toggleManualGroupEditing()">
+            {{ editingManualGroup() ? (isThai() ? 'บันทึกสมาชิก' : 'Save members') : (isThai() ? 'แก้ไขสมาชิก' : 'Edit members') }}
+          </button>
+        }
+        <button type="button" class="wrm-button" [disabled]="!selectedGroup()" (click)="deleteSelectedGroup()">
+          {{ isThai() ? 'ลบกลุ่ม' : 'Delete group' }}
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrm-grid">
+    <section class="wrm-panel" aria-labelledby="wrm-list-title">
+      <div class="wrm-panel-head">
+        <h4 id="wrm-list-title">{{ isThai() ? 'รายการ Workflow Runs' : 'Workflow Runs' }}</h4>
+        <span class="wrm-subtle">{{ visibleRuns().length }} / {{ runs().length }}</span>
+      </div>
+      <div class="wrm-list">
+        @for (run of visibleRuns(); track run.workflow_run_id) {
+          <article class="wrm-run-row">
+            <input class="wrm-run-check" type="checkbox"
+              [checked]="isRunSelectedForGroup(run.workflow_run_id)"
+              [disabled]="selectedGroup()?.kind === 'manual' && !editingManualGroup()"
+              (change)="toggleRunForGroup(run.workflow_run_id, ($any($event.target)).checked)"
+              [attr.aria-label]="(isThai() ? 'เลือก ' : 'Select ') + run.definition_name + ' ' + run.workflow_run_id">
+            <button type="button" class="wrm-run" [attr.aria-pressed]="selectedRunId() === run.workflow_run_id"
+              (click)="selectRun(run.workflow_run_id)">
+              <span class="wrm-run-main">
+                <strong>{{ run.definition_name }} · v{{ run.definition_version }}</strong>
+                <small>{{ run.workflow_run_id }}</small>
+                <small>{{ isThai() ? 'อัปเดต' : 'Updated' }}: {{ formatTime(run.updated_at) }}</small>
+              </span>
+              <span class="wrm-state" [class]=" 'wrm-state ' + stateClass(run.state)">{{ stateLabel(run.state) }}</span>
+            </button>
+          </article>
+        } @empty {
+          <p class="wrm-empty">
+            @if (listHasSnapshot()) {
+              {{ isThai() ? 'ยังไม่มี Workflow Run ในกลุ่มนี้' : 'No Workflow Runs in this group.' }}
+            } @else {
+              {{ isThai() ? 'รอข้อมูลจาก Backend' : 'Waiting for backend data.' }}
+            }
+          </p>
+        }
+      </div>
+      @if (listCheckedAt()) {
+        <p class="wrm-note">{{ isThai() ? 'ตรวจสอบรายการล่าสุด' : 'List checked' }}: {{ formatTime(listCheckedAt()) }}</p>
+      }
+    </section>
+
+    <section class="wrm-panel" aria-labelledby="wrm-detail-title">
+      <div class="wrm-panel-head">
+        <h4 id="wrm-detail-title">{{ isThai() ? 'รายละเอียด Run' : 'Run details' }}</h4>
+        @if (selectedRunId()) {
+          <button type="button" class="wrm-button" (click)="refreshDetail()">
+            {{ isThai() ? 'รีเฟรชรายละเอียด' : 'Refresh details' }}
+          </button>
+        }
+      </div>
+
+      @if (!selectedRunId()) {
+        <p class="wrm-empty">{{ isThai() ? 'เลือกรายการ Workflow Run เพื่อดู Node และ Timeline' : 'Select a Workflow Run to inspect its nodes and timeline.' }}</p>
+      } @else if (detailStatus() === 'loading' && !detail()) {
+        <p class="wrm-connection" role="status">{{ isThai() ? 'กำลังอ่านรายละเอียด...' : 'Loading run details...' }}</p>
+      } @else if (detailStatus() === 'unavailable' && !detail()) {
+        <p class="wrm-connection" role="alert">{{ isThai() ? 'อ่านรายละเอียด Run ไม่สำเร็จ' : 'Run details are unavailable.' }}</p>
+      } @else if (detail()) {
+        @if (detailStatus() === 'stale') {
+          <p class="wrm-connection" role="status">
+            {{ isThai() ? 'รีเฟรชรายละเอียดไม่สำเร็จ กำลังแสดงข้อมูลครั้งล่าสุด' : 'Detail refresh failed. Showing the last successful snapshot.' }}
+          </p>
+        }
+        <div class="wrm-detail">
+          <header class="wrm-detail-head">
+            <div>
+              <strong>{{ detail()!.definition.name }} · v{{ detail()!.definition.version }}</strong>
+              <p class="wrm-subtle">{{ detail()!.workflow_run.workflow_run_id }}</p>
+            </div>
+            <span class="wrm-state" [class]=" 'wrm-state ' + stateClass(detail()!.workflow_run.state)">
+              {{ stateLabel(detail()!.workflow_run.state) }}
+            </span>
+          </header>
+
+          @if (detail()!.workflow_run.state === 'RUNNING' && isCancelRequested()) {
+            <p class="wrm-notice" role="status">
+              {{ isThai() ? 'บันทึกคำขอยกเลิกแล้ว Runtime จะตรวจสอบที่ขอบเขต Node ถัดไป' : 'Cancellation requested. The runtime will check at the next node boundary.' }}
+            </p>
+          }
+
+          <div class="wrm-detail-meta">
+            <div class="wrm-meta-item">
+              <small>{{ isThai() ? 'Definition ID' : 'Definition ID' }}</small>
+              <code>{{ detail()!.workflow_run.definition_id }}</code>
+            </div>
+            <div class="wrm-meta-item">
+              <small>{{ isThai() ? 'เวอร์ชัน' : 'Version' }}</small>
+              <strong>{{ detail()!.workflow_run.definition_version }}</strong>
+            </div>
+            <div class="wrm-meta-item">
+              <small>{{ isThai() ? 'สร้างเมื่อ' : 'Created' }}</small>
+              <strong>{{ formatTime(detail()!.workflow_run.created_at) }}</strong>
+            </div>
+            <div class="wrm-meta-item">
+              <small>{{ isThai() ? 'อัปเดตเมื่อ' : 'Updated' }}</small>
+              <strong>{{ formatTime(detail()!.workflow_run.updated_at) }}</strong>
+            </div>
+          </div>
+
+          <section>
+            <div class="wrm-panel-head">
+              <h4>{{ isThai() ? 'สถานะ Node' : 'Node states' }}</h4>
+              <span class="wrm-subtle">{{ detail()!.node_runs.length }} / {{ detail()!.definition.nodes.length }}</span>
+            </div>
+            <ul class="wrm-node-list">
+              @for (nodeRun of detail()!.node_runs; track nodeRun.node_run_id) {
+                <li class="wrm-node">
+                  <span class="wrm-node-main">
+                    <strong>{{ nodeLabel(nodeRun.node_id) }}</strong>
+                    <small>{{ nodeRun.node_id }} · {{ nodeTypeLabel(nodeType(nodeRun.node_id)) }}</small>
+                  </span>
+                  <span class="wrm-state" [class]=" 'wrm-state ' + stateClass(nodeRun.state)">{{ nodeStateLabel(nodeRun.state) }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+
+          <section>
+            <div class="wrm-panel-head">
+              <h4>{{ isThai() ? 'Timeline เหตุการณ์' : 'Event timeline' }}</h4>
+              <span class="wrm-subtle">{{ detail()!.events.length }} {{ isThai() ? 'เหตุการณ์' : 'events' }}</span>
+            </div>
+            <ol class="wrm-events">
+              @for (event of detail()!.events; track event.sequence) {
+                <li>
+                  <time [attr.datetime]="event.occurred_at">{{ formatTime(event.occurred_at) }} · #{{ event.sequence }}</time>
+                  <strong>{{ eventLabel(event.event_type) }}</strong>
+                  <p>{{ event.message }}</p>
+                </li>
+              } @empty {
+                <li class="wrm-empty">{{ isThai() ? 'ยังไม่มีเหตุการณ์ที่บันทึกไว้' : 'No recorded events.' }}</li>
+              }
+            </ol>
+            @if (detail()!.events_truncated) {
+              <p class="wrm-note">{{ isThai() ? 'แสดง 100 เหตุการณ์ล่าสุด ประวัติก่อนหน้านี้ไม่ได้โหลดในมุมมองนี้' : 'Showing the latest 100 events. Older events are not loaded in this view.' }}</p>
+            }
+          </section>
+          <p class="wrm-note">
+            {{ isThai() ? 'Workflow contract v1.0 ยังไม่บันทึก Node Inputs/Outputs หรือ Raw Logs จึงไม่มีการสร้างข้อมูลเหล่านี้ขึ้นมาแสดง' : 'Workflow contract v1.0 does not store node inputs/outputs or raw logs; none are fabricated here.' }}
+          </p>
+          @if (detailCheckedAt()) {
+            <p class="wrm-note">{{ isThai() ? 'ตรวจสอบรายละเอียดล่าสุด' : 'Details checked' }}: {{ formatTime(detailCheckedAt()) }}</p>
+          }
+        </div>
+      }
+    </section>
+  </div>
+</section>
