@@ -87,6 +87,16 @@ class WorkflowRuntimeWorker:
             except _RUNTIME_FAILURES:
                 had_error = True
                 try:
+                    self.store.record_run_failure_diagnostic(
+                        item["workflow_run_id"],
+                        owner_id=item["owner_id"],
+                        failure_code="WORKER_FAILURE",
+                        stage="RECOVERY",
+                        remediation_code="RETRY_AFTER_INSPECTION",
+                    )
+                except _RUNTIME_FAILURES:
+                    pass
+                try:
                     self.store.mark_run_unknown(
                         item["workflow_run_id"], owner_id=item["owner_id"]
                     )
@@ -132,13 +142,37 @@ class WorkflowRuntimeWorker:
             )
             plan = build_execution_plan(definition)
         except (ValueError, TypeError, LookupError, ArithmeticError, StopIteration):
+            self.store.record_run_failure_diagnostic(
+                workflow_run_id,
+                owner_id=owner_id,
+                failure_code="EXECUTION_PLAN_INVALID",
+                stage="WORKFLOW_VALIDATION",
+                remediation_code="REVIEW_WORKFLOW_DEFINITION",
+            )
             self._mark_unknown(workflow_run_id, owner_id)
             return
 
         current_id = plan.start_node_id
         completed: set[str] = set()
         while current_id is not None:
-            if self.stop_event.is_set() or self._monotonic() - started_at > MAX_WORKFLOW_RUN_SECONDS:
+            if self.stop_event.is_set():
+                self.store.record_run_failure_diagnostic(
+                    workflow_run_id,
+                    owner_id=owner_id,
+                    failure_code="WORKER_INTERRUPTED",
+                    stage="RECOVERY",
+                    remediation_code="REVIEW_UNKNOWN_RUN",
+                )
+                self._mark_unknown(workflow_run_id, owner_id)
+                return
+            if self._monotonic() - started_at > MAX_WORKFLOW_RUN_SECONDS:
+                self.store.record_run_failure_diagnostic(
+                    workflow_run_id,
+                    owner_id=owner_id,
+                    failure_code="WORKFLOW_TIMEOUT",
+                    stage="WORKFLOW_EXECUTION",
+                    remediation_code="INSPECT_WORKFLOW_DURATION",
+                )
                 self._mark_unknown(workflow_run_id, owner_id)
                 return
             if self.store.is_run_cancellation_requested(workflow_run_id, owner_id):
@@ -172,12 +206,36 @@ class WorkflowRuntimeWorker:
             try:
                 result = execute_registered_node(node)
             except (NodeRegistryError, TypeError, ValueError):
+                self.store.record_run_failure_diagnostic(
+                    workflow_run_id,
+                    owner_id=owner_id,
+                    failure_code="NODE_EXECUTION_REJECTED",
+                    stage="NODE_EXECUTION",
+                    remediation_code="CHECK_NODE_CONFIGURATION",
+                    node_id=current_id,
+                )
                 self._fail_node(workflow_run_id, owner_id, active_node, completed)
                 return
-            if (
-                self._monotonic() - node_started_at > MAX_NODE_EXECUTION_SECONDS
-                or self._monotonic() - started_at > MAX_WORKFLOW_RUN_SECONDS
-            ):
+            if self._monotonic() - node_started_at > MAX_NODE_EXECUTION_SECONDS:
+                self.store.record_run_failure_diagnostic(
+                    workflow_run_id,
+                    owner_id=owner_id,
+                    failure_code="NODE_TIMEOUT",
+                    stage="NODE_EXECUTION",
+                    remediation_code="REDUCE_NODE_WORK",
+                    node_id=current_id,
+                )
+                self._mark_unknown(workflow_run_id, owner_id)
+                return
+            if self._monotonic() - started_at > MAX_WORKFLOW_RUN_SECONDS:
+                self.store.record_run_failure_diagnostic(
+                    workflow_run_id,
+                    owner_id=owner_id,
+                    failure_code="WORKFLOW_TIMEOUT",
+                    stage="WORKFLOW_EXECUTION",
+                    remediation_code="INSPECT_WORKFLOW_DURATION",
+                    node_id=current_id,
+                )
                 self._mark_unknown(workflow_run_id, owner_id)
                 return
             self.store.transition_node_run_state(
