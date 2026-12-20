@@ -195,7 +195,7 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(diagnostic.textContent).toContain('รายละเอียดความล้มเหลว');
     expect(diagnostic.textContent).toContain('Node ไม่ผ่านการตรวจสอบหรือทำงานไม่สำเร็จ');
     expect(diagnostic.textContent).toContain('ตรวจสอบการตั้งค่าของ Node ที่ระบุ');
-    expect(diagnostic.textContent).toContain('2026');
+    expect(diagnostic.textContent).toContain('ลบเมื่อครบกำหนด');
     expect(diagnostic.textContent).not.toContain('exception');
     expect(diagnostic.textContent).not.toContain('private_note');
   });
