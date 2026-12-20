@@ -56,9 +56,64 @@ test.beforeEach(async ({ page }) => {
     contentType: 'application/json',
     body: JSON.stringify({ detail: 'Synthetic test: unavailable' }),
   }));
+
+  await page.route('**/api/workflow-monitor-groups', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ groups: [] }),
+      });
+      return;
+    }
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          group_id: 'f'.repeat(32),
+          name: body.name,
+          kind: body.kind,
+          run_ids: body.run_ids,
+          state: body.state,
+          version: 1,
+          created_at: '2026-12-20T10:00:00Z',
+          updated_at: '2026-12-20T10:00:00Z',
+        }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 405 });
+  });
+  await page.route('**/api/workflow-monitor-groups/*', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          group_id: 'f'.repeat(32),
+          name: body.name,
+          kind: body.kind,
+          run_ids: body.run_ids,
+          state: body.state,
+          version: body.expected_version + 1,
+          created_at: '2026-12-20T10:00:00Z',
+          updated_at: '2026-12-20T10:01:00Z',
+        }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 405 });
+  });
 });
 
-test('Workflow Run monitor navigation and keyboard interaction display backend state and session-only smart groups', async ({ page }) => {
+test('Workflow Run monitor navigation and keyboard interaction display backend state and persisted smart groups', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route(/\/api\/workflow-runs\?limit=25$/, (route) => route.fulfill({
     status: 200,
@@ -136,9 +191,9 @@ test('Workflow Run monitor navigation and keyboard interaction display backend s
   await page.getByRole('combobox').nth(1).selectOption('RUNNING');
   await page.getByRole('button', { name: 'สร้างกลุ่ม' }).click();
   await expect(page.getByRole('combobox').nth(2)).toContainText('กำลังทำงาน');
-  await expect(page.getByText('กลุ่มเหล่านี้อยู่ใน Session ของ Workflow Monitor')).toBeVisible();
+  await expect(page.getByText('บันทึกใน Workflow SQLite')).toBeVisible();
   await page.screenshot({
-    path: 'test-results/ui-review/awf-c12-c-workflow-monitor-desktop.png',
+    path: 'test-results/ui-review/awf-c12-e-workflow-monitor-desktop.png',
     fullPage: true,
     animations: 'disabled',
   });
@@ -165,7 +220,7 @@ test('Workflow Run monitor remains usable at a mobile viewport', async ({ page }
   await expect(page.getByRole('heading', { name: 'ติดตาม Workflow Runs' })).toBeVisible();
   await expect(page.getByText('ยังไม่มี Workflow Run ในกลุ่มนี้')).toBeVisible();
   await page.screenshot({
-    path: 'test-results/ui-review/awf-c12-c-workflow-monitor-mobile.png',
+    path: 'test-results/ui-review/awf-c12-e-workflow-monitor-mobile.png',
     fullPage: true,
     animations: 'disabled',
   });
