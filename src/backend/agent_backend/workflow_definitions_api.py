@@ -49,7 +49,13 @@ from .workflow_definition_store import (
     WorkflowRunNotFound,
 )
 from .workflow_diagnostics import WorkflowFailureDiagnostic
-from .workflow_node_registry import NodeRegistryError, build_execution_plan
+from .workflow_node_registry import (
+    NODE_REGISTRY_VERSION,
+    NodeRegistryEntry,
+    NodeRegistryError,
+    build_execution_plan,
+    list_node_registry,
+)
 
 router = APIRouter()
 _DEFINITION_ID_PATTERN = r"^[0-9a-f]{32}$"
@@ -57,6 +63,13 @@ _IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{16,128}$"
 WorkflowMonitorGroupState = Literal[
     "CREATED", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"
 ]
+
+
+class WorkflowNodeRegistryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    registry_version: str = Field(pattern=r"^[1-9][0-9]*\.[0-9]+$")
+    nodes: list[NodeRegistryEntry] = Field(min_length=1, max_length=16)
 
 
 class WorkflowDraftRequest(BaseModel):
@@ -410,6 +423,20 @@ def _raise_store_error(exc: Exception) -> None:
     if isinstance(exc, ValueError):
         raise HTTPException(status_code=422, detail="Workflow definition is invalid.") from None
     raise exc
+
+
+@router.get(
+    "/api/workflow-node-registry",
+    response_model=WorkflowNodeRegistryResponse,
+)
+def get_workflow_node_registry(
+    _principal: Annotated[SessionPrincipal, Depends(require_session)],
+) -> WorkflowNodeRegistryResponse:
+    """Return the authenticated, read-only backend-owned node contract catalog."""
+    return WorkflowNodeRegistryResponse(
+        registry_version=NODE_REGISTRY_VERSION,
+        nodes=list(list_node_registry()),
+    )
 
 
 @router.post(
