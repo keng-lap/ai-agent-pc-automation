@@ -1057,6 +1057,10 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
         now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
     )
 
+    run_detail = client.get(f"/api/workflow-runs/{run_id}")
+    assert run_detail.status_code == 200, run_detail.text
+    assert "failure_diagnostic" not in run_detail.json()
+
     response = client.get(f"/api/workflow-runs/{run_id}/monitor")
 
     assert response.status_code == 200, response.text
