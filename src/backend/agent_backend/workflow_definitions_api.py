@@ -550,6 +550,7 @@ def deactivate_workflow(
 def _run_response(record: dict) -> WorkflowRunResponse:
     payload = dict(record)
     payload.pop("node_runs", None)
+    payload.pop("failure_diagnostic", None)
     payload["snapshot"] = WorkflowRunSnapshot.model_validate_json(
         json.dumps(payload["snapshot"], ensure_ascii=False, allow_nan=False)
     )
