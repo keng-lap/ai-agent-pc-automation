@@ -66,6 +66,10 @@ const ACTIVE_RUN_STATES = new Set<WorkflowRunState>(['CREATED', 'QUEUED', 'RUNNI
     .wrm-button:disabled { opacity:.5; cursor:not-allowed; }
     .wrm-button.primary { border-color:var(--action-primary); }
     .wrm-detail { display:grid; gap:14px; min-width:0; }
+    .wrm-diagnostic { display:grid; gap:6px; padding:12px; border:1px solid var(--status-error); border-radius:9px; background:var(--bg-surface-elevated); }
+    .wrm-diagnostic h4 { margin:0; font-size:13px; }
+    .wrm-diagnostic p { margin:0; font-size:12px; line-height:1.5; }
+    .wrm-diagnostic small { color:var(--text-secondary); font-size:10px; }
     .wrm-detail-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
     .wrm-meta-item { min-width:0; padding:9px; border-radius:8px; background:var(--bg-surface-elevated); }
     .wrm-meta-item small { display:block; color:var(--text-secondary); font-size:10px; }
@@ -155,6 +159,40 @@ export class WorkflowRunMonitorComponent implements OnInit {
 
   protected isThai(): boolean {
     return this.language === 'th';
+  }
+
+  protected failureCodeLabel(code: NonNullable<WorkflowRunMonitorDetail['failure_diagnostic']>['failure_code']): string {
+    const labels = {
+      EXECUTION_PLAN_INVALID: ['โครงสร้าง Workflow ไม่ถูกต้อง', 'Workflow definition is invalid'],
+      NODE_EXECUTION_REJECTED: ['Node ไม่ผ่านการตรวจสอบหรือทำงานไม่สำเร็จ', 'Node execution was rejected'],
+      NODE_TIMEOUT: ['Node ใช้เวลานานเกินกำหนด', 'Node exceeded its execution limit'],
+      WORKFLOW_TIMEOUT: ['Workflow ใช้เวลานานเกินกำหนด', 'Workflow exceeded its execution limit'],
+      WORKER_INTERRUPTED: ['Worker หยุดก่อนยืนยันผล', 'Worker stopped before confirming the outcome'],
+      WORKER_FAILURE: ['Runtime เกิดข้อผิดพลาด', 'Runtime encountered an operational failure'],
+    } as const;
+    return labels[code][this.isThai() ? 0 : 1];
+  }
+
+  protected failureStageLabel(stage: NonNullable<WorkflowRunMonitorDetail['failure_diagnostic']>['stage']): string {
+    const labels = {
+      WORKFLOW_VALIDATION: ['ตรวจสอบ Workflow', 'Workflow validation'],
+      NODE_EXECUTION: ['ประมวลผล Node', 'Node execution'],
+      WORKFLOW_EXECUTION: ['ประมวลผล Workflow', 'Workflow execution'],
+      RECOVERY: ['กู้คืน Runtime', 'Runtime recovery'],
+    } as const;
+    return labels[stage][this.isThai() ? 0 : 1];
+  }
+
+  protected remediationLabel(code: NonNullable<WorkflowRunMonitorDetail['failure_diagnostic']>['remediation_code']): string {
+    const labels = {
+      REVIEW_WORKFLOW_DEFINITION: ['ตรวจสอบโครงสร้างและเส้นทางของ Workflow', 'Review the workflow graph and node registrations'],
+      CHECK_NODE_CONFIGURATION: ['ตรวจสอบการตั้งค่าของ Node ที่ระบุ', 'Review the affected node configuration'],
+      REDUCE_NODE_WORK: ['ลดงานของ Node และตรวจสอบขอบเขตเวลา', 'Reduce node work and review its time bound'],
+      INSPECT_WORKFLOW_DURATION: ['ตรวจสอบจำนวนขั้นตอนและเวลารวมของ Workflow', 'Review workflow steps and total execution time'],
+      REVIEW_UNKNOWN_RUN: ['ตรวจสอบ Run ก่อนดำเนินการใด ๆ ต่อ', 'Inspect the run before taking further action'],
+      RETRY_AFTER_INSPECTION: ['ตรวจสอบสาเหตุก่อนสร้าง Run ใหม่', 'Inspect the cause before creating a new run'],
+    } as const;
+    return labels[code][this.isThai() ? 0 : 1];
   }
 
   protected refreshRuns(): void {

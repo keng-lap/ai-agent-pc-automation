@@ -97,6 +97,7 @@ function detailPayload() {
       },
     ],
     events_truncated: false,
+    failure_diagnostic: null,
   };
 }
 
@@ -163,6 +164,40 @@ describe('WorkflowRunMonitorComponent', () => {
     expect(text).not.toContain('private_note');
     expect(text).not.toContain('correlated_job_id');
     expect(fixture.nativeElement.querySelectorAll('.wrm-events li')).toHaveLength(2);
+  });
+
+
+  it('shows fixed localized failure details without exposing free-text diagnostics', async () => {
+    await loadRuns();
+    const select = Array.from(fixture.nativeElement.querySelectorAll('button.wrm-run') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes(RUN_A)) as HTMLButtonElement;
+    select.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const payload = {
+      ...detailPayload(),
+      workflow_run: { ...detailPayload().workflow_run, state: 'FAILED' as const },
+      failure_diagnostic: {
+        failure_code: 'NODE_EXECUTION_REJECTED' as const,
+        stage: 'NODE_EXECUTION' as const,
+        node_id: 'finish',
+        remediation_code: 'CHECK_NODE_CONFIGURATION' as const,
+        occurred_at: '2026-12-20T10:01:00Z',
+        expires_at: '2026-12-27T10:01:00Z',
+      },
+    };
+    http.expectOne(`/api/workflow-runs/${RUN_A}/monitor`).flush(payload);
+    fixture.detectChanges();
+
+    const diagnostic = fixture.nativeElement.querySelector('[data-testid="workflow-failure-diagnostic"]') as HTMLElement;
+    expect(diagnostic).not.toBeNull();
+    expect(diagnostic.textContent).toContain('รายละเอียดความล้มเหลว');
+    expect(diagnostic.textContent).toContain('Node ไม่ผ่านการตรวจสอบหรือทำงานไม่สำเร็จ');
+    expect(diagnostic.textContent).toContain('ตรวจสอบการตั้งค่าของ Node ที่ระบุ');
+    expect(diagnostic.textContent).toContain('ลบเมื่อครบกำหนด');
+    expect(diagnostic.textContent).not.toContain('exception');
+    expect(diagnostic.textContent).not.toContain('private_note');
   });
 
   it('creates manual and state-rule groups only in the current component session', async () => {
