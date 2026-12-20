@@ -51,6 +51,9 @@
     }
     @if (groupsError()) {
       <p class="wrm-connection" role="alert">{{ groupsError() }}</p>
+      <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="refreshGroups()">
+        {{ isThai() ? 'โหลดกลุ่มอีกครั้ง' : 'Reload saved groups' }}
+      </button>
     }
     <div class="wrm-group-tools">
       <div class="wrm-group-actions">
