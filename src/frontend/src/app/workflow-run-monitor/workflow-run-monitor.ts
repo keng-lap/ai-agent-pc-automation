@@ -389,6 +389,10 @@ export class WorkflowRunMonitorComponent implements OnInit {
     ).subscribe();
   }
 
+  protected refreshGroups(): void {
+    if (!this.groupWritePending()) this.loadGroups();
+  }
+
   protected deleteSelectedGroup(): void {
     const id = this.selectedGroupId();
     if (id === null || this.groupWritePending()) return;
@@ -491,8 +495,8 @@ export class WorkflowRunMonitorComponent implements OnInit {
     }
     if (status === 503) {
       return this.isThai()
-        ? 'พื้นที่จัดเก็บกลุ่มไม่พร้อมใช้งาน ข้อมูลเดิมยังไม่ถูกลบ'
-        : 'Group storage is unavailable. Existing data has not been cleared.';
+        ? 'พื้นที่จัดเก็บกลุ่มไม่พร้อมใช้งาน การบันทึกอาจสำเร็จแล้ว โปรดโหลดกลุ่มใหม่ก่อนลองซ้ำ'
+        : 'Group storage is unavailable. The change may have committed; reload saved groups before retrying.';
     }
     return this.isThai()
       ? 'บันทึกกลุ่มไม่สำเร็จ โปรดลองอีกครั้ง'
