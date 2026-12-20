@@ -20,6 +20,10 @@ from typing import Any
 from pydantic import ValidationError
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
+from .workflow_diagnostics import (
+    WorkflowFailureDiagnostic,
+    create_workflow_failure_diagnostic,
+)
 from .workflow_contract import (
     MAX_EVENTS_PER_RUN,
     NodeDefinition,
@@ -37,7 +41,7 @@ from .workflow_contract import (
     transition_workflow_run,
 )
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_WORKFLOWS_PER_QUERY = 25
 MAX_WORKFLOWS_PER_OWNER = 100
 MAX_VERSIONS_PER_DEFINITION = 100
@@ -216,6 +220,14 @@ class SQLiteWorkflowDefinitionStore:
                                 "Workflow database is not in the required WAL mode."
                             )
                     lease.verify()
+                    diagnostics_table = connection.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workflow_run_diagnostics'"
+                    ).fetchone()
+                    if diagnostics_table is not None:
+                        connection.execute(
+                            "DELETE FROM workflow_run_diagnostics WHERE expires_at <= ?",
+                            (_utc_text(self._clock()),),
+                        )
                     yield connection
                     lease.verify()
                 finally:
@@ -443,6 +455,47 @@ class SQLiteWorkflowDefinitionStore:
                         target_version=3,
                     )
                     version = 3
+                if version == 3:
+                    self._run_migration(
+                        connection,
+                        (
+                            """
+                            CREATE TABLE workflow_run_diagnostics (
+                                owner_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL
+                                    CHECK(length(workflow_run_id) = 32),
+                                node_id TEXT
+                                    CHECK(node_id IS NULL OR length(node_id) BETWEEN 1 AND 64),
+                                failure_code TEXT NOT NULL CHECK(failure_code IN (
+                                    'EXECUTION_PLAN_INVALID','NODE_EXECUTION_REJECTED',
+                                    'NODE_TIMEOUT','WORKFLOW_TIMEOUT',
+                                    'WORKER_INTERRUPTED','WORKER_FAILURE'
+                                )),
+                                stage TEXT NOT NULL CHECK(stage IN (
+                                    'WORKFLOW_VALIDATION','NODE_EXECUTION',
+                                    'WORKFLOW_EXECUTION','RECOVERY'
+                                )),
+                                remediation_code TEXT NOT NULL CHECK(remediation_code IN (
+                                    'REVIEW_WORKFLOW_DEFINITION','CHECK_NODE_CONFIGURATION',
+                                    'REDUCE_NODE_WORK','INSPECT_WORKFLOW_DURATION',
+                                    'REVIEW_UNKNOWN_RUN','RETRY_AFTER_INSPECTION'
+                                )),
+                                occurred_at TEXT NOT NULL,
+                                expires_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, workflow_run_id),
+                                FOREIGN KEY(owner_id, workflow_run_id)
+                                    REFERENCES workflow_runs(owner_id, workflow_run_id)
+                                    ON DELETE CASCADE
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_run_diagnostics_expiry
+                                ON workflow_run_diagnostics(expires_at)
+                            """,
+                        ),
+                        target_version=4,
+                    )
+                    version = 4
                 if version != SCHEMA_VERSION:
                     raise WorkflowDefinitionStoreUnavailable(
                         "Workflow database migration did not reach the supported schema."
@@ -750,6 +803,41 @@ class SQLiteWorkflowDefinitionStore:
                     "Stored workflow run event sequence is not contiguous."
                 )
             events.append(event.model_dump(mode="json"))
+        diagnostic_row = connection.execute(
+            """
+            SELECT workflow_run_id, node_id, failure_code, stage,
+                   remediation_code, occurred_at, expires_at
+            FROM workflow_run_diagnostics
+            WHERE owner_id=? AND workflow_run_id=?
+            """,
+            (owner_id, workflow_run_id),
+        ).fetchone()
+        failure_diagnostic = None
+        if diagnostic_row is not None:
+            try:
+                failure_diagnostic = WorkflowFailureDiagnostic(
+                    workflow_run_id=diagnostic_row["workflow_run_id"],
+                    node_id=diagnostic_row["node_id"],
+                    failure_code=diagnostic_row["failure_code"],
+                    stage=diagnostic_row["stage"],
+                    remediation_code=diagnostic_row["remediation_code"],
+                    occurred_at=datetime.fromisoformat(diagnostic_row["occurred_at"]),
+                    expires_at=datetime.fromisoformat(diagnostic_row["expires_at"]),
+                )
+            except (ValidationError, ValueError):
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow failure diagnostic failed schema validation."
+                ) from None
+            if (
+                failure_diagnostic.workflow_run_id != workflow_run_id
+                or (
+                    failure_diagnostic.node_id is not None
+                    and failure_diagnostic.node_id not in {node.node_id for node in definition.nodes}
+                )
+            ):
+                raise WorkflowDefinitionStoreUnavailable(
+                    "Stored workflow failure diagnostic identity does not match."
+                )
         return {
             "workflow_run": {
                 "workflow_run_id": row["workflow_run_id"],
@@ -766,7 +854,109 @@ class SQLiteWorkflowDefinitionStore:
             "definition_snapshot": definition.model_dump(mode="json"),
             "node_runs": node_runs,
             "events": events,
+            "failure_diagnostic": (
+                failure_diagnostic.model_dump(mode="json")
+                if failure_diagnostic is not None
+                else None
+            ),
         }
+
+    def record_run_failure_diagnostic(
+        self,
+        workflow_run_id: str,
+        *,
+        owner_id: str,
+        failure_code: str,
+        stage: str,
+        remediation_code: str,
+        node_id: str | None = None,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Persist one fixed, owner-scoped diagnostic per run; never accepts free text."""
+        owner_id = _validate_owner(owner_id)
+        if (
+            not isinstance(workflow_run_id, str)
+            or len(workflow_run_id) != 32
+            or any(character not in "0123456789abcdef" for character in workflow_run_id)
+        ):
+            raise ValueError("workflow run ID is invalid")
+        timestamp = _utc_datetime(now or self._clock())
+        try:
+            diagnostic = create_workflow_failure_diagnostic(
+                workflow_run_id=workflow_run_id,
+                failure_code=failure_code,
+                stage=stage,
+                remediation_code=remediation_code,
+                node_id=node_id,
+                now=timestamp,
+            )
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    record = self._get_run_record(
+                        connection, owner_id=owner_id, workflow_run_id=workflow_run_id
+                    )
+                    if node_id is not None and node_id not in {
+                        item["node_id"] for item in record["node_runs"]
+                    }:
+                        raise ValueError("diagnostic node ID does not belong to the workflow run")
+                    existing = connection.execute(
+                        """
+                        SELECT workflow_run_id, node_id, failure_code, stage,
+                               remediation_code, occurred_at, expires_at
+                        FROM workflow_run_diagnostics
+                        WHERE owner_id=? AND workflow_run_id=?
+                        """,
+                        (owner_id, workflow_run_id),
+                    ).fetchone()
+                    if existing is not None:
+                        existing_model = WorkflowFailureDiagnostic(
+                            workflow_run_id=existing["workflow_run_id"],
+                            node_id=existing["node_id"],
+                            failure_code=existing["failure_code"],
+                            stage=existing["stage"],
+                            remediation_code=existing["remediation_code"],
+                            occurred_at=datetime.fromisoformat(existing["occurred_at"]),
+                            expires_at=datetime.fromisoformat(existing["expires_at"]),
+                        )
+                        if existing_model != diagnostic:
+                            raise WorkflowRunConflict(
+                                "workflow run already has a different failure diagnostic"
+                            )
+                        connection.commit()
+                        return existing_model.model_dump(mode="json")
+                    connection.execute(
+                        """
+                        INSERT INTO workflow_run_diagnostics (
+                            owner_id, workflow_run_id, node_id, failure_code,
+                            stage, remediation_code, occurred_at, expires_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            owner_id,
+                            workflow_run_id,
+                            diagnostic.node_id,
+                            diagnostic.failure_code,
+                            diagnostic.stage,
+                            diagnostic.remediation_code,
+                            _utc_text(diagnostic.occurred_at),
+                            _utc_text(diagnostic.expires_at),
+                        ),
+                    )
+                    connection.commit()
+                    return diagnostic.model_dump(mode="json")
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowRunNotFound, WorkflowRunConflict, ValueError):
+            raise
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow failure diagnostic could not be persisted."
+            ) from None
 
     def create_run(
         self,
