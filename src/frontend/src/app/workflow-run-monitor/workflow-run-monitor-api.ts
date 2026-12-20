@@ -196,6 +196,7 @@ export class WorkflowRunMonitorApi {
   deleteGroup(groupId: string): Observable<void> {
     return this.http.delete<void>(
       `/api/workflow-monitor-groups/${encodeURIComponent(groupId)}`,
+      { body: {} },
     );
   }
 }
