@@ -44,6 +44,9 @@ from .workflow_node_registry import NodeRegistryError, build_execution_plan
 router = APIRouter()
 _DEFINITION_ID_PATTERN = r"^[0-9a-f]{32}$"
 _IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{16,128}$"
+WorkflowMonitorGroupState = Literal[
+    "CREATED", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"
+]
 
 
 class WorkflowDraftRequest(BaseModel):
@@ -280,7 +283,7 @@ class WorkflowMonitorGroupRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     kind: Literal["manual", "state"]
     run_ids: list[str] = Field(default_factory=list, max_length=100)
-    state: WorkflowRunState | None = None
+    state: WorkflowMonitorGroupState | None = None
 
     @model_validator(mode="after")
     def validate_group_shape(self):
@@ -311,7 +314,7 @@ class WorkflowMonitorGroupResponse(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     kind: Literal["manual", "state"]
     run_ids: list[str] = Field(max_length=100)
-    state: WorkflowRunState | None
+    state: WorkflowMonitorGroupState | None
     version: int = Field(ge=1)
     created_at: str = Field(min_length=20, max_length=40)
     updated_at: str = Field(min_length=20, max_length=40)
@@ -706,7 +709,7 @@ def create_workflow_monitor_group(
             name=body.name,
             kind=body.kind,
             run_ids=body.run_ids,
-            state=body.state.value if body.state is not None else None,
+            state=body.state,
             idempotency_key=idempotency_key,
         )
         return WorkflowMonitorGroupResponse(**group)
