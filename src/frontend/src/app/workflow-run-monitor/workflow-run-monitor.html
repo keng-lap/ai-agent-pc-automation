@@ -107,7 +107,7 @@
           </button>
         }
         @if (selectedGroup()?.kind === 'manual') {
-          <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="toggleManualGroupEditing()">
+          <button type="button" class="wrm-button" [disabled]="groupWritePending() || selectedGroup()?.runIds?.length === 0" (click)="toggleManualGroupEditing()">
             {{ editingManualGroup() ? (isThai() ? 'บันทึกสมาชิก' : 'Save members') : (isThai() ? 'แก้ไขสมาชิก' : 'Edit members') }}
           </button>
         }
