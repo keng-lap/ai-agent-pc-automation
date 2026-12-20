@@ -12,6 +12,7 @@ from agent_backend.workflow_contract import (
     WorkflowEdge,
     WorkflowPort,
 )
+from agent_backend.workflow_diagnostics import WorkflowFailureDiagnostic
 from agent_backend.workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionConflict,
@@ -664,3 +665,25 @@ def test_workflow_diagnostic_schema_v3_migrates_without_losing_runs(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     assert version == 4
     assert reopened.get_run_for_owner(run_id, "owner-1")["workflow_run"]["workflow_run_id"] == run_id
+
+
+def test_workflow_failure_diagnostic_model_rejects_free_text_and_nonseven_day_expiry():
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    valid = {
+        "workflow_run_id": "a" * 32,
+        "node_id": "node-1",
+        "failure_code": "NODE_EXECUTION_REJECTED",
+        "stage": "NODE_EXECUTION",
+        "remediation_code": "CHECK_NODE_CONFIGURATION",
+        "occurred_at": now,
+        "expires_at": now + timedelta(days=7),
+    }
+    diagnostic = WorkflowFailureDiagnostic(**valid)
+    assert diagnostic.workflow_run_id == "a" * 32
+
+    with pytest.raises(ValueError):
+        WorkflowFailureDiagnostic(**valid, exception_message="sensitive exception")
+    with pytest.raises(ValueError):
+        WorkflowFailureDiagnostic(**{**valid, "failure_code": "UNREVIEWED_FAILURE"})
+    with pytest.raises(ValueError):
+        WorkflowFailureDiagnostic(**{**valid, "expires_at": now + timedelta(days=8)})
