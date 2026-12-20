@@ -1033,3 +1033,43 @@ def test_workflow_run_monitor_requires_authentication(tmp_path):
 
     assert client.get("/api/workflow-runs").status_code == 503
     assert client.get(f"/api/workflow-runs/{uuid.uuid4().hex}/monitor").status_code == 503
+
+
+def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_path):
+    client, store, jobs = build_client(tmp_path)
+    created = _create(client)
+    definition_id = created["definition"]["definition_id"]
+    _activate(client, definition_id)
+    run_response = client.post(
+        "/api/workflow-runs",
+        json={"definition_id": definition_id, "definition_version": 1},
+        headers={"Idempotency-Key": "diagnostic-monitor-run-01"},
+    )
+    assert run_response.status_code == 201, run_response.text
+    run_id = run_response.json()["workflow_run"]["workflow_run_id"]
+    store.record_run_failure_diagnostic(
+        run_id,
+        owner_id=OWNER,
+        failure_code="NODE_EXECUTION_REJECTED",
+        stage="NODE_EXECUTION",
+        remediation_code="CHECK_NODE_CONFIGURATION",
+        node_id="finish",
+        now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
+    )
+
+    response = client.get(f"/api/workflow-runs/{run_id}/monitor")
+
+    assert response.status_code == 200, response.text
+    diagnostic = response.json()["failure_diagnostic"]
+    assert diagnostic == {
+        "failure_code": "NODE_EXECUTION_REJECTED",
+        "stage": "NODE_EXECUTION",
+        "node_id": "finish",
+        "remediation_code": "CHECK_NODE_CONFIGURATION",
+        "occurred_at": "2026-12-20T12:00:00+00:00",
+        "expires_at": "2026-12-27T12:00:00+00:00",
+    }
+    assert "workflow_run_id" not in diagnostic
+    assert "owner_id" not in diagnostic
+    assert "private_note" not in response.text
+    assert jobs.calls == 0
