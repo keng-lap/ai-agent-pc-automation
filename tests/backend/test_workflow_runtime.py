@@ -316,6 +316,8 @@ def test_crash_recovery_marks_running_and_unfinished_nodes_unknown_without_retry
     recovered = store.get_run_for_owner(run_id, "owner-1")
     assert recovered["workflow_run"]["state"] == "UNKNOWN"
     assert all(item["state"] == "UNKNOWN" for item in recovered["node_runs"])
+    assert recovered["failure_diagnostic"]["failure_code"] == "WORKER_INTERRUPTED"
+    assert recovered["failure_diagnostic"]["remediation_code"] == "REVIEW_UNKNOWN_RUN"
     assert store.list_queued_runs() == []
     assert WorkflowRuntimeWorker(store, stop_event=Event()).run_once() is False
 
@@ -412,6 +414,9 @@ def test_node_failure_is_terminal_and_remaining_nodes_are_skipped(tmp_path, monk
 
     failed = store.get_run_for_owner(run_id, "owner-1")
     assert failed["workflow_run"]["state"] == "FAILED"
+    assert failed["failure_diagnostic"]["failure_code"] == "NODE_EXECUTION_REJECTED"
+    assert failed["failure_diagnostic"]["node_id"] == "start"
+    assert "synthetic fixed-handler failure" not in str(failed["failure_diagnostic"])
     states = {item["node_id"]: item["state"] for item in failed["node_runs"]}
     assert states == {"start": "FAILED", "finish": "SKIPPED"}
     assert store.list_queued_runs() == []
