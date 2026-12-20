@@ -315,11 +315,39 @@ describe('WorkflowRunMonitorComponent', () => {
     ruleRequest.flush(stateGroup);
     fixture.detectChanges();
 
+    const editFilter = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('แก้ไขตัวกรอง')) as HTMLButtonElement;
+    editFilter.click();
+    fixture.detectChanges();
+    const editStateSelect = fixture.nativeElement.querySelectorAll('select')[1] as HTMLSelectElement;
+    editStateSelect.value = 'CREATED';
+    editStateSelect.dispatchEvent(new Event('change'));
+    const editRuleName = fixture.nativeElement.querySelector('input[placeholder="เช่น งานที่ต้องตรวจสอบ"]') as HTMLInputElement;
+    editRuleName.value = 'Created only';
+    editRuleName.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const saveFilter = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('บันทึกตัวกรอง')) as HTMLButtonElement;
+    saveFilter.click();
+    fixture.detectChanges();
+
+    const updateFilterRequest = http.expectOne('/api/workflow-monitor-groups/' + stateGroup.group_id);
+    expect(updateFilterRequest.request.method).toBe('PUT');
+    expect(updateFilterRequest.request.body).toEqual({
+      name: 'Created only',
+      kind: 'state',
+      run_ids: [],
+      state: 'CREATED',
+      expected_version: 1,
+    });
+    updateFilterRequest.flush({ ...stateGroup, name: 'Created only', state: 'CREATED', version: 2 });
+    fixture.detectChanges();
+
     groupSelects = fixture.nativeElement.querySelectorAll('select') as NodeListOf<HTMLSelectElement>;
     groupSelect = groupSelects[groupSelects.length - 1];
-    expect(groupSelect.textContent).toContain('Failed only');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Example workflow');
+    expect(groupSelect.textContent).toContain('Created only');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Example workflow');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Failed workflow');
 
     const deleteGroup = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((button: Element) => button.textContent?.includes('ลบกลุ่ม')) as HTMLButtonElement;
