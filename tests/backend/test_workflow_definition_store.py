@@ -19,6 +19,8 @@ from agent_backend.workflow_definition_store import (
     WorkflowDefinitionStoreUnavailable,
     WorkflowRunConflict,
     WorkflowRunNotFound,
+    WorkflowMonitorGroupConflict,
+    WorkflowMonitorGroupNotFound,
 )
 from agent_backend.workflow_diagnostics import WorkflowFailureDiagnostic
 
@@ -725,3 +727,189 @@ def test_malformed_persisted_workflow_diagnostic_fails_closed(tmp_path):
 
     with pytest.raises(WorkflowDefinitionStoreUnavailable):
         store.get_run_for_owner(run_id, "owner-1")
+
+
+
+def test_monitor_groups_persist_reopen_update_and_delete_owner_scoped(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    path = tmp_path / "workflows.sqlite3"
+    store = SQLiteWorkflowDefinitionStore(
+        path, clock=lambda: now, secure_storage=_TestSecureStorage()
+    )
+    run = _active_run_for_diagnostics(store, now=now)
+    run_id = run["workflow_run"]["workflow_run_id"]
+
+    manual = store.create_monitor_group(
+        owner_id="owner-1",
+        name="  Needs   review ",
+        kind="manual",
+        run_ids=[run_id],
+        state=None,
+        idempotency_key="monitor-group-create-0001",
+        now=now,
+    )
+    replay = store.create_monitor_group(
+        owner_id="owner-1",
+        name="Needs review",
+        kind="manual",
+        run_ids=[run_id],
+        state=None,
+        idempotency_key="monitor-group-create-0001",
+        now=now,
+    )
+    assert replay == manual
+    assert manual["name"] == "Needs review"
+    assert manual["run_ids"] == [run_id]
+    assert manual["version"] == 1
+    assert "owner_id" not in manual
+
+    reopened = SQLiteWorkflowDefinitionStore(
+        path, clock=lambda: now, secure_storage=_TestSecureStorage()
+    )
+    listed = reopened.list_monitor_groups_for_owner("owner-1")
+    assert listed == [manual]
+    assert reopened.list_monitor_groups_for_owner("other-owner") == []
+
+    updated = reopened.update_monitor_group(
+        owner_id="owner-1",
+        group_id=manual["group_id"],
+        expected_version=1,
+        name="Failed workflows",
+        kind="state",
+        run_ids=[],
+        state="FAILED",
+        now=now,
+    )
+    assert updated["version"] == 2
+    assert updated["kind"] == "state"
+    assert updated["state"] == "FAILED"
+    assert updated["run_ids"] == []
+
+    with pytest.raises(WorkflowMonitorGroupConflict):
+        reopened.update_monitor_group(
+            owner_id="owner-1",
+            group_id=manual["group_id"],
+            expected_version=1,
+            name="Stale edit",
+            kind="state",
+            run_ids=[],
+            state="FAILED",
+            now=now,
+        )
+    with pytest.raises(WorkflowMonitorGroupNotFound):
+        reopened.delete_monitor_group(
+            owner_id="other-owner", group_id=manual["group_id"]
+        )
+
+    reopened.delete_monitor_group(owner_id="owner-1", group_id=manual["group_id"])
+    assert reopened.list_monitor_groups_for_owner("owner-1") == []
+    with pytest.raises(WorkflowMonitorGroupNotFound):
+        reopened.delete_monitor_group(
+            owner_id="owner-1", group_id=manual["group_id"]
+        )
+
+
+def test_monitor_group_idempotency_conflict_and_foreign_membership_fail_closed(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    store = SQLiteWorkflowDefinitionStore(
+        tmp_path / "workflows.sqlite3",
+        clock=lambda: now,
+        secure_storage=_TestSecureStorage(),
+    )
+    run = _active_run_for_diagnostics(store, now=now)
+    run_id = run["workflow_run"]["workflow_run_id"]
+
+    store.create_monitor_group(
+        owner_id="owner-1",
+        name="My runs",
+        kind="manual",
+        run_ids=[run_id],
+        state=None,
+        idempotency_key="monitor-group-replay-0001",
+        now=now,
+    )
+    with pytest.raises(WorkflowMonitorGroupConflict):
+        store.create_monitor_group(
+            owner_id="owner-1",
+            name="Changed payload",
+            kind="manual",
+            run_ids=[run_id],
+            state=None,
+            idempotency_key="monitor-group-replay-0001",
+            now=now,
+        )
+    with pytest.raises(WorkflowRunNotFound):
+        store.create_monitor_group(
+            owner_id="other-owner",
+            name="Foreign run",
+            kind="manual",
+            run_ids=[run_id],
+            state=None,
+            idempotency_key="monitor-group-foreign-0001",
+            now=now,
+        )
+    assert store.list_monitor_groups_for_owner("other-owner") == []
+
+
+def test_monitor_group_schema_v4_migrates_without_losing_workflow_runs(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    path = tmp_path / "workflows.sqlite3"
+    store = SQLiteWorkflowDefinitionStore(
+        path, clock=lambda: now, secure_storage=_TestSecureStorage()
+    )
+    run = _active_run_for_diagnostics(store, now=now)
+    run_id = run["workflow_run"]["workflow_run_id"]
+
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute("DROP TABLE workflow_monitor_group_runs")
+        connection.execute("DROP TABLE workflow_monitor_groups")
+        connection.execute("PRAGMA user_version = 4")
+
+    reopened = SQLiteWorkflowDefinitionStore(
+        path, clock=lambda: now, secure_storage=_TestSecureStorage()
+    )
+    with sqlite3.connect(path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    assert version == 5
+    assert reopened.get_run_for_owner(run_id, "owner-1")["workflow_run"]["workflow_run_id"] == run_id
+    assert reopened.list_monitor_groups_for_owner("owner-1") == []
+
+
+def test_monitor_group_validation_rejects_invalid_shape_and_duplicate_names(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    store = SQLiteWorkflowDefinitionStore(
+        tmp_path / "workflows.sqlite3",
+        clock=lambda: now,
+        secure_storage=_TestSecureStorage(),
+    )
+    with pytest.raises(ValueError):
+        store.create_monitor_group(
+            owner_id="owner-1",
+            name="\u0000bad",
+            kind="state",
+            run_ids=[],
+            state="FAILED",
+            idempotency_key="monitor-group-invalid-0001",
+            now=now,
+        )
+    with pytest.raises(ValueError):
+        store.create_monitor_group(
+            owner_id="owner-1",
+            name="Empty manual",
+            kind="manual",
+            run_ids=[],
+            state=None,
+            idempotency_key="monitor-group-invalid-0002",
+            now=now,
+        )
+    with pytest.raises(ValueError):
+        store.create_monitor_group(
+            owner_id="owner-1",
+            name="Invalid state",
+            kind="state",
+            run_ids=[],
+            state="WAITING",
+            idempotency_key="monitor-group-invalid-0003",
+            now=now,
+        )
