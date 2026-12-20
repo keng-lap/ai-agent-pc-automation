@@ -880,7 +880,7 @@ class SQLiteWorkflowDefinitionStore:
             or any(character not in "0123456789abcdef" for character in workflow_run_id)
         ):
             raise ValueError("workflow run ID is invalid")
-        timestamp = _utc_datetime(now or self._clock())
+        timestamp = datetime.fromisoformat(_utc_text(_utc_datetime(now or self._clock())))
         try:
             diagnostic = create_workflow_failure_diagnostic(
                 workflow_run_id=workflow_run_id,
