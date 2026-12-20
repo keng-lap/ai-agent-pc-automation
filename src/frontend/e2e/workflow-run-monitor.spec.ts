@@ -31,6 +31,16 @@ async function openWorkflowMonitor(page: Page, runs: MonitorListRun[], width = 1
 }
 
 test.beforeEach(async ({ page }) => {
+  const savedGroups: Array<{
+    group_id: string;
+    name: string;
+    kind: 'manual' | 'state';
+    run_ids: string[];
+    state: string | null;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  }> = [];
   await page.route('**/api/auth/session', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -62,25 +72,27 @@ test.beforeEach(async ({ page }) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ groups: [] }),
+        body: JSON.stringify({ groups: savedGroups }),
       });
       return;
     }
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
+      const group = {
+        group_id: 'f'.repeat(32),
+        name: body.name,
+        kind: body.kind,
+        run_ids: body.run_ids,
+        state: body.state,
+        version: 1,
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:00:00Z',
+      };
+      savedGroups.push(group);
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({
-          group_id: 'f'.repeat(32),
-          name: body.name,
-          kind: body.kind,
-          run_ids: body.run_ids,
-          state: body.state,
-          version: 1,
-          created_at: '2026-12-20T10:00:00Z',
-          updated_at: '2026-12-20T10:00:00Z',
-        }),
+        body: JSON.stringify(group),
       });
       return;
     }
@@ -88,24 +100,31 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route('**/api/workflow-monitor-groups/*', async (route) => {
     if (route.request().method() === 'DELETE') {
+      const groupId = route.request().url().split('/').at(-1);
+      const index = savedGroups.findIndex((group) => group.group_id === groupId);
+      if (index >= 0) savedGroups.splice(index, 1);
       await route.fulfill({ status: 204 });
       return;
     }
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON();
+      const groupId = route.request().url().split('/').at(-1);
+      const updated = {
+        group_id: groupId ?? 'f'.repeat(32),
+        name: body.name,
+        kind: body.kind,
+        run_ids: body.run_ids,
+        state: body.state,
+        version: body.expected_version + 1,
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:01:00Z',
+      };
+      const index = savedGroups.findIndex((group) => group.group_id === updated.group_id);
+      if (index >= 0) savedGroups[index] = updated;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          group_id: 'f'.repeat(32),
-          name: body.name,
-          kind: body.kind,
-          run_ids: body.run_ids,
-          state: body.state,
-          version: body.expected_version + 1,
-          created_at: '2026-12-20T10:00:00Z',
-          updated_at: '2026-12-20T10:01:00Z',
-        }),
+        body: JSON.stringify(updated),
       });
       return;
     }
@@ -192,6 +211,16 @@ test('Workflow Run monitor navigation and keyboard interaction display backend s
   await page.getByRole('button', { name: 'สร้างกลุ่ม' }).click();
   await expect(page.getByRole('combobox').nth(2)).toContainText('กำลังทำงาน');
   await expect(page.getByText('บันทึกใน Workflow SQLite')).toBeVisible();
+
+  // Reload the application and confirm the API restores the saved group definition.
+  await page.reload();
+  await page.getByRole('button', { name: 'ติดตามงาน' }).click();
+  await page.getByRole('tab', { name: 'Workflow Runs' }).click();
+  await expect(page.getByRole('heading', { name: 'ติดตาม Workflow Runs' })).toBeVisible();
+  await expect(page.locator('select').last()).toContainText('กำลังทำงาน');
+  await page.locator('select').last().selectOption({ label: 'กำลังทำงาน' });
+  await expect(page.getByRole('button', { name: new RegExp(runId) })).toBeVisible();
+
   await page.screenshot({
     path: 'test-results/ui-review/awf-c12-e-workflow-monitor-desktop.png',
     fullPage: true,
