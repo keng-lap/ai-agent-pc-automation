@@ -22,7 +22,11 @@ from agent_backend.workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionStoreUnavailable,
 )
-from agent_backend.workflow_definitions_api import WorkflowDraftRequest, WorkflowVersionRequest, _version_response
+from agent_backend.workflow_definitions_api import (
+    WorkflowDraftRequest,
+    WorkflowVersionRequest,
+    _version_response,
+)
 from agent_backend.workflow_executor import WorkflowRuntimeWorker
 
 HEADERS = {
@@ -1094,7 +1098,7 @@ def _create_monitor_run(client):
 
 
 def test_workflow_monitor_groups_api_persists_crud_and_returns_safe_owner_dto(tmp_path):
-    client, store, jobs = build_client(tmp_path)
+    client, _store, jobs = build_client(tmp_path)
     run_id = _create_monitor_run(client)
 
     created = client.post(
