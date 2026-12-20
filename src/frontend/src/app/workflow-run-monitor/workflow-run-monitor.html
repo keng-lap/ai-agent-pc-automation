@@ -122,6 +122,11 @@
         ({{ selectedGroupMissingMemberCount() }})
       </p>
     }
+    @if (selectedGroup()?.kind === 'manual' && selectedGroup()?.runIds?.length === 0) {
+      <p class="wrm-note" role="status">
+        {{ isThai() ? 'Run ที่อยู่ในกลุ่มนี้ถูกลบไปแล้ว กลุ่มยังคงอยู่และไม่มีสมาชิก' : 'The runs in this group were deleted. The group remains with no members.' }}
+      </p>
+    }
   </section>
 
   <div class="wrm-grid">
