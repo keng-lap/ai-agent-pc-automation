@@ -61,7 +61,7 @@
         </label>
         <label class="wrm-field">
           {{ isThai() ? 'ประเภทกลุ่ม' : 'Group type' }}
-          <select [value]="groupKind()" (change)="updateGroupKind(($any($event.target)).value)">
+          <select [value]="groupKind()" [disabled]="!!editingStateGroupId()" (change)="updateGroupKind(($any($event.target)).value)">
             <option value="manual">{{ isThai() ? 'เลือก Run เอง' : 'Manual selection' }}</option>
             <option value="state">{{ isThai() ? 'กรองตามสถานะ' : 'Rule by state' }}</option>
           </select>
@@ -78,9 +78,18 @@
         } @else {
           <span class="wrm-note">{{ isThai() ? 'เลือกรายการด้วยช่องทำเครื่องหมายในรายการ Run' : 'Select runs with the checkboxes in the run list.' }} ({{ selectedForGroupCount }})</span>
         }
-        <button type="button" class="wrm-button primary" [disabled]="!canCreateGroup() || groupWritePending()" (click)="createGroup()">
-          {{ isThai() ? 'สร้างกลุ่ม' : 'Create group' }}
-        </button>
+        @if (editingStateGroupId()) {
+          <button type="button" class="wrm-button primary" [disabled]="!canSaveStateGroup()" (click)="saveStateGroup()">
+            {{ isThai() ? 'บันทึกตัวกรอง' : 'Save filter' }}
+          </button>
+          <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="cancelStateGroupEditing()">
+            {{ isThai() ? 'ยกเลิก' : 'Cancel' }}
+          </button>
+        } @else {
+          <button type="button" class="wrm-button primary" [disabled]="!canCreateGroup() || groupWritePending()" (click)="createGroup()">
+            {{ isThai() ? 'สร้างกลุ่ม' : 'Create group' }}
+          </button>
+        }
       </div>
       <div class="wrm-group-actions">
         <label class="wrm-field">
@@ -92,6 +101,11 @@
             }
           </select>
         </label>
+        @if (selectedGroup()?.kind === 'state') {
+          <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="startStateGroupEditing()">
+            {{ isThai() ? 'แก้ไขตัวกรอง' : 'Edit filter' }}
+          </button>
+        }
         @if (selectedGroup()?.kind === 'manual') {
           <button type="button" class="wrm-button" [disabled]="groupWritePending()" (click)="toggleManualGroupEditing()">
             {{ editingManualGroup() ? (isThai() ? 'บันทึกสมาชิก' : 'Save members') : (isThai() ? 'แก้ไขสมาชิก' : 'Edit members') }}
