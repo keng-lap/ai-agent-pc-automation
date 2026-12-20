@@ -743,7 +743,7 @@ def update_workflow_monitor_group(
             name=body.name,
             kind=body.kind,
             run_ids=body.run_ids,
-            state=body.state.value if body.state is not None else None,
+            state=body.state,
         )
         return WorkflowMonitorGroupResponse(**group)
     except (
