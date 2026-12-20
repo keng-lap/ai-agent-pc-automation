@@ -543,3 +543,124 @@ def test_future_schema_version_fails_closed(tmp_path):
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "delete"
     finally:
         connection.close()
+
+
+def _active_run_for_diagnostics(store, *, now):
+    created = _create(store, key="diagnostic-definition-01")
+    definition_id = created["definition"]["definition_id"]
+    store.publish(definition_id, 1, owner_id="owner-1", expected_lifecycle_version=0)
+    store.activate(definition_id, 1, owner_id="owner-1", expected_lifecycle_version=1)
+    return store.create_run(
+        definition_id,
+        1,
+        owner_id="owner-1",
+        idempotency_key="diagnostic-run-key-0001",
+        now=now,
+    )
+
+
+def test_workflow_failure_diagnostic_is_fixed_owner_scoped_and_idempotent(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    store = SQLiteWorkflowDefinitionStore(
+        tmp_path / "workflows.sqlite3",
+        clock=lambda: now,
+        secure_storage=_TestSecureStorage(),
+    )
+    run = _active_run_for_diagnostics(store, now=now)
+    run_id = run["workflow_run"]["workflow_run_id"]
+
+    first = store.record_run_failure_diagnostic(
+        run_id,
+        owner_id="owner-1",
+        failure_code="NODE_EXECUTION_REJECTED",
+        stage="NODE_EXECUTION",
+        remediation_code="CHECK_NODE_CONFIGURATION",
+        node_id="finish",
+        now=now,
+    )
+    replay = store.record_run_failure_diagnostic(
+        run_id,
+        owner_id="owner-1",
+        failure_code="NODE_EXECUTION_REJECTED",
+        stage="NODE_EXECUTION",
+        remediation_code="CHECK_NODE_CONFIGURATION",
+        node_id="finish",
+        now=now,
+    )
+
+    assert first == replay
+    assert first["expires_at"] == "2026-12-27T12:00:00Z"
+    visible = store.get_run_for_owner(run_id, "owner-1")["failure_diagnostic"]
+    assert visible["failure_code"] == "NODE_EXECUTION_REJECTED"
+    assert visible["node_id"] == "finish"
+    assert set(visible) == {
+        "workflow_run_id",
+        "node_id",
+        "failure_code",
+        "stage",
+        "remediation_code",
+        "occurred_at",
+        "expires_at",
+    }
+    with pytest.raises(WorkflowRunNotFound):
+        store.get_run_for_owner(run_id, "another-owner")
+    with pytest.raises(WorkflowRunConflict):
+        store.record_run_failure_diagnostic(
+            run_id,
+            owner_id="owner-1",
+            failure_code="WORKFLOW_TIMEOUT",
+            stage="WORKFLOW_EXECUTION",
+            remediation_code="INSPECT_WORKFLOW_DURATION",
+            now=now,
+        )
+
+
+def test_workflow_failure_diagnostic_is_deleted_at_seven_day_boundary(tmp_path):
+    now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    clock = {"now": now}
+    path = tmp_path / "workflows.sqlite3"
+    store = SQLiteWorkflowDefinitionStore(
+        path,
+        clock=lambda: clock["now"],
+        secure_storage=_TestSecureStorage(),
+    )
+    run = _active_run_for_diagnostics(store, now=now)
+    run_id = run["workflow_run"]["workflow_run_id"]
+    store.record_run_failure_diagnostic(
+        run_id,
+        owner_id="owner-1",
+        failure_code="WORKFLOW_TIMEOUT",
+        stage="WORKFLOW_EXECUTION",
+        remediation_code="INSPECT_WORKFLOW_DURATION",
+        now=now,
+    )
+
+    clock["now"] = now + timedelta(days=7)
+    expired = store.get_run_for_owner(run_id, "owner-1")
+    assert expired["failure_diagnostic"] is None
+    with sqlite3.connect(path) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM workflow_run_diagnostics WHERE workflow_run_id=?",
+            (run_id,),
+        ).fetchone()[0]
+    assert count == 0
+
+
+def test_workflow_diagnostic_schema_v3_migrates_without_losing_runs(tmp_path):
+    path = tmp_path / "workflows.sqlite3"
+    store = _store(path)
+    run = _active_run_for_diagnostics(
+        store,
+        now=datetime(2026, 12, 20, tzinfo=UTC),
+    )
+    run_id = run["workflow_run"]["workflow_run_id"]
+
+    with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE workflow_run_diagnostics")
+        connection.execute("PRAGMA user_version = 3")
+
+    reopened = _store(path)
+    with sqlite3.connect(path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    assert version == 4
+    assert reopened.get_run_for_owner(run_id, "owner-1")["workflow_run"]["workflow_run_id"] == run_id
