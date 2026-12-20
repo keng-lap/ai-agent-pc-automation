@@ -430,7 +430,7 @@ def test_schema_migrates_to_current_version(tmp_path):
     _store(path)
     connection = sqlite3.connect(path)
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(workflow_versions)")
         }
@@ -445,6 +445,8 @@ def test_schema_migrates_to_current_version(tmp_path):
             "workflow_node_runs",
             "workflow_run_events",
             "workflow_run_diagnostics",
+            "workflow_monitor_groups",
+            "workflow_monitor_group_runs",
         } <= tables
     finally:
         connection.close()
@@ -678,7 +680,7 @@ def test_workflow_diagnostic_schema_v3_migrates_without_losing_runs(tmp_path):
     reopened = _store(path)
     with sqlite3.connect(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-    assert version == 4
+    assert version == 5
     assert reopened.get_run_for_owner(run_id, "owner-1")["workflow_run"]["workflow_run_id"] == run_id
 
 
