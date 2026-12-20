@@ -771,6 +771,7 @@ def delete_workflow_monitor_group(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except (
         WorkflowMonitorGroupNotFound,
+        WorkflowMonitorGroupCommittedButUnverified,
         WorkflowDefinitionStoreUnavailable,
         ValueError,
     ) as exc:
