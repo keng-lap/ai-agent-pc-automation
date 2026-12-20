@@ -693,3 +693,32 @@ def test_workflow_failure_diagnostic_model_rejects_free_text_and_nonseven_day_ex
         WorkflowFailureDiagnostic(**{**valid, "failure_code": "UNREVIEWED_FAILURE"})
     with pytest.raises(ValueError):
         WorkflowFailureDiagnostic(**{**valid, "expires_at": now + timedelta(days=8)})
+
+
+def test_malformed_persisted_workflow_diagnostic_fails_closed(tmp_path):
+    path = tmp_path / "workflows.sqlite3"
+    store = _store(path)
+    run = _active_run_for_diagnostics(store, now=datetime.now(UTC))
+    run_id = run["workflow_run"]["workflow_run_id"]
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA ignore_check_constraints = ON")
+        connection.execute(
+            """
+            INSERT INTO workflow_run_diagnostics (
+                owner_id, workflow_run_id, node_id, failure_code, stage,
+                remediation_code, occurred_at, expires_at
+            ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)
+            """,
+            (
+                "owner-1",
+                run_id,
+                "UNREVIEWED_FAILURE",
+                "NODE_EXECUTION",
+                "CHECK_NODE_CONFIGURATION",
+                "2026-12-20T12:00:00.000Z",
+                "2026-12-27T12:00:00.000Z",
+            ),
+        )
+
+    with pytest.raises(WorkflowDefinitionStoreUnavailable):
+        store.get_run_for_owner(run_id, "owner-1")
