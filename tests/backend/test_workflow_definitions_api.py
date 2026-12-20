@@ -1150,7 +1150,7 @@ def test_workflow_monitor_groups_api_persists_crud_and_returns_safe_owner_dto(tm
     )
     assert stale.status_code == 409
 
-    deleted = client.delete(f"/api/workflow-monitor-groups/{group['group_id']}", json={})
+    deleted = client.request("DELETE", f"/api/workflow-monitor-groups/{group['group_id']}", json={})
     assert deleted.status_code == 204
     assert client.get("/api/workflow-monitor-groups").json() == {"groups": []}
     assert jobs.calls == 0
@@ -1238,8 +1238,8 @@ def test_workflow_monitor_groups_api_rejects_foreign_group_and_run_ids(tmp_path)
             "expected_version": 1,
         },
     ).status_code == 404
-    assert client.delete(
-        f"/api/workflow-monitor-groups/{foreign_group['group_id']}", json={}
+    assert client.request(
+        "DELETE", f"/api/workflow-monitor-groups/{foreign_group['group_id']}", json={}
     ).status_code == 404
     assert jobs.calls == 0
 
