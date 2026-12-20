@@ -10,6 +10,7 @@ import hashlib
 import json
 import sqlite3
 import threading
+import unicodedata
 import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -41,7 +42,7 @@ from .workflow_diagnostics import (
     create_workflow_failure_diagnostic,
 )
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MAX_WORKFLOWS_PER_QUERY = 25
 MAX_WORKFLOWS_PER_OWNER = 100
 MAX_VERSIONS_PER_DEFINITION = 100
@@ -49,6 +50,8 @@ MAX_EVENTS_PER_DEFINITION = 500
 MAX_EVENTS_PER_RESPONSE = 50
 MAX_DEFINITION_BYTES = 65_536
 MAX_WORKFLOW_RUNS_PER_OWNER = 100
+MAX_MONITOR_GROUPS_PER_OWNER = 50
+MAX_MONITOR_GROUP_MEMBERS = 100
 MAX_RUN_SNAPSHOT_BYTES = 131_072
 _LIFECYCLE_STATES = frozenset({"DRAFT", "PUBLISHED", "ACTIVE"})
 
@@ -71,6 +74,24 @@ class WorkflowRunNotFound(LookupError):
 
 class WorkflowRunConflict(RuntimeError):
     """A Workflow Run precondition or idempotency key conflicts."""
+
+
+class WorkflowMonitorGroupNotFound(LookupError):
+    """A Workflow Monitor group is unavailable to this owner."""
+
+
+class WorkflowMonitorGroupConflict(RuntimeError):
+    """A Workflow Monitor group name, idempotency key or version conflicts."""
+
+
+class WorkflowMonitorGroupCommittedButUnverified(RuntimeError):
+    """A group mutation may have committed but storage verification failed."""
+
+    def __init__(self, group_id: str) -> None:
+        self.group_id = group_id
+        super().__init__(
+            "Workflow Monitor group write may have committed; read the group before retrying."
+        )
 
 
 class WorkflowRunCommittedButUnverified(RuntimeError):
@@ -164,6 +185,48 @@ def _canonical_json(value: object) -> str:
         separators=(",", ":"),
         allow_nan=False,
     )
+
+
+def _validate_monitor_group_name(value: str) -> tuple[str, str]:
+    if not isinstance(value, str):
+        raise TypeError("monitor group name must be a string")
+    if any(unicodedata.category(character).startswith("C") for character in value):
+        raise ValueError("monitor group name contains control or format characters")
+    normalized = unicodedata.normalize("NFC", " ".join(value.split()))
+    if not normalized or len(normalized) > 60:
+        raise ValueError("monitor group name must contain 1 to 60 characters")
+    normalized_key = unicodedata.normalize("NFC", normalized.casefold())
+    if len(normalized_key) > 120:
+        raise ValueError("normalized monitor group name exceeds its limit")
+    return normalized, normalized_key
+
+
+def _validate_monitor_group_fields(
+    *, kind: str, run_ids: Sequence[str], state: str | None
+) -> tuple[str, list[str], str | None]:
+    if kind not in {"manual", "state"}:
+        raise ValueError("monitor group kind is invalid")
+    if not isinstance(run_ids, (list, tuple)) or len(run_ids) > MAX_MONITOR_GROUP_MEMBERS:
+        raise ValueError("monitor group membership exceeds its limit")
+    normalized_ids: list[str] = []
+    for run_id in run_ids:
+        if (
+            not isinstance(run_id, str)
+            or len(run_id) != 32
+            or any(character not in "0123456789abcdef" for character in run_id)
+        ):
+            raise ValueError("monitor group run ID is invalid")
+        if run_id in normalized_ids:
+            raise ValueError("monitor group contains duplicate run IDs")
+        normalized_ids.append(run_id)
+    allowed_states = {item.value for item in WorkflowRunState}
+    if kind == "manual":
+        if not normalized_ids or state is not None:
+            raise ValueError("manual groups require run IDs and no state rule")
+        return kind, normalized_ids, None
+    if normalized_ids or not isinstance(state, str) or state not in allowed_states:
+        raise ValueError("state groups require one allowed state and no run IDs")
+    return kind, [], state
 
 
 def _request_digest(
@@ -496,6 +559,65 @@ class SQLiteWorkflowDefinitionStore:
                         target_version=4,
                     )
                     version = 4
+                if version == 4:
+                    self._run_migration(
+                        connection,
+                        (
+                            """
+                            CREATE TABLE workflow_monitor_groups (
+                                owner_id TEXT NOT NULL,
+                                group_id TEXT NOT NULL CHECK(length(group_id) = 32),
+                                name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 60),
+                                normalized_name TEXT NOT NULL
+                                    CHECK(length(normalized_name) BETWEEN 1 AND 120),
+                                kind TEXT NOT NULL CHECK(kind IN ('manual','state')),
+                                match_state TEXT CHECK(match_state IS NULL OR match_state IN (
+                                    'CREATED','QUEUED','RUNNING','SUCCEEDED',
+                                    'FAILED','CANCELLED','UNKNOWN'
+                                )),
+                                version INTEGER NOT NULL CHECK(version >= 1),
+                                idempotency_key TEXT NOT NULL,
+                                request_digest TEXT NOT NULL CHECK(length(request_digest) = 64),
+                                created_at TEXT NOT NULL,
+                                updated_at TEXT NOT NULL,
+                                PRIMARY KEY(owner_id, group_id),
+                                UNIQUE(owner_id, normalized_name),
+                                UNIQUE(owner_id, idempotency_key),
+                                CHECK(
+                                    (kind='manual' AND match_state IS NULL)
+                                    OR (kind='state' AND match_state IS NOT NULL)
+                                )
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_monitor_groups_owner_created
+                                ON workflow_monitor_groups(owner_id, created_at, group_id)
+                            """,
+                            """
+                            CREATE TABLE workflow_monitor_group_runs (
+                                owner_id TEXT NOT NULL,
+                                group_id TEXT NOT NULL,
+                                workflow_run_id TEXT NOT NULL
+                                    CHECK(length(workflow_run_id) = 32),
+                                ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 0 AND 99),
+                                PRIMARY KEY(owner_id, group_id, workflow_run_id),
+                                UNIQUE(owner_id, group_id, ordinal),
+                                FOREIGN KEY(owner_id, group_id)
+                                    REFERENCES workflow_monitor_groups(owner_id, group_id)
+                                    ON DELETE CASCADE,
+                                FOREIGN KEY(owner_id, workflow_run_id)
+                                    REFERENCES workflow_runs(owner_id, workflow_run_id)
+                                    ON DELETE CASCADE
+                            )
+                            """,
+                            """
+                            CREATE INDEX idx_workflow_monitor_group_runs_owner_run
+                                ON workflow_monitor_group_runs(owner_id, workflow_run_id)
+                            """,
+                        ),
+                        target_version=5,
+                    )
+                    version = 5
                 if version != SCHEMA_VERSION:
                     raise WorkflowDefinitionStoreUnavailable(
                         "Workflow database migration did not reach the supported schema."
@@ -2402,4 +2524,334 @@ class SQLiteWorkflowDefinitionStore:
         except (sqlite3.Error, OSError):
             raise WorkflowDefinitionStoreUnavailable(
                 "Workflow definitions could not be listed."
+            ) from None
+
+
+    @staticmethod
+    def _get_monitor_group(
+        connection: sqlite3.Connection, *, owner_id: str, group_id: str
+    ) -> dict[str, Any]:
+        row = connection.execute(
+            """
+            SELECT group_id, name, kind, match_state, version, created_at, updated_at
+            FROM workflow_monitor_groups
+            WHERE owner_id=? AND group_id=?
+            """,
+            (owner_id, group_id),
+        ).fetchone()
+        if row is None:
+            raise WorkflowMonitorGroupNotFound("workflow monitor group not found")
+        member_rows = connection.execute(
+            """
+            SELECT workflow_run_id
+            FROM workflow_monitor_group_runs
+            WHERE owner_id=? AND group_id=?
+            ORDER BY ordinal ASC
+            """,
+            (owner_id, group_id),
+        ).fetchall()
+        try:
+            kind, run_ids, state = _validate_monitor_group_fields(
+                kind=row["kind"],
+                run_ids=[item["workflow_run_id"] for item in member_rows],
+                state=row["match_state"],
+            )
+            name, normalized_name = _validate_monitor_group_name(row["name"])
+            if normalized_name != row["normalized_name"] if "normalized_name" in row.keys() else False:
+                raise ValueError("monitor group name normalization is inconsistent")
+        except (TypeError, ValueError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow Monitor group data is invalid."
+            ) from None
+        return {
+            "group_id": row["group_id"],
+            "name": name,
+            "kind": kind,
+            "run_ids": run_ids,
+            "state": state,
+            "version": int(row["version"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def list_monitor_groups_for_owner(self, owner_id: str) -> list[dict[str, Any]]:
+        owner_id = _validate_owner(owner_id)
+        try:
+            with self._lock, self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT group_id
+                    FROM workflow_monitor_groups
+                    WHERE owner_id=?
+                    ORDER BY created_at ASC, group_id ASC
+                    LIMIT ?
+                    """,
+                    (owner_id, MAX_MONITOR_GROUPS_PER_OWNER + 1),
+                ).fetchall()
+                if len(rows) > MAX_MONITOR_GROUPS_PER_OWNER:
+                    raise WorkflowDefinitionStoreUnavailable(
+                        "Workflow Monitor group quota is inconsistent."
+                    )
+                return [
+                    self._get_monitor_group(
+                        connection, owner_id=owner_id, group_id=row["group_id"]
+                    )
+                    for row in rows
+                ]
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow Monitor groups could not be listed."
+            ) from None
+
+    def create_monitor_group(
+        self,
+        *,
+        owner_id: str,
+        name: str,
+        kind: str,
+        run_ids: Sequence[str],
+        state: str | None,
+        idempotency_key: str,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        idempotency_key = _validate_idempotency_key(idempotency_key)
+        normalized_name, normalized_key = _validate_monitor_group_name(name)
+        kind, normalized_ids, state = _validate_monitor_group_fields(
+            kind=kind, run_ids=run_ids, state=state
+        )
+        digest = hashlib.sha256(
+            _canonical_json(
+                {
+                    "name": normalized_name,
+                    "kind": kind,
+                    "run_ids": normalized_ids,
+                    "state": state,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+        group_id = uuid.uuid4().hex
+        timestamp = _utc_text(now or self._clock())
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    existing = connection.execute(
+                        """
+                        SELECT group_id, request_digest
+                        FROM workflow_monitor_groups
+                        WHERE owner_id=? AND idempotency_key=?
+                        """,
+                        (owner_id, idempotency_key),
+                    ).fetchone()
+                    if existing is not None:
+                        if existing["request_digest"] != digest:
+                            raise WorkflowMonitorGroupConflict(
+                                "monitor group idempotency key was reused"
+                            )
+                        result = self._get_monitor_group(
+                            connection, owner_id=owner_id, group_id=existing["group_id"]
+                        )
+                        connection.commit()
+                        return result
+                    count = connection.execute(
+                        "SELECT COUNT(*) FROM workflow_monitor_groups WHERE owner_id=?",
+                        (owner_id,),
+                    ).fetchone()[0]
+                    if count >= MAX_MONITOR_GROUPS_PER_OWNER:
+                        raise WorkflowMonitorGroupConflict("monitor group quota reached")
+                    if normalized_ids:
+                        placeholders = ",".join("?" for _ in normalized_ids)
+                        owned = connection.execute(
+                            f"""
+                            SELECT COUNT(*) FROM workflow_runs
+                            WHERE owner_id=? AND workflow_run_id IN ({placeholders})
+                            """,
+                            (owner_id, *normalized_ids),
+                        ).fetchone()[0]
+                        if owned != len(normalized_ids):
+                            raise WorkflowRunNotFound("workflow run not found")
+                    connection.execute(
+                        """
+                        INSERT INTO workflow_monitor_groups (
+                            owner_id, group_id, name, normalized_name, kind,
+                            match_state, version, idempotency_key, request_digest,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                        """,
+                        (
+                            owner_id, group_id, normalized_name, normalized_key, kind,
+                            state, idempotency_key, digest, timestamp, timestamp,
+                        ),
+                    )
+                    for ordinal, run_id in enumerate(normalized_ids):
+                        connection.execute(
+                            """
+                            INSERT INTO workflow_monitor_group_runs (
+                                owner_id, group_id, workflow_run_id, ordinal
+                            ) VALUES (?, ?, ?, ?)
+                            """,
+                            (owner_id, group_id, run_id, ordinal),
+                        )
+                    result = self._get_monitor_group(
+                        connection, owner_id=owner_id, group_id=group_id
+                    )
+                    connection.commit()
+                    committed = True
+                    return result
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowMonitorGroupConflict, WorkflowRunNotFound, ValueError, TypeError):
+            raise
+        except sqlite3.IntegrityError:
+            raise WorkflowMonitorGroupConflict(
+                "monitor group name or identity conflicts"
+            ) from None
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowMonitorGroupCommittedButUnverified(group_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowMonitorGroupCommittedButUnverified(group_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow Monitor group could not be created."
+            ) from None
+
+    def update_monitor_group(
+        self,
+        *,
+        owner_id: str,
+        group_id: str,
+        expected_version: int,
+        name: str,
+        kind: str,
+        run_ids: Sequence[str],
+        state: str | None,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        owner_id = _validate_owner(owner_id)
+        group_id = _validate_definition_id(group_id)
+        if type(expected_version) is not int or expected_version < 1:
+            raise ValueError("expected monitor group version must be positive")
+        normalized_name, normalized_key = _validate_monitor_group_name(name)
+        kind, normalized_ids, state = _validate_monitor_group_fields(
+            kind=kind, run_ids=run_ids, state=state
+        )
+        timestamp = _utc_text(now or self._clock())
+        committed = False
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    current = connection.execute(
+                        """
+                        SELECT version FROM workflow_monitor_groups
+                        WHERE owner_id=? AND group_id=?
+                        """,
+                        (owner_id, group_id),
+                    ).fetchone()
+                    if current is None:
+                        raise WorkflowMonitorGroupNotFound("workflow monitor group not found")
+                    if int(current["version"]) != expected_version:
+                        raise WorkflowMonitorGroupConflict("monitor group version is stale")
+                    if normalized_ids:
+                        placeholders = ",".join("?" for _ in normalized_ids)
+                        owned = connection.execute(
+                            f"""
+                            SELECT COUNT(*) FROM workflow_runs
+                            WHERE owner_id=? AND workflow_run_id IN ({placeholders})
+                            """,
+                            (owner_id, *normalized_ids),
+                        ).fetchone()[0]
+                        if owned != len(normalized_ids):
+                            raise WorkflowRunNotFound("workflow run not found")
+                    connection.execute(
+                        """
+                        UPDATE workflow_monitor_groups
+                        SET name=?, normalized_name=?, kind=?, match_state=?,
+                            version=version+1, updated_at=?
+                        WHERE owner_id=? AND group_id=? AND version=?
+                        """,
+                        (
+                            normalized_name, normalized_key, kind, state, timestamp,
+                            owner_id, group_id, expected_version,
+                        ),
+                    )
+                    connection.execute(
+                        """
+                        DELETE FROM workflow_monitor_group_runs
+                        WHERE owner_id=? AND group_id=?
+                        """,
+                        (owner_id, group_id),
+                    )
+                    for ordinal, run_id in enumerate(normalized_ids):
+                        connection.execute(
+                            """
+                            INSERT INTO workflow_monitor_group_runs (
+                                owner_id, group_id, workflow_run_id, ordinal
+                            ) VALUES (?, ?, ?, ?)
+                            """,
+                            (owner_id, group_id, run_id, ordinal),
+                        )
+                    result = self._get_monitor_group(
+                        connection, owner_id=owner_id, group_id=group_id
+                    )
+                    connection.commit()
+                    committed = True
+                    return result
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except (WorkflowMonitorGroupNotFound, WorkflowMonitorGroupConflict, WorkflowRunNotFound, ValueError, TypeError):
+            raise
+        except sqlite3.IntegrityError:
+            raise WorkflowMonitorGroupConflict(
+                "monitor group name or identity conflicts"
+            ) from None
+        except WorkflowDefinitionStoreUnavailable as exc:
+            if committed:
+                raise WorkflowMonitorGroupCommittedButUnverified(group_id) from exc
+            raise
+        except (sqlite3.Error, OSError) as exc:
+            if committed:
+                raise WorkflowMonitorGroupCommittedButUnverified(group_id) from exc
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow Monitor group could not be updated."
+            ) from None
+
+    def delete_monitor_group(self, *, owner_id: str, group_id: str) -> None:
+        owner_id = _validate_owner(owner_id)
+        group_id = _validate_definition_id(group_id)
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    cursor = connection.execute(
+                        """
+                        DELETE FROM workflow_monitor_groups
+                        WHERE owner_id=? AND group_id=?
+                        """,
+                        (owner_id, group_id),
+                    )
+                    if cursor.rowcount != 1:
+                        raise WorkflowMonitorGroupNotFound("workflow monitor group not found")
+                    connection.commit()
+                except Exception:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
+        except WorkflowMonitorGroupNotFound:
+            raise
+        except WorkflowDefinitionStoreUnavailable:
+            raise
+        except (sqlite3.Error, OSError):
+            raise WorkflowDefinitionStoreUnavailable(
+                "Workflow Monitor group could not be deleted."
             ) from None
