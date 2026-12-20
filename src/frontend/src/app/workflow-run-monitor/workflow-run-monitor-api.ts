@@ -99,12 +99,34 @@ export interface WorkflowRunMonitorEvent {
   message: string;
 }
 
+export interface WorkflowRunFailureDiagnostic {
+  failure_code:
+    | 'EXECUTION_PLAN_INVALID'
+    | 'NODE_EXECUTION_REJECTED'
+    | 'NODE_TIMEOUT'
+    | 'WORKFLOW_TIMEOUT'
+    | 'WORKER_INTERRUPTED'
+    | 'WORKER_FAILURE';
+  stage: 'WORKFLOW_VALIDATION' | 'NODE_EXECUTION' | 'WORKFLOW_EXECUTION' | 'RECOVERY';
+  node_id: string | null;
+  remediation_code:
+    | 'REVIEW_WORKFLOW_DEFINITION'
+    | 'CHECK_NODE_CONFIGURATION'
+    | 'REDUCE_NODE_WORK'
+    | 'INSPECT_WORKFLOW_DURATION'
+    | 'REVIEW_UNKNOWN_RUN'
+    | 'RETRY_AFTER_INSPECTION';
+  occurred_at: string;
+  expires_at: string;
+}
+
 export interface WorkflowRunMonitorDetail {
   workflow_run: WorkflowRunMonitorSummary;
   definition: WorkflowRunMonitorDefinition;
   node_runs: WorkflowRunMonitorNodeRun[];
   events: WorkflowRunMonitorEvent[];
   events_truncated: boolean;
+  failure_diagnostic: WorkflowRunFailureDiagnostic | null;
 }
 
 @Injectable({ providedIn: 'root' })
