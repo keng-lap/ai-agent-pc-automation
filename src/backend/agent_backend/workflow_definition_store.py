@@ -202,7 +202,11 @@ def _validate_monitor_group_name(value: str) -> tuple[str, str]:
 
 
 def _validate_monitor_group_fields(
-    *, kind: str, run_ids: Sequence[str], state: str | None
+    *,
+    kind: str,
+    run_ids: Sequence[str],
+    state: str | None,
+    allow_empty_manual: bool = False,
 ) -> tuple[str, list[str], str | None]:
     if kind not in {"manual", "state"}:
         raise ValueError("monitor group kind is invalid")
@@ -2555,6 +2559,7 @@ class SQLiteWorkflowDefinitionStore:
                 kind=row["kind"],
                 run_ids=[item["workflow_run_id"] for item in member_rows],
                 state=row["match_state"],
+                allow_empty_manual=True,
             )
             name, normalized_name = _validate_monitor_group_name(row["name"])
             if normalized_name != row["normalized_name"]:
