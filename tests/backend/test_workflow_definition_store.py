@@ -592,7 +592,7 @@ def test_workflow_failure_diagnostic_is_fixed_owner_scoped_and_idempotent(tmp_pa
         stage="NODE_EXECUTION",
         remediation_code="CHECK_NODE_CONFIGURATION",
         node_id="finish",
-        now=now,
+        now=now + timedelta(minutes=1),
     )
 
     assert first == replay
