@@ -192,7 +192,7 @@ test("buildReport identifies classification and sanitizes untrusted labels and s
   assert.match(body, /backend here/);
   assert.match(body, /ci-failure-monitor-run-1234/);
   assert.match(body, /does not contain raw logs/);
-  assert.doesNotMatch(body, /@all|@here|<img|javascript:|\\[inject\\]|ghp_1234567890/);
+  assert.doesNotMatch(body, /@all|@here|<img|javascript:|\[inject\]|ghp_1234567890/);
 });
 
 test("buildReport marks an older commit as stale and keeps unknown classification honest", () => {
@@ -217,7 +217,7 @@ test("report output stays within the strict size limit for maximum bounded metad
 
 test("diagnosis helper is provider-neutral and does not import network or process execution APIs", () => {
   const source = require("node:fs").readFileSync(require.resolve("./ci_failure_monitor.cjs"), "utf8");
-  assert.doesNotMatch(source, /require\\(["'](?:https?|node:https|child_process|node:child_process)["']\\)/);
-  assert.doesNotMatch(source, /fetch\\s*\\(/);
-  assert.doesNotMatch(source, /exec(?:Sync)?\\s*\\(/);
+  assert.doesNotMatch(source, /require\(["'](?:https?|node:https|child_process|node:child_process)["']\)/);
+  assert.doesNotMatch(source, /fetch\s*\(/);
+  assert.doesNotMatch(source, /exec(?:Sync)?\s*\(/);
 });
