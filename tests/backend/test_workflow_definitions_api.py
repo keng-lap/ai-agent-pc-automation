@@ -22,7 +22,7 @@ from agent_backend.workflow_definition_store import (
     SQLiteWorkflowDefinitionStore,
     WorkflowDefinitionStoreUnavailable,
 )
-from agent_backend.workflow_definitions_api import WorkflowVersionRequest, _version_response
+from agent_backend.workflow_definitions_api import WorkflowDraftRequest, WorkflowVersionRequest, _version_response
 from agent_backend.workflow_executor import WorkflowRuntimeWorker
 
 HEADERS = {
@@ -1167,11 +1167,14 @@ def test_workflow_monitor_groups_api_rejects_foreign_group_and_run_ids(tmp_path)
         idempotency_key="monitor-api-foreign-group-01",
     )
     graph = _graph_payload()
+    foreign_request = WorkflowDraftRequest.model_validate(
+        {"name": "Foreign workflow", **graph}
+    )
     foreign_definition = store.create_draft(
         owner_id="another-owner",
-        name="Foreign workflow",
-        nodes=[NodeDefinition.model_validate(node) for node in graph["nodes"]],
-        edges=[WorkflowEdge.model_validate(edge) for edge in graph["edges"]],
+        name=foreign_request.name,
+        nodes=foreign_request.nodes,
+        edges=foreign_request.edges,
         idempotency_key="monitor-api-foreign-def-01",
     )
     foreign_definition_id = foreign_definition["definition"]["definition_id"]
