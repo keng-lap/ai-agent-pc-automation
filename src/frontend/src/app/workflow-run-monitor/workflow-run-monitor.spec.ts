@@ -365,6 +365,61 @@ describe('WorkflowRunMonitorComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Failed workflow');
   });
 
+  it('reloads groups after an ambiguous storage write before allowing a retry', async () => {
+    await loadRuns();
+    const kindSelect = fixture.nativeElement.querySelectorAll('select')[0] as HTMLSelectElement;
+    kindSelect.value = 'state';
+    kindSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const stateSelect = fixture.nativeElement.querySelectorAll('select')[1] as HTMLSelectElement;
+    stateSelect.value = 'FAILED';
+    stateSelect.dispatchEvent(new Event('change'));
+    const name = fixture.nativeElement.querySelector('input[placeholder="เช่น งานที่ต้องตรวจสอบ"]') as HTMLInputElement;
+    name.value = 'May have saved';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const create = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('สร้างกลุ่ม')) as HTMLButtonElement;
+    create.click();
+    fixture.detectChanges();
+    const createRequest = http.expectOne('/api/workflow-monitor-groups');
+    createRequest.flush(
+      { detail: 'Workflow Monitor group write may have committed.' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('การบันทึกอาจสำเร็จแล้ว');
+    const reload = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button: Element) => button.textContent?.includes('โหลดกลุ่มอีกครั้ง')) as HTMLButtonElement;
+    expect(reload.disabled).toBe(false);
+    reload.click();
+    fixture.detectChanges();
+
+    const reloadRequest = http.expectOne('/api/workflow-monitor-groups');
+    expect(reloadRequest.request.method).toBe('GET');
+    reloadRequest.flush({
+      groups: [{
+        group_id: '3'.repeat(32),
+        name: 'May have saved',
+        kind: 'state',
+        run_ids: [],
+        state: 'FAILED',
+        version: 1,
+        created_at: '2026-12-20T11:00:00Z',
+        updated_at: '2026-12-20T11:00:00Z',
+      }],
+    });
+    fixture.detectChanges();
+
+    const groupSelect = fixture.nativeElement.querySelectorAll('select')[
+      fixture.nativeElement.querySelectorAll('select').length - 1
+    ] as HTMLSelectElement;
+    expect(groupSelect.textContent).toContain('May have saved');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('การบันทึกอาจสำเร็จแล้ว');
+  });
+
   it('keeps the last successful list visible with a stale marker after a refresh failure', async () => {
     await loadRuns();
     const refresh = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
