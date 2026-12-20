@@ -1166,13 +1166,20 @@ def test_workflow_monitor_groups_api_rejects_foreign_group_and_run_ids(tmp_path)
         state="FAILED",
         idempotency_key="monitor-api-foreign-group-01",
     )
-    foreign_run_created = _create(client)
-    foreign_definition_id = foreign_run_created["definition"]["definition_id"]
+    graph = _graph_payload()
+    foreign_definition = store.create_draft(
+        owner_id="another-owner",
+        name="Foreign workflow",
+        nodes=[NodeDefinition.model_validate(node) for node in graph["nodes"]],
+        edges=[WorkflowEdge.model_validate(edge) for edge in graph["edges"]],
+        idempotency_key="monitor-api-foreign-def-01",
+    )
+    foreign_definition_id = foreign_definition["definition"]["definition_id"]
     store.publish(
-        foreign_definition_id, 1, owner_id=OWNER, expected_lifecycle_version=0
+        foreign_definition_id, 1, owner_id="another-owner", expected_lifecycle_version=0
     )
     store.activate(
-        foreign_definition_id, 1, owner_id=OWNER, expected_lifecycle_version=1
+        foreign_definition_id, 1, owner_id="another-owner", expected_lifecycle_version=1
     )
     foreign_run = store.create_run(
         foreign_definition_id,
@@ -1182,11 +1189,25 @@ def test_workflow_monitor_groups_api_rejects_foreign_group_and_run_ids(tmp_path)
     )
     foreign_run_id = foreign_run["workflow_run"]["workflow_run_id"]
 
-    foreign_response = client.get(
-        f"/api/workflow-monitor-groups/{foreign_group['group_id']}"
+    foreign_response = client.put(
+        f"/api/workflow-monitor-groups/{foreign_group['group_id']}",
+        json={
+            "name": "Attempted edit",
+            "kind": "state",
+            "run_ids": [],
+            "state": "FAILED",
+            "expected_version": 1,
+        },
     )
-    missing_response = client.get(
-        f"/api/workflow-monitor-groups/{uuid.uuid4().hex}"
+    missing_response = client.put(
+        f"/api/workflow-monitor-groups/{uuid.uuid4().hex}",
+        json={
+            "name": "Attempted edit",
+            "kind": "state",
+            "run_ids": [],
+            "state": "FAILED",
+            "expected_version": 1,
+        },
     )
     assert foreign_response.status_code == missing_response.status_code == 404
     assert foreign_response.json() == missing_response.json()
