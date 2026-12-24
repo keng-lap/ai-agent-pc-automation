@@ -113,7 +113,7 @@ def test_watch_poll_processes_only_new_or_changed_files(tmp_path: Path) -> None:
     first = root / "first.pdf"
     first.write_bytes(b"%PDF first")
     session = FolderWatchSession(
-        FolderScanner(), FolderSourceConfig(root, mode=FolderScanMode.WATCH)
+        FolderScanner(), FolderSourceConfig(root, mode=FolderScanMode.WATCH, settle_seconds=0)
     )
 
     initial = session.poll()
@@ -137,6 +137,8 @@ def test_watch_session_rejects_manual_mode(tmp_path: Path) -> None:
 def test_folder_limits_and_invalid_roots_fail_closed(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="max_files_per_scan"):
         FolderSourceConfig(tmp_path, max_files_per_scan=0)
+    with pytest.raises(ValueError, match="settle_seconds"):
+        FolderSourceConfig(tmp_path, settle_seconds=301)
     with pytest.raises(ValueError, match="directory"):
         FolderScanner().scan(FolderSourceConfig(tmp_path / "missing"))
     file_path = tmp_path / "not-a-folder"
