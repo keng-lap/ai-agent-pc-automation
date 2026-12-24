@@ -244,6 +244,14 @@ class InvoiceReader:
             return DocumentKind.FULL_TAX_INVOICE
         return DocumentKind.UNKNOWN
 
+    @staticmethod
+    def _pattern_allowing_thai_spacing(pattern: str) -> str:
+        return re.sub(
+            r"(?<=[\u0E00-\u0E7F])(?=[\u0E00-\u0E7F])",
+            lambda _: r"\\s*",
+            pattern,
+        )
+
     def _extract_fields(self, pages: tuple[PageContent, ...]) -> list[ExtractionField]:
         output: list[ExtractionField] = []
         for page in pages:
@@ -256,24 +264,12 @@ class InvoiceReader:
                 if any(item.field_name == name for item in output):
                     continue
                 for line in lines:
-                    match = next(
-                        (
-                            found
-                            for pattern in patterns
-                            if (
-                        found := re.search(
-                            re.sub(
-                                r"(?<=[\u0E00-\u0E7F])(?=[\u0E00-\u0E7F])",
-                                r"\\s*",
-                                pattern,
-                            ),
-                            line.text,
-                            flags=re.IGNORECASE,
-                        )
-                    )
-                        ),
-                        None,
-                    )
+                    match = None
+                    for pattern in patterns:
+                        tolerant_pattern = self._pattern_allowing_thai_spacing(pattern)
+                        match = re.search(tolerant_pattern, line.text, flags=re.IGNORECASE)
+                        if match:
+                            break
                     if match:
                         raw = match.group(1).strip()
                         output.append(
