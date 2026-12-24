@@ -1,121 +1,243 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
+
 import pytest
+
 from agent_backend.tax_invoice_reader.batch import BatchProcessor, BatchState, InputDocument
-from agent_backend.tax_invoice_reader.models import DocumentKind, OCRLine, ReviewEvent, ReviewState, SourceLocation
+from agent_backend.tax_invoice_reader.models import (
+    DocumentKind,
+    OCRLine,
+    ReviewEvent,
+    ReviewState,
+    SourceLocation,
+)
+from agent_backend.tax_invoice_reader.ocr import PaddleOCRProvider
 from agent_backend.tax_invoice_reader.reader import InvoiceReader, ReaderLimits
 
 FULL = """ใบกำกับภาษี
 เลขที่ใบกำกับภาษี: INV-2026-001
 วันที่: 24/12/2569
+ชื่อผู้ประกอบการ: บริษัท ตัวอย่าง จำกัด
 เลขประจำตัวผู้เสียภาษี: 0105551234567
 สำนักงานใหญ่
+ชื่อผู้ซื้อ: บริษัท ผู้ซื้อ จำกัด
+เลขประจำตัวผู้เสียภาษีผู้ซื้อ: 0105551234567
 มูลค่าสินค้าและบริการ: 1,000.00
+อัตราภาษี: 7%
 ภาษีมูลค่าเพิ่ม: 70.00
 จำนวนเงินรวมทั้งสิ้น: 1,070.00
+สกุลเงิน: THB
 """
+
 
 @dataclass
 class FakePDF:
     pages: tuple[str, ...]
+
     def extract_pages(self, pdf_bytes: bytes, *, max_pages: int) -> tuple[str, ...]:
         assert len(self.pages) <= max_pages
         return self.pages
 
+
 @dataclass
 class FakeRasterizer:
     pages: tuple[bytes, ...]
+
     def render_pages(self, pdf_bytes: bytes, *, max_pages: int) -> tuple[bytes, ...]:
         assert len(self.pages) <= max_pages
         return self.pages
 
+
 class FakeOCR:
     def __init__(self, lines: tuple[str, ...], confidence: float = 0.97) -> None:
         self.lines, self.confidence, self.calls = lines, confidence, []
+
     def recognize(self, image_bytes: bytes, *, page_number: int) -> tuple[OCRLine, ...]:
         self.calls.append(page_number)
-        return tuple(OCRLine(line, self.confidence,
-                             SourceLocation(page_number, ((1.0, 2.0), (3.0, 4.0))))
-                     for line in self.lines)
+        return tuple(
+            OCRLine(
+                line,
+                self.confidence,
+                SourceLocation(page_number, ((1.0, 2.0), (3.0, 4.0))),
+            )
+            for line in self.lines
+        )
+
 
 def test_native_pdf_extracts_fields_and_reconciles() -> None:
     result = InvoiceReader(pdf_text_backend=FakePDF((FULL,))).read(
-        b"%PDF native", filename="invoice.pdf", media_type="application/pdf")
+        b"%PDF native", filename="invoice.pdf", media_type="application/pdf"
+    )
     assert result.document_kind == DocumentKind.FULL_TAX_INVOICE
     assert result.review_state == ReviewState.READY
     assert result.extraction_path.value == "pdf_text"
     assert result.field("document_number").normalized_value == "INV-2026-001"
     assert result.field("issuer_tax_id").normalized_value == "0105551234567"
+    assert result.field("issuer_name").normalized_value == "บริษัท ตัวอย่าง จำกัด"
+    assert result.field("recipient_name").normalized_value == "บริษัท ผู้ซื้อ จำกัด"
+    assert result.field("issue_date").normalized_value == "2026-12-24"
+    assert result.field("tax_rate").normalized_value == "7.00"
+    assert result.field("currency").normalized_value == "THB"
     assert result.field("total_amount").normalized_value == "1070.00"
     assert result.field("total_amount").location.page_number == 1
 
-def test_thai_digits_preserve_raw_value_and_normalize() -> None:
+
+def test_thai_digits_preserve_raw_value_and_normalize_date() -> None:
     text = FULL.replace("24/12/2569", "๒๔/๑๒/๒๕๖๙")
     result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
-        b"%PDF thai", filename="invoice.pdf", media_type="application/pdf")
+        b"%PDF thai", filename="invoice.pdf", media_type="application/pdf"
+    )
     assert result.field("issue_date").raw_value == "๒๔/๑๒/๒๕๖๙"
-    assert result.field("issue_date").normalized_value == "24/12/2569"
+    assert result.field("issue_date").normalized_value == "2026-12-24"
+
 
 def test_scanned_pdf_uses_local_ocr_and_preserves_polygon() -> None:
     ocr = FakeOCR(tuple(FULL.splitlines()))
-    result = InvoiceReader(pdf_text_backend=FakePDF(("",)),
-                           pdf_rasterizer=FakeRasterizer((b"png",)),
-                           ocr_provider=ocr).read(
-        b"%PDF scanned", filename="scan.pdf", media_type="application/pdf")
+    result = InvoiceReader(
+        pdf_text_backend=FakePDF(("",)),
+        pdf_rasterizer=FakeRasterizer((b"png",)),
+        ocr_provider=ocr,
+    ).read(b"%PDF scanned", filename="scan.pdf", media_type="application/pdf")
     assert result.extraction_path.value == "ocr"
     assert result.document_kind == DocumentKind.FULL_TAX_INVOICE
     assert ocr.calls == [1]
     assert result.field("document_number").location.polygon == ((1.0, 2.0), (3.0, 4.0))
 
-@pytest.mark.parametrize(("title", "kind"), [
-    ("ใบกำกับภาษีอย่างย่อ", DocumentKind.SIMPLIFIED_TAX_INVOICE),
-    ("ใบเพิ่มหนี้", DocumentKind.DEBIT_NOTE),
-    ("ใบลดหนี้", DocumentKind.CREDIT_NOTE),
-    ("ใบกำกับภาษี", DocumentKind.FULL_TAX_INVOICE),
-])
+
+def test_mixed_pdf_pages_keep_native_text_and_ocr_paths() -> None:
+    ocr = FakeOCR(tuple(FULL.splitlines()))
+    result = InvoiceReader(
+        pdf_text_backend=FakePDF((FULL, "")),
+        pdf_rasterizer=FakeRasterizer((b"native-page", b"scanned-page")),
+        ocr_provider=ocr,
+    ).read(b"%PDF mixed", filename="mixed.pdf", media_type="application/pdf")
+    assert result.extraction_path.value == "mixed"
+    assert result.page_count == 2
+    assert ocr.calls == [2]
+
+
+def test_scanned_pdf_without_local_ocr_fails_closed() -> None:
+    reader = InvoiceReader(pdf_text_backend=FakePDF(("",)))
+    with pytest.raises(RuntimeError, match="local PDF rasterizer and OCR"):
+        reader.read(b"%PDF scanned", filename="scan.pdf", media_type="application/pdf")
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        ("ใบกำกับภาษีอย่างย่อ", DocumentKind.SIMPLIFIED_TAX_INVOICE),
+        ("ใบเพิ่มหนี้", DocumentKind.DEBIT_NOTE),
+        ("ใบลดหนี้", DocumentKind.CREDIT_NOTE),
+        ("ใบกำกับภาษี", DocumentKind.FULL_TAX_INVOICE),
+    ],
+)
 def test_document_classification(title: str, kind: DocumentKind) -> None:
     result = InvoiceReader(pdf_text_backend=FakePDF((title + "\n" + FULL,))).read(
-        b"%PDF kind", filename="invoice.pdf", media_type="application/pdf")
+        b"%PDF kind", filename="invoice.pdf", media_type="application/pdf"
+    )
     assert result.document_kind == kind
 
+
 def test_amount_mismatch_requires_review_without_rewriting_source() -> None:
-    result = InvoiceReader(pdf_text_backend=FakePDF((FULL.replace("1,070.00", "1,071.00"),))).read(
-        b"%PDF mismatch", filename="invoice.pdf", media_type="application/pdf")
+    result = InvoiceReader(
+        pdf_text_backend=FakePDF((FULL.replace("1,070.00", "1,071.00"),))
+    ).read(b"%PDF mismatch", filename="invoice.pdf", media_type="application/pdf")
     assert result.review_state == ReviewState.NEEDS_REVIEW
     assert "amounts_do_not_reconcile" in result.issues
     assert result.field("total_amount").raw_value == "1,071.00"
 
+
 def test_low_confidence_ocr_requires_review() -> None:
     result = InvoiceReader(ocr_provider=FakeOCR(tuple(FULL.splitlines()), 0.4)).read(
-        b"png", filename="invoice.png", media_type="image/png")
+        b"png", filename="invoice.png", media_type="image/png"
+    )
     assert result.review_state == ReviewState.NEEDS_REVIEW
+
+
+def test_invalid_tax_id_requires_review() -> None:
+    text = FULL.replace("0105551234567", "0105551234568")
+    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
+        b"%PDF invalid-tax-id", filename="invoice.pdf", media_type="application/pdf"
+    )
+    assert "invalid_issuer_tax_id" in result.issues
+    assert result.review_state == ReviewState.NEEDS_REVIEW
+
 
 def test_correction_is_append_only_and_file_bound() -> None:
     result = InvoiceReader(pdf_text_backend=FakePDF((FULL,))).read(
-        b"%PDF correction", filename="invoice.pdf", media_type="application/pdf")
-    event = ReviewEvent("r1", result.source_file_id, "total_amount", "1070.00",
-                        "1070.00", "reviewer-test", "checked", "2026-12-24T10:00:00+07:00")
+        b"%PDF correction", filename="invoice.pdf", media_type="application/pdf"
+    )
+    event = ReviewEvent(
+        "r1", result.source_file_id, "total_amount", "1070.00", "1070.00",
+        "reviewer-test", "checked", "2026-12-24T10:00:00+07:00"
+    )
     corrected = result.with_review_event(event)
     assert result.review_events == ()
     assert corrected.field("total_amount").raw_value == "1,070.00"
     assert corrected.corrected_value("total_amount") == "1070.00"
     with pytest.raises(ValueError, match="different source"):
-        result.with_review_event(ReviewEvent("r2", "other-file", "total_amount", None,
-                                             "1", "reviewer-test", "bad", "now"))
+        result.with_review_event(
+            ReviewEvent("r2", "other-file", "total_amount", None, "1",
+                        "reviewer-test", "bad", "now")
+        )
+    with pytest.raises(ValueError, match="stale previous"):
+        result.with_review_event(
+            ReviewEvent("r3", result.source_file_id, "total_amount", "wrong", "2",
+                        "reviewer-test", "stale", "now")
+        )
+
 
 def test_batch_continues_after_bad_file_and_marks_duplicate() -> None:
     batch = BatchProcessor(InvoiceReader(pdf_text_backend=FakePDF((FULL,)))).process(
-        (InputDocument("invoice.pdf", "application/pdf", b"%PDF one"),
-         InputDocument("bad.exe", "application/octet-stream", b"bad"),
-         InputDocument("copy.pdf", "application/pdf", b"%PDF one")),
-        batch_id="synthetic-batch-001")
+        (
+            InputDocument("invoice.pdf", "application/pdf", b"%PDF one"),
+            InputDocument("bad.exe", "application/octet-stream", b"bad"),
+            InputDocument("copy.pdf", "application/pdf", b"%PDF one"),
+        ),
+        batch_id="synthetic-batch-001",
+    )
     assert batch.state == BatchState.COMPLETED_WITH_EXCEPTIONS
     assert batch.duplicate_count == 1
     assert [item.state for item in batch.items] == ["ready", "failed", "duplicate_candidate"]
 
+
+def test_mime_and_extension_must_match() -> None:
+    reader = InvoiceReader(pdf_text_backend=FakePDF((FULL,)))
+    with pytest.raises(ValueError, match="extension mismatch"):
+        reader.read(b"%PDF wrong", filename="invoice.png", media_type="application/pdf")
+
+
 def test_oversize_and_unknown_media_are_rejected_before_parser() -> None:
-    reader = InvoiceReader(pdf_text_backend=FakePDF((FULL,)), limits=ReaderLimits(max_file_bytes=4))
+    reader = InvoiceReader(
+        pdf_text_backend=FakePDF((FULL,)), limits=ReaderLimits(max_file_bytes=4)
+    )
     with pytest.raises(ValueError, match="file size"):
         reader.read(b"12345", filename="invoice.pdf", media_type="application/pdf")
-    with pytest.raises(ValueError, match="unsupported media"):
+    with pytest.raises(ValueError, match="media type"):
         reader.read(b"x", filename="invoice.bin", media_type="application/octet-stream")
+
+
+def test_paddle_adapter_reads_result_objects_and_preserves_box() -> None:
+    class ResultObject:
+        json = {
+            "res": {
+                "rec_texts": ["ใบกำกับภาษี"],
+                "rec_scores": [0.92],
+                "rec_polys": [[[1, 2], [3, 2], [3, 4], [1, 4]]],
+            }
+        }
+
+    class Engine:
+        def predict(self, image):
+            assert image == b"decoded"
+            return [ResultObject()]
+
+    provider = PaddleOCRProvider(Engine(), lambda raw: b"decoded")
+    lines = provider.recognize(b"image", page_number=4)
+    assert lines[0].text == "ใบกำกับภาษี"
+    assert lines[0].confidence == 0.92
+    assert lines[0].location.page_number == 4
+    assert lines[0].location.polygon == (
+        (1.0, 2.0), (3.0, 2.0), (3.0, 4.0), (1.0, 4.0)
+    )
