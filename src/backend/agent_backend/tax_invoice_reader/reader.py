@@ -237,14 +237,23 @@ class InvoiceReader:
 
     @staticmethod
     def _classify(text: str) -> DocumentKind:
-        compact = re.sub(r"\s+", "", text).lower()
+        compact = unicodedata.normalize("NFC", text)
+        compact = re.sub(r"\\s+", "", compact).lower()
         if "ใบเพิ่มหนี้" in compact or "debitnote" in compact:
             return DocumentKind.DEBIT_NOTE
         if "ใบลดหนี้" in compact or "creditnote" in compact:
             return DocumentKind.CREDIT_NOTE
-        if "ใบกำกับภาษีอย่างย่อ" in compact or "simplifiedtaxinvoice" in compact:
+        if (
+            "ใบกำกับภาษีอย่างย่อ" in compact
+            or "ใบคำคับภาษีอย่างย่อ" in compact
+            or "simplifiedtaxinvoice" in compact
+        ):
             return DocumentKind.SIMPLIFIED_TAX_INVOICE
-        if "ใบกำกับภาษี" in compact or "taxinvoice" in compact:
+        if (
+            "ใบกำกับภาษี" in compact
+            or "ใบคำคับภาษี" in compact
+            or "taxinvoice" in compact
+        ):
             return DocumentKind.FULL_TAX_INVOICE
         return DocumentKind.UNKNOWN
 
