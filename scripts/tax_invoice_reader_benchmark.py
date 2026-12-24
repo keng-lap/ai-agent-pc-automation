@@ -287,9 +287,14 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
                     field_matches[field_name] += int(matched)
                     all_fields_match = all_fields_match and matched
             complete_matches += int(all_fields_match)
-            observed_text = "\n".join(line.text for line in provider.recognize(
-                fixture.image_bytes, page_number=1
-            ))
+            observed_lines = provider.recognize(fixture.image_bytes, page_number=1)
+            if fixture.name == fixtures[0].name:
+                sample = [line.text for line in observed_lines]
+                print(
+                    f"{name} synthetic sample OCR lines: {json.dumps(sample, ensure_ascii=False)}",
+                    flush=True,
+                )
+            observed_text = "\n".join(line.text for line in observed_lines)
             gold = "".join(fixture.expected_text.split())
             observed = "".join(observed_text.split())
             character_errors += _edit_distance(gold, observed)
@@ -363,6 +368,7 @@ def main() -> None:
         use_doc_orientation_classify=False,
         use_doc_unwarping=False,
         use_textline_orientation=False,
+        cpu_threads=2,
     )
 
     def decode_image(raw: bytes):
