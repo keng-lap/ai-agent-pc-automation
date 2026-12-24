@@ -248,7 +248,7 @@ class InvoiceReader:
     def _pattern_allowing_thai_spacing(pattern: str) -> str:
         return re.sub(
             r"(?<=[\u0E00-\u0E7F])(?=[\u0E00-\u0E7F])",
-            lambda _: r"\\s*",
+            lambda _: r"\s*",
             pattern,
         )
 
