@@ -89,7 +89,7 @@ class FolderScanner:
         config: FolderSourceConfig,
         *,
         known_sha256: frozenset[str] = frozenset(),
-        cursor: dict[str, tuple[int, int]] | None = None,
+        cursor: dict[str, tuple[int, int, int]] | None = None,
     ) -> FolderScanResult:
         root_input = Path(config.folder).expanduser()
         if root_input.is_symlink():
@@ -102,7 +102,7 @@ class FolderScanner:
             raise ValueError("invoice folder must be a directory")
 
         prior = cursor or {}
-        next_cursor: dict[str, tuple[int, int]] = {}
+        next_cursor: dict[str, tuple[int, int, int]] = {}
         entries: list[FolderScanEntry] = []
         seen_hashes = set(known_sha256)
         files_seen = 0
@@ -127,7 +127,7 @@ class FolderScanner:
                 if resolved != candidate.absolute():
                     raise ValueError("symbolic_link_not_allowed")
                 before = candidate.stat()
-                fingerprint = (before.st_size, before.st_mtime_ns)
+                fingerprint = (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
                 if cursor is not None and prior.get(relative) == fingerprint:
                     next_cursor[relative] = fingerprint
                     continue
@@ -139,9 +139,15 @@ class FolderScanner:
                     raise ValueError("file_too_large")
                 content = candidate.read_bytes()
                 after = candidate.stat()
-                if (before.st_size, before.st_mtime_ns, before.st_ino) != (
+                if (
+                    before.st_size,
+                    before.st_mtime_ns,
+                    before.st_ctime_ns,
+                    before.st_ino,
+                ) != (
                     after.st_size,
                     after.st_mtime_ns,
+                    after.st_ctime_ns,
                     after.st_ino,
                 ) or len(content) != after.st_size:
                     raise ValueError("file_changed_during_read")
@@ -162,7 +168,19 @@ class FolderScanner:
                     )
                 )
             except (OSError, ValueError) as exc:
-                code = str(exc) if isinstance(exc, ValueError) else "file_unavailable"
+                safe_errors = {
+                    "empty_file",
+                    "file_too_large",
+                    "file_changed_during_read",
+                    "symbolic_link_not_allowed",
+                }
+                code = (
+                    str(exc)
+                    if isinstance(exc, ValueError) and str(exc) in safe_errors
+                    else "invalid_or_unsafe_path"
+                    if isinstance(exc, ValueError)
+                    else "file_unavailable"
+                )
                 entries.append(
                     FolderScanEntry(relative, FolderEntryState.FAILED, error_code=code)
                 )
@@ -192,7 +210,7 @@ class FolderWatchSession:
 
     scanner: FolderScanner
     config: FolderSourceConfig
-    cursor: dict[str, tuple[int, int]] | None = None
+    cursor: dict[str, tuple[int, int, int]] | None = None
 
     def __post_init__(self) -> None:
         if self.config.mode != FolderScanMode.WATCH:
