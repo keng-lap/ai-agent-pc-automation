@@ -171,9 +171,9 @@ def _draw_mixed_text(
     import re
 
     x, y = xy
-    runs = re.findall(r"[\\u0E00-\\u0E7F ]+|[^\\u0E00-\\u0E7F ]+", text)
+    runs = re.findall(r"[\u0E00-\u0E7F ]+|[^\u0E00-\u0E7F ]+", text)
     for run in runs:
-        is_thai = any("\\u0E00" <= char <= "\\u0E7F" for char in run)
+        is_thai = any("\u0E00" <= char <= "\u0E7F" for char in run)
         font = thai_font if is_thai else latin_font
         try:
             if is_thai:
