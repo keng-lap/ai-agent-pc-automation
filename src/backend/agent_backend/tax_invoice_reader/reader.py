@@ -34,7 +34,7 @@ SUPPORTED_EXTENSIONS = {
 THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
     "document_number": (
-        r"(?:เลขที่ใบกำกับภาษี|เลขที่ใบคําคับภาษ|เลขที่ใบคําคับภาษี|เลขที่เอกสาร|เลขที่)\s*[:：#]?\s*([A-Za-z0-9ก-๙/_-]+)",
+        r"(?:เลขที่ใบกำกับภาษี|เลขที่ใบคําคับภาษ|เลขที่ใบคําคับภาษี|เลขที่ใบคำคับภาษี|เลขที่เอกสาร|เลขที่)\s*[:：#]?\s*([A-Za-z0-9ก-๙/_-]+)",
         r"(?:Invoice\s*(?:No\.?|Number))\s*[:：#]?\s*([A-Za-z0-9/_-]+)",
     ),
     "issue_date": (
@@ -270,7 +270,9 @@ class InvoiceReader:
                 for line in lines:
                     match = None
                     for pattern in patterns:
-                        tolerant_pattern = self._pattern_allowing_thai_spacing(pattern)
+                        tolerant_pattern = self._pattern_allowing_thai_spacing(
+                            unicodedata.normalize("NFC", pattern)
+                        )
                         match_text = unicodedata.normalize("NFC", line.text)
                         match = re.search(tolerant_pattern, match_text, flags=re.IGNORECASE)
                         if match:

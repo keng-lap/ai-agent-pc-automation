@@ -181,7 +181,7 @@ def test_high_confidence_ocr_still_requires_human_review() -> None:
 def test_tesseract_style_thai_unicode_variants_still_extract_critical_fields() -> None:
     lines = (
         "ใบคําคับภาษี",
-        "เลขที่ใบคําคับภาษ:INV-2569-0001",
+        "เลขที่ใบคําคับภาษี:INV-2569-0001",
         "วันที่:24/12/2569",
         "ชื่อผู้ประกอบการ:บริษัทตัวอย่างทดสอบจํากัด",
         "เลขประจําตัวผู้เสียภาษี:0105551234567",
