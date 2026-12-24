@@ -86,28 +86,51 @@ class TesseractProvider:
                 timeout=45,
             )
         rows = csv.DictReader(io.StringIO(completed.stdout), delimiter="\t")
-        lines = []
+        grouped = {}
         for row in rows:
-            text = (row.get("text") or "").strip()
+            word = (row.get("text") or "").strip()
             try:
                 confidence = float(row.get("conf", "-1")) / 100
                 x, y = int(row["left"]), int(row["top"])
                 width, height = int(row["width"]), int(row["height"])
+                key = (
+                    int(row["page_num"]),
+                    int(row["block_num"]),
+                    int(row["par_num"]),
+                    int(row["line_num"]),
+                )
             except (TypeError, ValueError, KeyError):
                 continue
-            if not text or confidence < 0:
+            if not word or confidence < 0:
                 continue
+            group = grouped.setdefault(
+                key,
+                {"words": [], "scores": [], "left": x, "top": y,
+                 "right": x + width, "bottom": y + height},
+            )
+            group["words"].append((x, word))
+            group["scores"].append(confidence)
+            group["left"] = min(group["left"], x)
+            group["top"] = min(group["top"], y)
+            group["right"] = max(group["right"], x + width)
+            group["bottom"] = max(group["bottom"], y + height)
+        lines = []
+        for key in sorted(grouped):
+            group = grouped[key]
+            x, y = group["left"], group["top"]
+            right, bottom = group["right"], group["bottom"]
+            text = "".join(word for _, word in sorted(group["words"]))
             lines.append(
                 OCRLine(
                     text,
-                    max(0.0, min(1.0, confidence)),
+                    statistics.mean(group["scores"]),
                     SourceLocation(
                         page_number,
                         (
                             (float(x), float(y)),
-                            (float(x + width), float(y)),
-                            (float(x + width), float(y + height)),
-                            (float(x), float(y + height)),
+                            (float(right), float(y)),
+                            (float(right), float(bottom)),
+                            (float(x), float(bottom)),
                         ),
                     ),
                 )

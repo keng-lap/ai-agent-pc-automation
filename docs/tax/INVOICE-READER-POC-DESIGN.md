@@ -43,7 +43,7 @@ The isolated agent_backend.tax_invoice_reader package provides:
 - Optional pypdf native-text adapter.
 - Optional pypdfium2 local PDF renderer.
 - PaddleOCR 3.x adapter around an already-initialized local predictor; image decoding and model provisioning are caller-injected. Use PaddleOCR(lang=th, ocr_version=PP-OCRv5, device=cpu) with pre-provisioned local models. No model download or network client is created by the adapter.
-- First-pass document classification and labeled-field extraction.
+- First-pass document classification and labeled-field extraction; Thai legal-name normalization removes OCR-inserted whitespace while raw source text remains preserved.
 - Thai-digit normalization and Decimal arithmetic checks.
 - Field provenance: file hash, page, OCR polygon when supplied, raw/normalized value, confidence and reader version.
 - Immutable source fields and append-only review events.
