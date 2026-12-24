@@ -74,7 +74,8 @@ Tests cover:
 Required checks for the implementation branch:
 - python -m pytest tests/backend/test_tax_invoice_reader.py tests/backend/test_tax_invoice_folder_source.py -q
 - ruff check src/backend/agent_backend/tax_invoice_reader tests/backend/test_tax_invoice_reader.py tests/backend/test_tax_invoice_folder_source.py
-- Existing applicable GitHub Actions CI for the exact branch HEAD.
+- Core GitHub Actions CI for the exact branch HEAD.
+- Windows Invoice Folder Intake workflow for the exact branch HEAD, including Windows-specific path/junction behavior.
 
 ## 6. Explicit remaining integration work
 
