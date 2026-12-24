@@ -222,3 +222,20 @@ def test_aggregate_scan_size_limit_bounds_memory_and_reports_partial_scan(tmp_pa
     assert result.entries[1].error_code == "scan_total_size_limit"
     assert result.limit_reached is True
     assert [doc.filename for doc in result.documents] == ["a.pdf"]
+
+
+def test_watch_marks_recently_written_file_as_skipped_until_settled(tmp_path: Path) -> None:
+    root = tmp_path / "invoices"
+    root.mkdir()
+    (root / "uploading.pdf").write_bytes(b"%PDF partial")
+    session = FolderWatchSession(
+        FolderScanner(),
+        FolderSourceConfig(root, mode=FolderScanMode.WATCH, settle_seconds=300),
+    )
+
+    result = session.poll()
+
+    assert result.documents == ()
+    assert result.entries[0].state == FolderEntryState.SKIPPED
+    assert result.entries[0].error_code == "file_not_settled"
+    assert result.cursor == {}
