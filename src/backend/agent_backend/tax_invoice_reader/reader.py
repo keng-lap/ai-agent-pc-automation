@@ -1,0 +1,395 @@
+"""Deterministic Thai VAT invoice reader orchestration."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from io import BytesIO
+from typing import Protocol
+
+from .models import (
+    DocumentKind,
+    ExtractionField,
+    ExtractionPath,
+    InvoiceReadResult,
+    OCRLine,
+    PageContent,
+    ReviewState,
+    SourceLocation,
+)
+from .ocr import OCRProvider, PdfRasterizer
+
+READER_VERSION = "tax-invoice-reader-poc/0.1.0"
+
+def _normalize_thai_ocr_text(value: str) -> str:
+    """Normalize NFC and the decomposed Thai sara-am sequence emitted by OCR."""
+    normalized = unicodedata.normalize("NFC", value)
+    return normalized.replace("\u0E4D\u0E32", "\u0E33")
+
+SUPPORTED_EXTENSIONS = {
+    "application/pdf": {"pdf"},
+    "image/png": {"png"},
+    "image/jpeg": {"jpg", "jpeg"},
+    "image/tiff": {"tif", "tiff"},
+    "image/webp": {"webp"},
+}
+THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
+FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
+    "document_number": (
+        r"(?:เลขที่ใบกำกับภาษี|เลขที่ใบคำคับภาษี|เลขที่เอกสาร|เลขที่)\s*[:：#]?\s*([A-Za-z0-9ก-๙/_-]+)",
+        r"(?:Invoice\s*(?:No\.?|Number))\s*[:：#]?\s*([A-Za-z0-9/_-]+)",
+    ),
+    "issue_date": (
+        r"(?:วันที่|วันเดือนปี)\s*[:：]?\s*([0-9๐-๙]{1,2}[/-][0-9๐-๙]{1,2}[/-][0-9๐-๙]{2,4})",
+        r"(?:Date)\s*[:：]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2,4})",
+    ),
+    "issuer_name": (
+        r"(?:ชื่อผู้ประกอบการ|ชื่อผู้ขาย|ผู้ขาย|Seller|Supplier)\s*[:：]?\s*(.{2,120})",
+    ),
+    "issuer_tax_id": (
+        r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)\s*[:：]?\s*([0-9๐-๙ -]{13,20})",
+    ),
+    "issuer_branch": (
+        r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+    ),
+    "recipient_name": (
+        r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|Customer|Buyer)\s*[:：]?\s*(.{2,120})",
+    ),
+    "recipient_tax_id": (
+        r"(?:เลขประจำตัวผู้เสียภาษีผู้ซื้อ|เลขประจำตัวผู้เสียภาษี.*ผู้ซื้อ|ผู้ซื้อ).*?([0-9๐-๙ -]{13,20})",
+    ),
+    "recipient_branch": (
+        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)\s*[:：]?\s*(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+    ),
+    "book_or_machine_number": (
+        r"(?:เล่มที่|เลขที่เล่ม|เครื่องหมายเลข|Book\s*No\.?|Machine\s*No\.?)\s*[:：]?\s*([A-Za-z0-9ก-๙/_-]+)",
+    ),
+    "taxable_base": (
+        r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|Taxable\s*(?:Amount|Base))\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
+    ),
+    "tax_rate": (
+        r"(?:อัตราภาษี|VAT\s*Rate)\s*[:：]?\s*([0-9]{1,2}(?:\.[0-9]+)?\s*%)",
+    ),
+    "vat_amount": (
+        r"(?:ภาษีมูลค่าเพิ่ม|จำนวนภาษี|VAT)\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
+    ),
+    "total_amount": (
+        r"(?:จำนวนเงินรวมทั้งสิ้น|รวมทั้งสิ้น|ยอดรวมสุทธิ|Grand\s*Total|Total\s*Amount)\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
+    ),
+    "currency": (
+        r"(?:สกุลเงิน|สคุลเงิน|Currency)\s*[:：]?\s*(THB|บาท|Baht|USD|EUR)",
+    ),
+    "original_document_reference": (
+        r"(?:อ้างอิงใบกำกับภาษีเดิม|อ้างถึงเอกสารเลขที่|Original\s*(?:Invoice|Document)\s*(?:No\.?|Reference))\s*[:：]?\s*([A-Za-z0-9ก-๙/_-]+)",
+    ),
+}
+
+
+class PDFTextBackend(Protocol):
+    def extract_pages(self, pdf_bytes: bytes, *, max_pages: int) -> tuple[str, ...]: ...
+
+
+class PypdfTextBackend:
+    """Optional native-text PDF adapter; scanned pages need separate OCR."""
+
+    def extract_pages(self, pdf_bytes: bytes, *, max_pages: int) -> tuple[str, ...]:
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise RuntimeError("PDF support requires optional pypdf") from exc
+        reader = PdfReader(BytesIO(pdf_bytes), strict=True)
+        if reader.is_encrypted:
+            raise ValueError("encrypted PDFs are not supported")
+        if len(reader.pages) > max_pages:
+            raise ValueError("PDF page limit exceeded")
+        return tuple(page.extract_text() or "" for page in reader.pages)
+
+
+@dataclass(frozen=True)
+class ReaderLimits:
+    max_file_bytes: int = 15 * 1024 * 1024
+    max_pdf_pages: int = 30
+    min_native_text_characters: int = 24
+    review_confidence_threshold: float = 0.85
+
+
+class InvoiceReader:
+    def __init__(
+        self,
+        *,
+        pdf_text_backend: PDFTextBackend | None = None,
+        pdf_rasterizer: PdfRasterizer | None = None,
+        ocr_provider: OCRProvider | None = None,
+        limits: ReaderLimits | None = None,
+    ) -> None:
+        self._pdf_text = pdf_text_backend or PypdfTextBackend()
+        self._pdf_rasterizer = pdf_rasterizer
+        self._ocr = ocr_provider
+        self._limits = limits or ReaderLimits()
+
+    def read(
+        self,
+        content: bytes,
+        *,
+        filename: str,
+        media_type: str,
+        source_file_id: str | None = None,
+    ) -> InvoiceReadResult:
+        if not content:
+            raise ValueError("empty document")
+        if len(content) > self._limits.max_file_bytes:
+            raise ValueError("file size limit exceeded")
+        extension = filename.rsplit(".", 1)[-1].lower() if filename else ""
+        if extension not in SUPPORTED_EXTENSIONS.get(media_type, set()):
+            raise ValueError("unsupported media type or file extension mismatch")
+        digest = hashlib.sha256(content).hexdigest()
+        pages = (
+            self._read_pdf_pages(content)
+            if media_type == "application/pdf"
+            else self._read_image_page(content)
+        )
+        text = "\n".join(page.text for page in pages)
+        kind = self._classify(text)
+        fields = self._extract_fields(pages)
+        issues = self._validate(fields, kind)
+        if kind == DocumentKind.UNKNOWN:
+            issues.append("unsupported_or_unrecognized_document_type")
+        low_confidence = any(
+            item.confidence < self._limits.review_confidence_threshold for item in fields
+        )
+        missing_core = any(
+            self._field_value(fields, name) is None
+            for name in ("document_number", "issue_date", "total_amount")
+        )
+        paths = {page.extraction_path for page in pages}
+        uses_ocr = ExtractionPath.OCR in paths
+        if uses_ocr:
+            issues.append("ocr_requires_human_review")
+        extraction_path = paths.pop() if len(paths) == 1 else ExtractionPath.MIXED
+        state = (
+            ReviewState.UNSUPPORTED
+            if kind == DocumentKind.UNKNOWN
+            else ReviewState.NEEDS_REVIEW
+            if uses_ocr or issues or low_confidence or missing_core
+            else ReviewState.READY
+        )
+        return InvoiceReadResult(
+            source_file_id=source_file_id or digest[:24],
+            original_filename=filename,
+            content_sha256=digest,
+            media_type=media_type,
+            document_kind=kind,
+            extraction_path=extraction_path,
+            fields=tuple(fields),
+            review_state=state,
+            issues=tuple(dict.fromkeys(issues)),
+            reader_version=READER_VERSION,
+            page_count=len(pages),
+        )
+
+    def _read_pdf_pages(self, content: bytes) -> tuple[PageContent, ...]:
+        texts = self._pdf_text.extract_pages(content, max_pages=self._limits.max_pdf_pages)
+        if not texts:
+            raise ValueError("PDF contains no pages")
+        ocr_indexes = [
+            index
+            for index, text in enumerate(texts)
+            if len(re.sub(r"\s", "", text)) < self._limits.min_native_text_characters
+        ]
+        if not ocr_indexes:
+            return tuple(
+                PageContent(index + 1, text, ExtractionPath.PDF_TEXT)
+                for index, text in enumerate(texts)
+            )
+        if self._pdf_rasterizer is None or self._ocr is None:
+            raise RuntimeError("scanned PDF requires local PDF rasterizer and OCR provider")
+        images = self._pdf_rasterizer.render_pages(
+            content, max_pages=self._limits.max_pdf_pages
+        )
+        if len(images) != len(texts):
+            raise ValueError("PDF rasterizer page count mismatch")
+        pages = []
+        for index, text in enumerate(texts):
+            if index not in ocr_indexes:
+                pages.append(PageContent(index + 1, text, ExtractionPath.PDF_TEXT))
+                continue
+            lines = self._ocr.recognize(images[index], page_number=index + 1)
+            pages.append(
+                PageContent(
+                    index + 1,
+                    "\n".join(line.text for line in lines),
+                    ExtractionPath.OCR,
+                    lines,
+                )
+            )
+        return tuple(pages)
+
+    def _read_image_page(self, content: bytes) -> tuple[PageContent, ...]:
+        if self._ocr is None:
+            raise RuntimeError("image intake requires a local OCR provider")
+        lines = self._ocr.recognize(content, page_number=1)
+        return (
+            PageContent(
+                1,
+                "\n".join(line.text for line in lines),
+                ExtractionPath.OCR,
+                lines,
+            ),
+        )
+
+    @staticmethod
+    def _classify(text: str) -> DocumentKind:
+        compact = _normalize_thai_ocr_text(text)
+        compact = re.sub(r"\s+", "", compact).lower()
+        if "ใบเพิ่มหนี้" in compact or "debitnote" in compact:
+            return DocumentKind.DEBIT_NOTE
+        if "ใบลดหนี้" in compact or "creditnote" in compact:
+            return DocumentKind.CREDIT_NOTE
+        if (
+            "ใบกำกับภาษีอย่างย่อ" in compact
+            or "ใบคำคับภาษีอย่างย่อ" in compact
+            or "simplifiedtaxinvoice" in compact
+        ):
+            return DocumentKind.SIMPLIFIED_TAX_INVOICE
+        if (
+            "ใบกำกับภาษี" in compact
+            or "ใบคำคับภาษี" in compact
+            or "taxinvoice" in compact
+        ):
+            return DocumentKind.FULL_TAX_INVOICE
+        return DocumentKind.UNKNOWN
+
+    @staticmethod
+    def _pattern_allowing_thai_spacing(pattern: str) -> str:
+        return re.sub(
+            r"(?<=[\u0E00-\u0E7F])(?=[\u0E00-\u0E7F])",
+            lambda _: r"\s*",
+            pattern,
+        )
+
+    def _extract_fields(self, pages: tuple[PageContent, ...]) -> list[ExtractionField]:
+        output: list[ExtractionField] = []
+        for page in pages:
+            lines = page.lines or tuple(
+                OCRLine(line, 1.0, SourceLocation(page.page_number))
+                for line in page.text.splitlines()
+                if line.strip()
+            )
+            for name, patterns in FIELD_PATTERNS.items():
+                if any(item.field_name == name for item in output):
+                    continue
+                for line in lines:
+                    match = None
+                    for pattern in patterns:
+                        tolerant_pattern = self._pattern_allowing_thai_spacing(
+                            _normalize_thai_ocr_text(pattern)
+                        )
+                        match_text = _normalize_thai_ocr_text(line.text)
+                        match = re.search(tolerant_pattern, match_text, flags=re.IGNORECASE)
+                        if match:
+                            break
+                    if match:
+                        raw = match.group(1).strip()
+                        output.append(
+                            ExtractionField(
+                                name,
+                                raw,
+                                self._normalize(name, raw),
+                                max(0.0, min(1.0, line.confidence)),
+                                line.text,
+                                line.location,
+                                READER_VERSION,
+                            )
+                        )
+                        break
+        return output
+
+    @staticmethod
+    def _normalize(name: str, raw: str) -> str | None:
+        value = _normalize_thai_ocr_text(raw.translate(THAI_DIGITS)).strip()
+        if name in {"taxable_base", "vat_amount", "total_amount"}:
+            try:
+                return format(
+                    Decimal(value.replace(",", "")).quantize(Decimal("0.01")), "f"
+                )
+            except InvalidOperation:
+                return None
+        if name == "issue_date":
+            parts = re.split(r"[/-]", value)
+            if len(parts) != 3 or len(parts[2]) != 4:
+                return None
+            day, month, year = (int(part) for part in parts)
+            if year >= 2400:
+                year -= 543
+            try:
+                return date(year, month, day).isoformat()
+            except ValueError:
+                return None
+        if name in {"issuer_tax_id", "recipient_tax_id"}:
+            digits = re.sub(r"\D", "", value)
+            return digits if len(digits) == 13 else None
+        if name in {"issuer_branch", "recipient_branch"}:
+            if "สำนักงานใหญ่" in value or "head office" in value.lower():
+                return "00000"
+            match = re.search(r"([0-9]{1,5})", value)
+            return match.group(1).zfill(5) if match else None
+        if name in {"issuer_name", "recipient_name"}:
+            return re.sub(r"\s+", "", value)
+        if name == "tax_rate":
+            try:
+                return format(Decimal(value.replace("%", "").strip()).quantize(Decimal("0.01")), "f")
+            except InvalidOperation:
+                return None
+        if name == "currency":
+            return "THB" if value.lower() in {"บาท", "baht"} else value.upper()
+        return value
+
+    @staticmethod
+    def _field_value(fields: list[ExtractionField], name: str) -> str | None:
+        item = next((value for value in fields if value.field_name == name), None)
+        return item.normalized_value if item else None
+
+    @staticmethod
+    def _valid_thai_tax_id(value: str) -> bool:
+        if len(value) != 13 or not value.isdigit():
+            return False
+        checksum = sum(int(value[index]) * (13 - index) for index in range(12))
+        return (11 - checksum % 11) % 10 == int(value[12])
+
+    def _validate(self, fields: list[ExtractionField], kind: DocumentKind) -> list[str]:
+        issues: list[str] = []
+        base, vat, total = (
+            self._field_value(fields, name)
+            for name in ("taxable_base", "vat_amount", "total_amount")
+        )
+        if (
+            base is not None
+            and vat is not None
+            and total is not None
+            and abs(Decimal(base) + Decimal(vat) - Decimal(total)) > Decimal("0.01")
+        ):
+            issues.append("amounts_do_not_reconcile")
+        for name in ("issuer_tax_id", "recipient_tax_id"):
+            item = next((value for value in fields if value.field_name == name), None)
+            if item and (
+                item.normalized_value is None
+                or not self._valid_thai_tax_id(item.normalized_value)
+            ):
+                issues.append(f"invalid_{name}")
+        date_field = next((item for item in fields if item.field_name == "issue_date"), None)
+        if date_field and date_field.normalized_value is None:
+            issues.append("invalid_issue_date")
+        for name in ("taxable_base", "vat_amount", "total_amount"):
+            item = next((value for value in fields if value.field_name == name), None)
+            if item and item.normalized_value is None:
+                issues.append(f"invalid_{name}")
+        if (
+            kind in {DocumentKind.DEBIT_NOTE, DocumentKind.CREDIT_NOTE}
+            and self._field_value(fields, "original_document_reference") is None
+        ):
+            issues.append("adjustment_missing_original_document_reference")
+        return issues
