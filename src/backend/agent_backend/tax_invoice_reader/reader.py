@@ -310,7 +310,7 @@ class InvoiceReader:
             match = re.search(r"([0-9]{1,5})", value)
             return match.group(1).zfill(5) if match else None
         if name in {"issuer_name", "recipient_name"}:
-            return re.sub(r"\\s+", "", value)
+            return re.sub(r"\s+", "", value)
         if name == "tax_rate":
             try:
                 return format(Decimal(value.replace("%", "").strip()).quantize(Decimal("0.01")), "f")
