@@ -427,6 +427,7 @@ def main() -> None:
         "reader_version": READER_VERSION,
         "nfc_normalized_thai_labels": True,
         "nfc_normalized_document_kind_aliases": True,
+        "thai_sara_am_ocr_normalization": True,
         "ocr_requires_human_review": True,
         "fixture_count": len(fixtures),
         "fixtures_per_document_kind": len(fixtures) // len(DOC_TITLES),
