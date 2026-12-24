@@ -425,6 +425,8 @@ def main() -> None:
     report = {
         "benchmark": "synthetic-thai-vat-invoice-ocr",
         "reader_version": READER_VERSION,
+        "nfc_normalized_thai_labels": True,
+        "ocr_requires_human_review": True,
         "fixture_count": len(fixtures),
         "fixtures_per_document_kind": len(fixtures) // len(DOC_TITLES),
         "data_policy": "synthetic-only; no real taxpayer documents",
