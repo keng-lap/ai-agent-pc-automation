@@ -92,6 +92,28 @@ def test_thai_digits_preserve_raw_value_and_normalize_date() -> None:
     assert result.field("issue_date").normalized_value == "2026-12-24"
 
 
+def test_ocr_inserted_spaces_inside_thai_labels_are_tolerated() -> None:
+    spaced = (
+        FULL.replace("เลขที่ใบกำกับภาษี", "เลข ที่ ใบ กำ กับ ภาษี")
+        .replace("วันที่", "วัน ที่")
+        .replace("ชื่อผู้ประกอบการ", "ชื่อ ผู้ ประกอบ การ")
+        .replace("เลขประจำตัวผู้เสียภาษี", "เลข ประ จำ ตัว ผู้ เสีย ภาษี")
+        .replace("มูลค่าสินค้าและบริการ", "มูล ค่า สิน ค้า และ บริ การ")
+        .replace("ภาษีมูลค่าเพิ่ม", "ภาษี มูล ค่า เพิ่ม")
+        .replace("จำนวนเงินรวมทั้งสิ้น", "จำนวน เงิน รวม ทั้ง สิ้น")
+    )
+    result = InvoiceReader(ocr_provider=FakeOCR(tuple(spaced.splitlines()))).read(
+        b"synthetic-spaced-ocr", filename="invoice.png", media_type="image/png"
+    )
+    assert result.document_kind == DocumentKind.FULL_TAX_INVOICE
+    assert result.field("document_number").normalized_value == "INV-2026-001"
+    assert result.field("issue_date").normalized_value == "2026-12-24"
+    assert result.field("issuer_tax_id").normalized_value == "0105551234567"
+    assert result.field("taxable_base").normalized_value == "1000.00"
+    assert result.field("vat_amount").normalized_value == "70.00"
+    assert result.field("total_amount").normalized_value == "1070.00"
+
+
 def test_scanned_pdf_uses_local_ocr_and_preserves_polygon() -> None:
     ocr = FakeOCR(tuple(FULL.splitlines()))
     result = InvoiceReader(

@@ -260,7 +260,17 @@ class InvoiceReader:
                         (
                             found
                             for pattern in patterns
-                            if (found := re.search(pattern, line.text, flags=re.IGNORECASE))
+                            if (
+                        found := re.search(
+                            re.sub(
+                                r"(?<=[\u0E00-\u0E7F])(?=[\u0E00-\u0E7F])",
+                                r"\\s*",
+                                pattern,
+                            ),
+                            line.text,
+                            flags=re.IGNORECASE,
+                        )
+                    )
                         ),
                         None,
                     )
