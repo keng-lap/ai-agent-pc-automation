@@ -31,8 +31,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install backend test dependencies
-        run: python -m pip install -e "src/backend[dev]"
+        working-directory: src/backend
+        run: python -m pip install -e ".[dev]"
       - name: Test local folder intake and invoice reader on Windows
-        run: python -m pytest tests/backend/test_tax_invoice_reader.py tests/backend/test_tax_invoice_folder_source.py -q
+        working-directory: src/backend
+        run: python -m pytest ../../tests/backend/test_tax_invoice_reader.py ../../tests/backend/test_tax_invoice_folder_source.py -q
       - name: Run focused Ruff checks
-        run: python -m ruff check src/backend/agent_backend/tax_invoice_reader tests/backend/test_tax_invoice_reader.py tests/backend/test_tax_invoice_folder_source.py
+        working-directory: src/backend
+        run: python -m ruff check agent_backend ../../tests/backend/test_tax_invoice_reader.py ../../tests/backend/test_tax_invoice_folder_source.py
