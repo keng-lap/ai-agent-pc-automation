@@ -45,6 +45,7 @@ class FolderSourceConfig:
     mode: FolderScanMode = FolderScanMode.MANUAL
     max_files_per_scan: int = 2_000
     max_file_bytes: int = 15 * 1024 * 1024
+    max_total_bytes_per_scan: int = 256 * 1024 * 1024
     settle_seconds: float = 2.0
 
     def __post_init__(self) -> None:
@@ -52,6 +53,8 @@ class FolderSourceConfig:
             raise ValueError("max_files_per_scan must be between 1 and 20000")
         if self.max_file_bytes < 1 or self.max_file_bytes > 100 * 1024 * 1024:
             raise ValueError("max_file_bytes must be between 1 byte and 100 MiB")
+        if self.max_total_bytes_per_scan < 1 or self.max_total_bytes_per_scan > 1024 * 1024 * 1024:
+            raise ValueError("max_total_bytes_per_scan must be between 1 byte and 1 GiB")
         if self.settle_seconds < 0 or self.settle_seconds > 300:
             raise ValueError("settle_seconds must be between 0 and 300")
 
@@ -106,6 +109,7 @@ class FolderScanner:
         entries: list[FolderScanEntry] = []
         seen_hashes = set(known_sha256)
         files_seen = 0
+        total_bytes_read = 0
         limit_reached = False
 
         for candidate in self._iter_files(root, config.recursive):
@@ -137,7 +141,17 @@ class FolderScanner:
                     raise ValueError("empty_file")
                 if before.st_size > config.max_file_bytes:
                     raise ValueError("file_too_large")
+                if total_bytes_read + before.st_size > config.max_total_bytes_per_scan:
+                    entries.append(
+                        FolderScanEntry(
+                            relative, FolderEntryState.FAILED,
+                            error_code="scan_total_size_limit",
+                        )
+                    )
+                    limit_reached = True
+                    break
                 content = candidate.read_bytes()
+                total_bytes_read += len(content)
                 after = candidate.stat()
                 if (
                     before.st_size,
