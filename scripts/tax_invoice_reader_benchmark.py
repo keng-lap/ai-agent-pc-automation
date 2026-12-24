@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from agent_backend.tax_invoice_reader.models import OCRLine, SourceLocation
 from agent_backend.tax_invoice_reader.ocr import PaddleOCRProvider
-from agent_backend.tax_invoice_reader.reader import InvoiceReader
+from agent_backend.tax_invoice_reader.reader import InvoiceReader, READER_VERSION
 
 
 TAX_ID = "0105551234567"
@@ -383,6 +383,7 @@ def main() -> None:
     )
     report = {
         "benchmark": "synthetic-thai-vat-invoice-ocr",
+        "reader_version": READER_VERSION,
         "fixture_count": len(fixtures),
         "fixtures_per_document_kind": len(fixtures) // len(DOC_TITLES),
         "data_policy": "synthetic-only; no real taxpayer documents",
