@@ -1,0 +1,38 @@
+name: Windows Invoice Folder Intake
+
+on:
+  pull_request:
+    paths:
+      - "src/backend/agent_backend/tax_invoice_reader/**"
+      - "tests/backend/test_tax_invoice_folder_source.py"
+      - "tests/backend/test_tax_invoice_reader.py"
+      - ".github/workflows/windows-invoice-folder-intake.yml"
+  push:
+    branches:
+      - feat/TAX-010-invoice-folder-intake-review-queue
+    paths:
+      - "src/backend/agent_backend/tax_invoice_reader/**"
+      - "tests/backend/test_tax_invoice_folder_source.py"
+      - "tests/backend/test_tax_invoice_reader.py"
+      - ".github/workflows/windows-invoice-folder-intake.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-invoice-folder-intake:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend test dependencies
+        run: python -m pip install -e "src/backend[dev]"
+      - name: Test local folder intake and invoice reader on Windows
+        run: python -m pytest tests/backend/test_tax_invoice_reader.py tests/backend/test_tax_invoice_folder_source.py -q
+      - name: Run focused Ruff checks
+        run: python -m ruff check src/backend/agent_backend/tax_invoice_reader tests/backend/test_tax_invoice_reader.py tests/backend/test_tax_invoice_folder_source.py
