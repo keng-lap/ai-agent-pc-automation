@@ -20,7 +20,7 @@ Folder scanning:
 - Supports PDF, PNG, JPG/JPEG, TIF/TIFF and WEBP.
 - Supports optional recursive subfolder traversal.
 - Ignores hidden files, temporary/partial-download suffixes and unsupported extensions.
-- Enforces per-file and per-scan limits.
+- Enforces per-file (15 MiB default), per-scan file-count (2,000 default) and aggregate-memory (256 MiB default) limits.
 - Rejects a selected root that is a symlink, does not follow symlink files/directories, and rejects resolved paths outside the selected root.
 - Reads a stable file snapshot and checks file metadata before/after the read.
 - Calculates SHA-256 and marks identical content as a duplicate candidate.
