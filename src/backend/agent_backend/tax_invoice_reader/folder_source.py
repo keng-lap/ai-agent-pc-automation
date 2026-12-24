@@ -95,8 +95,8 @@ class FolderScanner:
         cursor: dict[str, tuple[int, int, int]] | None = None,
     ) -> FolderScanResult:
         root_input = Path(config.folder).expanduser()
-        if root_input.is_symlink():
-            raise ValueError("invoice folder must not be a symbolic link")
+        if root_input.is_symlink() or root_input.is_junction():
+            raise ValueError("invoice folder must not be a symbolic link or junction")
         try:
             root = root_input.resolve(strict=True)
         except OSError as exc:
@@ -116,7 +116,7 @@ class FolderScanner:
             if files_seen >= config.max_files_per_scan:
                 limit_reached = True
                 break
-            if candidate.is_symlink() or not candidate.is_file():
+            if candidate.is_symlink() or candidate.is_junction() or not candidate.is_file():
                 continue
             if candidate.name.startswith(".") or candidate.suffix.lower() in _IGNORED_SUFFIXES:
                 continue
@@ -214,13 +214,15 @@ class FolderScanner:
                 directories[:] = [
                     name
                     for name in directories
-                    if not name.startswith(".") and not (Path(current) / name).is_symlink()
+                    if not name.startswith(".")
+                    and not (Path(current) / name).is_symlink()
+                    and not (Path(current) / name).is_junction()
                 ]
                 for filename in sorted(filenames):
                     yield Path(current) / filename
         else:
             for candidate in sorted(root.iterdir(), key=lambda item: item.name.casefold()):
-                if candidate.is_file() or candidate.is_symlink():
+                if candidate.is_file() or candidate.is_symlink() or candidate.is_junction():
                     yield candidate
 
 
