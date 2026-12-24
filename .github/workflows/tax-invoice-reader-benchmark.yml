@@ -1,0 +1,45 @@
+name: Tax Invoice Reader Synthetic OCR Benchmark
+
+on:
+  push:
+    branches: [feat/TAX-009-invoice-reader-poc]
+    paths:
+      - "scripts/tax_invoice_reader_benchmark.py"
+      - ".github/workflows/tax-invoice-reader-benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-ocr-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install local OCR baseline and Thai fixture font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-tha fonts-noto-core
+      - name: Install CPU PaddlePaddle and PaddleOCR
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install paddlepaddle==3.2.0 --index-url https://www.paddlepaddle.org.cn/packages/stable/cpu/
+          python -m pip install paddleocr==3.8.0 Pillow
+      - name: Run synthetic Thai VAT invoice benchmark
+        env:
+          PYTHONPATH: src/backend
+          PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
+        run: |
+          python scripts/tax_invoice_reader_benchmark.py --output benchmark-results/invoice-reader-ocr.json
+      - name: Upload aggregate metrics only
+        uses: actions/upload-artifact@v4
+        with:
+          name: tax-invoice-reader-synthetic-ocr-benchmark
+          path: benchmark-results/invoice-reader-ocr.json
+          if-no-files-found: error
+          retention-days: 14
