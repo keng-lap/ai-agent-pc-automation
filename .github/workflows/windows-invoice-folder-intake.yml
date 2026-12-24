@@ -7,6 +7,14 @@ on:
       - "tests/backend/test_tax_invoice_folder_source.py"
       - "tests/backend/test_tax_invoice_reader.py"
       - ".github/workflows/windows-invoice-folder-intake.yml"
+  push:
+    branches:
+      - feat/TAX-010-invoice-folder-intake-review-queue
+    paths:
+      - "src/backend/agent_backend/tax_invoice_reader/**"
+      - "tests/backend/test_tax_invoice_folder_source.py"
+      - "tests/backend/test_tax_invoice_reader.py"
+      - ".github/workflows/windows-invoice-folder-intake.yml"
 
 permissions:
   contents: read
