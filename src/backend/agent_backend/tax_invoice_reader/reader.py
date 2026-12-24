@@ -24,6 +24,16 @@ from .models import (
 from .ocr import OCRProvider, PdfRasterizer
 
 READER_VERSION = "tax-invoice-reader-poc/0.1.0"
+
+def _normalize_thai_ocr_text(value: str) -> str:
+    """Normalize NFC and a common OCR loss of the Thai sara-am vowel."""
+    normalized = unicodedata.normalize("NFC", value)
+    return re.sub(
+        r"(?<=[\u0E01-\u0E2E])\u0E4D(?=[\u0E01-\u0E2E])",
+        "\u0E33",
+        normalized,
+    )
+
 SUPPORTED_EXTENSIONS = {
     "application/pdf": {"pdf"},
     "image/png": {"png"},
@@ -237,7 +247,7 @@ class InvoiceReader:
 
     @staticmethod
     def _classify(text: str) -> DocumentKind:
-        compact = unicodedata.normalize("NFC", text)
+        compact = _normalize_thai_ocr_text(text)
         compact = re.sub(r"\s+", "", compact).lower()
         if "ใบเพิ่มหนี้" in compact or "debitnote" in compact:
             return DocumentKind.DEBIT_NOTE
@@ -280,9 +290,9 @@ class InvoiceReader:
                     match = None
                     for pattern in patterns:
                         tolerant_pattern = self._pattern_allowing_thai_spacing(
-                            unicodedata.normalize("NFC", pattern)
+                            _normalize_thai_ocr_text(pattern)
                         )
-                        match_text = unicodedata.normalize("NFC", line.text)
+                        match_text = _normalize_thai_ocr_text(line.text)
                         match = re.search(tolerant_pattern, match_text, flags=re.IGNORECASE)
                         if match:
                             break
@@ -304,7 +314,7 @@ class InvoiceReader:
 
     @staticmethod
     def _normalize(name: str, raw: str) -> str | None:
-        value = unicodedata.normalize("NFC", raw.translate(THAI_DIGITS)).strip()
+        value = _normalize_thai_ocr_text(raw.translate(THAI_DIGITS)).strip()
         if name in {"taxable_base", "vat_amount", "total_amount"}:
             try:
                 return format(
