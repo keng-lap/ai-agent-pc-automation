@@ -136,6 +136,12 @@ class FolderScanner:
                     next_cursor[relative] = fingerprint
                     continue
                 if cursor is not None and time.time_ns() - before.st_mtime_ns < int(config.settle_seconds * 1_000_000_000):
+                    entries.append(
+                        FolderScanEntry(
+                            relative, FolderEntryState.SKIPPED,
+                            error_code="file_not_settled",
+                        )
+                    )
                     continue
                 if before.st_size <= 0:
                     raise ValueError("empty_file")
