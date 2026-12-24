@@ -5,8 +5,8 @@ from .folder_source import (
     FolderEntryState,
     FolderScanEntry,
     FolderScanMode,
-    FolderScanResult,
     FolderScanner,
+    FolderScanResult,
     FolderSourceConfig,
     FolderWatchSession,
 )
