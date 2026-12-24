@@ -78,7 +78,13 @@ Synthetic fixtures only. No cloud API, external OCR, LLM, analytics, customer da
 
 Before production, isolate parsers/OCR in a constrained worker with CPU, memory, page, pixel, time and concurrency limits; malware scanning; safe temporary-file handling; tenant-scoped storage/authorization; retention/deletion; and practitioner validation.
 
-## 6. Limitations / next work
+## 6. Benchmark fixture correction
+
+The first benchmark run (Actions run 51575468176) is **invalid for OCR engine selection**. Its synthetic renderer used Noto Sans Thai alone; that font subset does not contain ASCII digits/Latin glyphs, so invoice numbers, dates, tax IDs and amounts rendered as missing-glyph boxes before OCR. The initial 0% exact-field results and CER/latency comparison must not be used as engine quality evidence.
+
+The fixture generator now renders Thai text with Noto Sans Thai and ASCII/numeric runs with DejaVu Sans. A fresh 40-document benchmark is required before comparing engines. The first debug run also exposed this fixture defect; its OCR output is synthetic-only and was not uploaded as an artifact.
+
+## 7. Limitations / next work
 
 - Tests use fake PDF/OCR adapters. Actual PaddleOCR/Tesseract engine installation and benchmark are NOT VERIFIED.
 - The first-pass extractor is label-based and needs broader golden fixtures and varied layouts.

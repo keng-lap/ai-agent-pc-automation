@@ -160,7 +160,39 @@ def _font(path: str, size: int) -> ImageFont.FreeTypeFont:
         return ImageFont.truetype(path, size)
 
 
-def make_fixtures(font_path: str, count_per_kind: int = 10) -> tuple[Fixture, ...]:
+def _draw_mixed_text(
+    draw: ImageDraw.ImageDraw,
+    xy: tuple[int, int],
+    text: str,
+    thai_font: ImageFont.FreeTypeFont,
+    latin_font: ImageFont.FreeTypeFont,
+) -> None:
+    """Draw Thai and ASCII runs with fonts that actually contain those glyphs."""
+    import re
+
+    x, y = xy
+    runs = re.findall(r"[\\u0E00-\\u0E7F ]+|[^\\u0E00-\\u0E7F ]+", text)
+    for run in runs:
+        is_thai = any("\\u0E00" <= char <= "\\u0E7F" for char in run)
+        font = thai_font if is_thai else latin_font
+        try:
+            if is_thai:
+                draw.text((x, y), run, fill="black", font=font, language="th")
+                width = draw.textlength(run, font=font, language="th")
+            else:
+                draw.text((x, y), run, fill="black", font=font)
+                width = draw.textlength(run, font=font)
+        except ValueError:
+            draw.text((x, y), run, fill="black", font=font)
+            width = draw.textlength(run, font=font)
+        x += int(width)
+
+
+def make_fixtures(
+    font_path: str,
+    latin_font_path: str,
+    count_per_kind: int = 10,
+) -> tuple[Fixture, ...]:
     fixtures = []
     for kind, title in DOC_TITLES.items():
         for index in range(count_per_kind):
@@ -202,15 +234,18 @@ def make_fixtures(font_path: str, count_per_kind: int = 10) -> tuple[Fixture, ..
             }
             image = Image.new("RGB", (1600, 1900), "white")
             draw = ImageDraw.Draw(image)
-            title_font = _font(font_path, 48)
-            body_font = _font(font_path, 38 if sequence % 2 else 34)
+            title_size = 48
+            body_size = 38 if sequence % 2 else 34
             y = 80
             for line_index, line in enumerate(lines):
-                font = title_font if line_index == 0 else body_font
-                try:
-                    draw.text((90, y), line, fill="black", font=font, language="th")
-                except ValueError:
-                    draw.text((90, y), line, fill="black", font=font)
+                size = title_size if line_index == 0 else body_size
+                _draw_mixed_text(
+                    draw,
+                    (90, y),
+                    line,
+                    _font(font_path, size),
+                    _font(latin_font_path, size),
+                )
                 y += 120 if line_index == 0 else 105
             if sequence % 5 == 0:
                 image = image.resize((1200, 1425), Image.Resampling.LANCZOS)
@@ -338,14 +373,20 @@ def main() -> None:
         "--font",
         default="/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
     )
+    parser.add_argument(
+        "--latin-font",
+        default="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    )
     args = parser.parse_args()
     if not Path(args.font).is_file():
         raise SystemExit(f"Thai font not found: {args.font}")
+    if not Path(args.latin_font).is_file():
+        raise SystemExit(f"Latin font not found: {args.latin_font}")
     tesseract = shutil.which("tesseract")
     if not tesseract:
         raise SystemExit("Tesseract executable not found")
 
-    fixtures = make_fixtures(args.font)
+    fixtures = make_fixtures(args.font, args.latin_font)
     tesseract_version = subprocess.run(
         [tesseract, "--version"],
         check=True,
@@ -387,6 +428,10 @@ def main() -> None:
         "fixture_count": len(fixtures),
         "fixtures_per_document_kind": len(fixtures) // len(DOC_TITLES),
         "data_policy": "synthetic-only; no real taxpayer documents",
+        "fixture_fonts": {
+            "thai": Path(args.font).name,
+            "latin": Path(args.latin_font).name,
+        },
         "paddle_model": "PP-OCRv5-th",
         "tesseract_languages": "tha+eng",
         "results": [tesseract_result, paddle_result],

@@ -24,7 +24,7 @@ jobs:
       - name: Install local OCR baseline and Thai fixture font
         run: |
           sudo apt-get update
-          sudo apt-get install -y tesseract-ocr tesseract-ocr-tha fonts-noto-core
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-tha fonts-noto-core fonts-dejavu-core
       - name: Install CPU PaddlePaddle and PaddleOCR
         run: |
           python -m pip install --upgrade pip
