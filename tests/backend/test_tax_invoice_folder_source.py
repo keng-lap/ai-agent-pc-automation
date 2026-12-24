@@ -203,3 +203,22 @@ def test_amount_mismatch_is_prioritized_above_ocr_review() -> None:
 
     assert queue.items[0].filename == "mismatch.pdf"
     assert queue.items[0].category == ExceptionCategory.AMOUNT_MISMATCH
+
+
+def test_aggregate_scan_size_limit_bounds_memory_and_reports_partial_scan(tmp_path: Path) -> None:
+    root = tmp_path / "invoices"
+    root.mkdir()
+    (root / "a.pdf").write_bytes(b"123456")
+    (root / "b.pdf").write_bytes(b"abcdef")
+
+    result = FolderScanner().scan(
+        FolderSourceConfig(root, max_total_bytes_per_scan=8)
+    )
+
+    assert [entry.state for entry in result.entries] == [
+        FolderEntryState.QUEUED,
+        FolderEntryState.FAILED,
+    ]
+    assert result.entries[1].error_code == "scan_total_size_limit"
+    assert result.limit_reached is True
+    assert [doc.filename for doc in result.documents] == ["a.pdf"]
