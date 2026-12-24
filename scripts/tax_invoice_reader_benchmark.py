@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import importlib.metadata
 import io
 import json
@@ -55,6 +56,20 @@ class Fixture:
     expected: dict[str, str]
     expected_kind: str
     expected_text: str
+
+
+class CachedOCRProvider:
+    """Avoid a second model pass when computing aggregate text metrics."""
+
+    def __init__(self, provider) -> None:
+        self.provider = provider
+        self.cache = {}
+
+    def recognize(self, image_bytes: bytes, *, page_number: int) -> tuple[OCRLine, ...]:
+        key = (hashlib.sha256(image_bytes).hexdigest(), page_number)
+        if key not in self.cache:
+            self.cache[key] = self.provider.recognize(image_bytes, page_number=page_number)
+        return self.cache[key]
 
 
 class TesseractProvider:
@@ -192,7 +207,10 @@ def make_fixtures(font_path: str, count_per_kind: int = 10) -> tuple[Fixture, ..
             y = 80
             for line_index, line in enumerate(lines):
                 font = title_font if line_index == 0 else body_font
-                draw.text((90, y), line, fill="black", font=font, language="th")
+                try:
+                    draw.text((90, y), line, fill="black", font=font, language="th")
+                except ValueError:
+                    draw.text((90, y), line, fill="black", font=font)
                 y += 120 if line_index == 0 else 105
             if sequence % 5 == 0:
                 image = image.resize((1200, 1425), Image.Resampling.LANCZOS)
@@ -332,7 +350,7 @@ def main() -> None:
     ).stdout.splitlines()[0]
     tesseract_result = _evaluate_engine(
         tesseract_version,
-        TesseractProvider(tesseract),
+        CachedOCRProvider(TesseractProvider(tesseract)),
         fixtures,
     )
 
@@ -354,7 +372,7 @@ def main() -> None:
     paddle_provider = PaddleOCRProvider(paddle_engine, decode_image)
     paddle_result = _evaluate_engine(
         f"PaddleOCR {importlib.metadata.version('paddleocr')} PP-OCRv5-th",
-        paddle_provider,
+        CachedOCRProvider(paddle_provider),
         fixtures,
     )
     report = {
