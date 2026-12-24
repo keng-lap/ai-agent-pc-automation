@@ -26,13 +26,9 @@ from .ocr import OCRProvider, PdfRasterizer
 READER_VERSION = "tax-invoice-reader-poc/0.1.0"
 
 def _normalize_thai_ocr_text(value: str) -> str:
-    """Normalize NFC and a common OCR loss of the Thai sara-am vowel."""
+    """Normalize NFC and the decomposed Thai sara-am sequence emitted by OCR."""
     normalized = unicodedata.normalize("NFC", value)
-    return re.sub(
-        r"(?<=[\u0E01-\u0E2E])\u0E4D(?=[\u0E01-\u0E2E])",
-        "\u0E33",
-        normalized,
-    )
+    return normalized.replace("\u0E4D\u0E32", "\u0E33")
 
 SUPPORTED_EXTENSIONS = {
     "application/pdf": {"pdf"},
