@@ -39,17 +39,17 @@
 |---|---|---|---|---|
 | C-01 | 1 Sales this month | sales.total_month | Total sales for the tax month, including taxable (standard/reduced applicable rate), zero-rated and exempt sales. | Reconcile to sales VAT register; rate/category rules pending |
 | C-02 | 1.1 Underreported sales (additional filing) | adjustment.sales_underreported | Additional return adjustment as specifically identified on form. Preserve original declared amount, corrected amount, delta and evidence. | Do not treat as an independent new sale without mapping prior return; practitioner review |
-| C-03 | 1.2 Purchases reported in excess (additional filing) | adjustment.purchases_overreported | Form's adjustment option under line 1; preserve original/corrected amount and linked prior return. | Exact direction/sign and interaction with return calculations require practitioner validation |
+| C-03 | 1.2 Purchases reported in excess (additional filing) | adjustment.purchases_overreported | Detailed instructions describe this as purchases previously reported in excess; retain prior-return reference and amount as a distinct adjustment. | Instructions clarify the wording; calculation/sign treatment still requires practitioner validation |
 | C-04 | 2 Less zero-rated sales | sales.zero_rated | Sum sales classified at 0% for the period. | Validate evidence and applicable zero-rate statutory conditions; do not infer from invoice rate alone |
 | C-05 | Additional filing adjustment for line 2 | adjustment.zero_rated_sales_overreported | Preserve amount previously reported in excess as separate adjustment. | Confirm sign treatment against official instructions |
 | C-06 | 3 Less exempt sales | sales.exempt | Sum sales legally exempt from VAT. | Distinguish exempt from zero-rated; classification requires legal basis |
 | C-07 | Additional filing adjustment for line 3 | adjustment.exempt_sales_overreported | Preserve amount previously reported in excess. | Confirm sign treatment against official instructions |
 | C-08 | 4 Taxable sales | sales.taxable_base | Form states line 1 minus line 2 minus line 3. | Assert arithmetic and reconcile to sales register |
 | C-09 | 5 Output VAT | vat.output_tax | Sum output VAT from sales records/invoices, adjusted for applicable tax rules and prior-return correction. | Reconcile to VAT sales report; tax-rate effective date mandatory |
-| C-10 | 6 Purchases eligible for input VAT deduction | purchases.eligible_base | Eligible purchase amount for which input VAT may be deducted, including additional-filing adjustment choices 6.1 underreported purchases / 6.2 sales reported in excess as printed on form. | Eligibility is a human-reviewed classification; section 82/5 restrictions and evidence required |
+| C-10 | 6 Purchases eligible for input VAT deduction | purchases.eligible_base | Eligible purchase amount for which input VAT may be deducted. For an additional return, detailed instructions describe 6.1 as eligible purchases previously underreported and 6.2 as 7%-rated sales previously reported in excess. | Eligibility is a human-reviewed classification; section 82/5 restrictions and evidence required |
 | C-11 | 7 Input VAT this month | vat.input_tax | Input VAT supported by tax invoices for purchases included in line 6 and eligible for deduction. | Reconcile to purchase VAT report; never assume all input VAT is deductible |
-| C-12 | 8 VAT payable this month | vat.payable_before_credit | Positive difference where output VAT (5) exceeds input VAT (7). | Formula and rounding policy to be verified; non-negative result |
-| C-13 | 9 VAT overpaid this month | vat.overpaid_current | Difference where input VAT (7) exceeds output VAT (5). | Formula and rounding policy to be verified; non-negative result |
+| C-12 | 8 VAT payable this month | vat.payable_before_credit | If output VAT (5) is greater than input VAT (7), calculate 5 − 7. | Difference direction confirmed by form instructions; rounding/precision policy still requires validation |
+| C-13 | 9 VAT overpaid this month | vat.overpaid_current | If output VAT (5) is less than input VAT (7), calculate 7 − 5. | Difference direction confirmed by form instructions; rounding/precision policy still requires validation |
 | C-14 | 10 Prior overpayment carried forward | vat.credit_brought_forward | Prior-period credit carried forward with trace to prior filed return / assessment. | Reconcile opening balance to prior accepted return; prevent double use |
 | C-15 | 11 Net tax payable | vat.net_payable | Form states where line 8 exceeds line 10. | Formula / floor at zero; reviewer check |
 | C-16 | 12 Net overpayment | vat.net_overpayment | Form states where line 10 exceeds line 8, or line 9 plus line 10. | Formula / carry-forward vs refund election handled separately |
@@ -59,7 +59,7 @@
 | C-20 | 16 Overpayment after surcharge/penalty | totals.remaining_overpayment | Form formula: line 12 - 13 - 14. | Assert arithmetic and distinguish negative result from amount due |
 | C-21 | Refund request / carry-forward election | refund.election; refund.promptpay_details_reference | Form says overpayment may be refunded through PromptPay as primary channel; if not signed, overpayment is treated as carried to next period. Additional filing has separate C.10 request behavior if no signature. | MVP records election only; no payment/refund initiation; exact legal/process validation pending |
 
-**Important:** The form contains adjustment wording that appears unusual (e.g. line 1.2 "ยอดซื้อแจ้งไม่เกิน" and line 6.2 "ยอดขายแจ้งไม่เกิน"). Preserve the exact form wording in the UI and do not normalize these labels into a guessed meaning. TAX-001 must confirm interpretation against official detailed instructions and a Thai VAT practitioner before calculation logic is frozen.
+**Important — adjustment wording:** The rendered form face/OCR is ambiguous. The detailed instructions clarify line 1 additional filing as purchases previously reported in excess, and line 6 as eligible purchases previously underreported and/or 7%-rated sales previously reported in excess. Keep adjustment types separate and preserve prior-return traceability. A Thai VAT practitioner must still validate operational interpretation and sign treatment before calculation logic is frozen.
 
 ## 4. Current attachment ภ.พ.30 — establishment-level columns
 
@@ -158,3 +158,23 @@ Create synthetic fixtures (never real customer data) covering:
 - [ ] RD Prep import compatibility is either proven with current official fixtures or explicitly excluded from MVP claims.
 - [ ] Accounting-firm workflow validated through practitioner interviews.
 - [ ] Product Owner approves the requirements baseline before calculation-engine implementation.
+
+
+## 11. Additional instruction-level confirmation (2026-12-24)
+
+- Line 1 is total sales for the tax period, including taxable sales at 7%, zero-rated sales and section 81 exempt sales.
+- Additional filing under line 1 distinguishes underreported sales and purchases previously reported in excess.
+- Lines 2 and 3 are zero-rated and section 81 exempt sales, respectively, sourced from the sales VAT report; additional filing can flag each as previously reported in excess.
+- Line 4 is line 1 minus line 2 minus line 3. Line 5 is the sum of VAT amounts in the sales VAT report.
+- Line 6 is eligible purchase base from the purchase VAT report. Additional filing distinguishes eligible purchases previously underreported and 7%-rated sales previously reported in excess.
+- Line 7 is input VAT evidenced by full-form tax invoices for purchases included in line 6 and eligible for deduction.
+- Line 8 is output VAT (5) minus input VAT (7) when line 5 is greater; line 9 is input VAT (7) minus output VAT (5) when line 5 is lower.
+- Line 10 carries prior overpayment forward only where the prior overpayment was not requested as a refund. Line 11 is line 8 minus line 10 where line 8 exceeds line 10. Line 12 is line 10 minus line 8 or line 9 plus line 10, as applicable.
+- Lines 13–14 apply to late filing/payment or additional filing. The printed instructions describe surcharge at 1.5% per month or fraction of a month in the described late-payment case and refer penalty reductions to prescribed rules. Do not implement these charges until complete current statutory rules and practitioner interpretation are reviewed.
+- Line 15 is line 11 + 13 + 14, or line 13 + 14 − 12. Line 16 is line 12 − 13 − 14 where the overpayment exceeds the charges.
+- For an ordinary on-time return, the instructions say calculation normally ends at line 11 or 12. Refund is an explicit signed election; absent that signature, overpayment is carried to the following month. Additional-return refund without the signature requires form ค.10.
+- The form instructions state monthly filing by the 15th of the following month; online filing extensions and public-holiday adjustments must be verified from the current RD calendar before due-date computation.
+
+Source: current official PP30 form and detailed instructions, pages 1–2: https://www.rd.go.th/fileadmin/tax_pdf/vat/2568/pp30_010968.pdf
+
+These clarifications do not remove practitioner validation. Additional-return adjustment labels, surcharge/penalty calculations, rounding and refund process must be confirmed before production calculation logic is approved.
