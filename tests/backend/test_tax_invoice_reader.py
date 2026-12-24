@@ -220,13 +220,14 @@ def test_oversize_and_unknown_media_are_rejected_before_parser() -> None:
 
 def test_paddle_adapter_reads_result_objects_and_preserves_box() -> None:
     class ResultObject:
-        json = {
-            "res": {
-                "rec_texts": ["ใบกำกับภาษี"],
-                "rec_scores": [0.92],
-                "rec_polys": [[[1, 2], [3, 2], [3, 4], [1, 4]]],
+        def __init__(self) -> None:
+            self.json = {
+                "res": {
+                    "rec_texts": ["ใบกำกับภาษี"],
+                    "rec_scores": [0.92],
+                    "rec_polys": [[[1, 2], [3, 2], [3, 4], [1, 4]]],
+                }
             }
-        }
 
     class Engine:
         def predict(self, image):

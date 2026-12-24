@@ -71,7 +71,7 @@ class BatchProcessor:
                     else "ready"
                 )
                 items.append(BatchItem(digest, document.filename, state, result))
-            except Exception as exc:  # A bad file must not prevent processing later batch items.
+            except Exception as exc:  # noqa: BLE001 - isolate one bad document from its batch peers.
                 items.append(
                     BatchItem(digest, document.filename, "failed", None, type(exc).__name__)
                 )

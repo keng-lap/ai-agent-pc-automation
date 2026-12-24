@@ -17,7 +17,7 @@
 | OCR baseline | Tesseract 5 with tha + eng data | Apache-2.0 | Official Thai and English traineddata | Local executable | Required benchmark baseline |
 | Not selected | PyMuPDF | AGPL-3.0 or commercial | N/A | Local | Excluded pending licensing decision |
 
-PaddleOCR is the first benchmark candidate because its official PP-OCRv5 multilingual documentation lists the Thai model as supporting Thai, English and numbers, and reports 82.68% on its corresponding benchmark dataset. This is not a Thai tax-invoice accuracy claim. CPU inference is documented, but package/model footprint and Windows 11 compatibility must be measured.
+PaddleOCR is the first benchmark candidate because its official PP-OCRv5 multilingual documentation lists the Thai model as supporting Thai, English and numbers, and reports 82.68% on its corresponding benchmark dataset. This is not a Thai tax-invoice accuracy claim. PaddleOCR 3.8 defaults to PP-OCRv6, whose supported-language table does not include Thai; initialization must explicitly set lang=th and ocr_version=PP-OCRv5. CPU inference is documented, but package/model footprint and Windows 11 compatibility must be measured.
 
 Tesseract remains the comparison baseline: its official project is Apache-2.0 and distributes Thai and English language data. Actual field accuracy on Thai VAT layouts is unmeasured.
 
@@ -42,7 +42,7 @@ pypdf is BSD-3-Clause and extracts embedded PDF text; it does not render scanned
 The isolated agent_backend.tax_invoice_reader package provides:
 - Optional pypdf native-text adapter.
 - Optional pypdfium2 local PDF renderer.
-- PaddleOCR 3.x adapter around an already-initialized local predictor; image decoding and model provisioning are caller-injected. No model download or network client is created by the adapter.
+- PaddleOCR 3.x adapter around an already-initialized local predictor; image decoding and model provisioning are caller-injected. Use PaddleOCR(lang=th, ocr_version=PP-OCRv5, device=cpu) with pre-provisioned local models. No model download or network client is created by the adapter.
 - First-pass document classification and labeled-field extraction.
 - Thai-digit normalization and Decimal arithmetic checks.
 - Field provenance: file hash, page, OCR polygon when supplied, raw/normalized value, confidence and reader version.
