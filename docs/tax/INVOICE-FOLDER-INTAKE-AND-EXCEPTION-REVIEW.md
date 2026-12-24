@@ -25,7 +25,7 @@ Folder scanning:
 - Reads a stable file snapshot and checks file metadata before/after the read.
 - Calculates SHA-256 and marks identical content as a duplicate candidate.
 - Does not move, rename, delete, or modify source files.
-- Returns per-file queued, duplicate or failed states; one bad file does not stop other files.
+- Returns per-file queued, duplicate, skipped (still being written) or failed states; one bad file does not stop other files.
 
 ## 2. Exception-based review
 
