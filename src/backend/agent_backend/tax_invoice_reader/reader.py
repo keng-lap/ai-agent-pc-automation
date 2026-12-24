@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -33,7 +34,7 @@ SUPPORTED_EXTENSIONS = {
 THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
     "document_number": (
-        r"(?:เลขที่ใบกำกับภาษี|เลขที่เอกสาร|เลขที่)\s*[:：#]?\s*([A-Za-z0-9ก-๙/_-]+)",
+        r"(?:เลขที่ใบกำกับภาษี|เลขที่ใบคําคับภาษ|เลขที่ใบคําคับภาษี|เลขที่เอกสาร|เลขที่)\s*[:：#]?\s*([A-Za-z0-9ก-๙/_-]+)",
         r"(?:Invoice\s*(?:No\.?|Number))\s*[:：#]?\s*([A-Za-z0-9/_-]+)",
     ),
     "issue_date": (
@@ -74,7 +75,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(?:จำนวนเงินรวมทั้งสิ้น|รวมทั้งสิ้น|ยอดรวมสุทธิ|Grand\s*Total|Total\s*Amount)\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
     ),
     "currency": (
-        r"(?:สกุลเงิน|Currency)\s*[:：]?\s*(THB|บาท|Baht|USD|EUR)",
+        r"(?:สกุลเงิน|สคุลเงิน|Currency)\s*[:：]?\s*(THB|บาท|Baht|USD|EUR)",
     ),
     "original_document_reference": (
         r"(?:อ้างอิงใบกำกับภาษีเดิม|อ้างถึงเอกสารเลขที่|Original\s*(?:Invoice|Document)\s*(?:No\.?|Reference))\s*[:：]?\s*([A-Za-z0-9ก-๙/_-]+)",
@@ -158,15 +159,18 @@ class InvoiceReader:
             self._field_value(fields, name) is None
             for name in ("document_number", "issue_date", "total_amount")
         )
+        paths = {page.extraction_path for page in pages}
+        uses_ocr = ExtractionPath.OCR in paths
+        if uses_ocr:
+            issues.append("ocr_requires_human_review")
+        extraction_path = paths.pop() if len(paths) == 1 else ExtractionPath.MIXED
         state = (
             ReviewState.UNSUPPORTED
             if kind == DocumentKind.UNKNOWN
             else ReviewState.NEEDS_REVIEW
-            if issues or low_confidence or missing_core
+            if uses_ocr or issues or low_confidence or missing_core
             else ReviewState.READY
         )
-        paths = {page.extraction_path for page in pages}
-        extraction_path = paths.pop() if len(paths) == 1 else ExtractionPath.MIXED
         return InvoiceReadResult(
             source_file_id=source_file_id or digest[:24],
             original_filename=filename,
@@ -267,7 +271,8 @@ class InvoiceReader:
                     match = None
                     for pattern in patterns:
                         tolerant_pattern = self._pattern_allowing_thai_spacing(pattern)
-                        match = re.search(tolerant_pattern, line.text, flags=re.IGNORECASE)
+                        match_text = unicodedata.normalize("NFC", line.text)
+                        match = re.search(tolerant_pattern, match_text, flags=re.IGNORECASE)
                         if match:
                             break
                     if match:
@@ -288,7 +293,7 @@ class InvoiceReader:
 
     @staticmethod
     def _normalize(name: str, raw: str) -> str | None:
-        value = raw.translate(THAI_DIGITS).strip()
+        value = unicodedata.normalize("NFC", raw.translate(THAI_DIGITS)).strip()
         if name in {"taxable_base", "vat_amount", "total_amount"}:
             try:
                 return format(

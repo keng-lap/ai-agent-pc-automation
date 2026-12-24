@@ -170,6 +170,44 @@ def test_amount_mismatch_requires_review_without_rewriting_source() -> None:
     assert result.field("total_amount").raw_value == "1,071.00"
 
 
+def test_high_confidence_ocr_still_requires_human_review() -> None:
+    result = InvoiceReader(ocr_provider=FakeOCR(tuple(FULL.splitlines()), 0.99)).read(
+        b"synthetic-high-confidence", filename="invoice.png", media_type="image/png"
+    )
+    assert result.review_state == ReviewState.NEEDS_REVIEW
+    assert "ocr_requires_human_review" in result.issues
+
+
+def test_tesseract_style_thai_unicode_variants_still_extract_critical_fields() -> None:
+    lines = (
+        "ใบคําคับภาษี",
+        "เลขที่ใบคําคับภาษ:INV-2569-0001",
+        "วันที่:24/12/2569",
+        "ชื่อผู้ประกอบการ:บริษัทตัวอย่างทดสอบจํากัด",
+        "เลขประจําตัวผู้เสียภาษี:0105551234567",
+        "สํานักงานใหญ่",
+        "ชื่อผู้ซื้อ:บริษัทลูกค้าทดสอบจํากัด",
+        "เลขประจําตัวผู้เสียภาษีผู้ซื้อ:0105551234567",
+        "มูลค่าสินค้าและบริการ:1,000.00",
+        "อัตราภาษี:7%",
+        "ภาษีมูลค่าเพิ่ม:70.00",
+        "จํานวนเงินรวมทั้งสิ้น:1,070.00",
+        "สคุลเงิน:THB",
+    )
+    result = InvoiceReader(ocr_provider=FakeOCR(lines, 0.94)).read(
+        b"synthetic-tesseract-style", filename="invoice.png", media_type="image/png"
+    )
+    assert result.document_kind == DocumentKind.FULL_TAX_INVOICE
+    assert result.field("document_number").normalized_value == "INV-2569-0001"
+    assert result.field("issuer_tax_id").normalized_value == "0105551234567"
+    assert result.field("recipient_tax_id").normalized_value == "0105551234567"
+    assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่างทดสอบจำกัด"
+    assert result.field("taxable_base").normalized_value == "1000.00"
+    assert result.field("vat_amount").normalized_value == "70.00"
+    assert result.field("total_amount").normalized_value == "1070.00"
+    assert result.review_state == ReviewState.NEEDS_REVIEW
+
+
 def test_low_confidence_ocr_requires_review() -> None:
     result = InvoiceReader(ocr_provider=FakeOCR(tuple(FULL.splitlines()), 0.4)).read(
         b"png", filename="invoice.png", media_type="image/png"
