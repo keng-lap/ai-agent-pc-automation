@@ -238,7 +238,7 @@ class InvoiceReader:
     @staticmethod
     def _classify(text: str) -> DocumentKind:
         compact = unicodedata.normalize("NFC", text)
-        compact = re.sub(r"\\s+", "", compact).lower()
+        compact = re.sub(r"\s+", "", compact).lower()
         if "ใบเพิ่มหนี้" in compact or "debitnote" in compact:
             return DocumentKind.DEBIT_NOTE
         if "ใบลดหนี้" in compact or "creditnote" in compact:
