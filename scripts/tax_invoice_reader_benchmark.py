@@ -428,6 +428,7 @@ def main() -> None:
         "nfc_normalized_thai_labels": True,
         "nfc_normalized_document_kind_aliases": True,
         "thai_sara_am_ocr_normalization": True,
+        "thai_unicode_composition": "U+0E4D+U+0E32 -> U+0E33",
         "ocr_requires_human_review": True,
         "fixture_count": len(fixtures),
         "fixtures_per_document_kind": len(fixtures) // len(DOC_TITLES),
