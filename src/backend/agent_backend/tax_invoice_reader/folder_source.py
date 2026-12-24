@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -44,12 +45,15 @@ class FolderSourceConfig:
     mode: FolderScanMode = FolderScanMode.MANUAL
     max_files_per_scan: int = 2_000
     max_file_bytes: int = 15 * 1024 * 1024
+    settle_seconds: float = 2.0
 
     def __post_init__(self) -> None:
         if self.max_files_per_scan < 1 or self.max_files_per_scan > 20_000:
             raise ValueError("max_files_per_scan must be between 1 and 20000")
         if self.max_file_bytes < 1 or self.max_file_bytes > 100 * 1024 * 1024:
             raise ValueError("max_file_bytes must be between 1 byte and 100 MiB")
+        if self.settle_seconds < 0 or self.settle_seconds > 300:
+            raise ValueError("settle_seconds must be between 0 and 300")
 
 
 @dataclass(frozen=True)
@@ -120,10 +124,14 @@ class FolderScanner:
             try:
                 resolved = candidate.resolve(strict=True)
                 resolved.relative_to(root)
+                if resolved != candidate.absolute():
+                    raise ValueError("symbolic_link_not_allowed")
                 before = candidate.stat()
                 fingerprint = (before.st_size, before.st_mtime_ns)
                 if cursor is not None and prior.get(relative) == fingerprint:
                     next_cursor[relative] = fingerprint
+                    continue
+                if cursor is not None and time.time_ns() - before.st_mtime_ns < int(config.settle_seconds * 1_000_000_000):
                     continue
                 if before.st_size <= 0:
                     raise ValueError("empty_file")
@@ -192,7 +200,9 @@ class FolderWatchSession:
 
     def poll(self, *, known_sha256: frozenset[str] = frozenset()) -> FolderScanResult:
         result = self.scanner.scan(
-            self.config, known_sha256=known_sha256, cursor=self.cursor
+            self.config,
+            known_sha256=known_sha256,
+            cursor=self.cursor if self.cursor is not None else {},
         )
         self.cursor = result.cursor
         return result
