@@ -168,6 +168,7 @@ def build_vat_working_package(
         if record.source_sha256 in seen_source_hashes:
             blockers.add(f"duplicate_content_hash:{record.record_id}")
             continue
+        seen_source_hashes.add(record.source_sha256)
         if record.register == RegisterKind.PURCHASES:
             if record.input_vat_decision == InputVatDecision.UNRESOLVED:
                 blockers.add(f"input_vat_unresolved:{record.record_id}")
@@ -195,7 +196,6 @@ def build_vat_working_package(
         ):
             blockers.add(f"missing_original_document_reference:{record.record_id}")
             continue
-        seen_source_hashes.add(record.source_sha256)
         rows.append(
             VatRegisterRow(
                 record_id=record.record_id,
