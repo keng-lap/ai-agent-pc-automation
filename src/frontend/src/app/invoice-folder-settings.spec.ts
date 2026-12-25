@@ -67,8 +67,8 @@ describe('InvoiceFolderSettingsComponent', () => {
 
     await (fixture.componentInstance as any).chooseFolder();
 
-    expect(fixture.componentInstance.message()).toContain('ไม่รองรับ');
-    expect(fixture.componentInstance.directory()).toBeNull();
+    expect((fixture.componentInstance as any).message()).toContain('ไม่รองรับ');
+    expect((fixture.componentInstance as any).directory()).toBeNull();
   });
 
   it('scans selected files locally, skips unsupported entries, and detects exact duplicates', async () => {
@@ -90,11 +90,11 @@ describe('InvoiceFolderSettingsComponent', () => {
     request.flush(response);
     await scan;
 
-    expect(fixture.componentInstance.results().map((item) => item.state)).toEqual([
+    expect((fixture.componentInstance as any).results().map((item) => item.state)).toEqual([
       'needs_review',
       'duplicate',
     ]);
-    expect(fixture.componentInstance.skippedCount()).toBe(3);
+    expect((fixture.componentInstance as any).skippedCount()).toBe(3);
   });
 
   it('continues processing subsequent files after a backend failure', async () => {
