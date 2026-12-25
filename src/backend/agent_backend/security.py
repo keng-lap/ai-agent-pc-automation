@@ -9,6 +9,8 @@ from starlette.responses import JSONResponse
 from .config import Settings
 
 MAX_REQUEST_BYTES = 16 * 1024
+MAX_INVOICE_REQUEST_BYTES = 21 * 1024 * 1024
+INVOICE_READ_PATH = "/api/tax/invoices/read"
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 AGENT_TOKEN_HEADER = b"x-local-agent-token"
 
@@ -89,6 +91,11 @@ class LocalWebSecurityMiddleware:
                 await self._reject(send, 415, "Content-Type must be application/json.")
                 return
 
+        request_limit = (
+            MAX_INVOICE_REQUEST_BYTES
+            if path == INVOICE_READ_PATH and method == "POST"
+            else MAX_REQUEST_BYTES
+        )
         lengths = headers.get(b"content-length", [])
         if len(lengths) > 1:
             await self._reject(send, 400, "Invalid Content-Length.")
@@ -102,7 +109,7 @@ class LocalWebSecurityMiddleware:
             if declared_length < 0:
                 await self._reject(send, 400, "Invalid Content-Length.")
                 return
-            if declared_length > MAX_REQUEST_BYTES:
+            if declared_length > request_limit:
                 await self._reject(send, 413, "Request body too large.")
                 return
 
@@ -115,7 +122,7 @@ class LocalWebSecurityMiddleware:
                 break
             body_messages.append(message)
             body_size += len(message.get("body", b""))
-            if body_size > MAX_REQUEST_BYTES:
+            if body_size > request_limit:
                 await self._reject(send, 413, "Request body too large.")
                 return
             if not message.get("more_body", False):
