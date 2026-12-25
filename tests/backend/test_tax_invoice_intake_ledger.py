@@ -107,6 +107,18 @@ def test_restart_reconciles_running_attempt_to_unknown_without_replaying_it(tmp_
     assert attempts[0]["attempt_id"] == interrupted
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
+    checkpoint = restarted.get_checkpoint(
+        owner_id="synthetic-owner",
+        folder_key="0" * 64,
+        relative_path="native/invoice.pdf",
+    )
+    assert checkpoint["state"] == "UNKNOWN"
+    assert restarted.should_process(
+        owner_id="synthetic-owner",
+        folder_key="0" * 64,
+        relative_path="native/invoice.pdf",
+        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+    ) is True
 
 
 def test_stale_worker_cannot_commit_after_a_newer_attempt_starts(tmp_path):
@@ -154,6 +166,7 @@ def test_ledger_does_not_store_invoice_bytes_or_extracted_text(tmp_path):
             "tax_source_documents",
             "tax_source_observations",
             "tax_extraction_attempts",
+            "tax_folder_checkpoints",
         }
         stored = " ".join(
             str(value)
@@ -186,7 +199,10 @@ def test_native_platform_storage_lease_supports_ledger_restart_recovery(tmp_path
     first = SQLiteTaxInvoiceIntakeLedger(path)
     source = observe(first, path="native/invoice.pdf")
     attempt_id = first.begin_attempt(
-        owner_id="synthetic-owner", source_id=source["source_id"]
+        owner_id="synthetic-owner",
+        source_id=source["source_id"],
+        folder_key="0" * 64,
+        relative_path="native/invoice.pdf",
     )
 
     restarted = SQLiteTaxInvoiceIntakeLedger(path)
@@ -198,3 +214,125 @@ def test_native_platform_storage_lease_supports_ledger_restart_recovery(tmp_path
     assert attempts[0]["attempt_id"] == attempt_id
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
+
+
+def test_checkpoint_uses_sha256_not_file_metadata_for_idempotency(tmp_path):
+    ledger = make_ledger(tmp_path)
+    folder_key = "1" * 64
+    digest = hashlib.sha256(b"stable bytes").hexdigest()
+    source = ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="invoice.pdf",
+        content_sha256=digest,
+        file_size=100,
+        mtime_ns=200,
+        ctime_ns=300,
+    )
+    attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=source["source_id"],
+        folder_key=folder_key,
+        relative_path="invoice.pdf",
+    )
+    ledger.finish_attempt(
+        attempt,
+        owner_id="synthetic-owner",
+        state="SUCCEEDED",
+        result_code="extraction_complete",
+    )
+
+    # Metadata changes do not create new content identity or a new attempt.
+    ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="invoice.pdf",
+        content_sha256=digest,
+        file_size=100,
+        mtime_ns=999,
+        ctime_ns=1000,
+    )
+    assert ledger.should_process(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="invoice.pdf",
+        content_sha256=digest,
+    ) is False
+
+    # Different bytes are new content even when all discovery hints are unchanged.
+    changed = hashlib.sha256(b"different bytes").hexdigest()
+    changed_source = ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="invoice.pdf",
+        content_sha256=changed,
+        file_size=100,
+        mtime_ns=999,
+        ctime_ns=1000,
+    )
+    assert changed_source["source_id"] != source["source_id"]
+    assert ledger.should_process(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="invoice.pdf",
+        content_sha256=changed,
+    ) is True
+
+
+def test_checkpoint_folder_identity_separates_same_relative_path(tmp_path):
+    ledger = make_ledger(tmp_path)
+    digest = hashlib.sha256(b"same bytes").hexdigest()
+    first = ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key="2" * 64,
+        relative_path="invoice.pdf",
+        content_sha256=digest,
+    )
+    second = ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key="3" * 64,
+        relative_path="invoice.pdf",
+        content_sha256=digest,
+    )
+
+    assert first["source_id"] == second["source_id"]
+    assert first["new_path"] is True
+    assert second["new_path"] is True
+    assert ledger.get_checkpoint(
+        owner_id="synthetic-owner", folder_key="2" * 64, relative_path="invoice.pdf"
+    )["source_id"] == first["source_id"]
+    assert ledger.get_checkpoint(
+        owner_id="synthetic-owner", folder_key="3" * 64, relative_path="invoice.pdf"
+    )["source_id"] == second["source_id"]
+
+
+def test_interrupted_folder_checkpoint_becomes_unknown_and_retryable(tmp_path):
+    ledger = make_ledger(tmp_path)
+    folder_key = "4" * 64
+    digest = hashlib.sha256(b"recover me").hexdigest()
+    source = ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="recover.pdf",
+        content_sha256=digest,
+    )
+    attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=source["source_id"],
+        folder_key=folder_key,
+        relative_path="recover.pdf",
+    )
+
+    restarted = make_ledger(tmp_path)
+    checkpoint = restarted.get_checkpoint(
+        owner_id="synthetic-owner", folder_key=folder_key, relative_path="recover.pdf"
+    )
+
+    assert checkpoint["last_attempt_id"] == attempt
+    assert checkpoint["state"] == "UNKNOWN"
+    assert restarted.should_process(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="recover.pdf",
+        content_sha256=digest,
+    ) is True
