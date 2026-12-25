@@ -3,36 +3,39 @@
     <div>
       <p class="invoice-eyebrow">TAX WORKSPACE · TAX-011</p>
       <h2 id="invoice-title">{{ isThai() ? 'นำเข้าใบกำกับภาษี' : 'Invoice intake' }}</h2>
-      <p>{{ isThai() ? 'เลือกโฟลเดอร์ในเครื่องเพื่ออ่านและตรวจสอบใบ Invoice' : 'Select a local folder to read and review invoice files.' }}</p>
+      <p>{{ isThai() ? 'ตั้งค่าโฟลเดอร์ Invoice ในเครื่องเพื่อใช้สแกนซ้ำได้' : 'Configure a local invoice folder for repeat scans.' }}</p>
     </div>
     <span class="invoice-local-pill">LOCAL ONLY</span>
   </header>
 
   <section class="invoice-source-card" aria-labelledby="source-title">
     <div class="invoice-section-heading">
-      <div><span class="invoice-step">01</span><div><h3 id="source-title">{{ isThai() ? 'แหล่งข้อมูล Invoice' : 'Invoice source folder' }}</h3><p>{{ isThai() ? 'เลือกโฟลเดอร์จากเครื่องนี้โดยตรง' : 'Choose a folder on this device.' }}</p></div></div>
+      <div><span class="invoice-step">01</span><div><h3 id="source-title">{{ isThai() ? 'โฟลเดอร์ต้นทาง' : 'Source folder' }}</h3><p>{{ isThai() ? 'เลือกผ่านหน้าต่าง Folder Picker ของระบบปฏิบัติการ' : 'Choose a folder using the operating system dialog.' }}</p></div></div>
     </div>
     <div class="invoice-folder-row">
       <div class="invoice-folder-icon" aria-hidden="true">▤</div>
       <div class="invoice-folder-copy">
-        <strong>{{ directory()?.name ?? (isThai() ? 'ยังไม่ได้เลือกโฟลเดอร์' : 'No folder selected') }}</strong>
-        <small>{{ directory() ? (isThai() ? 'เลือกแล้ว · สิทธิ์อ่านไฟล์ในเบราว์เซอร์' : 'Selected · browser read permission') : (isThai() ? 'ระบบจะไม่ส่งที่อยู่โฟลเดอร์ไปยัง Backend' : 'The folder path is never sent to the backend.') }}</small>
+        <strong>{{ folderName() ?? (isThai() ? 'ยังไม่ได้ตั้งค่าโฟลเดอร์' : 'No folder configured') }}</strong>
+        <small>{{ configured() ? (isThai() ? 'บันทึกการตั้งค่าไว้ในเครื่องแล้ว' : 'Saved locally on this device') : (isThai() ? 'ยังไม่มีแหล่งข้อมูลที่บันทึกไว้' : 'No saved source folder') }}</small>
       </div>
-      <button type="button" class="invoice-secondary-button" (click)="chooseFolder()">
-        {{ directory() ? (isThai() ? 'เปลี่ยนโฟลเดอร์' : 'Change folder') : (isThai() ? 'เลือกโฟลเดอร์' : 'Choose folder') }}
+      <button type="button" class="invoice-secondary-button" [disabled]="saving() || scanning()" (click)="chooseFolder()">
+        {{ folderName() ? (isThai() ? 'เปลี่ยนโฟลเดอร์' : 'Change folder') : (isThai() ? 'เลือกโฟลเดอร์' : 'Choose folder') }}
       </button>
     </div>
     <label class="invoice-check-row">
-      <input type="checkbox" [checked]="recursive()" (change)="recursive.set($any($event.target).checked)" />
+      <input type="checkbox" [checked]="recursive()" (change)="setRecursive($any($event.target).checked)" />
       <span><strong>{{ isThai() ? 'รวมโฟลเดอร์ย่อย' : 'Include subfolders' }}</strong><small>{{ isThai() ? 'ปิดไว้เป็นค่าเริ่มต้น' : 'Off by default.' }}</small></span>
     </label>
     <div class="invoice-safety-note">
       <strong>{{ isThai() ? 'ขอบเขตความปลอดภัย' : 'Data boundary' }}</strong>
-      <p>{{ isThai() ? 'อ่านไฟล์ต้นฉบับเท่านั้น ไม่ย้าย เปลี่ยนชื่อ ลบ หรือแก้ไขไฟล์ ข้อมูลไฟล์ส่งไปยัง Backend บนเครื่องผ่าน Loopback เท่านั้น' : 'Source files are read-only. No move, rename, delete, or modification. File bytes are sent only to the local loopback backend.' }}</p>
+      <p>{{ isThai() ? 'Backend ในเครื่องเป็นผู้สแกนและตรวจสอบ Symlink/Junction ก่อนอ่านไฟล์ ต้นฉบับจะไม่ถูกย้าย เปลี่ยนชื่อ ลบ หรือแก้ไข และไม่มีการส่งไฟล์หรือที่อยู่โฟลเดอร์ไป Cloud' : 'The local backend scans files and validates symlinks/junctions before reading. Source files are never modified, and neither files nor folder paths are sent to cloud services.' }}</p>
     </div>
-    <p class="invoice-ocr-note">{{ isThai() ? 'หมายเหตุ: PDF ที่มีข้อความฝังอยู่สามารถอ่านได้ ส่วน PDF สแกนและรูปภาพจะรอการเชื่อมต่อ Local OCR Runtime ก่อน' : 'Note: text-based PDFs can be read now. Scanned PDFs and images require the local OCR runtime, which is not connected yet.' }}</p>
+    <p class="invoice-ocr-note">{{ isThai() ? 'PDF ที่มีข้อความฝังอยู่สามารถอ่านได้ ส่วน PDF สแกนและรูปภาพต้องรอ Local OCR Runtime' : 'Text-based PDFs can be read. Scanned PDFs and images require the local OCR runtime.' }}</p>
     <div class="invoice-action-row">
-      <button type="button" class="invoice-primary-button" [disabled]="!directory() || scanning()" (click)="scanFolder()">
+      <button type="button" class="invoice-secondary-button" [disabled]="saving() || scanning() || (!pendingSelectionId() && !configured())" (click)="saveSettings()">
+        {{ saving() ? (isThai() ? 'กำลังบันทึก…' : 'Saving…') : (isThai() ? 'บันทึกการตั้งค่า' : 'Save settings') }}
+      </button>
+      <button type="button" class="invoice-primary-button" [disabled]="!configured() || !!pendingSelectionId() || saving() || scanning()" (click)="scanFolder()">
         {{ scanning() ? (isThai() ? 'กำลังสแกน…' : 'Scanning…') : (isThai() ? 'สแกนโฟลเดอร์' : 'Scan folder') }}
       </button>
       <span class="invoice-action-hint">{{ isThai() ? 'Manual Scan เท่านั้น · Auto Watch ปิดอยู่' : 'Manual scan only · Auto Watch is off.' }}</span>
@@ -45,27 +48,26 @@
 
   <section class="invoice-results" aria-labelledby="results-title">
     <div class="invoice-results-heading">
-      <div><span class="invoice-step">02</span><div><h3 id="results-title">{{ isThai() ? 'ผลการสแกน' : 'Scan results' }}</h3><p>{{ isThai() ? 'แสดงสถานะต่อไฟล์ โดยไฟล์ที่ผิดพลาดไม่หยุดไฟล์ถัดไป' : 'Per-file status. One failed file does not stop the next.' }}</p></div></div>
+      <div><span class="invoice-step">02</span><div><h3 id="results-title">{{ isThai() ? 'ผลการสแกน' : 'Scan results' }}</h3><p>{{ isThai() ? 'สถานะต่อไฟล์ โดยไฟล์ที่ผิดพลาดไม่หยุดไฟล์ถัดไป' : 'Per-file status. One failed file does not stop the next.' }}</p></div></div>
       <span class="invoice-result-count">{{ results().length }}</span>
     </div>
     @if (results().length === 0 && !scanning()) {
-      <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีผลการสแกน เลือกโฟลเดอร์แล้วกดสแกน' : 'No scan results yet. Choose a folder and start a scan.' }}</div>
+      <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีผลการสแกน ตั้งค่าโฟลเดอร์แล้วกดสแกน' : 'No scan results yet. Configure a folder and start a scan.' }}</div>
     } @else {
       <ul class="invoice-result-list">
         @for (item of results(); track $index) {
           <li>
             <div class="invoice-file-mark" aria-hidden="true">▧</div>
-            <div class="invoice-file-copy"><strong>{{ item.filename }}</strong><small>{{ item.detail || (isThai() ? 'ตรวจสอบแล้ว' : 'Processed') }}</small></div>
+            <div class="invoice-file-copy">
+              <strong>{{ item.filename }}</strong>
+              <small>{{ item.error_code ?? item.issues.join(', ') ?? (item.document_kind ?? 'Processed') }}</small>
+            </div>
             <span class="invoice-state" [attr.data-state]="item.state">{{ item.state }}</span>
           </li>
         }
       </ul>
     }
-    @if (skippedCount() > 0) { <p class="invoice-muted">{{ isThai() ? 'ข้ามไฟล์ซ่อน ไฟล์ชั่วคราว หรือชนิดที่ไม่รองรับ' : 'Hidden, temporary, and unsupported files were skipped.' }} · {{ skippedCount() }}</p> }
     @if (limitReached()) { <p class="invoice-feedback invoice-feedback--error" role="alert">{{ isThai() ? 'ถึงขีดจำกัดการสแกน ระบบหยุดอย่างปลอดภัย' : 'A scan limit was reached. Scanning stopped safely.' }}</p> }
   </section>
-
-  <footer class="invoice-footer">
-    {{ isThai() ? 'การตั้งค่าโฟลเดอร์ยังไม่บันทึกถาวร และต้องเลือกใหม่เมื่อเปิดหน้านี้อีกครั้ง' : 'Folder selection is not persisted; select the folder again after reopening this page.' }}
-  </footer>
+  <footer class="invoice-footer">{{ isThai() ? 'เก็บค่าโฟลเดอร์ไว้ใน Local App Data ของผู้ใช้ ไม่เปิดให้ Cloud เข้าถึง' : 'Folder settings stay in this user’s local app data and are not accessible to cloud services.' }}</footer>
 </section>
