@@ -89,6 +89,7 @@ def test_end_to_end_register_totals_include_only_reviewed_accepted_records() -> 
     assert package.purchase_totals.taxable_base == Decimal("300.00")
     assert package.purchase_totals.vat_amount == Decimal("21.00")
     assert "pending_review:pending-1" in package.export_blockers
+    assert "duplicate_candidate:duplicate-1" in package.export_blockers
     assert "input_vat_unresolved:purchase-2" in package.export_blockers
     assert not package.export_ready
 
@@ -128,6 +129,19 @@ def test_duplicate_failed_and_pending_records_never_double_count() -> None:
     assert package.sales_totals.document_count == 1
     assert package.sales_totals.taxable_base == Decimal("1000.00")
     assert package.sales_totals.vat_amount == Decimal("70.00")
+
+
+def test_two_accepted_records_with_same_source_hash_cannot_double_count() -> None:
+    package = build_vat_working_package(
+        (record("sale-1"), record("copy-1")),
+        scope=SCOPE,
+        final_review_approved=True,
+    )
+
+    assert package.sales_totals.document_count == 1
+    assert len(package.sales_rows) == 1
+    assert "duplicate_content_hash:sale-1" in package.export_blockers
+    assert not package.export_ready
 
 
 @pytest.mark.parametrize(
