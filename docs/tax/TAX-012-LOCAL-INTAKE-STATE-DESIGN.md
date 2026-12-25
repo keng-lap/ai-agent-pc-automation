@@ -121,3 +121,35 @@ Use synthetic files and isolated temporary directories only. Windows-specific AC
 ## 10. Handoff
 
 This PR is documentation-only. No runtime behavior, schema, database, API, UI, file permission or network behavior changes. Next action: review the design and decide the outstanding storage/retention controls; only then implement the ledger and its deterministic restart/failure tests.
+
+
+## 11. Implementation feasibility review (2026-12-26)
+
+Repository inspection found an existing storage contract that can be reused rather than introducing a second filesystem-security implementation:
+
+- `create_platform_secure_storage()` selects the existing `SecureStorageAdapter`.
+- Linux and Windows adapters expose a connection-scoped `protect_database(path)` lease. The lease remains held until the SQLite connection is closed and verifies the database plus `-wal`, `-shm` and rollback-journal entries.
+- Existing stores configure SQLite foreign keys, a bounded busy timeout, `synchronous=FULL`, and require WAL mode on normal connections.
+- The Windows adapter uses a dedicated sibling state directory, current-user TokenUser SID, protected owner-only DACL, reparse-point rejection, pinned directory handles and a directory-identity mutex. Existing entries are rejected rather than repaired.
+- The platform factory explicitly rejects macOS secure SQLite storage. TAX-012 must therefore remain unavailable on macOS until a reviewed native provider exists; it must not fall back to weaker permissions.
+
+**Candidate implementation layout (not yet enabled):**
+
+- Dedicated database: `<default_state_directory sibling>-Tax/intake.sqlite3`, following the existing Jobs/Workflows sibling-directory convention.
+- Reuse `create_platform_secure_storage()` and the full-connection protection lease. Do not use the current `SQLiteTaxInvoiceFolderStore` connection helper for the intake ledger; it does not provide this protection contract.
+- Use WAL, foreign keys, `busy_timeout=5000`, `synchronous=FULL`, explicit schema versioning and transactional migrations. Run `PRAGMA integrity_check` during controlled recovery; never auto-recreate a corrupt database.
+- Keep only opaque source/document/attempt IDs, content hashes, bounded relative-path observations, state codes, UTC timestamps, version identifiers and allowlisted error codes. Do not persist extracted field values or OCR text in the ledger.
+- Reuse the existing configured folder settings as the source of the selected path; do not copy absolute folder paths into the new ledger.
+- Linux and Windows are candidate supported platforms subject to exact-head native CI. macOS fails closed. No cloud or outbound network path is introduced.
+
+**Proposed data-lifecycle defaults for Product Owner decision:**
+
+1. No automatic expiry or retention TTL for source identities, hashes, attempts or status history.
+2. No automatic purge, backup, export or synchronization. A future manual purge must show a preview and require explicit confirmation, and must not delete source files or silently cascade-delete downstream review/register evidence.
+3. No encryption-at-rest claim for the metadata database in this slice. The design relies on the existing platform storage access-control lease; a future encryption requirement needs a separate key lifecycle and recovery design. Do not attempt whole-database DPAPI wrapping because SQLite WAL/sidecars require a coherent storage design.
+4. The database contains sensitive metadata (including content hashes and relative source references) and is protected as a dedicated per-user local database.
+5. Auto Watch remains OFF and is not started by backend startup. This slice only supports explicit/manual operations until a separate user-facing opt-in lifecycle is implemented.
+
+**Remaining gates before runtime writes:** Product Owner approval of the defaults above; exact implementation of schema, transactional attempt lifecycle and checkpoint ordering; tests for crash windows, stale attempts, duplicates, explicit rereads, corruption, and no-network behavior; Windows/Linux native storage tests on the exact PR head. A macOS run must prove the expected fail-closed response.
+
+This review reuses existing repository mechanisms; it does not claim Windows 11 Home physical-device acceptance or introduce a separate security-review prerequisite.
