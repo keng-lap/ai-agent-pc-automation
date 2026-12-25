@@ -27,6 +27,7 @@ def choose_invoice_folder() -> Path | None:
                 ["powershell.exe", "-NoProfile", "-STA", "-Command", script],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 timeout=300,
                 check=False,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -36,6 +37,7 @@ def choose_invoice_folder() -> Path | None:
                 ["osascript", "-e", "POSIX path of (choose folder with prompt \"Select the local invoice folder\")"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 timeout=300,
                 check=False,
             )
