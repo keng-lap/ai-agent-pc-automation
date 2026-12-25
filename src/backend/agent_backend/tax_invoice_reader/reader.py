@@ -5,13 +5,15 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from typing import Protocol
 
 from .models import (
+    NORMALIZER_VERSION,
     DocumentKind,
     ExtractionField,
     ExtractionPath,
@@ -23,7 +25,8 @@ from .models import (
 )
 from .ocr import OCRProvider, PdfRasterizer
 
-READER_VERSION = "tax-invoice-reader-poc/0.1.0"
+READER_VERSION = "tax-invoice-reader-poc/0.2.0"
+
 
 def _normalize_thai_ocr_text(value: str) -> str:
     """Normalize NFC and the decomposed Thai sara-am sequence emitted by OCR."""
@@ -54,7 +57,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)\s*[:：]?\s*([0-9๐-๙ -]{13,20})",
     ),
     "issuer_branch": (
-        r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+        r"(สำนักงานใหญ่|สาขา\s*[^\r\n]{1,20}|Head\s*Office|Branch\s*[^\r\n]{1,20})",
     ),
     "recipient_name": (
         r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|Customer|Buyer)\s*[:：]?\s*(.{2,120})",
@@ -64,7 +67,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"Buyer\s*Tax\s*ID\s*[:：]?\s*([0-9 -]{13,20})",
     ),
     "recipient_branch": (
-        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)\s*[:：]?\s*(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)\s*[:：]?\s*(สำนักงานใหญ่|สาขา\s*[^\r\n]{1,20}|Head\s*Office|Branch\s*[^\r\n]{1,20})",
     ),
     "book_or_machine_number": (
         r"(?:เล่มที่|เลขที่เล่ม|เครื่องหมายเลข|Book\s*No\.?|Machine\s*No\.?)\s*[:：]?\s*([A-Za-z0-9ก-๙/_-]+)",
@@ -126,11 +129,13 @@ class InvoiceReader:
         pdf_rasterizer: PdfRasterizer | None = None,
         ocr_provider: OCRProvider | None = None,
         limits: ReaderLimits | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._pdf_text = pdf_text_backend or PypdfTextBackend()
         self._pdf_rasterizer = pdf_rasterizer
         self._ocr = ocr_provider
         self._limits = limits or ReaderLimits()
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     def read(
         self,
@@ -178,6 +183,9 @@ class InvoiceReader:
             if uses_ocr or issues or low_confidence or missing_core
             else ReviewState.READY
         )
+        processed_at = self._clock()
+        if processed_at.tzinfo is None or processed_at.utcoffset() is None:
+            raise ValueError("reader clock must return a timezone-aware datetime")
         return InvoiceReadResult(
             source_file_id=source_file_id or digest[:24],
             original_filename=filename,
@@ -190,6 +198,8 @@ class InvoiceReader:
             issues=tuple(dict.fromkeys(issues)),
             reader_version=READER_VERSION,
             page_count=len(pages),
+            normalizer_version=NORMALIZER_VERSION,
+            processed_at=processed_at.astimezone(UTC).isoformat(),
         )
 
     def _read_pdf_pages(self, content: bytes) -> tuple[PageContent, ...]:
@@ -295,59 +305,79 @@ class InvoiceReader:
                             break
                     if match:
                         raw = match.group(1).strip()
+                        normalized, normalization_issue = self._normalize_with_issue(name, raw)
                         output.append(
                             ExtractionField(
                                 name,
                                 raw,
-                                self._normalize(name, raw),
+                                normalized,
                                 max(0.0, min(1.0, line.confidence)),
                                 line.text,
                                 line.location,
                                 READER_VERSION,
+                                NORMALIZER_VERSION,
+                                normalization_issue,
                             )
                         )
                         break
         return output
 
     @staticmethod
-    def _normalize(name: str, raw: str) -> str | None:
+    def _normalize_with_issue(name: str, raw: str) -> tuple[str | None, str | None]:
+        """Return a deterministic candidate and a stable reason code; never rewrite raw evidence."""
         value = _normalize_thai_ocr_text(raw.translate(THAI_DIGITS)).strip()
+        if not value:
+            return None, "empty_value"
         if name in {"taxable_base", "vat_amount", "total_amount"}:
+            if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?", value):
+                return None, "invalid_decimal_format"
             try:
-                return format(
-                    Decimal(value.replace(",", "")).quantize(Decimal("0.01")), "f"
-                )
+                amount = Decimal(value.replace(",", ""))
+                return format(amount.quantize(Decimal("0.01")), "f"), None
             except InvalidOperation:
-                return None
+                return None, "invalid_decimal_format"
         if name == "issue_date":
             parts = re.split(r"[/-]", value)
-            if len(parts) != 3 or len(parts[2]) != 4:
-                return None
+            if len(parts) != 3 or any(not part.isdigit() for part in parts):
+                return None, "invalid_date_format"
+            if len(parts[2]) != 4:
+                return None, "unsupported_year_width"
             day, month, year = (int(part) for part in parts)
+            if day <= 12 and month <= 12:
+                return None, "ambiguous_date_order"
+            if month > 12:
+                return None, "invalid_calendar_date"
             if year >= 2400:
                 year -= 543
             try:
-                return date(year, month, day).isoformat()
+                return date(year, month, day).isoformat(), None
             except ValueError:
-                return None
+                return None, "invalid_calendar_date"
         if name in {"issuer_tax_id", "recipient_tax_id"}:
             digits = re.sub(r"\D", "", value)
-            return digits if len(digits) == 13 else None
+            return (digits, None) if len(digits) == 13 else (None, "invalid_tax_id_format")
         if name in {"issuer_branch", "recipient_branch"}:
             if "สำนักงานใหญ่" in value or "head office" in value.lower():
-                return "00000"
-            match = re.search(r"([0-9]{1,5})", value)
-            return match.group(1).zfill(5) if match else None
+                return "00000", None
+            match = re.search(r"(?:สาขา\s*|branch\s*)([0-9]{1,5})", value, flags=re.IGNORECASE)
+            return (match.group(1).zfill(5), None) if match else (None, "invalid_branch_code")
         if name in {"issuer_name", "recipient_name"}:
-            return re.sub(r"\s+", "", value)
+            return re.sub(r"\s+", "", value), None
         if name == "tax_rate":
+            candidate = value.replace("%", "").strip()
+            if not re.fullmatch(r"\d{1,2}(?:\.\d{1,2})?", candidate):
+                return None, "invalid_rate_format"
             try:
-                return format(Decimal(value.replace("%", "").strip()).quantize(Decimal("0.01")), "f")
+                return format(Decimal(candidate).quantize(Decimal("0.01")), "f"), None
             except InvalidOperation:
-                return None
+                return None, "invalid_rate_format"
         if name == "currency":
-            return "THB" if value.lower() in {"บาท", "baht"} else value.upper()
-        return value
+            if value.lower() in {"บาท", "baht", "thb"}:
+                return "THB", None
+            if value.upper() in {"USD", "EUR"}:
+                return value.upper(), None
+            return None, "unsupported_currency"
+        return value, None
 
     @staticmethod
     def _field_value(fields: list[ExtractionField], name: str) -> str | None:
@@ -380,6 +410,10 @@ class InvoiceReader:
                 item.normalized_value is None
                 or not self._valid_thai_tax_id(item.normalized_value)
             ):
+                issues.append(f"invalid_{name}")
+        for name in ("issuer_branch", "recipient_branch"):
+            item = next((value for value in fields if value.field_name == name), None)
+            if item and item.normalization_issue:
                 issues.append(f"invalid_{name}")
         date_field = next((item for item in fields if item.field_name == "issue_date"), None)
         if date_field and date_field.normalized_value is None:

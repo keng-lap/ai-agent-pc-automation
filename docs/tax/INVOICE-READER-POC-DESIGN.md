@@ -1,7 +1,7 @@
 # Thai VAT Invoice Reader — Isolated POC Design
 
 - Status: Implementation baseline for TAX-009; synthetic fixtures only.
-- Version: 0.1.0
+- Version: 0.2.0
 - Date: 2026-12-24
 - Parent: TAX-009 #358
 - Contract: TAX Source Data Contract v0.1
@@ -51,9 +51,10 @@ This is a proof-of-concept foundation, not a production reader. Arbitrary invoic
 
 ## 4. Benchmark results and acceptance gate
 
-A reproducible benchmark was run on 40 synthetic Thai VAT invoice images (10 each: full tax invoice, simplified tax invoice, debit note and credit note) on an Ubuntu CPU GitHub-hosted runner. The corrected renderer uses Noto Sans Thai for Thai runs and DejaVu Sans for ASCII/Latin/numeric runs. The report contains aggregate metrics only; it does not retain or publish OCR text.
+A reproducible benchmark was run on 40 synthetic Thai VAT invoice images (10 each: full tax invoice, simplified tax invoice, debit note and credit note) on an Ubuntu CPU GitHub-hosted runner. The corrected renderer uses Noto Sans Thai for Thai runs and DejaVu Sans for ASCII/Latin/numeric runs. The report emits aggregate, per-document-class and per-field metrics; it does not retain or publish OCR text.
 
-Run: https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/51580870891
+Baseline run: https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/51580870891
+Enhanced per-class run: https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/51818265239
 
 ### Engine comparison
 
@@ -102,3 +103,20 @@ The final run (51580870891) uses the corrected Thai/Latin font fallback, normali
 - Windows CPU runtime, package/model footprint, cold start, offline model-cache behavior and peak RSS are not measured.
 - No API, upload endpoint, Workflow Studio node, database, cloud storage or Local PC Automation integration is included.
 - TAX-003 contract approval, TAX-002 cloud-processing decisions and practitioner validation remain separate gates.
+
+
+## 8. TAX-020 provenance and normalization contract
+
+The reader result carries a versioned schema identifier, reader version, normalizer version and timezone-aware UTC processing timestamp. Each extracted field keeps its raw value unchanged alongside the normalized candidate, field-specific confidence, exact source line, page/polygon location where available, and the reader/normalizer versions used. Reviewer corrections remain append-only events and do not mutate extracted source evidence.
+
+Normalization is deterministic and emits stable reason codes instead of silently coercing invalid values. Current safeguards include:
+- Thai digits are converted only in the normalized candidate; raw text remains intact.
+- Dates with an ambiguous day/month ordering are not normalized and require review. Unsupported year widths and invalid calendar dates produce explicit reasons.
+- Monetary values accept only plain decimal notation with optional valid thousands separators and at most two decimal places; Decimal is used for exact arithmetic.
+- Tax IDs retain the existing 13-digit and checksum validation; branch codes must be recognized explicitly.
+- Unsupported currency/rate formats remain unnormalized and require review.
+- OCR-derived documents remain NEEDS_REVIEW irrespective of confidence.
+
+The processing timestamp is operational provenance, not an input to normalized-value calculation. Replay stability is asserted for identical source bytes, reader/normalizer versions and controlled extraction adapters. A future durable snapshot store must persist these version identifiers with the original source hash and append-only reviewer events.
+
+This implementation is still a technical safeguard, not a legal determination. It does not decide invoice validity, input VAT eligibility or deductibility; unresolved values require a human reviewer.

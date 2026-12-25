@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 
@@ -302,3 +303,91 @@ def test_paddle_adapter_reads_result_objects_and_preserves_box() -> None:
     assert lines[0].location.polygon == (
         (1.0, 2.0), (3.0, 2.0), (3.0, 4.0), (1.0, 4.0)
     )
+
+
+
+def test_field_provenance_versions_and_timestamp_are_explicit_and_reproducible() -> None:
+    fixed_time = datetime(2026, 12, 25, 10, 30, tzinfo=UTC)
+    reader = InvoiceReader(
+        pdf_text_backend=FakePDF((FULL,)),
+        clock=lambda: fixed_time,
+    )
+    first = reader.read(
+        b"%PDF deterministic", filename="invoice.pdf", media_type="application/pdf",
+        source_file_id="source-001",
+    )
+    replay = reader.read(
+        b"%PDF deterministic", filename="invoice.pdf", media_type="application/pdf",
+        source_file_id="source-001",
+    )
+    field = first.field("issue_date")
+    assert first.processed_at == "2026-12-25T10:30:00+00:00"
+    assert first.schema_version == replay.schema_version
+    assert first.normalizer_version == replay.normalizer_version
+    assert field.normalizer_version == first.normalizer_version
+    assert field.reader_version == first.reader_version
+    assert field.raw_value == "24/12/2569"
+    assert field.source_text == "วันที่: 24/12/2569"
+    assert field.location.page_number == 1
+    assert field.normalized_value == replay.field("issue_date").normalized_value
+    assert first.content_sha256 == replay.content_sha256
+
+
+def test_ambiguous_date_is_not_silently_normalized() -> None:
+    text = FULL.replace("24/12/2569", "01/02/2569")
+    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
+        b"%PDF ambiguous-date", filename="invoice.pdf", media_type="application/pdf"
+    )
+    field = result.field("issue_date")
+    assert field.raw_value == "01/02/2569"
+    assert field.normalized_value is None
+    assert field.normalization_issue == "ambiguous_date_order"
+    assert "invalid_issue_date" in result.issues
+    assert result.review_state == ReviewState.NEEDS_REVIEW
+
+
+@pytest.mark.parametrize(
+    ("field_name", "raw", "reason"),
+    [
+        ("taxable_base", "1,00.00", "invalid_decimal_format"),
+        ("vat_amount", "70.123", "invalid_decimal_format"),
+        ("total_amount", "1,070.00", None),
+        ("issue_date", "31/13/2569", "invalid_calendar_date"),
+        ("issue_date", "1/2/69", "unsupported_year_width"),
+        ("issuer_branch", "สาขาไม่ทราบ", "invalid_branch_code"),
+        ("tax_rate", "seven percent", "invalid_rate_format"),
+        ("currency", "JPY", "unsupported_currency"),
+    ],
+)
+def test_normalization_returns_explicit_stable_reason_codes(
+    field_name: str, raw: str, reason: str | None
+) -> None:
+    value, issue = InvoiceReader._normalize_with_issue(field_name, raw)
+    assert issue == reason
+    if field_name == "total_amount":
+        assert value == "1070.00"
+    elif reason is not None:
+        assert value is None
+
+
+def test_naive_reader_clock_is_rejected() -> None:
+    reader = InvoiceReader(
+        pdf_text_backend=FakePDF((FULL,)),
+        clock=lambda: datetime(2026, 12, 25, 10, 30),
+    )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        reader.read(b"%PDF naive-clock", filename="invoice.pdf", media_type="application/pdf")
+
+
+
+def test_unrecognized_issuer_branch_is_preserved_and_requires_review() -> None:
+    text = FULL.replace("สำนักงานใหญ่", "สาขาไม่ทราบ")
+    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
+        b"%PDF invalid-branch", filename="invoice.pdf", media_type="application/pdf"
+    )
+    field = result.field("issuer_branch")
+    assert field.raw_value == "สาขาไม่ทราบ"
+    assert field.normalized_value is None
+    assert field.normalization_issue == "invalid_branch_code"
+    assert "invalid_issuer_branch" in result.issues
+    assert result.review_state == ReviewState.NEEDS_REVIEW
