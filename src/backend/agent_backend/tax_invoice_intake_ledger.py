@@ -1,6 +1,6 @@
 """Protected local metadata ledger for restart-safe invoice intake.
 
-Only document identity, relative-path observations and bounded attempt state are
+Only document identity, folder/path checkpoints and bounded attempt state are
 persisted. Invoice bytes, OCR text and extracted field values never enter this DB.
 """
 from __future__ import annotations
@@ -17,10 +17,14 @@ from typing import Any
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
+_ZERO_FOLDER_KEY = "0" * 64
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _SAFE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _TERMINAL = frozenset({"SUCCEEDED", "NEEDS_REVIEW", "FAILED", "UNKNOWN"})
+_CHECKPOINT_STATES = frozenset(
+    {"DISCOVERED", "RUNNING", "SUCCEEDED", "NEEDS_REVIEW", "FAILED", "UNKNOWN", "DUPLICATE", "SKIPPED"}
+)
 
 
 class TaxInvoiceIntakeLedgerUnavailable(RuntimeError):
@@ -28,7 +32,7 @@ class TaxInvoiceIntakeLedgerUnavailable(RuntimeError):
 
 
 class TaxInvoiceIntakeLedgerConflict(RuntimeError):
-    """An intake attempt is stale or its lifecycle precondition conflicts."""
+    """An intake attempt or checkpoint precondition conflicts."""
 
 
 def _utc_text(value: datetime | None = None) -> str:
@@ -69,6 +73,17 @@ def _validate_relative_path(value: str) -> str:
     return value
 
 
+def _validate_folder_key(value: str) -> str:
+    return _validate_digest(value)
+
+
+def _validate_fingerprint(file_size: int, mtime_ns: int, ctime_ns: int) -> tuple[int, int, int]:
+    values = (file_size, mtime_ns, ctime_ns)
+    if any(type(item) is not int or item < 0 for item in values):
+        raise ValueError("file fingerprint values must be non-negative integers")
+    return values
+
+
 def _validate_code(value: str) -> str:
     if not isinstance(value, str) or not _SAFE_CODE.fullmatch(value):
         raise ValueError("result code is invalid")
@@ -76,7 +91,7 @@ def _validate_code(value: str) -> str:
 
 
 class SQLiteTaxInvoiceIntakeLedger:
-    """Owner-scoped source identities and immutable extraction-attempt history."""
+    """Owner-scoped source identities, durable folder checkpoints and attempt history."""
 
     def __init__(self, path: Path | str, *, clock=None, secure_storage=None) -> None:
         self.path = Path(path).expanduser()
@@ -134,13 +149,14 @@ class SQLiteTaxInvoiceIntakeLedger:
                         "Intake ledger integrity check failed."
                     )
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-                if version not in (0, _SCHEMA_VERSION):
+                if version not in (0, 1, _SCHEMA_VERSION):
                     raise TaxInvoiceIntakeLedgerUnavailable(
                         "Intake ledger schema version is unsupported."
                     )
-                connection.executescript(
+
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
                     """
-                    BEGIN IMMEDIATE;
                     CREATE TABLE IF NOT EXISTS tax_source_documents (
                         source_id TEXT PRIMARY KEY,
                         owner_id TEXT NOT NULL,
@@ -149,7 +165,11 @@ class SQLiteTaxInvoiceIntakeLedger:
                         latest_attempt_id TEXT,
                         version INTEGER NOT NULL DEFAULT 0 CHECK(version >= 0),
                         UNIQUE(owner_id, content_sha256)
-                    );
+                    )
+                    """
+                )
+                connection.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS tax_source_observations (
                         observation_id TEXT PRIMARY KEY,
                         source_id TEXT NOT NULL REFERENCES tax_source_documents(source_id),
@@ -157,7 +177,11 @@ class SQLiteTaxInvoiceIntakeLedger:
                         first_seen_at TEXT NOT NULL,
                         last_seen_at TEXT NOT NULL,
                         UNIQUE(source_id, relative_path)
-                    );
+                    )
+                    """
+                )
+                connection.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS tax_extraction_attempts (
                         attempt_id TEXT PRIMARY KEY,
                         source_id TEXT NOT NULL REFERENCES tax_source_documents(source_id),
@@ -168,18 +192,68 @@ class SQLiteTaxInvoiceIntakeLedger:
                         started_at TEXT NOT NULL,
                         finished_at TEXT,
                         result_code TEXT,
+                        folder_key TEXT,
+                        relative_path TEXT,
                         UNIQUE(source_id, attempt_number)
-                    );
-                    CREATE INDEX IF NOT EXISTS idx_tax_observations_source
-                        ON tax_source_observations(source_id);
-                    CREATE INDEX IF NOT EXISTS idx_tax_attempts_source
-                        ON tax_extraction_attempts(source_id, attempt_number DESC);
-                    PRAGMA user_version = 1;
-                    COMMIT;
+                    )
                     """
                 )
-                # Any RUNNING attempt left by a prior process is ambiguous. Never
-                # infer success from a process restart; require explicit reread.
+                attempt_columns = {
+                    str(row["name"])
+                    for row in connection.execute("PRAGMA table_info(tax_extraction_attempts)")
+                }
+                if "folder_key" not in attempt_columns:
+                    connection.execute(
+                        "ALTER TABLE tax_extraction_attempts ADD COLUMN folder_key TEXT"
+                    )
+                if "relative_path" not in attempt_columns:
+                    connection.execute(
+                        "ALTER TABLE tax_extraction_attempts ADD COLUMN relative_path TEXT"
+                    )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tax_folder_checkpoints (
+                        owner_id TEXT NOT NULL,
+                        folder_key TEXT NOT NULL CHECK(length(folder_key) = 64),
+                        relative_path TEXT NOT NULL,
+                        source_id TEXT NOT NULL REFERENCES tax_source_documents(source_id),
+                        content_sha256 TEXT NOT NULL CHECK(length(content_sha256) = 64),
+                        file_size INTEGER NOT NULL CHECK(file_size >= 0),
+                        mtime_ns INTEGER NOT NULL CHECK(mtime_ns >= 0),
+                        ctime_ns INTEGER NOT NULL CHECK(ctime_ns >= 0),
+                        state TEXT NOT NULL CHECK(state IN (
+                            'DISCOVERED','RUNNING','SUCCEEDED','NEEDS_REVIEW',
+                            'FAILED','UNKNOWN','DUPLICATE','SKIPPED'
+                        )),
+                        last_attempt_id TEXT,
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY(owner_id, folder_key, relative_path)
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_tax_observations_source
+                    ON tax_source_observations(source_id)
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_tax_attempts_source
+                    ON tax_extraction_attempts(source_id, attempt_number DESC)
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_tax_checkpoints_digest
+                    ON tax_folder_checkpoints(owner_id, content_sha256)
+                    """
+                )
+                connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+                connection.commit()
+
+                # An interrupted worker is ambiguous. Mark both the attempt and
+                # its exact folder checkpoint UNKNOWN; never infer success.
                 timestamp = _utc_text(self._clock())
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute(
@@ -187,6 +261,17 @@ class SQLiteTaxInvoiceIntakeLedger:
                     UPDATE tax_extraction_attempts
                     SET state='UNKNOWN', finished_at=?, result_code='process_interrupted'
                     WHERE state='RUNNING'
+                    """,
+                    (timestamp,),
+                )
+                connection.execute(
+                    """
+                    UPDATE tax_folder_checkpoints
+                    SET state='UNKNOWN', updated_at=?
+                    WHERE last_attempt_id IN (
+                        SELECT attempt_id FROM tax_extraction_attempts
+                        WHERE state='UNKNOWN' AND result_code='process_interrupted'
+                    )
                     """,
                     (timestamp,),
                 )
@@ -204,11 +289,20 @@ class SQLiteTaxInvoiceIntakeLedger:
         owner_id: str,
         relative_path: str,
         content_sha256: str,
+        folder_key: str = _ZERO_FOLDER_KEY,
+        file_size: int = 0,
+        mtime_ns: int = 0,
+        ctime_ns: int = 0,
     ) -> dict[str, Any]:
         owner = _validate_owner(owner_id)
         relative = _validate_relative_path(relative_path)
         digest = _validate_digest(content_sha256)
+        folder = _validate_folder_key(folder_key)
+        fingerprint = _validate_fingerprint(file_size, mtime_ns, ctime_ns)
         timestamp = _utc_text(self._clock())
+        # The folder key is a one-way hash of the canonical selected folder.
+        # Prefixing it keeps the legacy observation table folder-scoped too.
+        observation_key = f"{folder}/{relative}"
         try:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -235,7 +329,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                     SELECT observation_id FROM tax_source_observations
                     WHERE source_id=? AND relative_path=?
                     """,
-                    (source_id, relative),
+                    (source_id, observation_key),
                 ).fetchone()
                 if observation is None:
                     connection.execute(
@@ -244,7 +338,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                             (observation_id, source_id, relative_path, first_seen_at, last_seen_at)
                         VALUES (?, ?, ?, ?, ?)
                         """,
-                        (uuid.uuid4().hex, source_id, relative, timestamp, timestamp),
+                        (uuid.uuid4().hex, source_id, observation_key, timestamp, timestamp),
                     )
                 else:
                     connection.execute(
@@ -252,23 +346,165 @@ class SQLiteTaxInvoiceIntakeLedger:
                         UPDATE tax_source_observations SET last_seen_at=?
                         WHERE source_id=? AND relative_path=?
                         """,
-                        (timestamp, source_id, relative),
+                        (timestamp, source_id, observation_key),
+                    )
+
+                checkpoint = connection.execute(
+                    """
+                    SELECT content_sha256, state FROM tax_folder_checkpoints
+                    WHERE owner_id=? AND folder_key=? AND relative_path=?
+                    """,
+                    (owner, folder, relative),
+                ).fetchone()
+                same_path_content = checkpoint is not None and checkpoint["content_sha256"] == digest
+                if same_path_content:
+                    connection.execute(
+                        """
+                        UPDATE tax_folder_checkpoints
+                        SET file_size=?, mtime_ns=?, ctime_ns=?, updated_at=?
+                        WHERE owner_id=? AND folder_key=? AND relative_path=?
+                        """,
+                        (*fingerprint, timestamp, owner, folder, relative),
+                    )
+                else:
+                    connection.execute(
+                        """
+                        INSERT INTO tax_folder_checkpoints (
+                            owner_id, folder_key, relative_path, source_id, content_sha256,
+                            file_size, mtime_ns, ctime_ns, state, last_attempt_id, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DISCOVERED', NULL, ?)
+                        ON CONFLICT(owner_id, folder_key, relative_path) DO UPDATE SET
+                            source_id=excluded.source_id,
+                            content_sha256=excluded.content_sha256,
+                            file_size=excluded.file_size,
+                            mtime_ns=excluded.mtime_ns,
+                            ctime_ns=excluded.ctime_ns,
+                            state='DISCOVERED',
+                            last_attempt_id=NULL,
+                            updated_at=excluded.updated_at
+                        """,
+                        (owner, folder, relative, source_id, digest, *fingerprint, timestamp),
                     )
                 connection.commit()
                 return {
                     "source_id": source_id,
                     "duplicate_content": is_existing_content,
                     "new_path": observation is None,
+                    "same_path_content": same_path_content,
+                    "checkpoint_state": str(checkpoint["state"]) if same_path_content else "DISCOVERED",
                 }
         except (sqlite3.Error, OSError):
             raise TaxInvoiceIntakeLedgerUnavailable(
                 "Source observation could not be persisted."
             ) from None
 
-    def begin_attempt(self, *, owner_id: str, source_id: str) -> str:
+    def should_process(
+        self,
+        *,
+        owner_id: str,
+        folder_key: str,
+        relative_path: str,
+        content_sha256: str,
+        force_reread: bool = False,
+    ) -> bool:
+        owner = _validate_owner(owner_id)
+        folder = _validate_folder_key(folder_key)
+        relative = _validate_relative_path(relative_path)
+        digest = _validate_digest(content_sha256)
+        if type(force_reread) is not bool:
+            raise ValueError("force_reread must be boolean")
+        if force_reread:
+            return True
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT content_sha256, state FROM tax_folder_checkpoints
+                    WHERE owner_id=? AND folder_key=? AND relative_path=?
+                    """,
+                    (owner, folder, relative),
+                ).fetchone()
+                if row is None or row["content_sha256"] != digest:
+                    return True
+                return str(row["state"]) in {"DISCOVERED", "UNKNOWN"}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable(
+                "Folder checkpoint could not be read."
+            ) from None
+
+    def get_checkpoint(
+        self, *, owner_id: str, folder_key: str, relative_path: str
+    ) -> dict[str, Any] | None:
+        owner = _validate_owner(owner_id)
+        folder = _validate_folder_key(folder_key)
+        relative = _validate_relative_path(relative_path)
+        try:
+            with self._connection() as connection:
+                row = connection.execute(
+                    """
+                    SELECT source_id, content_sha256, file_size, mtime_ns, ctime_ns,
+                           state, last_attempt_id, updated_at
+                    FROM tax_folder_checkpoints
+                    WHERE owner_id=? AND folder_key=? AND relative_path=?
+                    """,
+                    (owner, folder, relative),
+                ).fetchone()
+                return dict(row) if row is not None else None
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable(
+                "Folder checkpoint could not be read."
+            ) from None
+
+    def set_checkpoint_state(
+        self,
+        *,
+        owner_id: str,
+        folder_key: str,
+        relative_path: str,
+        state: str,
+    ) -> None:
+        owner = _validate_owner(owner_id)
+        folder = _validate_folder_key(folder_key)
+        relative = _validate_relative_path(relative_path)
+        if state not in {"DUPLICATE", "SKIPPED"}:
+            raise ValueError("checkpoint state is invalid")
+        timestamp = _utc_text(self._clock())
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                updated = connection.execute(
+                    """
+                    UPDATE tax_folder_checkpoints
+                    SET state=?, last_attempt_id=NULL, updated_at=?
+                    WHERE owner_id=? AND folder_key=? AND relative_path=?
+                    """,
+                    (state, timestamp, owner, folder, relative),
+                )
+                if updated.rowcount != 1:
+                    raise TaxInvoiceIntakeLedgerConflict("folder checkpoint not found")
+                connection.commit()
+        except TaxInvoiceIntakeLedgerConflict:
+            raise
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable(
+                "Folder checkpoint could not be updated."
+            ) from None
+
+    def begin_attempt(
+        self,
+        *,
+        owner_id: str,
+        source_id: str,
+        folder_key: str | None = None,
+        relative_path: str | None = None,
+    ) -> str:
         owner = _validate_owner(owner_id)
         if not isinstance(source_id, str) or not re.fullmatch(r"[0-9a-f]{32}", source_id):
             raise ValueError("source identity is invalid")
+        if (folder_key is None) != (relative_path is None):
+            raise ValueError("folder key and relative path must be supplied together")
+        folder = _validate_folder_key(folder_key) if folder_key is not None else None
+        relative = _validate_relative_path(relative_path) if relative_path is not None else None
         attempt_id = uuid.uuid4().hex
         timestamp = _utc_text(self._clock())
         try:
@@ -280,13 +516,23 @@ class SQLiteTaxInvoiceIntakeLedger:
                 ).fetchone()
                 if source is None:
                     raise TaxInvoiceIntakeLedgerConflict("source document not found")
-                # A newer explicit reread fences any worker still holding an
-                # older attempt. Its eventual completion can no longer commit.
+                # Fence previous workers and mark their checkpoints UNKNOWN.
                 connection.execute(
                     """
                     UPDATE tax_extraction_attempts
                     SET state='UNKNOWN', finished_at=?, result_code='superseded_attempt'
                     WHERE source_id=? AND state='RUNNING'
+                    """,
+                    (timestamp, source_id),
+                )
+                connection.execute(
+                    """
+                    UPDATE tax_folder_checkpoints
+                    SET state='UNKNOWN', updated_at=?
+                    WHERE last_attempt_id IN (
+                        SELECT attempt_id FROM tax_extraction_attempts
+                        WHERE source_id=? AND result_code='superseded_attempt'
+                    )
                     """,
                     (timestamp, source_id),
                 )
@@ -299,10 +545,11 @@ class SQLiteTaxInvoiceIntakeLedger:
                 connection.execute(
                     """
                     INSERT INTO tax_extraction_attempts
-                        (attempt_id, source_id, attempt_number, state, started_at)
-                    VALUES (?, ?, ?, 'RUNNING', ?)
+                        (attempt_id, source_id, attempt_number, state, started_at,
+                         folder_key, relative_path)
+                    VALUES (?, ?, ?, 'RUNNING', ?, ?, ?)
                     """,
-                    (attempt_id, source_id, number, timestamp),
+                    (attempt_id, source_id, number, timestamp, folder, relative),
                 )
                 connection.execute(
                     """
@@ -312,6 +559,19 @@ class SQLiteTaxInvoiceIntakeLedger:
                     """,
                     (attempt_id, source_id, owner),
                 )
+                if folder is not None and relative is not None:
+                    updated = connection.execute(
+                        """
+                        UPDATE tax_folder_checkpoints
+                        SET state='RUNNING', last_attempt_id=?, updated_at=?
+                        WHERE owner_id=? AND folder_key=? AND relative_path=? AND source_id=?
+                        """,
+                        (attempt_id, timestamp, owner, folder, relative, source_id),
+                    )
+                    if updated.rowcount != 1:
+                        raise TaxInvoiceIntakeLedgerConflict(
+                            "folder checkpoint is stale or unavailable"
+                        )
                 connection.commit()
                 return attempt_id
         except TaxInvoiceIntakeLedgerConflict:
@@ -341,7 +601,8 @@ class SQLiteTaxInvoiceIntakeLedger:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
                     """
-                    SELECT a.state, a.source_id, d.latest_attempt_id
+                    SELECT a.state, a.source_id, a.folder_key, a.relative_path,
+                           d.latest_attempt_id
                     FROM tax_extraction_attempts a
                     JOIN tax_source_documents d ON d.source_id=a.source_id
                     WHERE a.attempt_id=? AND d.owner_id=?
@@ -358,6 +619,23 @@ class SQLiteTaxInvoiceIntakeLedger:
                     """,
                     (state, timestamp, code, attempt_id),
                 )
+                if row["folder_key"] is not None and row["relative_path"] is not None:
+                    checkpoint = connection.execute(
+                        """
+                        UPDATE tax_folder_checkpoints
+                        SET state=?, updated_at=?
+                        WHERE owner_id=? AND folder_key=? AND relative_path=?
+                          AND last_attempt_id=? AND source_id=?
+                        """,
+                        (
+                            state, timestamp, owner, row["folder_key"], row["relative_path"],
+                            attempt_id, row["source_id"],
+                        ),
+                    )
+                    if checkpoint.rowcount != 1:
+                        raise TaxInvoiceIntakeLedgerConflict(
+                            "attempt checkpoint is stale or unavailable"
+                        )
                 connection.commit()
         except TaxInvoiceIntakeLedgerConflict:
             raise
