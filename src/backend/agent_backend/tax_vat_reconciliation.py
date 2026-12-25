@@ -12,7 +12,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
 
@@ -182,10 +182,12 @@ def build_vat_working_package(
         if record.tax_period != record.issue_date[:7]:
             blockers.add(f"issue_date_period_mismatch:{record.record_id}")
             continue
-        if record.document_kind in {DocumentKind.DEBIT_NOTE, DocumentKind.CREDIT_NOTE}:
-            if not record.original_document_reference:
-                blockers.add(f"missing_original_document_reference:{record.record_id}")
-                continue
+        if (
+            record.document_kind in {DocumentKind.DEBIT_NOTE, DocumentKind.CREDIT_NOTE}
+            and not record.original_document_reference
+        ):
+            blockers.add(f"missing_original_document_reference:{record.record_id}")
+            continue
         rows.append(
             VatRegisterRow(
                 record_id=record.record_id,
@@ -220,8 +222,8 @@ def build_vat_working_package(
     def totals(items: tuple[VatRegisterRow, ...]) -> RegisterTotals:
         return RegisterTotals(
             document_count=len(items),
-            taxable_base=sum((row.taxable_base for row in items), Decimal("0")),
-            vat_amount=sum((row.vat_amount for row in items), Decimal("0")),
+            taxable_base=sum((row.taxable_base for row in items), Decimal(0)),
+            vat_amount=sum((row.vat_amount for row in items), Decimal(0)),
         )
 
     manifest = {
