@@ -1,0 +1,74 @@
+[
+  {
+    "id": "TH-FULL-001",
+    "class": "full_tax_invoice",
+    "layout": "thai_labelled_standard",
+    "text": "ใบกำกับภาษี\nเลขที่ใบกำกับภาษี: INV-2569-0001\nวันที่: 24/12/2569\nชื่อผู้ประกอบการ: บริษัท ตัวอย่าง จำกัด\nเลขประจำตัวผู้เสียภาษี: 0105551234567\nสำนักงานใหญ่\nชื่อผู้ซื้อ: บริษัท ผู้ซื้อ จำกัด\nเลขประจำตัวผู้เสียภาษีผู้ซื้อ: 0105551234567\nมูลค่าสินค้าและบริการ: 1,000.00\nอัตราภาษี: 7%\nภาษีมูลค่าเพิ่ม: 70.00\nจำนวนเงินรวมทั้งสิ้น: 1,070.00\nสกุลเงิน: THB",
+    "expected": {"document_number":"INV-2569-0001","issue_date":"2026-12-24","issuer_tax_id":"0105551234567","issuer_name":"บริษัทตัวอย่างจำกัด","issuer_branch":"00000","recipient_name":"บริษัทผู้ซื้อจำกัด","recipient_tax_id":"0105551234567","taxable_base":"1000.00","tax_rate":"7.00","vat_amount":"70.00","total_amount":"1070.00","currency":"THB"},
+    "expected_issues": [],
+    "expected_review_state": "ready"
+  },
+  {
+    "id": "TH-FULL-002",
+    "class": "full_tax_invoice",
+    "layout": "thai_digits_and_ocr_spacing",
+    "text": "ใบกำกับภาษี\nเลข ที่ ใบ กำ กับ ภาษี: INV-๒๕๖๙-๐๐๐๒\nวัน ที่: ๒๕/๑๒/๒๕๖๙\nชื่อ ผู้ ประกอบ การ: บริษัท ทดสอบ จำกัด\nเลข ประ จำ ตัว ผู้ เสีย ภาษี: 0105551234567\nสำนักงานใหญ่\nชื่อ ผู้ ซื้อ: บริษัท ลูกค้า จำกัด\nเลขประจำตัวผู้เสียภาษีผู้ซื้อ: 0105551234567\nมูล ค่า สิน ค้า และ บริ การ: 2,000.00\nอัตราภาษี: 7%\nภาษี มูล ค่า เพิ่ม: 140.00\nจำนวน เงิน รวม ทั้ง สิ้น: 2,140.00\nสกุลเงิน: THB",
+    "expected": {"document_number":"INV-2569-0002","issue_date":"2026-12-25","issuer_tax_id":"0105551234567","issuer_name":"บริษัททดสอบจำกัด","issuer_branch":"00000","recipient_name":"บริษัทลูกค้าจำกัด","recipient_tax_id":"0105551234567","taxable_base":"2000.00","tax_rate":"7.00","vat_amount":"140.00","total_amount":"2140.00","currency":"THB"},
+    "expected_issues": [],
+    "expected_review_state": "ready"
+  },
+  {
+    "id": "EN-FULL-001",
+    "class": "full_tax_invoice",
+    "layout": "english_labels",
+    "text": "TAX INVOICE\nInvoice No: EN-2026-0003\nDate: 26/12/2026\nSupplier: Example Trading Co Ltd\nTax ID: 0105551234567\nHead Office\nCustomer: Buyer Company Ltd\nBuyer Tax ID: 0105551234567\nTaxable Amount: 500.00\nVAT Rate: 7%\nVAT: 35.00\nGrand Total: 535.00\nCurrency: THB",
+    "expected": {"document_number":"EN-2026-0003","issue_date":"2026-12-26","issuer_tax_id":"0105551234567","issuer_name":"ExampleTradingCoLtd","issuer_branch":"00000","recipient_name":"BuyerCompanyLtd","recipient_tax_id":"0105551234567","taxable_base":"500.00","tax_rate":"7.00","vat_amount":"35.00","total_amount":"535.00","currency":"THB"},
+    "expected_issues": [],
+    "expected_review_state": "ready"
+  },
+  {
+    "id": "TH-SIMPLIFIED-001",
+    "class": "simplified_tax_invoice",
+    "layout": "simplified_invoice",
+    "text": "ใบกำกับภาษีอย่างย่อ\nเลขที่: SIM-2569-0004\nวันที่: 27/12/2569\nชื่อผู้ขาย: ร้านตัวอย่าง จำกัด\nเลขประจำตัวผู้เสียภาษี: 0105551234567\nมูลค่าก่อนภาษี: 300.00\nอัตราภาษี: 7%\nVAT: 21.00\nรวมทั้งสิ้น: 321.00",
+    "expected": {"document_number":"SIM-2569-0004","issue_date":"2026-12-27","issuer_tax_id":"0105551234567","issuer_name":"ร้านตัวอย่างจำกัด","taxable_base":"300.00","tax_rate":"7.00","vat_amount":"21.00","total_amount":"321.00"},
+    "expected_issues": [],
+    "expected_review_state": "ready"
+  },
+  {
+    "id": "TH-DEBIT-001",
+    "class": "debit_note",
+    "layout": "debit_note_reference",
+    "text": "ใบเพิ่มหนี้\nเลขที่เอกสาร: DN-2569-0005\nวันที่: 28/12/2569\nชื่อผู้ขาย: บริษัท ตัวอย่าง จำกัด\nเลขประจำตัวผู้เสียภาษี: 0105551234567\nอ้างอิงใบกำกับภาษีเดิม: INV-2569-0001\nมูลค่าก่อนภาษี: 100.00\nภาษีมูลค่าเพิ่ม: 7.00\nจำนวนเงินรวมทั้งสิ้น: 107.00",
+    "expected": {"document_number":"DN-2569-0005","issue_date":"2026-12-28","issuer_tax_id":"0105551234567","issuer_name":"บริษัทตัวอย่างจำกัด","original_document_reference":"INV-2569-0001","taxable_base":"100.00","vat_amount":"7.00","total_amount":"107.00"},
+    "expected_issues": [],
+    "expected_review_state": "ready"
+  },
+  {
+    "id": "TH-CREDIT-001",
+    "class": "credit_note",
+    "layout": "credit_note_reference",
+    "text": "ใบลดหนี้\nเลขที่เอกสาร: CN-2569-0006\nวันที่: 29/12/2569\nชื่อผู้ขาย: บริษัท ตัวอย่าง จำกัด\nเลขประจำตัวผู้เสียภาษี: 0105551234567\nอ้างอิงใบกำกับภาษีเดิม: INV-2569-0002\nมูลค่าก่อนภาษี: 50.00\nภาษีมูลค่าเพิ่ม: 3.50\nจำนวนเงินรวมทั้งสิ้น: 53.50",
+    "expected": {"document_number":"CN-2569-0006","issue_date":"2026-12-29","issuer_tax_id":"0105551234567","issuer_name":"บริษัทตัวอย่างจำกัด","original_document_reference":"INV-2569-0002","taxable_base":"50.00","vat_amount":"3.50","total_amount":"53.50"},
+    "expected_issues": [],
+    "expected_review_state": "ready"
+  },
+  {
+    "id": "TH-EDGE-001",
+    "class": "full_tax_invoice",
+    "layout": "arithmetic_mismatch",
+    "text": "ใบกำกับภาษี\nเลขที่ใบกำกับภาษี: BAD-0007\nวันที่: 30/12/2569\nชื่อผู้ประกอบการ: บริษัท ตัวอย่าง จำกัด\nเลขประจำตัวผู้เสียภาษี: 0105551234567\nสำนักงานใหญ่\nมูลค่าสินค้าและบริการ: 1,000.00\nอัตราภาษี: 7%\nภาษีมูลค่าเพิ่ม: 70.00\nจำนวนเงินรวมทั้งสิ้น: 1,071.00",
+    "expected": {"document_number":"BAD-0007","issue_date":"2026-12-30","taxable_base":"1000.00","vat_amount":"70.00","total_amount":"1071.00"},
+    "expected_issues": ["amounts_do_not_reconcile"],
+    "expected_review_state": "needs_review"
+  },
+  {
+    "id": "TH-EDGE-002",
+    "class": "full_tax_invoice",
+    "layout": "invalid_tax_id_and_date",
+    "text": "ใบกำกับภาษี\nเลขที่ใบกำกับภาษี: BAD-0008\nวันที่: 31/02/2569\nชื่อผู้ประกอบการ: บริษัท ตัวอย่าง จำกัด\nเลขประจำตัวผู้เสียภาษี: 0105551234568\nมูลค่าสินค้าและบริการ: 100.00\nภาษีมูลค่าเพิ่ม: 7.00\nจำนวนเงินรวมทั้งสิ้น: 107.00",
+    "expected": {"document_number":"BAD-0008","issue_date":null,"issuer_tax_id":null,"taxable_base":"100.00","vat_amount":"7.00","total_amount":"107.00"},
+    "expected_issues": ["invalid_issuer_tax_id","invalid_issue_date"],
+    "expected_review_state": "needs_review"
+  }
+]
