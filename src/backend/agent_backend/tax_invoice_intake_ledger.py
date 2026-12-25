@@ -332,6 +332,25 @@ class SQLiteTaxInvoiceIntakeLedger:
                     (source_id, observation_key),
                 ).fetchone()
                 if observation is None:
+                    # Migrate a v1 observation whose folder root was not yet
+                    # part of its key. Preserve it under the hashed folder key.
+                    legacy = connection.execute(
+                        """
+                        SELECT observation_id FROM tax_source_observations
+                        WHERE source_id=? AND relative_path=?
+                        """,
+                        (source_id, relative),
+                    ).fetchone()
+                    if legacy is not None:
+                        connection.execute(
+                            """
+                            UPDATE tax_source_observations SET relative_path=?
+                            WHERE observation_id=?
+                            """,
+                            (observation_key, legacy["observation_id"]),
+                        )
+                        observation = legacy
+                if observation is None:
                     connection.execute(
                         """
                         INSERT INTO tax_source_observations
@@ -419,14 +438,26 @@ class SQLiteTaxInvoiceIntakeLedger:
             with self._connection() as connection:
                 row = connection.execute(
                     """
-                    SELECT content_sha256, state FROM tax_folder_checkpoints
+                    SELECT source_id, content_sha256, state FROM tax_folder_checkpoints
                     WHERE owner_id=? AND folder_key=? AND relative_path=?
                     """,
                     (owner, folder, relative),
                 ).fetchone()
                 if row is None or row["content_sha256"] != digest:
                     return True
-                return str(row["state"]) in {"DISCOVERED", "UNKNOWN"}
+                checkpoint_state = str(row["state"])
+                if checkpoint_state not in {"DISCOVERED", "UNKNOWN"}:
+                    return False
+                latest = connection.execute(
+                    """
+                    SELECT state FROM tax_extraction_attempts
+                    WHERE source_id=? ORDER BY attempt_number DESC LIMIT 1
+                    """,
+                    (row["source_id"],),
+                ).fetchone()
+                if latest is None:
+                    return True
+                return str(latest["state"]) == "UNKNOWN"
         except (sqlite3.Error, OSError):
             raise TaxInvoiceIntakeLedgerUnavailable(
                 "Folder checkpoint could not be read."
