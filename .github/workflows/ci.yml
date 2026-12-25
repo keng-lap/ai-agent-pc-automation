@@ -30,7 +30,7 @@ jobs:
         run: python -m pytest ../../tests/backend
       - name: Run Ruff
         working-directory: src/backend
-        run: ruff check agent_backend ../../tests/backend
+        run: ruff check agent_backend ../../tests/backend ../../scripts/tax_invoice_reader_benchmark.py
 
   frontend:
     runs-on: ubuntu-latest
