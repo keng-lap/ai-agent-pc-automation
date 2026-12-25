@@ -51,7 +51,7 @@ def choose_invoice_folder() -> Path | None:
                 command = [kdialog, "--getexistingdirectory", str(Path.home())]
             else:
                 raise NativeFolderPickerUnavailable
-            result = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
+            result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=300, check=False)
 
         if result.returncode != 0:
             return None
