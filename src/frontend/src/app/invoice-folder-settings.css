@@ -28,6 +28,7 @@
 .invoice-safety-note { margin-top:16px; padding:12px 14px; border-left:3px solid var(--border-strong); background:var(--bg-surface-elevated); }
 .invoice-safety-note strong { font-size:11px; }
 .invoice-safety-note p { margin:5px 0 0; color:var(--text-secondary); font-size:11px; line-height:1.6; }
+.invoice-ocr-note { margin:12px 0 0; color:var(--text-secondary); font-size:10px; line-height:1.55; }
 .invoice-action-row { gap:13px; flex-wrap:wrap; margin-top:17px; }
 .invoice-action-hint,.invoice-muted,.invoice-footer { color:var(--text-secondary); font-size:10px; }
 .invoice-feedback { margin:0; padding:11px 14px; border:1px solid var(--border-subtle); border-radius:11px; background:var(--bg-surface-elevated); font-size:11px; line-height:1.5; }
