@@ -1,6 +1,9 @@
 name: macOS Foundation POC
 
 on:
+  # Allow an operator to run the native macOS validation on demand from
+  # GitHub Actions without requiring a local Mac.
+  workflow_dispatch:
   pull_request:
     paths:
       - "platforms/macos/AWFMacOSFoundation/**"
