@@ -263,6 +263,9 @@ def test_checkpoint_uses_sha256_not_file_metadata_for_idempotency(tmp_path):
         relative_path="invoice.pdf",
         content_sha256=digest,
     ) is False
+    assert ledger.get_folder_cursor(
+        owner_id="synthetic-owner", folder_key=folder_key
+    ) == {"invoice.pdf": (100, 999, 1000, digest)}
 
     # Different bytes are new content even when all discovery hints are unchanged.
     changed = hashlib.sha256(b"different bytes").hexdigest()
@@ -341,6 +344,9 @@ def test_interrupted_folder_checkpoint_becomes_unknown_and_retryable(tmp_path):
         relative_path="recover.pdf",
         content_sha256=digest,
     ) is True
+    assert "recover.pdf" not in restarted.get_folder_cursor(
+        owner_id="synthetic-owner", folder_key=folder_key
+    )
 
 
 def test_concurrent_attempt_is_rejected_unless_reread_is_explicit(tmp_path):
