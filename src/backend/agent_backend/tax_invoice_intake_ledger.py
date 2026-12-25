@@ -22,9 +22,6 @@ _ZERO_FOLDER_KEY = "0" * 64
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _SAFE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _TERMINAL = frozenset({"SUCCEEDED", "NEEDS_REVIEW", "FAILED", "UNKNOWN"})
-_CHECKPOINT_STATES = frozenset(
-    {"DISCOVERED", "RUNNING", "SUCCEEDED", "NEEDS_REVIEW", "FAILED", "UNKNOWN", "DUPLICATE", "SKIPPED"}
-)
 
 
 class TaxInvoiceIntakeLedgerUnavailable(RuntimeError):
