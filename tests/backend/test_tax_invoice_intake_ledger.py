@@ -362,3 +362,81 @@ def test_concurrent_attempt_is_rejected_unless_reread_is_explicit(tmp_path):
     assert [item["state"] for item in attempts] == ["UNKNOWN", "RUNNING"]
     assert attempts[0]["attempt_id"] == first
     assert attempts[1]["attempt_id"] == second
+
+
+def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_path):
+    path = tmp_path / "private-state" / "intake.sqlite3"
+    path.parent.mkdir(parents=True)
+    digest = hashlib.sha256(b"legacy synthetic invoice").hexdigest()
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE tax_source_documents (
+            source_id TEXT PRIMARY KEY,
+            owner_id TEXT NOT NULL,
+            content_sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            latest_attempt_id TEXT,
+            version INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE tax_source_observations (
+            observation_id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            UNIQUE(source_id, relative_path)
+        );
+        CREATE TABLE tax_extraction_attempts (
+            attempt_id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            attempt_number INTEGER NOT NULL,
+            state TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            finished_at TEXT,
+            result_code TEXT,
+            UNIQUE(source_id, attempt_number)
+        );
+        PRAGMA user_version = 1;
+        """
+    )
+    connection.execute(
+        "INSERT INTO tax_source_documents VALUES (?, ?, ?, ?, ?, ?)",
+        ("a" * 32, "synthetic-owner", digest, "2026-12-26T00:00:00Z", "b" * 32, 1),
+    )
+    connection.execute(
+        "INSERT INTO tax_extraction_attempts VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("b" * 32, "a" * 32, 1, "RUNNING", "2026-12-26T00:00:00Z", None, None),
+    )
+    connection.commit()
+    connection.close()
+
+    migrated = SQLiteTaxInvoiceIntakeLedger(path, secure_storage=_TestSecureStorage())
+
+    attempts = migrated.list_attempts(owner_id="synthetic-owner", content_sha256=digest)
+    connection = sqlite3.connect(path)
+    try:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(tax_extraction_attempts)"
+            )
+        }
+    finally:
+        connection.close()
+
+    assert version == 2
+    assert {"folder_key", "relative_path"}.issubset(columns)
+    assert attempts[0]["state"] == "UNKNOWN"
+    assert attempts[0]["result_code"] == "process_interrupted"
+
+
+def test_v2_ledger_with_missing_tables_fails_closed(tmp_path):
+    path = tmp_path / "private-state" / "intake.sqlite3"
+    path.parent.mkdir(parents=True)
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA user_version = 2")
+    connection.close()
+
+    with pytest.raises(TaxInvoiceIntakeLedgerUnavailable, match="schema is incomplete"):
+        SQLiteTaxInvoiceIntakeLedger(path, secure_storage=_TestSecureStorage())
