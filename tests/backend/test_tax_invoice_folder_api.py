@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -22,8 +23,8 @@ HEADERS = {
 OWNER = "synthetic-tax-owner"
 
 
-def build_client(*, authenticated: bool = True) -> TestClient:
-    settings = load_settings(load_env_file=False)
+def build_client(*, tmp_path: Path, authenticated: bool = True) -> TestClient:
+    settings = replace(load_settings(load_env_file=False), job_store_path=tmp_path / "jobs.sqlite3")
     app = create_app(settings, auth_services=None)
     if authenticated:
         app.dependency_overrides[require_session] = lambda: SessionPrincipal(
@@ -34,7 +35,7 @@ def build_client(*, authenticated: bool = True) -> TestClient:
 
 
 def test_folder_settings_are_empty_until_native_folder_is_selected(tmp_path: Path):
-    client = build_client()
+    client = build_client(tmp_path=tmp_path)
 
     response = client.get("/api/tax/invoices/folder-settings")
 
@@ -168,8 +169,8 @@ def test_scan_requires_a_configured_folder():
     assert response.status_code == 409
 
 
-def test_folder_api_requires_authenticated_session():
-    client = build_client(authenticated=False)
+def test_folder_api_requires_authenticated_session(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path, authenticated=False)
 
     response = client.get("/api/tax/invoices/folder-settings")
 
@@ -192,8 +193,8 @@ def test_folder_settings_survive_store_recreation_and_are_owner_scoped(tmp_path:
     assert reopened.get(owner_id="owner-two") is None
 
 
-def test_folder_picker_does_not_accept_a_browser_supplied_path():
-    client = build_client()
+def test_folder_picker_does_not_accept_a_browser_supplied_path(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
 
     response = client.post(
         "/api/tax/invoices/folder-picker",
