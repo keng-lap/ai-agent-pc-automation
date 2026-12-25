@@ -1,31 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InvoiceFolderSettingsComponent } from './invoice-folder-settings';
-
-type TestHandle = {
-  kind: 'file' | 'directory';
-  name: string;
-  getFile?: () => Promise<File>;
-  values?: () => AsyncIterable<TestHandle>;
-};
-
-const response = {
-  filename: 'invoice.pdf',
-  state: 'needs_review',
-  content_sha256: 'a'.repeat(64),
-  document_kind: 'full_tax_invoice',
-  extraction_path: 'pdf_text',
-  issues: ['missing_issue_date'],
-  fields: [],
-  error_code: null,
-};
 
 describe('InvoiceFolderSettingsComponent', () => {
   let fixture: ComponentFixture<InvoiceFolderSettingsComponent>;
   let http: HttpTestingController;
-  let originalPicker: unknown;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -34,88 +15,92 @@ describe('InvoiceFolderSettingsComponent', () => {
     });
     fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
     http = TestBed.inject(HttpTestingController);
-    originalPicker = (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker;
   });
 
-  afterEach(() => {
-    http.verify();
-    if (originalPicker === undefined) {
-      delete (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker;
-    } else {
-      (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker = originalPicker as never;
-    }
-    vi.restoreAllMocks();
+  afterEach(() => http.verify());
+
+  it('loads only the saved folder name and recursive preference', async () => {
+    const pending = (fixture.componentInstance as any).loadSettings() as Promise<void>;
+    const request = http.expectOne('/api/tax/invoices/folder-settings');
+    expect(request.request.method).toBe('GET');
+    request.flush({ configured: true, folder_name: 'Invoices', recursive: false });
+    await pending;
+
+    expect((fixture.componentInstance as any).configured()).toBe(true);
+    expect((fixture.componentInstance as any).folderName()).toBe('Invoices');
+    expect((fixture.componentInstance as any).recursive()).toBe(false);
   });
 
-  function fileHandle(name: string, bytes = 'synthetic-pdf'): TestHandle {
-    const file = new File([bytes], name, { type: 'application/pdf' });
-    return { kind: 'file', name, getFile: async () => file };
-  }
+  it('uses the native picker endpoint and saves only its one-use selection id', async () => {
+    const choosing = (fixture.componentInstance as any).chooseFolder() as Promise<void>;
+    const picker = http.expectOne('/api/tax/invoices/folder-picker');
+    expect(picker.request.method).toBe('POST');
+    picker.flush({ selection_id: 'opaque-one-time-selection-id-1234567890', folder_name: 'Invoices' });
+    await choosing;
 
-  function directoryHandle(entries: TestHandle[]): TestHandle {
-    return {
-      kind: 'directory',
-      name: 'Invoices',
-      async *values() {
-        for (const entry of entries) yield entry;
-      },
-    };
-  }
+    expect((fixture.componentInstance as any).folderName()).toBe('Invoices');
+    expect((fixture.componentInstance as any).pendingSelectionId()).toBe('opaque-one-time-selection-id-1234567890');
 
-  it('reports unsupported browsers without attempting filesystem access', async () => {
-    delete (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker;
+    const saving = (fixture.componentInstance as any).saveSettings() as Promise<void>;
+    const save = http.expectOne('/api/tax/invoices/folder-settings');
+    expect(save.request.method).toBe('PUT');
+    expect(save.request.body).toEqual({
+      selection_id: 'opaque-one-time-selection-id-1234567890',
+      recursive: false,
+    });
+    expect(save.request.body).not.toHaveProperty('folder');
+    expect(save.request.body).not.toHaveProperty('path');
+    save.flush({ configured: true, folder_name: 'Invoices', recursive: false });
+    await saving;
 
-    await (fixture.componentInstance as any).chooseFolder();
-
-    expect((fixture.componentInstance as any).message()).toContain('ไม่รองรับ');
-    expect((fixture.componentInstance as any).directory()).toBeNull();
+    expect((fixture.componentInstance as any).pendingSelectionId()).toBeNull();
+    expect((fixture.componentInstance as any).configured()).toBe(true);
   });
 
-  it('scans selected files locally, skips unsupported entries, and detects exact duplicates', async () => {
-    const root = directoryHandle([
-      fileHandle('invoice.pdf'),
-      fileHandle('copy.pdf'),
-      fileHandle('.hidden.pdf'),
-      fileHandle('partial.pdf.crdownload'),
-      fileHandle('notes.txt'),
-    ]);
-    (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker = vi.fn(async () => root);
-    vi.spyOn(crypto.subtle, 'digest').mockResolvedValue(new Uint8Array(32).buffer);
+  it('updates the recursive preference without sending a folder path', async () => {
+    (fixture.componentInstance as any).applySettings({
+      configured: true,
+      folder_name: 'Invoices',
+      recursive: false,
+    });
+    (fixture.componentInstance as any).setRecursive(true);
 
-    await (fixture.componentInstance as any).chooseFolder();
-    const scan = (fixture.componentInstance as any).scanFolder() as Promise<void>;
-    await vi.waitFor(() => expect(http.match('/api/tax/invoices/read')).toHaveLength(1));
-    const request = http.expectOne('/api/tax/invoices/read');
-    expect(request.request.body).not.toHaveProperty('folder_path');
-    expect(request.request.body.filename).toBe('invoice.pdf');
-    request.flush(response);
-    await scan;
+    const saving = (fixture.componentInstance as any).saveSettings() as Promise<void>;
+    const save = http.expectOne('/api/tax/invoices/folder-settings');
+    expect(save.request.body).toEqual({ selection_id: null, recursive: true });
+    save.flush({ configured: true, folder_name: 'Invoices', recursive: true });
+    await saving;
 
-    expect((fixture.componentInstance as any).results().map((item) => item.state)).toEqual([
-      'needs_review',
-      'duplicate',
-    ]);
-    expect((fixture.componentInstance as any).skippedCount()).toBe(3);
+    expect((fixture.componentInstance as any).recursive()).toBe(true);
   });
 
-  it('continues processing subsequent files after a backend failure', async () => {
-    const root = directoryHandle([fileHandle('first.pdf', 'first'), fileHandle('second.pdf', 'second')]);
-    (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker = vi.fn(async () => root);
-    vi.spyOn(crypto.subtle, 'digest')
-      .mockResolvedValueOnce(new Uint8Array(32).buffer)
-      .mockResolvedValueOnce(new Uint8Array(32).fill(1).buffer);
+  it('shows backend scan results and does not enumerate browser files', async () => {
+    (fixture.componentInstance as any).applySettings({
+      configured: true,
+      folder_name: 'Invoices',
+      recursive: false,
+    });
+    const scanning = (fixture.componentInstance as any).scanFolder() as Promise<void>;
+    const request = http.expectOne('/api/tax/invoices/folder-scan');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({});
+    request.flush({
+      files_seen: 1,
+      limit_reached: false,
+      entries: [{
+        filename: 'invoice.pdf',
+        state: 'needs_review',
+        content_sha256: 'a'.repeat(64),
+        document_kind: 'full_tax_invoice',
+        extraction_path: 'pdf_text',
+        issues: ['missing_issue_date'],
+        fields: [],
+        error_code: null,
+      }],
+    });
+    await scanning;
 
-    await (fixture.componentInstance as any).chooseFolder();
-    const scan = (fixture.componentInstance as any).scanFolder() as Promise<void>;
-    await vi.waitFor(() => expect(http.match('/api/tax/invoices/read')).toHaveLength(1));
-    http.expectOne('/api/tax/invoices/read').flush({ detail: 'unavailable' }, { status: 503, statusText: 'Unavailable' });
-    await vi.waitFor(() => expect(http.match('/api/tax/invoices/read')).toHaveLength(1));
-    http.expectOne('/api/tax/invoices/read').flush({ ...response, filename: 'second.pdf' });
-    await scan;
-
-    expect((fixture.componentInstance as any).results().map((item) => item.state)).toEqual([
-      'failed',
-      'needs_review',
-    ]);
+    expect((fixture.componentInstance as any).results()[0].filename).toBe('invoice.pdf');
+    expect((fixture.componentInstance as any).results()[0].state).toBe('needs_review');
   });
 });
