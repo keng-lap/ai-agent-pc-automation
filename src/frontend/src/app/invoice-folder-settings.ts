@@ -125,7 +125,6 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     if (!this.configured() || this.scanning() || this.pendingSelectionId()) return;
     this.scanning.set(true);
     this.results.set([]);
-    this.filesSeen.set(0);
     this.limitReached.set(false);
     this.setMessage('info', this.isThai() ? 'กำลังสแกนโฟลเดอร์ในเครื่อง...' : 'Scanning the local folder...');
     try {
