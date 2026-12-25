@@ -1,6 +1,8 @@
 """Session-bound local invoice folder configuration and scanning API."""
 from __future__ import annotations
 
+import hashlib
+import os
 import secrets
 import threading
 import time
@@ -17,6 +19,11 @@ from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
     TaxInvoiceFolderSettings,
     TaxInvoiceFolderStoreError,
+)
+from .tax_invoice_intake_ledger import (
+    SQLiteTaxInvoiceIntakeLedger,
+    TaxInvoiceIntakeLedgerConflict,
+    TaxInvoiceIntakeLedgerUnavailable,
 )
 from .tax_invoice_reader.folder_source import (
     FolderEntryState,
@@ -50,6 +57,11 @@ class SaveFolderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     selection_id: str | None = Field(default=None, min_length=32, max_length=128)
     recursive: bool = False
+
+
+class InvoiceFolderScanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    force_reread: bool = False
 
 
 class InvoiceFieldResponse(BaseModel):
@@ -104,6 +116,36 @@ def _store(request: Request) -> SQLiteTaxInvoiceFolderStore:
                 raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
             request.app.state.tax_invoice_folder_store = store
         return store
+
+
+def _ledger(request: Request) -> SQLiteTaxInvoiceIntakeLedger:
+    lock = getattr(request.app.state, "tax_invoice_intake_ledger_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_intake_ledger_lock = lock
+    with lock:
+        ledger = getattr(request.app.state, "tax_invoice_intake_ledger", None)
+        if ledger is None:
+            job_path = getattr(request.app.state, "job_store_path", None)
+            if job_path is None:
+                raise HTTPException(status_code=503, detail="Local intake history is unavailable.")
+            jobs_directory = Path(job_path).parent
+            base_name = jobs_directory.name.removesuffix("-Jobs")
+            tax_directory = jobs_directory.with_name(base_name + "-Tax")
+            try:
+                ledger = SQLiteTaxInvoiceIntakeLedger(
+                    tax_directory / "intake.sqlite3",
+                    secure_storage=getattr(
+                        request.app.state, "tax_invoice_intake_secure_storage", None
+                    ),
+                )
+            except TaxInvoiceIntakeLedgerUnavailable:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Local intake history is unavailable; scan stopped safely.",
+                ) from None
+            request.app.state.tax_invoice_intake_ledger = ledger
+        return ledger
 
 
 def _pending(request: Request) -> tuple[dict[str, tuple[str, Path, float]], threading.Lock]:
@@ -211,6 +253,7 @@ def save_folder_settings(
 def scan_invoice_folder(
     request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
+    payload: InvoiceFolderScanRequest | None = None,
 ) -> InvoiceFolderScanResponse:
     try:
         saved: TaxInvoiceFolderSettings | None = _store(request).get(owner_id=principal.owner_sub)
@@ -218,6 +261,7 @@ def scan_invoice_folder(
         raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
     if saved is None:
         raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
+    force_reread = payload.force_reread if payload is not None else False
 
     try:
         scan = FolderScanner().scan(
@@ -226,23 +270,174 @@ def scan_invoice_folder(
     except ValueError:
         raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
 
-    reader = InvoiceReader()
-    results: list[InvoiceScanEntryResponse] = []
-    for entry in scan.entries:
-        if entry.state != FolderEntryState.QUEUED or entry.document is None:
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.relative_path,
-                state=entry.state.value,
+    try:
+        ledger = _ledger(request)
+        normalized_folder = os.path.normcase(str(saved.folder.resolve(strict=True)))
+        folder_key = hashlib.sha256(normalized_folder.encode("utf-8")).hexdigest()
+        reader = InvoiceReader()
+        results: list[InvoiceScanEntryResponse] = []
+        for entry in scan.entries:
+            observation = None
+            if entry.content_sha256 is not None:
+                file_size, mtime_ns, ctime_ns = entry.fingerprint or (0, 0, 0)
+                observation = ledger.observe(
+                    owner_id=principal.owner_sub,
+                    folder_key=folder_key,
+                    relative_path=entry.relative_path,
+                    content_sha256=entry.content_sha256,
+                    file_size=file_size,
+                    mtime_ns=mtime_ns,
+                    ctime_ns=ctime_ns,
+                )
+
+            if entry.state == FolderEntryState.DUPLICATE:
+                if observation is not None:
+                    ledger.set_checkpoint_state(
+                        owner_id=principal.owner_sub,
+                        folder_key=folder_key,
+                        relative_path=entry.relative_path,
+                        state="DUPLICATE",
+                    )
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state=entry.state.value,
+                    content_sha256=entry.content_sha256,
+                    error_code=entry.error_code,
+                ))
+                continue
+
+            if entry.state != FolderEntryState.QUEUED or entry.document is None:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state=entry.state.value,
+                    content_sha256=entry.content_sha256,
+                    error_code=entry.error_code,
+                ))
+                continue
+
+            if observation is None:
+                raise HTTPException(
+                    status_code=503, detail="Source identity is unavailable; scan stopped safely."
+                )
+
+            if (
+                observation["duplicate_content"]
+                and observation["new_path"]
+                and observation["latest_attempt_state"]
+                in {"RUNNING", "SUCCEEDED", "NEEDS_REVIEW", "FAILED"}
+                and not force_reread
+            ):
+                ledger.set_checkpoint_state(
+                    owner_id=principal.owner_sub,
+                    folder_key=folder_key,
+                    relative_path=entry.relative_path,
+                    state="DUPLICATE",
+                )
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="duplicate",
+                    content_sha256=entry.content_sha256,
+                    error_code="duplicate_content",
+                ))
+                continue
+
+            should_process = ledger.should_process(
+                owner_id=principal.owner_sub,
+                folder_key=folder_key,
+                relative_path=entry.relative_path,
                 content_sha256=entry.content_sha256,
-                error_code=entry.error_code,
-            ))
-            continue
-        try:
-            result = reader.read(
-                entry.document.content,
-                filename=entry.document.filename,
-                media_type=entry.document.media_type,
+                force_reread=force_reread,
             )
+            if not should_process:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="skipped",
+                    content_sha256=entry.content_sha256,
+                    error_code="already_processed",
+                ))
+                continue
+
+            try:
+                attempt_id = ledger.begin_attempt(
+                    owner_id=principal.owner_sub,
+                    source_id=observation["source_id"],
+                    folder_key=folder_key,
+                    relative_path=entry.relative_path,
+                    force_reread=force_reread,
+                )
+            except TaxInvoiceIntakeLedgerConflict:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="skipped",
+                    content_sha256=entry.content_sha256,
+                    error_code="already_in_progress",
+                ))
+                continue
+
+            def finish_attempt(
+                state: str, code: str, *, _attempt_id: str = attempt_id
+            ) -> bool:
+                try:
+                    ledger.finish_attempt(
+                        _attempt_id,
+                        owner_id=principal.owner_sub,
+                        state=state,
+                        result_code=code,
+                    )
+                    return True
+                except TaxInvoiceIntakeLedgerConflict:
+                    return False
+
+            try:
+                result = reader.read(
+                    entry.document.content,
+                    filename=entry.document.filename,
+                    media_type=entry.document.media_type,
+                )
+            except RuntimeError:
+                committed = finish_attempt("FAILED", "local_ocr_unavailable")
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="failed" if committed else "unknown",
+                    content_sha256=entry.content_sha256,
+                    error_code="local_ocr_unavailable" if committed else "attempt_superseded",
+                ))
+                continue
+            except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
+                committed = finish_attempt("FAILED", "document_read_failed")
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="failed" if committed else "unknown",
+                    content_sha256=entry.content_sha256,
+                    error_code="document_read_failed" if committed else "attempt_superseded",
+                ))
+                continue
+
+            if result.content_sha256 != entry.content_sha256:
+                committed = finish_attempt("FAILED", "content_digest_mismatch")
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="failed" if committed else "unknown",
+                    content_sha256=entry.content_sha256,
+                    error_code="content_digest_mismatch" if committed else "attempt_superseded",
+                ))
+                continue
+
+            if result.review_state.value == "ready":
+                attempt_state, attempt_code = "SUCCEEDED", "extraction_complete"
+            elif result.review_state.value == "unsupported":
+                attempt_state, attempt_code = "FAILED", "unsupported_document"
+            else:
+                attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
+            committed = finish_attempt(attempt_state, attempt_code)
+            if not committed:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="unknown",
+                    content_sha256=entry.content_sha256,
+                    error_code="attempt_superseded",
+                ))
+                continue
             results.append(InvoiceScanEntryResponse(
                 filename=entry.relative_path,
                 state=result.review_state.value,
@@ -261,20 +456,11 @@ def scan_invoice_folder(
                     for item in result.fields
                 ],
             ))
-        except RuntimeError:
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.relative_path,
-                state="failed",
-                content_sha256=entry.content_sha256,
-                error_code="local_ocr_unavailable",
-            ))
-        except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename,
-                state="failed",
-                content_sha256=entry.content_sha256,
-                error_code="document_read_failed",
-            ))
+    except TaxInvoiceIntakeLedgerUnavailable:
+        raise HTTPException(
+            status_code=503, detail="Local intake history is unavailable; scan stopped safely."
+        ) from None
+
     return InvoiceFolderScanResponse(
         entries=results,
         files_seen=scan.files_seen,

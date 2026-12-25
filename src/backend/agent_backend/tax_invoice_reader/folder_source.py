@@ -66,12 +66,13 @@ class FolderScanEntry:
     content_sha256: str | None = None
     document: InputDocument | None = None
     error_code: str | None = None
+    fingerprint: tuple[int, int, int] | None = None
 
 
 @dataclass(frozen=True)
 class FolderScanResult:
     entries: tuple[FolderScanEntry, ...]
-    cursor: dict[str, tuple[int, int]]
+    cursor: dict[str, tuple[int, int, int, str]]
     files_seen: int
     limit_reached: bool
 
@@ -92,7 +93,7 @@ class FolderScanner:
         config: FolderSourceConfig,
         *,
         known_sha256: frozenset[str] = frozenset(),
-        cursor: dict[str, tuple[int, int, int]] | None = None,
+        cursor: dict[str, tuple[int, int, int, str]] | None = None,
     ) -> FolderScanResult:
         root_input = Path(config.folder).expanduser()
         if root_input.is_symlink() or root_input.is_junction():
@@ -107,9 +108,13 @@ class FolderScanner:
             raise ValueError("invoice folder must be a directory")
 
         prior = cursor or {}
-        next_cursor: dict[str, tuple[int, int, int]] = {}
+        next_cursor: dict[str, tuple[int, int, int, str]] = {}
         entries: list[FolderScanEntry] = []
         seen_hashes = set(known_sha256)
+        if cursor is not None:
+            seen_hashes.update(
+                item[3] for item in cursor.values() if len(item) == 4
+            )
         files_seen = 0
         total_bytes_read = 0
         limit_reached = False
@@ -134,9 +139,6 @@ class FolderScanner:
                     raise ValueError("symbolic_link_not_allowed")
                 before = candidate.stat()
                 fingerprint = (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
-                if cursor is not None and prior.get(relative) == fingerprint:
-                    next_cursor[relative] = fingerprint
-                    continue
                 if cursor is not None and time.time_ns() - before.st_mtime_ns < int(config.settle_seconds * 1_000_000_000):
                     entries.append(
                         FolderScanEntry(
@@ -174,10 +176,24 @@ class FolderScanner:
                 ) or len(content) != after.st_size:
                     raise ValueError("file_changed_during_read")
                 digest = hashlib.sha256(content).hexdigest()
-                next_cursor[relative] = fingerprint
+                next_cursor[relative] = (*fingerprint, digest)
+                # File metadata is only a discovery hint. Always hash the bytes
+                # before deciding that a previously observed path is unchanged.
+                previous = prior.get(relative)
+                if cursor is not None and previous is not None and len(previous) == 4 and previous[3] == digest:
+                    entries.append(
+                        FolderScanEntry(
+                            relative, FolderEntryState.SKIPPED, digest,
+                            error_code="unchanged_content", fingerprint=fingerprint,
+                        )
+                    )
+                    continue
                 if digest in seen_hashes:
                     entries.append(
-                        FolderScanEntry(relative, FolderEntryState.DUPLICATE, digest)
+                        FolderScanEntry(
+                            relative, FolderEntryState.DUPLICATE, digest,
+                            fingerprint=fingerprint,
+                        )
                     )
                     continue
                 seen_hashes.add(digest)
@@ -187,6 +203,7 @@ class FolderScanner:
                         FolderEntryState.QUEUED,
                         digest,
                         InputDocument(candidate.name, media_type, content),
+                        fingerprint=fingerprint,
                     )
                 )
             except (OSError, ValueError) as exc:
@@ -234,7 +251,7 @@ class FolderWatchSession:
 
     scanner: FolderScanner
     config: FolderSourceConfig
-    cursor: dict[str, tuple[int, int, int]] | None = None
+    cursor: dict[str, tuple[int, int, int, str]] | None = None
 
     def __post_init__(self) -> None:
         if self.config.mode != FolderScanMode.WATCH:

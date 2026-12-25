@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,8 +99,6 @@ def test_known_hashes_are_not_requeued(tmp_path: Path) -> None:
     root.mkdir()
     data = b"%PDF already processed"
     (root / "invoice.pdf").write_bytes(data)
-    import hashlib
-
     digest = hashlib.sha256(data).hexdigest()
     result = FolderScanner().scan(FolderSourceConfig(root), known_sha256=frozenset({digest}))
 
@@ -255,3 +254,52 @@ def test_folder_root_rejects_a_symlinked_parent_component(tmp_path: Path) -> Non
         FolderScanner().scan(
             FolderSourceConfig(linked_parent / "Invoices", recursive=False)
         )
+
+
+def test_watch_cursor_never_skips_changed_bytes_based_on_metadata_alone(tmp_path: Path) -> None:
+    root = tmp_path / "invoices"
+    root.mkdir()
+    invoice = root / "invoice.pdf"
+    invoice.write_bytes(b"%PDF changed bytes")
+    stat = invoice.stat()
+    stale_digest = hashlib.sha256(b"%PDF original bytes").hexdigest()
+    cursor = {
+        "invoice.pdf": (
+            stat.st_size,
+            stat.st_mtime_ns,
+            stat.st_ctime_ns,
+            stale_digest,
+        )
+    }
+
+    result = FolderScanner().scan(
+        FolderSourceConfig(root, mode=FolderScanMode.WATCH, settle_seconds=0),
+        cursor=cursor,
+    )
+
+    assert result.entries[0].state == FolderEntryState.QUEUED
+    assert result.entries[0].content_sha256 == hashlib.sha256(b"%PDF changed bytes").hexdigest()
+
+
+def test_persisted_cursor_hash_prevents_new_duplicate_path_from_being_reprocessed(tmp_path: Path) -> None:
+    root = tmp_path / "invoices"
+    root.mkdir()
+    invoice_bytes = b"%PDF already processed"
+    first = root / "a.pdf"
+    first.write_bytes(invoice_bytes)
+    stat = first.stat()
+    digest = hashlib.sha256(invoice_bytes).hexdigest()
+    (root / "b.pdf").write_bytes(invoice_bytes)
+    cursor = {
+        "a.pdf": (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, digest)
+    }
+
+    result = FolderScanner().scan(
+        FolderSourceConfig(root, mode=FolderScanMode.WATCH, settle_seconds=0),
+        cursor=cursor,
+    )
+
+    assert [entry.state for entry in result.entries] == [
+        FolderEntryState.SKIPPED,
+        FolderEntryState.DUPLICATE,
+    ]

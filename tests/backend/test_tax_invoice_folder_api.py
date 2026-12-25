@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,10 +24,27 @@ HEADERS = {
 }
 OWNER = "synthetic-tax-owner"
 
+class _LedgerTestStorage:
+    @contextmanager
+    def protect_database(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        class Lease:
+            def verify(self):
+                if not path.is_file():
+                    raise AssertionError("test intake database is missing")
+
+        lease = Lease()
+        try:
+            yield lease
+        finally:
+            lease.verify()
+
 
 def build_client(*, tmp_path: Path, authenticated: bool = True) -> TestClient:
     settings = replace(load_settings(load_env_file=False), job_store_path=tmp_path / "jobs.sqlite3")
     app = create_app(settings, auth_services=None)
+    app.state.tax_invoice_intake_secure_storage = _LedgerTestStorage()
     if authenticated:
         app.dependency_overrides[require_session] = lambda: SessionPrincipal(
             owner_sub=OWNER,
@@ -134,7 +153,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
         def read(self, content, *, filename, media_type):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
-                content_sha256="a" * 64,
+                content_sha256=hashlib.sha256(content).hexdigest(),
                 document_kind=DocumentKind.FULL_TAX_INVOICE,
                 extraction_path=ExtractionPath.PDF_TEXT,
                 issues=("missing_issue_date",),
@@ -202,3 +221,125 @@ def test_folder_picker_does_not_accept_a_browser_supplied_path(tmp_path: Path):
     )
 
     assert response.status_code == 422
+
+
+def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    invoice_bytes = b"%PDF synthetic invoice"
+    (selected / "invoice.pdf").write_bytes(invoice_bytes)
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type):
+            return SimpleNamespace(
+                review_state=ReviewState.NEEDS_REVIEW,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=("missing_issue_date",),
+                fields=(),
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    first = client.post("/api/tax/invoices/folder-scan", json={})
+    repeated = client.post("/api/tax/invoices/folder-scan", json={})
+
+    assert first.status_code == repeated.status_code == 200
+    assert first.json()["entries"][0]["state"] == "needs_review"
+    assert repeated.json()["entries"][0]["state"] == "skipped"
+    assert repeated.json()["entries"][0]["error_code"] == "already_processed"
+
+    digest = hashlib.sha256(invoice_bytes).hexdigest()
+    ledger = client.app.state.tax_invoice_intake_ledger
+    attempts = ledger.list_attempts(owner_id=OWNER, content_sha256=digest)
+    assert [item["state"] for item in attempts] == ["NEEDS_REVIEW"]
+    assert [item["attempt_number"] for item in attempts] == [1]
+
+    reread = client.post(
+        "/api/tax/invoices/folder-scan", json={"force_reread": True}
+    )
+    assert reread.status_code == 200
+    assert reread.json()["entries"][0]["state"] == "needs_review"
+    attempts = ledger.list_attempts(owner_id=OWNER, content_sha256=digest)
+    assert [item["state"] for item in attempts] == ["NEEDS_REVIEW", "NEEDS_REVIEW"]
+    assert [item["attempt_number"] for item in attempts] == [1, 2]
+
+
+def test_manual_scan_fails_closed_when_intake_ledger_storage_is_unavailable(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    (selected / "invoice.pdf").write_bytes(b"%PDF synthetic invoice")
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class UnavailableStorage:
+        @contextmanager
+        def protect_database(self, path):
+            raise OSError("storage unavailable")
+            yield  # pragma: no cover
+
+    client = build_client(tmp_path=tmp_path)
+    client.app.state.tax_invoice_intake_secure_storage = UnavailableStorage()
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    response = client.post("/api/tax/invoices/folder-scan", json={})
+
+    assert response.status_code == 503
+    assert "stopped safely" in response.json()["detail"]
+
+
+def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    invoice_bytes = b"%PDF same synthetic invoice"
+    (selected / "a.pdf").write_bytes(invoice_bytes)
+    (selected / "b.pdf").write_bytes(invoice_bytes)
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type):
+            return SimpleNamespace(
+                review_state=ReviewState.NEEDS_REVIEW,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=("missing_issue_date",),
+                fields=(),
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    response = client.post("/api/tax/invoices/folder-scan", json={})
+
+    assert response.status_code == 200
+    assert [item["state"] for item in response.json()["entries"]] == [
+        "needs_review",
+        "duplicate",
+    ]
+    attempts = client.app.state.tax_invoice_intake_ledger.list_attempts(
+        owner_id=OWNER, content_sha256=hashlib.sha256(invoice_bytes).hexdigest()
+    )
+    assert len(attempts) == 1
