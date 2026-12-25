@@ -683,7 +683,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                     (state, timestamp, code, attempt_id),
                 )
                 if row["folder_key"] is not None and row["relative_path"] is not None:
-                    checkpoint = connection.execute(
+                    connection.execute(
                         """
                         UPDATE tax_folder_checkpoints
                         SET state=?, updated_at=?
