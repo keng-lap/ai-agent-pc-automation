@@ -33,12 +33,12 @@ class InvoiceFileReadRequest(BaseModel):
 
     filename: str = Field(min_length=1, max_length=255)
     media_type: str
-    content_base64: str = Field(min_length=4, max_length=20 * 1024 * 1024)
+    content_base64: str = Field(min_length=4, max_length=21 * 1024 * 1024)
 
     @field_validator("filename")
     @classmethod
     def validate_filename(cls, value: str) -> str:
-        if value in {".", ".."} or "/" in value or "\\\\" in value or value.startswith("."):
+        if value in {".", ".."} or "/" in value or "\\" in value or value.startswith("."):
             raise ValueError("filename must be a visible basename")
         return value
 
