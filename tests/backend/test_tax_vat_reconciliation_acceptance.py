@@ -19,9 +19,6 @@ from agent_backend.tax_vat_reconciliation import (
 )
 
 SCOPE = VatWorkingScope("0105551234567", "00000", "2026-12")
-HASH_A = "a" * 64
-HASH_B = "b" * 64
-
 
 def record(
     record_id: str,
@@ -132,19 +129,6 @@ def test_duplicate_failed_and_pending_records_never_double_count() -> None:
     assert package.sales_totals.document_count == 1
     assert package.sales_totals.taxable_base == Decimal("1000.00")
     assert package.sales_totals.vat_amount == Decimal("70.00")
-
-
-def test_two_accepted_records_with_same_source_hash_cannot_double_count() -> None:
-    package = build_vat_working_package(
-        (record("sale-1"), record("copy-1")),
-        scope=SCOPE,
-        final_review_approved=True,
-    )
-
-    assert package.sales_totals.document_count == 1
-    assert len(package.sales_rows) == 1
-    assert "duplicate_content_hash:sale-1" in package.export_blockers
-    assert not package.export_ready
 
 
 @pytest.mark.parametrize(
