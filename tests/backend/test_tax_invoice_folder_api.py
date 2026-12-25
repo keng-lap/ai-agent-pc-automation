@@ -53,7 +53,7 @@ def test_native_selection_is_session_bound_and_persisted_locally(tmp_path: Path,
     selected = tmp_path / "Invoices"
     selected.mkdir()
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
-    client = build_client()
+    client = build_client(tmp_path=tmp_path)
 
     picked = client.post("/api/tax/invoices/folder-picker")
     assert picked.status_code == 200
@@ -84,7 +84,7 @@ def test_folder_selection_is_one_time_use(tmp_path: Path, monkeypatch):
     selected = tmp_path / "Invoices"
     selected.mkdir()
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
-    client = build_client()
+    client = build_client(tmp_path=tmp_path)
     selection = client.post("/api/tax/invoices/folder-picker").json()
 
     first = client.put(
@@ -106,7 +106,7 @@ def test_recursive_preference_can_be_updated_without_resending_a_path(tmp_path: 
     selected = tmp_path / "Invoices"
     selected.mkdir()
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
-    client = build_client()
+    client = build_client(tmp_path=tmp_path)
     selection = client.post("/api/tax/invoices/folder-picker").json()
     assert client.put(
         "/api/tax/invoices/folder-settings",
@@ -142,7 +142,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
             )
 
     monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
-    client = build_client()
+    client = build_client(tmp_path=tmp_path)
     selection = client.post("/api/tax/invoices/folder-picker").json()
     saved = client.put(
         "/api/tax/invoices/folder-settings",
@@ -162,7 +162,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
 
 
 def test_scan_requires_a_configured_folder():
-    client = build_client()
+    client = build_client(tmp_path=tmp_path)
 
     response = client.post("/api/tax/invoices/folder-scan")
 
