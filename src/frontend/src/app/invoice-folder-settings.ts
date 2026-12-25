@@ -53,7 +53,6 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly message = signal('');
   protected readonly messageKind = signal<'info' | 'error' | 'success'>('info');
   protected readonly results = signal<ScanEntry[]>([]);
-  protected readonly filesSeen = signal(0);
   protected readonly limitReached = signal(false);
 
   ngOnInit(): void {
@@ -134,7 +133,6 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         this.http.post<ScanResponse>('/api/tax/invoices/folder-scan', {}),
       );
       this.results.set(response.entries);
-      this.filesSeen.set(response.files_seen);
       this.limitReached.set(response.limit_reached);
       const failed = response.entries.filter((entry) => entry.state === 'failed').length;
       this.setMessage(failed > 0 ? 'error' : 'success', this.isThai()
