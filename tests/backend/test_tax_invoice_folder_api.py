@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 from contextlib import contextmanager
 from dataclasses import replace
-import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
