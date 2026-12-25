@@ -174,3 +174,30 @@ def test_folder_api_requires_authenticated_session():
     response = client.get("/api/tax/invoices/folder-settings")
 
     assert response.status_code == 503
+
+
+def test_folder_settings_survive_store_recreation_and_are_owner_scoped(tmp_path: Path):
+    from agent_backend.tax_invoice_folder_store import SQLiteTaxInvoiceFolderStore
+
+    database = tmp_path / "tax-folders.sqlite3"
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    first = SQLiteTaxInvoiceFolderStore(database)
+    first.save(owner_id="owner-one", folder=selected, recursive=True)
+
+    reopened = SQLiteTaxInvoiceFolderStore(database)
+
+    assert reopened.get(owner_id="owner-one").folder == selected
+    assert reopened.get(owner_id="owner-one").recursive is True
+    assert reopened.get(owner_id="owner-two") is None
+
+
+def test_folder_picker_does_not_accept_a_browser_supplied_path():
+    client = build_client()
+
+    response = client.post(
+        "/api/tax/invoices/folder-picker",
+        json={"folder": "C:\\\\sensitive"},
+    )
+
+    assert response.status_code == 422
