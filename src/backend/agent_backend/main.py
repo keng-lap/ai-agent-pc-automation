@@ -190,6 +190,9 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
     application.include_router(software_bundle_router, dependencies=[Depends(require_session)])
     application.include_router(storage_router, dependencies=[Depends(require_session)])
     application.include_router(tax_invoice_folder_router)
+    application.state.tax_invoice_folder_store_lock = threading.Lock()
+    application.state.tax_invoice_folder_selection_lock = threading.Lock()
+    application.state.tax_invoice_folder_selections = {}
     application.include_router(jobs_router)
     application.include_router(workflow_definitions_router)
 
