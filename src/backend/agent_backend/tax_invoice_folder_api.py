@@ -323,6 +323,8 @@ def scan_invoice_folder(
             if (
                 observation["duplicate_content"]
                 and observation["new_path"]
+                and observation["latest_attempt_state"]
+                in {"RUNNING", "SUCCEEDED", "NEEDS_REVIEW", "FAILED"}
                 and not force_reread
             ):
                 ledger.set_checkpoint_state(
