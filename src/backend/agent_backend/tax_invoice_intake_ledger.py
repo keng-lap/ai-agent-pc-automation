@@ -560,6 +560,7 @@ class SQLiteTaxInvoiceIntakeLedger:
         source_id: str,
         folder_key: str | None = None,
         relative_path: str | None = None,
+        force_reread: bool = False,
     ) -> str:
         owner = _validate_owner(owner_id)
         if not isinstance(source_id, str) or not re.fullmatch(r"[0-9a-f]{32}", source_id):
@@ -568,6 +569,8 @@ class SQLiteTaxInvoiceIntakeLedger:
             raise ValueError("folder key and relative path must be supplied together")
         folder = _validate_folder_key(folder_key) if folder_key is not None else None
         relative = _validate_relative_path(relative_path) if relative_path is not None else None
+        if type(force_reread) is not bool:
+            raise ValueError("force_reread must be boolean")
         attempt_id = uuid.uuid4().hex
         timestamp = _utc_text(self._clock())
         try:
@@ -579,15 +582,25 @@ class SQLiteTaxInvoiceIntakeLedger:
                 ).fetchone()
                 if source is None:
                     raise TaxInvoiceIntakeLedgerConflict("source document not found")
-                # Fence previous workers and mark their checkpoints UNKNOWN.
-                connection.execute(
+                active = connection.execute(
                     """
-                    UPDATE tax_extraction_attempts
-                    SET state='UNKNOWN', finished_at=?, result_code='superseded_attempt'
+                    SELECT attempt_id FROM tax_extraction_attempts
                     WHERE source_id=? AND state='RUNNING'
                     """,
-                    (timestamp, source_id),
-                )
+                    (source_id,),
+                ).fetchone()
+                if active is not None and not force_reread:
+                    raise TaxInvoiceIntakeLedgerConflict("source already has an active attempt")
+                # An explicitly requested reread fences any prior worker.
+                if active is not None:
+                    connection.execute(
+                        """
+                        UPDATE tax_extraction_attempts
+                        SET state='UNKNOWN', finished_at=?, result_code='superseded_attempt'
+                        WHERE source_id=? AND state='RUNNING'
+                        """,
+                        (timestamp, source_id),
+                    )
                 connection.execute(
                     """
                     UPDATE tax_folder_checkpoints
