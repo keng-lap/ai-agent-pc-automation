@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -307,7 +307,7 @@ def test_paddle_adapter_reads_result_objects_and_preserves_box() -> None:
 
 
 def test_field_provenance_versions_and_timestamp_are_explicit_and_reproducible() -> None:
-    fixed_time = datetime(2026, 12, 25, 10, 30, tzinfo=timezone.utc)
+    fixed_time = datetime(2026, 12, 25, 10, 30, tzinfo=UTC)
     reader = InvoiceReader(
         pdf_text_backend=FakePDF((FULL,)),
         clock=lambda: fixed_time,
