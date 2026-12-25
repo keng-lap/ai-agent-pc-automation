@@ -111,6 +111,10 @@ class FolderScanner:
         next_cursor: dict[str, tuple[int, int, int, str]] = {}
         entries: list[FolderScanEntry] = []
         seen_hashes = set(known_sha256)
+        if cursor is not None:
+            seen_hashes.update(
+                item[3] for item in cursor.values() if len(item) == 4
+            )
         files_seen = 0
         total_bytes_read = 0
         limit_reached = False
