@@ -101,6 +101,8 @@ class FolderScanner:
             root = root_input.resolve(strict=True)
         except OSError as exc:
             raise ValueError("invoice folder is unavailable or not a directory") from exc
+        if root != root_input.absolute():
+            raise ValueError("invoice folder must not traverse a symbolic link or junction")
         if not root.is_dir():
             raise ValueError("invoice folder must be a directory")
 
