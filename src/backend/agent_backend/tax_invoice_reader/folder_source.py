@@ -66,12 +66,13 @@ class FolderScanEntry:
     content_sha256: str | None = None
     document: InputDocument | None = None
     error_code: str | None = None
+    fingerprint: tuple[int, int, int] | None = None
 
 
 @dataclass(frozen=True)
 class FolderScanResult:
     entries: tuple[FolderScanEntry, ...]
-    cursor: dict[str, tuple[int, int]]
+    cursor: dict[str, tuple[int, int, int, str]]
     files_seen: int
     limit_reached: bool
 
