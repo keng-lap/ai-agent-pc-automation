@@ -2,7 +2,7 @@ name: Tax Invoice Reader Synthetic OCR Benchmark
 
 on:
   push:
-    branches: [feat/TAX-009-invoice-reader-poc]
+    branches: [feat/TAX-009-invoice-reader-poc, feat/TAX-019-offline-ocr-benchmark-report]
     paths:
       - "scripts/tax_invoice_reader_benchmark.py"
       - ".github/workflows/tax-invoice-reader-benchmark.yml"

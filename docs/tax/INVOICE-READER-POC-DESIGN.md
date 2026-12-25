@@ -51,7 +51,7 @@ This is a proof-of-concept foundation, not a production reader. Arbitrary invoic
 
 ## 4. Benchmark results and acceptance gate
 
-A reproducible benchmark was run on 40 synthetic Thai VAT invoice images (10 each: full tax invoice, simplified tax invoice, debit note and credit note) on an Ubuntu CPU GitHub-hosted runner. The corrected renderer uses Noto Sans Thai for Thai runs and DejaVu Sans for ASCII/Latin/numeric runs. The report contains aggregate metrics only.
+A reproducible benchmark was run on 40 synthetic Thai VAT invoice images (10 each: full tax invoice, simplified tax invoice, debit note and credit note) on an Ubuntu CPU GitHub-hosted runner. The corrected renderer uses Noto Sans Thai for Thai runs and DejaVu Sans for ASCII/Latin/numeric runs. The report contains aggregate metrics only; it does not retain or publish OCR text.
 
 Run: https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/51580870891
 
@@ -61,13 +61,13 @@ Run: https://github.com/keng-lap/ai-agent-pc-automation/actions/runs/51580870891
 |---|---:|---:|
 | Document-kind accuracy | 97.5% | 80.0% |
 | Complete-record accuracy | 97.5% | 25.0% |
-| Character error rate (CER) | 1.43% | 5.60% |
+| Character error rate (CER) | 0.0143% | 5.60% |
 | Mean latency / page | 5.50 s | 0.44 s |
 | P95 latency / page | 6.35 s | 0.51 s |
 | Human-review rate | 100% | 100% |
 | Failed fixtures | 0 | 0 |
 
-PaddleOCR exact field match was 100% on this fixture set for: document number, issue date, issuer tax ID/name/branch, recipient tax ID/name, taxable base, VAT amount, total amount and currency. Its complete-record accuracy was 97.5% because one document-kind classification was incorrect.
+PaddleOCR exact field match was 100% on this fixture set for all ten fields measured by the benchmark: document number, issue date, issuer tax ID/name/branch, recipient tax ID/name, taxable base, VAT amount and total amount. Currency is not included in the benchmark's EXPECTED_FIELDS and therefore has no measured accuracy result. Its complete-record accuracy was 97.5% because one document-kind classification was incorrect.
 
 Tesseract was faster but materially less accurate: document number 55%, issuer tax ID 87.5%, recipient tax ID 90%, taxable base 92.5%, total 67.5%, and complete-record accuracy 25%. It remains a comparison baseline, not the POC primary engine.
 
