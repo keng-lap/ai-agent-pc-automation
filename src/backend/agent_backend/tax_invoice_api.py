@@ -121,6 +121,17 @@ def read_invoice(
             fields=[],
             error_code="invalid_or_unsupported_document",
         )
+    except Exception:  # noqa: BLE001 - isolate malformed documents without leaking parser details.
+        return InvoiceFileReadResponse(
+            filename=payload.filename,
+            state="failed",
+            content_sha256=None,
+            document_kind=None,
+            extraction_path=None,
+            issues=[],
+            fields=[],
+            error_code="document_read_failed",
+        )
     return InvoiceFileReadResponse(
         filename=payload.filename,
         state=result.review_state.value,
