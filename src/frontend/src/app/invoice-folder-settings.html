@@ -60,7 +60,7 @@
             <div class="invoice-file-mark" aria-hidden="true">▧</div>
             <div class="invoice-file-copy">
               <strong>{{ item.filename }}</strong>
-              <small>{{ item.error_code ?? item.issues.join(', ') ?? (item.document_kind ?? 'Processed') }}</small>
+              <small>{{ item.error_code ?? (item.issues.length ? item.issues.join(', ') : (item.document_kind ?? 'Processed')) }}</small>
             </div>
             <span class="invoice-state" [attr.data-state]="item.state">{{ item.state }}</span>
           </li>
