@@ -231,7 +231,7 @@ def scan_invoice_folder(
     for entry in scan.entries:
         if entry.state != FolderEntryState.QUEUED or entry.document is None:
             results.append(InvoiceScanEntryResponse(
-                filename=Path(entry.relative_path).name,
+                filename=entry.relative_path,
                 state=entry.state.value,
                 content_sha256=entry.content_sha256,
                 error_code=entry.error_code,
@@ -244,7 +244,7 @@ def scan_invoice_folder(
                 media_type=entry.document.media_type,
             )
             results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename,
+                filename=entry.relative_path,
                 state=result.review_state.value,
                 content_sha256=result.content_sha256,
                 document_kind=result.document_kind.value,
@@ -263,7 +263,7 @@ def scan_invoice_folder(
             ))
         except RuntimeError:
             results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename,
+                filename=entry.relative_path,
                 state="failed",
                 content_sha256=entry.content_sha256,
                 error_code="local_ocr_unavailable",
