@@ -8,7 +8,6 @@ import pytest
 from agent_backend.tax_invoice_reader.models import DocumentKind, ReviewState
 from agent_backend.tax_invoice_reader.reader import InvoiceReader
 
-
 GOLDEN_PATH = Path(__file__).parent / "fixtures" / "tax_invoice_golden_v1.json"
 GOLDEN_CASES = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
 
