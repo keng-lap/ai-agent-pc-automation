@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from agent_backend.tax_invoice_reader.models import OCRLine, SourceLocation
 from agent_backend.tax_invoice_reader.ocr import PaddleOCRProvider
-from agent_backend.tax_invoice_reader.reader import InvoiceReader, READER_VERSION
+from agent_backend.tax_invoice_reader.reader import READER_VERSION, InvoiceReader
 
 
 TAX_ID = "0105551234567"
