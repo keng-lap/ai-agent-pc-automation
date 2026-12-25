@@ -6,17 +6,18 @@ import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
-from typing import Callable, Protocol
+from collections.abc import Callable
+from typing import Protocol
 
 from .models import (
     DocumentKind,
     ExtractionField,
     ExtractionPath,
-    InvoiceReadResult,
     NORMALIZER_VERSION,
+    InvoiceReadResult,
     OCRLine,
     PageContent,
     ReviewState,
@@ -134,7 +135,7 @@ class InvoiceReader:
         self._pdf_rasterizer = pdf_rasterizer
         self._ocr = ocr_provider
         self._limits = limits or ReaderLimits()
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     def read(
         self,
@@ -198,7 +199,7 @@ class InvoiceReader:
             reader_version=READER_VERSION,
             page_count=len(pages),
             normalizer_version=NORMALIZER_VERSION,
-            processed_at=processed_at.astimezone(timezone.utc).isoformat(),
+            processed_at=processed_at.astimezone(UTC).isoformat(),
         )
 
     def _read_pdf_pages(self, content: bytes) -> tuple[PageContent, ...]:
