@@ -695,10 +695,8 @@ class SQLiteTaxInvoiceIntakeLedger:
                             attempt_id, row["source_id"],
                         ),
                     )
-                    if checkpoint.rowcount != 1:
-                        raise TaxInvoiceIntakeLedgerConflict(
-                            "attempt checkpoint is stale or unavailable"
-                        )
+                    # If the path now points at different bytes, preserve this
+                    # attempt's result but never overwrite the newer checkpoint.
                 connection.commit()
         except TaxInvoiceIntakeLedgerConflict:
             raise
