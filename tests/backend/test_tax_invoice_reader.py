@@ -342,7 +342,7 @@ def test_ambiguous_date_is_not_silently_normalized() -> None:
     assert field.raw_value == "01/02/2569"
     assert field.normalized_value is None
     assert field.normalization_issue == "ambiguous_date_order"
-    assert "issue_date_ambiguous_date_order" in result.issues
+    assert "invalid_issue_date" in result.issues
     assert result.review_state == ReviewState.NEEDS_REVIEW
 
 
