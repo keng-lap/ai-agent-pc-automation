@@ -262,17 +262,16 @@ def scan_invoice_folder(
         ledger = _ledger(request)
         # Persist every successfully fingerprinted observation before extraction.
         # The ledger stores only the relative path and SHA-256, never file bytes.
+        reader = InvoiceReader()
+        results: list[InvoiceScanEntryResponse] = []
         for entry in scan.entries:
+            observation = None
             if entry.content_sha256 is not None:
-                ledger.observe(
+                observation = ledger.observe(
                     owner_id=principal.owner_sub,
                     relative_path=entry.relative_path,
                     content_sha256=entry.content_sha256,
                 )
-
-        reader = InvoiceReader()
-        results: list[InvoiceScanEntryResponse] = []
-        for entry in scan.entries:
             if entry.state != FolderEntryState.QUEUED or entry.document is None:
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
@@ -282,11 +281,10 @@ def scan_invoice_folder(
                 ))
                 continue
 
-            observation = ledger.observe(
-                owner_id=principal.owner_sub,
-                relative_path=entry.relative_path,
-                content_sha256=entry.content_sha256,
-            )
+            if observation is None:
+                raise HTTPException(
+                    status_code=503, detail="Source identity is unavailable; scan stopped safely."
+                )
             attempt_id = ledger.begin_attempt(
                 owner_id=principal.owner_sub,
                 source_id=observation["source_id"],
