@@ -30,6 +30,7 @@
       <strong>{{ isThai() ? 'ขอบเขตความปลอดภัย' : 'Data boundary' }}</strong>
       <p>{{ isThai() ? 'อ่านไฟล์ต้นฉบับเท่านั้น ไม่ย้าย เปลี่ยนชื่อ ลบ หรือแก้ไขไฟล์ ข้อมูลไฟล์ส่งไปยัง Backend บนเครื่องผ่าน Loopback เท่านั้น' : 'Source files are read-only. No move, rename, delete, or modification. File bytes are sent only to the local loopback backend.' }}</p>
     </div>
+    <p class="invoice-ocr-note">{{ isThai() ? 'หมายเหตุ: PDF ที่มีข้อความฝังอยู่สามารถอ่านได้ ส่วน PDF สแกนและรูปภาพจะรอการเชื่อมต่อ Local OCR Runtime ก่อน' : 'Note: text-based PDFs can be read now. Scanned PDFs and images require the local OCR runtime, which is not connected yet.' }}</p>
     <div class="invoice-action-row">
       <button type="button" class="invoice-primary-button" [disabled]="!directory() || scanning()" (click)="scanFolder()">
         {{ scanning() ? (isThai() ? 'กำลังสแกน…' : 'Scanning…') : (isThai() ? 'สแกนโฟลเดอร์' : 'Scan folder') }}
