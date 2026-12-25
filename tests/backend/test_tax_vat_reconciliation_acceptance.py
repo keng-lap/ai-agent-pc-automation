@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
@@ -51,7 +53,7 @@ def record(
         issue_date=issue_date,
         taxable_base=Decimal(base),
         vat_amount=Decimal(vat),
-        source_sha256=HASH_A if record_id.endswith("1") else HASH_B,
+        source_sha256=hashlib.sha256(record_id.encode()).hexdigest(),
         source_file_id=f"source-{record_id}",
         source_page=source_page,
         source_fields=source_fields,
@@ -90,6 +92,7 @@ def test_end_to_end_register_totals_include_only_reviewed_accepted_records() -> 
     assert package.purchase_totals.vat_amount == Decimal("21.00")
     assert "pending_review:pending-1" in package.export_blockers
     assert "duplicate_candidate:duplicate-1" in package.export_blockers
+    assert "duplicate_candidate:duplicate-1" in package.export_blockers
     assert "input_vat_unresolved:purchase-2" in package.export_blockers
     assert not package.export_ready
 
@@ -109,7 +112,7 @@ def test_sales_and_purchase_registers_are_separate_and_traceable() -> None:
         assert row.source_file_id.startswith("source-")
         assert row.source_page == 1
         assert row.source_fields
-        assert row.source_sha256 in {HASH_A, HASH_B}
+        assert len(row.source_sha256) == 64
         assert row.reviewer_id == "reviewer-1"
         assert row.reviewer_event_id == "review-event-1"
 
@@ -230,3 +233,19 @@ def test_rounding_is_explicit_not_implicit() -> None:
     assert round_money(Decimal("1.005"), rounding=ROUND_HALF_UP) == Decimal("1.01")
     with pytest.raises(ValueError, match="unsupported rounding"):
         round_money(Decimal("1.005"), rounding="implicit")
+
+
+def test_two_accepted_records_with_same_source_hash_cannot_double_count() -> None:
+    original = record("sale-1")
+    duplicate = replace(
+        record("copy-1"),
+        source_sha256=original.source_sha256,
+    )
+    package = build_vat_working_package(
+        (original, duplicate), scope=SCOPE, final_review_approved=True
+    )
+
+    assert package.sales_totals.document_count == 1
+    assert len(package.sales_rows) == 1
+    assert "duplicate_content_hash:sale-1" in package.export_blockers
+    assert not package.export_ready
