@@ -72,10 +72,12 @@ class SQLiteTaxInvoiceFolderStore:
 
     def save(self, *, owner_id: str, folder: Path, recursive: bool = False) -> TaxInvoiceFolderSettings:
         owner_id = self._owner(owner_id)
-        if not isinstance(folder, Path) or not folder.is_absolute():
+        if not isinstance(folder, Path):
+            raise TypeError("folder must be a pathlib.Path")
+        if not folder.is_absolute():
             raise ValueError("folder must be an absolute path")
         if not isinstance(recursive, bool):
-            raise ValueError("recursive must be boolean")
+            raise TypeError("recursive must be boolean")
         value = TaxInvoiceFolderSettings(folder, recursive)
         try:
             with self._lock, self._connect() as connection:
