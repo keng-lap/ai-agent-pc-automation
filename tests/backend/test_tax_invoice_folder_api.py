@@ -55,7 +55,7 @@ def test_native_selection_is_session_bound_and_persisted_locally(tmp_path: Path,
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
     client = build_client(tmp_path=tmp_path)
 
-    picked = client.post("/api/tax/invoices/folder-picker")
+    picked = client.post("/api/tax/invoices/folder-picker", json={})
     assert picked.status_code == 200
     selection = picked.json()
     assert selection["folder_name"] == "Invoices"
@@ -85,7 +85,7 @@ def test_folder_selection_is_one_time_use(tmp_path: Path, monkeypatch):
     selected.mkdir()
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
     client = build_client(tmp_path=tmp_path)
-    selection = client.post("/api/tax/invoices/folder-picker").json()
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
 
     first = client.put(
         "/api/tax/invoices/folder-settings",
@@ -107,7 +107,7 @@ def test_recursive_preference_can_be_updated_without_resending_a_path(tmp_path: 
     selected.mkdir()
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
     client = build_client(tmp_path=tmp_path)
-    selection = client.post("/api/tax/invoices/folder-picker").json()
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
     assert client.put(
         "/api/tax/invoices/folder-settings",
         json={"selection_id": selection["selection_id"], "recursive": False},
@@ -143,14 +143,14 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
 
     monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
     client = build_client(tmp_path=tmp_path)
-    selection = client.post("/api/tax/invoices/folder-picker").json()
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
     saved = client.put(
         "/api/tax/invoices/folder-settings",
         json={"selection_id": selection["selection_id"], "recursive": False},
     )
     assert saved.status_code == 200
 
-    response = client.post("/api/tax/invoices/folder-scan")
+    response = client.post("/api/tax/invoices/folder-scan", json={})
 
     assert response.status_code == 200
     body = response.json()
@@ -164,7 +164,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
 def test_scan_requires_a_configured_folder(tmp_path: Path):
     client = build_client(tmp_path=tmp_path)
 
-    response = client.post("/api/tax/invoices/folder-scan")
+    response = client.post("/api/tax/invoices/folder-scan", json={})
 
     assert response.status_code == 409
 
