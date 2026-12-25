@@ -392,9 +392,6 @@ class InvoiceReader:
 
     def _validate(self, fields: list[ExtractionField], kind: DocumentKind) -> list[str]:
         issues: list[str] = []
-        for item in fields:
-            if item.normalization_issue:
-                issues.append(f"{item.field_name}_{item.normalization_issue}")
         base, vat, total = (
             self._field_value(fields, name)
             for name in ("taxable_base", "vat_amount", "total_amount")
