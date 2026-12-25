@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from agent_backend.platform_ports import PrivilegeState
+from agent_backend.providers import linux_privilege_inspector as linux_inspector_module
 from agent_backend.providers.linux_privilege_inspector import LinuxPrivilegeInspector
 
 
@@ -14,7 +15,8 @@ def inspector(monkeypatch):
     # Windows does not expose os.getresuid; provide the POSIX API used by
     # this Linux-only provider so its behavior can be tested cross-platform.
     monkeypatch.setattr(
-        "agent_backend.providers.linux_privilege_inspector.os.getresuid",
+        linux_inspector_module.os,
+        "getresuid",
         lambda: (1000, 1000, 1000),
         raising=False,
     )
@@ -36,7 +38,7 @@ def _capability_status(**overrides):
 def test_non_root_with_empty_active_capability_sets_is_unprivileged(
     inspector, monkeypatch
 ):
-    monkeypatch.setattr("agent_backend.providers.linux_privilege_inspector.os.getresuid", lambda: (1000, 1000, 1000))
+    monkeypatch.setattr(linux_inspector_module.os, "getresuid", lambda: (1000, 1000, 1000))
     monkeypatch.setattr(inspector, "_read_capability_sets", lambda: {
         "CapInh": 0, "CapPrm": 0, "CapEff": 0,
         "CapBnd": 0x1FFFFFFFFFF, "CapAmb": 0,
@@ -51,7 +53,7 @@ def test_non_root_with_empty_active_capability_sets_is_unprivileged(
 
 @pytest.mark.parametrize("uids", [(0, 0, 0), (1000, 0, 1000), (1000, 1000, 0)])
 def test_any_root_uid_is_privileged(inspector, monkeypatch, uids):
-    monkeypatch.setattr("agent_backend.providers.linux_privilege_inspector.os.getresuid", lambda: uids)
+    monkeypatch.setattr(linux_inspector_module.os, "getresuid", lambda: uids)
     monkeypatch.setattr(inspector, "_read_capability_sets", lambda: {
         "CapInh": 0, "CapPrm": 0, "CapEff": 0, "CapBnd": 0, "CapAmb": 0,
     })
@@ -61,7 +63,7 @@ def test_any_root_uid_is_privileged(inspector, monkeypatch, uids):
 
 @pytest.mark.parametrize("field", ["CapInh", "CapPrm", "CapEff", "CapAmb"])
 def test_any_active_capability_set_is_privileged(inspector, monkeypatch, field):
-    monkeypatch.setattr("agent_backend.providers.linux_privilege_inspector.os.getresuid", lambda: (1000, 1000, 1000))
+    monkeypatch.setattr(linux_inspector_module.os, "getresuid", lambda: (1000, 1000, 1000))
     values = {"CapInh": 0, "CapPrm": 0, "CapEff": 0, "CapBnd": 0, "CapAmb": 0}
     values[field] = 1 << 12
     monkeypatch.setattr(inspector, "_read_capability_sets", lambda: values)
@@ -73,7 +75,7 @@ def test_any_active_capability_set_is_privileged(inspector, monkeypatch, field):
 
 
 def test_bounding_set_alone_does_not_mean_current_privilege(inspector, monkeypatch):
-    monkeypatch.setattr("agent_backend.providers.linux_privilege_inspector.os.getresuid", lambda: (1000, 1000, 1000))
+    monkeypatch.setattr(linux_inspector_module.os, "getresuid", lambda: (1000, 1000, 1000))
     monkeypatch.setattr(inspector, "_read_capability_sets", lambda: {
         "CapInh": 0, "CapPrm": 0, "CapEff": 0,
         "CapBnd": 0x1FFFFFFFFFF, "CapAmb": 0,
@@ -86,7 +88,7 @@ def test_uid_inspection_failure_returns_unknown(inspector, monkeypatch):
     def fail():
         raise OSError("sensitive low-level detail")
 
-    monkeypatch.setattr("agent_backend.providers.linux_privilege_inspector.os.getresuid", fail)
+    monkeypatch.setattr(linux_inspector_module.os, "getresuid", fail)
 
     status = inspector.current_privilege()
 
@@ -96,7 +98,7 @@ def test_uid_inspection_failure_returns_unknown(inspector, monkeypatch):
 
 
 def test_incomplete_or_malformed_capability_evidence_returns_unknown(inspector, monkeypatch):
-    monkeypatch.setattr("agent_backend.providers.linux_privilege_inspector.os.getresuid", lambda: (1000, 1000, 1000))
+    monkeypatch.setattr(linux_inspector_module.os, "getresuid", lambda: (1000, 1000, 1000))
     monkeypatch.setattr(inspector, "_read_capability_sets", lambda: (_ for _ in ()).throw(ValueError("bad")))
 
     assert inspector.current_privilege().state is PrivilegeState.UNKNOWN
