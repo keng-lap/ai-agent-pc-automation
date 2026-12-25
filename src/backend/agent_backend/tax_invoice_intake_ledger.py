@@ -537,11 +537,20 @@ class SQLiteTaxInvoiceIntakeLedger:
                     UPDATE tax_folder_checkpoints
                     SET state=?, last_attempt_id=NULL, updated_at=?
                     WHERE owner_id=? AND folder_key=? AND relative_path=?
+                      AND state IN ('DISCOVERED','UNKNOWN')
                     """,
                     (state, timestamp, owner, folder, relative),
                 )
                 if updated.rowcount != 1:
-                    raise TaxInvoiceIntakeLedgerConflict("folder checkpoint not found")
+                    existing = connection.execute(
+                        """
+                        SELECT 1 FROM tax_folder_checkpoints
+                        WHERE owner_id=? AND folder_key=? AND relative_path=?
+                        """,
+                        (owner, folder, relative),
+                    ).fetchone()
+                    if existing is None:
+                        raise TaxInvoiceIntakeLedgerConflict("folder checkpoint not found")
                 connection.commit()
         except TaxInvoiceIntakeLedgerConflict:
             raise
