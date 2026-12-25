@@ -55,9 +55,11 @@ def choose_invoice_folder() -> Path | None:
 
         if result.returncode != 0:
             return None
-        selected = result.stdout.strip()
+        selected = result.stdout.rstrip("\\r\\n")
         if not selected:
             return None
+        if "\\n" in selected or "\\r" in selected or "\\x00" in selected:
+            raise NativeFolderPickerUnavailable
         folder = Path(selected).expanduser()
         if not folder.is_absolute() or not folder.exists() or not folder.is_dir():
             raise NativeFolderPickerUnavailable
