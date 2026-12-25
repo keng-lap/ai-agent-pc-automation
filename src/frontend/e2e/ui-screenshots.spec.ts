@@ -659,11 +659,11 @@ test('keeps every navigation destination visible at a narrow mobile viewport', a
 
   const navigation = page.getByRole('navigation', { name: 'นำทาง' });
   const items = navigation.locator('.rail-link');
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(6);
   for (const item of await items.all()) {
     await expect(item).toBeVisible();
   }
-  await expect(navigation.locator('svg.rail-icon')).toHaveCount(5);
+  await expect(navigation.locator('svg.rail-icon')).toHaveCount(6);
   const hasHorizontalOverflow = await navigation.evaluate((element) => element.scrollWidth > element.clientWidth);
   expect(hasHorizontalOverflow).toBe(false);
 
@@ -1218,7 +1218,7 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
     const navigation = page.getByRole('navigation', { name: 'นำทาง' });
     await expect(navigation).toBeVisible();
     const items = navigation.locator('.rail-link');
-    await expect(items).toHaveCount(5);
+    await expect(items).toHaveCount(6);
     await expect(navigation.locator('.rail-label-full').first()).toBeVisible();
     await expect(page.locator('.rail-profile-copy')).toBeVisible();
     await page.screenshot({
@@ -1468,7 +1468,7 @@ test('supports keyboard traversal of primary navigation and exposes the active d
   const navigation = page.getByRole('navigation', { name: 'นำทาง' });
   await expect(navigation).toBeVisible();
   const items = navigation.locator('.rail-link');
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(6);
 
   for (const item of await items.all()) {
     await expect(item).toHaveAttribute('aria-label', /.+/);
