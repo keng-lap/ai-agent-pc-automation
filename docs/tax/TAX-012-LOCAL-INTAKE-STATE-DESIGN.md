@@ -1,0 +1,123 @@
+# TAX-012 — Restart-Safe Local Invoice Intake State Design
+
+- Status: Draft for review; no persistence implementation authorized by this document alone.
+- Date: 2026-12-26
+- Base commit: bf5bcce01cd965727cbe34f50c849d54162dd6b5
+- Branch: docs/TAX-012-local-intake-state-design
+- Related: TAX-010 #360 / PR #361; TAX-009 #358; TAX-012 #366; TAX-013 #367; TAX-002 #350.
+- Product Owner clarification (2026-12-25): correctness takes priority over storage minimization; preserve evidence and distinct extraction attempts; idempotency prevents duplicate documents/register rows, not legitimate reprocessing. User's private sample set is reserved for final UAT.
+
+## 1. Objective and boundary
+
+Replace the scanner's process-memory-only cursor with restart-safe local metadata so Manual Scan and optional Auto Watch can resume after application restart without losing discovered work or duplicating logical source documents.
+
+This design is local-only. It does not authorize cloud storage, network sync, external OCR/LLM, real taxpayer documents, new credentials, or a remote filesystem/control channel. Auto Watch remains OFF by default. Original files remain in their configured folders and are never moved, renamed, overwritten, or deleted.
+
+This card first delivers the lifecycle and threat-model design. Runtime persistence must wait for review of this design and explicit approval of any unresolved storage/retention decision.
+
+## 2. Identity model — source identity and processing attempts are distinct
+
+| Concept | Proposed identity | Invariant |
+|---|---|---|
+| Folder source | Random opaque source ID | Path is configuration, not a durable identity or authorization token. |
+| Discovered file observation | Source ID + canonical relative path + observation metadata | Path/size/mtime only help rediscovery; they are not duplicate identity. |
+| Source document content | SHA-256 of exact bytes | Authoritative content identity; same hash in a scope is a duplicate candidate, not another accepted document. |
+| Extraction attempt | New random attempt ID per explicit processing attempt | Re-reading creates a new attempt and preserves prior results/errors. |
+| Extraction result | Attempt ID + reader/schema/normalizer versions | Immutable snapshot; never overwrite a prior attempt's evidence. |
+| Review event | Append-only event ID bound to exact source document, attempt and field | Corrections do not mutate raw evidence or prior attempts. |
+| Register projection | Future source transaction / projection identity | Must be idempotent separately from extraction; repeated extraction must not create another register row. |
+
+A changed file at the same path is a new content identity. Identical bytes at different paths or in repeated scans are surfaced as duplicate candidates according to the selected taxpayer/establishment/period scope; the system must not silently discard them. A deliberate re-read of identical bytes creates a new extraction attempt, while downstream acceptance must explicitly select the accepted snapshot and remain unique by source transaction/projection identity.
+
+## 3. Minimal durable state proposal
+
+Persist metadata only; do not copy invoice bytes or OCR text into the ledger.
+
+- Folder source: opaque ID, configured path reference, enabled state, Manual Scan / Auto Watch mode, recursive-scan setting, created/updated timestamps and last successful scan cursor.
+- File observation: source ID, relative path, observed size/mtime, last observed timestamp and current content hash when safely read.
+- Source document: opaque document ID, SHA-256, first-seen timestamp, duplicate relationship/status and source reference.
+- Processing attempt: attempt ID, document ID, requested/started/completed timestamps, reader/schema/normalizer versions, terminal state and allowlisted error code. Do not persist raw exception text.
+- Result pointer/metadata: only the minimum reference needed to locate an approved local extraction snapshot; the snapshot's own storage and protection policy must be decided before implementation.
+- Watcher checkpoint: source ID, last completed scan generation/cursor and checkpoint timestamp. A checkpoint is advanced only after all observations in that generation have been committed.
+
+The ledger must distinguish discovered, queued, processing, needs_review, completed, duplicate_candidate, failed and unknown/reconciliation-required states. It must not claim a file completed merely because it was discovered or queued.
+
+## 4. Restart and idempotency protocol
+
+1. On startup, load only the local ledger and validate its schema/version before enabling a source.
+2. Treat persisted processing state without a valid live worker lease as interrupted/unknown; reconcile the source file and content hash before retrying.
+3. Re-discover files from the configured source. Never trust size/mtime as proof that bytes are unchanged.
+4. Read a file through a bounded, safe open/read path; calculate SHA-256 from the bytes actually processed.
+5. Atomically upsert the source-document identity and create a new attempt record. A unique constraint prevents duplicate source-document identities within the defined scope; it must not prevent explicit new attempts.
+6. Commit the result and terminal attempt state before advancing the scan checkpoint. A crash before commit leaves work retryable; a crash after commit is recovered as completed.
+7. If the file changed between discovery and read, bind the attempt to the hash of bytes actually read and record the observation mismatch; do not bind a stale path observation to new content.
+8. A failed file does not block later independent files. Retry is explicit/bounded and creates a new attempt with a link to the prior attempt.
+9. Downstream register creation must consume a selected accepted source snapshot under its own unique idempotency key; intake deduplication alone is not a tax-register control.
+
+Concurrency requires a single-writer transaction or equivalent atomic lease/fencing mechanism. A stale worker must not commit after a newer attempt has taken ownership. If this cannot be guaranteed by the selected storage backend, concurrent scanning must be disabled rather than made best-effort.
+
+## 5. Storage and protection decision — proposed, not yet approved
+
+Candidate: a local SQLite metadata ledger in an application-owned data directory, with schema migrations, transactions, integrity checks and a single-writer policy. This is a candidate only; it is not selected until the following are verified:
+
+- Windows ACL is restrictive to the current user and inherited permissions are understood; POSIX mode bits are not evidence of Windows protection.
+- The directory is application-owned, not an arbitrary user-selected invoice folder. Do not change ACLs on user folders.
+- Reparse points, path canonicalization and handle-based access are considered for configured folder discovery.
+- Database journal/WAL, temporary files and backups receive the same protection and deletion treatment as the primary ledger.
+- No encryption claim is made until key ownership, DPAPI use, recovery and backup semantics are designed and tested.
+- Storage unavailability, corruption, migration failure or ACL uncertainty fails closed for Auto Watch; Manual Scan may report a safe actionable error but must not silently fall back to volatile state.
+
+No database, encryption, backup, key-management or filesystem permission change is implemented in this design PR.
+
+## 6. Retention, deletion and recovery
+
+- Do not persist invoice bytes, OCR text, full extracted field values, tax IDs, invoice numbers or amounts in diagnostic logs.
+- The ledger may contain paths, hashes, opaque IDs, statuses, timestamps and version metadata; these can still be sensitive and must be access-controlled.
+- Retention periods for source configuration, hashes, attempts and review references remain a product/legal decision; do not invent an automatic expiry period.
+- Provide a future explicit source removal / metadata purge operation with preview and confirmation. It must not delete or modify original files.
+- A purge must define how dependent attempts, review events and future register references are handled; never cascade-delete evidence silently.
+- Backups are not enabled by this design. If later approved, backup retention and deletion must be consistent with the primary ledger and recovery-tested.
+- On database corruption or incompatible schema, preserve the damaged file for controlled recovery; do not overwrite it automatically or recreate an empty ledger that could cause duplicate processing.
+
+## 7. Test plan before implementation
+
+| ID | Category | Required assertion |
+|---|---|---|
+| T12-01 | Restart | Completed and pending observations survive process restart with state intact. |
+| T12-02 | Interrupted worker | Processing without a valid lease becomes UNKNOWN/reconciliation-required, not completed. |
+| T12-03 | Duplicate scan | Repeated scan of identical bytes does not create a second source document or register projection. |
+| T12-04 | Legitimate re-read | Explicit re-read creates a distinct attempt and preserves previous result/error. |
+| T12-05 | Changed path content | Same path with changed bytes creates a new content identity. |
+| T12-06 | Same bytes, different path | Duplicate candidate is visible; no silent deletion or automatic tax acceptance. |
+| T12-07 | Crash windows | Crash before result commit is retryable; crash after commit recovers as completed. |
+| T12-08 | Concurrency | Stale lease/fencing token cannot commit after a newer attempt. |
+| T12-09 | Partial failure | One unreadable file does not prevent later files from completing. |
+| T12-10 | Storage failure | Corrupt/unavailable/incompatible ledger fails closed; no volatile fallback. |
+| T12-11 | Privacy | Logs contain no bytes, OCR text, tax IDs, invoice numbers, amounts or raw exception text. |
+| T12-12 | Original immutability | Scan/retry/purge never moves, renames, overwrites or deletes original files. |
+| T12-13 | Watcher default | Auto Watch is OFF after first install and after recovery unless explicitly enabled. |
+| T12-14 | Network boundary | Local discovery and persistence make zero outbound network calls. |
+
+Use synthetic files and isolated temporary directories only. Windows-specific ACL/reparse-point behavior requires Windows CI; mocks alone are insufficient.
+
+## 8. Dependencies and blockers
+
+- TAX-010 #360 / PR #361 scanner is the prerequisite; verify its current source and tests before implementation.
+- TAX-002 #350 remains open. This design does not rely on or authorize cloud processing.
+- TAX-013 #367 depends on an approved persistence/data-lifecycle design.
+- TAX-021 #376 remains downstream of strict schemas, human review, register/report implementation and practitioner-validated form mapping. It must not be marked complete by mock-only arithmetic tests.
+- No implementation begins until this design receives review and storage/retention decisions are resolved.
+
+## 9. Acceptance for this design stage
+
+- [x] Local-only boundary and original-file immutability stated.
+- [x] Source identity, content identity, extraction attempts and downstream projection idempotency are distinct.
+- [x] Product Owner priority for correctness and evidence-preserving re-reads is incorporated.
+- [x] Restart, crash, concurrency, duplicate and privacy invariants are testable.
+- [ ] Storage protection, retention/deletion and recovery decisions reviewed.
+- [ ] Windows ACL/reparse-point implementation plan reviewed.
+- [ ] Product Owner approves design before persistence implementation.
+
+## 10. Handoff
+
+This PR is documentation-only. No runtime behavior, schema, database, API, UI, file permission or network behavior changes. Next action: review the design and decide the outstanding storage/retention controls; only then implement the ledger and its deterministic restart/failure tests.
