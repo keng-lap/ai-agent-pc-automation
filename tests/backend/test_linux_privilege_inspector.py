@@ -11,6 +11,13 @@ from agent_backend.providers.linux_privilege_inspector import LinuxPrivilegeInsp
 @pytest.fixture
 def inspector(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
+    # Windows does not expose os.getresuid; provide the POSIX API used by
+    # this Linux-only provider so its behavior can be tested cross-platform.
+    monkeypatch.setattr(
+        "agent_backend.providers.linux_privilege_inspector.os.getresuid",
+        lambda: (1000, 1000, 1000),
+        raising=False,
+    )
     return LinuxPrivilegeInspector()
 
 
