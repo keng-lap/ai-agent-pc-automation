@@ -153,7 +153,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
         def read(self, content, *, filename, media_type):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
-                content_sha256="a" * 64,
+                content_sha256=hashlib.sha256(content).hexdigest(),
                 document_kind=DocumentKind.FULL_TAX_INVOICE,
                 extraction_path=ExtractionPath.PDF_TEXT,
                 issues=("missing_issue_date",),
