@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+SCHEMA_VERSION = "tax-invoice-reader-schema/1"
+NORMALIZER_VERSION = "tax-invoice-normalizer/0.2.0"
+
 
 class DocumentKind(StrEnum):
     FULL_TAX_INVOICE = "full_tax_invoice"
@@ -56,6 +59,8 @@ class ExtractionField:
     source_text: str
     location: SourceLocation
     reader_version: str
+    normalizer_version: str = NORMALIZER_VERSION
+    normalization_issue: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +89,9 @@ class InvoiceReadResult:
     reader_version: str
     page_count: int
     review_events: tuple[ReviewEvent, ...] = field(default_factory=tuple)
+    schema_version: str = SCHEMA_VERSION
+    normalizer_version: str = NORMALIZER_VERSION
+    processed_at: str = ""
 
     def field(self, name: str) -> ExtractionField | None:
         return next((item for item in self.fields if item.field_name == name), None)
@@ -119,4 +127,7 @@ class InvoiceReadResult:
             reader_version=self.reader_version,
             page_count=self.page_count,
             review_events=(*self.review_events, event),
+            schema_version=self.schema_version,
+            normalizer_version=self.normalizer_version,
+            processed_at=self.processed_at,
         )
