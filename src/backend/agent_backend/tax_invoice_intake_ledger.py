@@ -140,6 +140,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                     )
                 connection.executescript(
                     """
+                    BEGIN IMMEDIATE;
                     CREATE TABLE IF NOT EXISTS tax_source_documents (
                         source_id TEXT PRIMARY KEY,
                         owner_id TEXT NOT NULL,
@@ -174,6 +175,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                     CREATE INDEX IF NOT EXISTS idx_tax_attempts_source
                         ON tax_extraction_attempts(source_id, attempt_number DESC);
                     PRAGMA user_version = 1;
+                    COMMIT;
                     """
                 )
                 # Any RUNNING attempt left by a prior process is ambiguous. Never
