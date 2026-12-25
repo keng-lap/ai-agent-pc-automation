@@ -377,3 +377,17 @@ def test_naive_reader_clock_is_rejected() -> None:
     )
     with pytest.raises(ValueError, match="timezone-aware"):
         reader.read(b"%PDF naive-clock", filename="invoice.pdf", media_type="application/pdf")
+
+
+
+def test_unrecognized_issuer_branch_is_preserved_and_requires_review() -> None:
+    text = FULL.replace("สำนักงานใหญ่", "สาขาไม่ทราบ")
+    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
+        b"%PDF invalid-branch", filename="invoice.pdf", media_type="application/pdf"
+    )
+    field = result.field("issuer_branch")
+    assert field.raw_value == "สาขาไม่ทราบ"
+    assert field.normalized_value is None
+    assert field.normalization_issue == "invalid_branch_code"
+    assert "invalid_issuer_branch" in result.issues
+    assert result.review_state == ReviewState.NEEDS_REVIEW
