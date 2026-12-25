@@ -279,3 +279,27 @@ def test_watch_cursor_never_skips_changed_bytes_based_on_metadata_alone(tmp_path
 
     assert result.entries[0].state == FolderEntryState.QUEUED
     assert result.entries[0].content_sha256 == hashlib.sha256(b"%PDF changed bytes").hexdigest()
+
+
+def test_persisted_cursor_hash_prevents_new_duplicate_path_from_being_reprocessed(tmp_path: Path) -> None:
+    root = tmp_path / "invoices"
+    root.mkdir()
+    invoice_bytes = b"%PDF already processed"
+    first = root / "a.pdf"
+    first.write_bytes(invoice_bytes)
+    stat = first.stat()
+    digest = hashlib.sha256(invoice_bytes).hexdigest()
+    (root / "b.pdf").write_bytes(invoice_bytes)
+    cursor = {
+        "a.pdf": (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, digest)
+    }
+
+    result = FolderScanner().scan(
+        FolderSourceConfig(root, mode=FolderScanMode.WATCH, settle_seconds=0),
+        cursor=cursor,
+    )
+
+    assert [entry.state for entry in result.entries] == [
+        FolderEntryState.SKIPPED,
+        FolderEntryState.DUPLICATE,
+    ]
