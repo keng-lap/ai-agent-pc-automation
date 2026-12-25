@@ -153,3 +153,18 @@ Repository inspection found an existing storage contract that can be reused rath
 **Remaining gates before runtime writes:** Product Owner approval of the defaults above; exact implementation of schema, transactional attempt lifecycle and checkpoint ordering; tests for crash windows, stale attempts, duplicates, explicit rereads, corruption, and no-network behavior; Windows/Linux native storage tests on the exact PR head. A macOS run must prove the expected fail-closed response.
 
 This review reuses existing repository mechanisms; it does not claim Windows 11 Home physical-device acceptance or introduce a separate security-review prerequisite.
+
+
+## 12. Runtime implementation slice (2026-12-26)
+
+The first runtime slice is now implemented on `feat/TAX-012-restart-safe-intake-ledger`:
+
+- A dedicated `SQLiteTaxInvoiceIntakeLedger` uses the repository's platform secure-storage adapter and holds its protection lease for the complete SQLite connection lifetime.
+- It requires WAL, foreign keys, a five-second busy timeout, `synchronous=FULL`, a supported schema version and a successful `PRAGMA integrity_check`. Unsupported platform storage, ACL/lease failure, corruption and incompatible schema fail closed.
+- Source identity is owner-scoped SHA-256 of the exact bytes read. Relative-path observations are separate from source identity, so identical content at another path is recorded as a duplicate candidate and changed bytes at the same path create a new source identity.
+- Every explicit manual extraction creates a new attempt. Attempts have monotonic per-source numbers and bounded terminal states; a newer attempt fences an older worker. On store initialization, any interrupted `RUNNING` attempt is reconciled to `UNKNOWN/process_interrupted`, never success.
+- The folder-scan API writes the source observation and attempt state before returning extraction output. A ledger write/verification failure returns 503 and stops the scan safely. Per-document reader failures are recorded and do not block later files.
+- The ledger stores no invoice bytes, OCR text, extracted field values, tax IDs, invoice numbers or amounts. The existing scan response still returns extracted fields to the authenticated local caller; they are not copied into this ledger.
+- The ledger lives in a dedicated sibling `*-Tax` state directory beside the configured Jobs state directory. Auto Watch is not started or enabled by this change.
+
+**Deliberate limits of this slice:** the API remains explicit/manual scan only. There is no durable watch cursor or automatic checkpoint advancement yet; scans do not skip content based on an in-memory cursor, so a manual reread creates a new attempt. There is no retention expiry, purge, backup, cloud sync, external OCR/LLM, encryption-at-rest claim, or macOS fallback. The runtime implementation is not accepted until exact-head CI—including native Windows/Linux storage coverage—passes. This PR does not complete TAX-012 or unblock TAX-013.
