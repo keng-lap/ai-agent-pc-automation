@@ -292,7 +292,7 @@ def _edit_distance(left: str, right: str) -> int:
 def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict:
     reader = InvoiceReader(ocr_provider=provider)
     field_matches = {field: 0 for field in EXPECTED_FIELDS}
-    field_total = {field: 0 for field in EXPECTED_FIELDS}
+    field_total = {field: len(fixtures) for field in EXPECTED_FIELDS}
     kind_matches = 0
     complete_matches = 0
     review_count = 0
@@ -332,7 +332,6 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
             for field_name in EXPECTED_FIELDS:
                 actual = result.field(field_name)
                 if field_name in fixture.expected:
-                    field_total[field_name] += 1
                     matched = bool(actual and actual.normalized_value == fixture.expected[field_name])
                     field_matches[field_name] += int(matched)
                     kind_metrics["field_exact_match"][field_name]["correct"] += int(matched)
@@ -351,9 +350,6 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
             failed_fixture_ids.append(
                 {"fixture_id": fixture.name, "error_type": type(exc).__name__}
             )
-            for field_name in EXPECTED_FIELDS:
-                if field_name in fixture.expected:
-                    field_total[field_name] += 1
 
     return {
         "engine": name,
