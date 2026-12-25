@@ -268,6 +268,16 @@ class SQLiteTaxInvoiceIntakeLedger:
                 ).fetchone()
                 if source is None:
                     raise TaxInvoiceIntakeLedgerConflict("source document not found")
+                # A newer explicit reread fences any worker still holding an
+                # older attempt. Its eventual completion can no longer commit.
+                connection.execute(
+                    """
+                    UPDATE tax_extraction_attempts
+                    SET state='UNKNOWN', finished_at=?, result_code='superseded_attempt'
+                    WHERE source_id=? AND state='RUNNING'
+                    """,
+                    (timestamp, source_id),
+                )
                 previous = connection.execute(
                     "SELECT COALESCE(MAX(attempt_number), 0) AS number "
                     "FROM tax_extraction_attempts WHERE source_id=?",
