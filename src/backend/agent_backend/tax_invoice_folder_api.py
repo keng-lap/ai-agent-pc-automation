@@ -15,6 +15,7 @@ from .oidc import SessionPrincipal
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
 from .tax_invoice_intake_ledger import (
     SQLiteTaxInvoiceIntakeLedger,
+    TaxInvoiceIntakeLedgerConflict,
     TaxInvoiceIntakeLedgerUnavailable,
 )
 from .tax_invoice_folder_store import (
@@ -289,6 +290,19 @@ def scan_invoice_folder(
                 owner_id=principal.owner_sub,
                 source_id=observation["source_id"],
             )
+
+            def finish_attempt(state: str, code: str) -> bool:
+                try:
+                    ledger.finish_attempt(
+                        attempt_id,
+                        owner_id=principal.owner_sub,
+                        state=state,
+                        result_code=code,
+                    )
+                    return True
+                except TaxInvoiceIntakeLedgerConflict:
+                    return False
+
             try:
                 result = reader.read(
                     entry.document.content,
@@ -296,31 +310,21 @@ def scan_invoice_folder(
                     media_type=entry.document.media_type,
                 )
             except RuntimeError:
-                ledger.finish_attempt(
-                    attempt_id,
-                    owner_id=principal.owner_sub,
-                    state="FAILED",
-                    result_code="local_ocr_unavailable",
-                )
+                committed = finish_attempt("FAILED", "local_ocr_unavailable")
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
-                    state="failed",
+                    state="failed" if committed else "unknown",
                     content_sha256=entry.content_sha256,
-                    error_code="local_ocr_unavailable",
+                    error_code="local_ocr_unavailable" if committed else "attempt_superseded",
                 ))
                 continue
             except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
-                ledger.finish_attempt(
-                    attempt_id,
-                    owner_id=principal.owner_sub,
-                    state="FAILED",
-                    result_code="document_read_failed",
-                )
+                committed = finish_attempt("FAILED", "document_read_failed")
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
-                    state="failed",
+                    state="failed" if committed else "unknown",
                     content_sha256=entry.content_sha256,
-                    error_code="document_read_failed",
+                    error_code="document_read_failed" if committed else "attempt_superseded",
                 ))
                 continue
 
@@ -330,12 +334,15 @@ def scan_invoice_folder(
                 attempt_state, attempt_code = "FAILED", "unsupported_document"
             else:
                 attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
-            ledger.finish_attempt(
-                attempt_id,
-                owner_id=principal.owner_sub,
-                state=attempt_state,
-                result_code=attempt_code,
-            )
+            committed = finish_attempt(attempt_state, attempt_code)
+            if not committed:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="unknown",
+                    content_sha256=entry.content_sha256,
+                    error_code="attempt_superseded",
+                ))
+                continue
             results.append(InvoiceScanEntryResponse(
                 filename=entry.relative_path,
                 state=result.review_state.value,
