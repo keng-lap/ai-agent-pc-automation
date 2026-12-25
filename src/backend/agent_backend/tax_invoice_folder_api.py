@@ -123,11 +123,7 @@ def _ledger(request: Request) -> SQLiteTaxInvoiceIntakeLedger:
             if job_path is None:
                 raise HTTPException(status_code=503, detail="Local intake history is unavailable.")
             jobs_directory = Path(job_path).parent
-            base_name = (
-                jobs_directory.name[:-5]
-                if jobs_directory.name.endswith("-Jobs")
-                else jobs_directory.name
-            )
+            base_name = jobs_directory.name.removesuffix("-Jobs")
             tax_directory = jobs_directory.with_name(base_name + "-Tax")
             try:
                 ledger = SQLiteTaxInvoiceIntakeLedger(
