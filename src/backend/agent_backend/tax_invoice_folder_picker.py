@@ -16,6 +16,7 @@ def choose_invoice_folder() -> Path | None:
     try:
         if sys.platform == "win32":
             script = (
+                "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding; "
                 "Add-Type -AssemblyName System.Windows.Forms; "
                 "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog; "
                 "$dialog.Description = 'Select the local invoice folder'; "
