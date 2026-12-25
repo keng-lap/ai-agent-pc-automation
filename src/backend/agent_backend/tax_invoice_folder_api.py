@@ -328,6 +328,16 @@ def scan_invoice_folder(
                 ))
                 continue
 
+            if result.content_sha256 != entry.content_sha256:
+                committed = finish_attempt("FAILED", "content_digest_mismatch")
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="failed" if committed else "unknown",
+                    content_sha256=entry.content_sha256,
+                    error_code="content_digest_mismatch" if committed else "attempt_superseded",
+                ))
+                continue
+
             if result.review_state.value == "ready":
                 attempt_state, attempt_code = "SUCCEEDED", "extraction_complete"
             elif result.review_state.value == "unsupported":
