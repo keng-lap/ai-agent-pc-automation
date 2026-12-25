@@ -724,6 +724,43 @@ class SQLiteTaxInvoiceIntakeLedger:
                 "Extraction attempt result could not be persisted."
             ) from None
 
+    def get_folder_cursor(
+        self, *, owner_id: str, folder_key: str
+    ) -> dict[str, tuple[int, int, int, str]]:
+        """Load only terminal per-file checkpoints for a restart-safe watch cursor.
+
+        UNKNOWN, RUNNING and DISCOVERED rows are deliberately excluded so the
+        scanner will read and reconcile them instead of skipping interrupted work.
+        """
+        owner = _validate_owner(owner_id)
+        folder = _validate_folder_key(folder_key)
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT relative_path, file_size, mtime_ns, ctime_ns, content_sha256
+                    FROM tax_folder_checkpoints
+                    WHERE owner_id=? AND folder_key=?
+                      AND state IN (
+                          'SUCCEEDED','NEEDS_REVIEW','FAILED','DUPLICATE','SKIPPED'
+                      )
+                    """,
+                    (owner, folder),
+                ).fetchall()
+                return {
+                    str(row["relative_path"]): (
+                        int(row["file_size"]),
+                        int(row["mtime_ns"]),
+                        int(row["ctime_ns"]),
+                        str(row["content_sha256"]),
+                    )
+                    for row in rows
+                }
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable(
+                "Folder cursor could not be read."
+            ) from None
+
     def list_attempts(self, *, owner_id: str, content_sha256: str) -> list[dict[str, Any]]:
         owner = _validate_owner(owner_id)
         digest = _validate_digest(content_sha256)
