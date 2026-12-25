@@ -107,6 +107,7 @@ def test_restart_reconciles_running_attempt_to_unknown_without_replaying_it(tmp_
     assert attempts[0]["attempt_id"] == interrupted
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
+    assert observation["new_path"] is False
     checkpoint = restarted.get_checkpoint(
         owner_id="synthetic-owner",
         folder_key="0" * 64,
@@ -405,6 +406,10 @@ def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_pat
         ("a" * 32, "synthetic-owner", digest, "2026-12-26T00:00:00Z", "b" * 32, 1),
     )
     connection.execute(
+        "INSERT INTO tax_source_observations VALUES (?, ?, ?, ?, ?)",
+        ("c" * 32, "a" * 32, "native/invoice.pdf", "2026-12-26T00:00:00Z", "2026-12-26T00:00:00Z"),
+    )
+    connection.execute(
         "INSERT INTO tax_extraction_attempts VALUES (?, ?, ?, ?, ?, ?, ?)",
         ("b" * 32, "a" * 32, 1, "RUNNING", "2026-12-26T00:00:00Z", None, None),
     )
@@ -414,6 +419,12 @@ def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_pat
     migrated = SQLiteTaxInvoiceIntakeLedger(path, secure_storage=_TestSecureStorage())
 
     attempts = migrated.list_attempts(owner_id="synthetic-owner", content_sha256=digest)
+    observation = migrated.observe(
+        owner_id="synthetic-owner",
+        folder_key="5" * 64,
+        relative_path="native/invoice.pdf",
+        content_sha256=digest,
+    )
     connection = sqlite3.connect(path)
     try:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
