@@ -125,7 +125,11 @@ def test_stale_worker_cannot_commit_after_a_newer_attempt_starts(tmp_path):
     ledger = make_ledger(tmp_path)
     source = observe(ledger)
     old_attempt = ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
-    new_attempt = ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
+    new_attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=source["source_id"],
+        force_reread=True,
+    )
 
     with pytest.raises(TaxInvoiceIntakeLedgerConflict, match="stale"):
         ledger.finish_attempt(
@@ -336,3 +340,25 @@ def test_interrupted_folder_checkpoint_becomes_unknown_and_retryable(tmp_path):
         relative_path="recover.pdf",
         content_sha256=digest,
     ) is True
+
+
+def test_concurrent_attempt_is_rejected_unless_reread_is_explicit(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source = observe(ledger)
+    first = ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
+
+    with pytest.raises(TaxInvoiceIntakeLedgerConflict, match="active attempt"):
+        ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
+
+    second = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=source["source_id"],
+        force_reread=True,
+    )
+    attempts = ledger.list_attempts(
+        owner_id="synthetic-owner",
+        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+    )
+    assert [item["state"] for item in attempts] == ["UNKNOWN", "RUNNING"]
+    assert attempts[0]["attempt_id"] == first
+    assert attempts[1]["attempt_id"] == second
