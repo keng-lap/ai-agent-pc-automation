@@ -1,6 +1,8 @@
 """Session-bound local invoice folder configuration and scanning API."""
 from __future__ import annotations
 
+import hashlib
+import os
 import secrets
 import threading
 import time
@@ -55,6 +57,11 @@ class SaveFolderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     selection_id: str | None = Field(default=None, min_length=32, max_length=128)
     recursive: bool = False
+
+
+class InvoiceFolderScanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    force_reread: bool = False
 
 
 class InvoiceFieldResponse(BaseModel):
@@ -246,6 +253,7 @@ def save_folder_settings(
 def scan_invoice_folder(
     request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
+    payload: InvoiceFolderScanRequest = InvoiceFolderScanRequest(),
 ) -> InvoiceFolderScanResponse:
     try:
         saved: TaxInvoiceFolderSettings | None = _store(request).get(owner_id=principal.owner_sub)
@@ -263,18 +271,40 @@ def scan_invoice_folder(
 
     try:
         ledger = _ledger(request)
-        # Persist every successfully fingerprinted observation before extraction.
-        # The ledger stores only the relative path and SHA-256, never file bytes.
+        normalized_folder = os.path.normcase(str(saved.folder.resolve(strict=True)))
+        folder_key = hashlib.sha256(normalized_folder.encode("utf-8")).hexdigest()
         reader = InvoiceReader()
         results: list[InvoiceScanEntryResponse] = []
         for entry in scan.entries:
             observation = None
             if entry.content_sha256 is not None:
+                file_size, mtime_ns, ctime_ns = entry.fingerprint or (0, 0, 0)
                 observation = ledger.observe(
                     owner_id=principal.owner_sub,
+                    folder_key=folder_key,
                     relative_path=entry.relative_path,
                     content_sha256=entry.content_sha256,
+                    file_size=file_size,
+                    mtime_ns=mtime_ns,
+                    ctime_ns=ctime_ns,
                 )
+
+            if entry.state == FolderEntryState.DUPLICATE:
+                if observation is not None:
+                    ledger.set_checkpoint_state(
+                        owner_id=principal.owner_sub,
+                        folder_key=folder_key,
+                        relative_path=entry.relative_path,
+                        state="DUPLICATE",
+                    )
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state=entry.state.value,
+                    content_sha256=entry.content_sha256,
+                    error_code=entry.error_code,
+                ))
+                continue
+
             if entry.state != FolderEntryState.QUEUED or entry.document is None:
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
@@ -288,9 +318,47 @@ def scan_invoice_folder(
                 raise HTTPException(
                     status_code=503, detail="Source identity is unavailable; scan stopped safely."
                 )
+
+            if (
+                observation["duplicate_content"]
+                and observation["new_path"]
+                and not payload.force_reread
+            ):
+                ledger.set_checkpoint_state(
+                    owner_id=principal.owner_sub,
+                    folder_key=folder_key,
+                    relative_path=entry.relative_path,
+                    state="DUPLICATE",
+                )
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="duplicate",
+                    content_sha256=entry.content_sha256,
+                    error_code="duplicate_content",
+                ))
+                continue
+
+            should_process = ledger.should_process(
+                owner_id=principal.owner_sub,
+                folder_key=folder_key,
+                relative_path=entry.relative_path,
+                content_sha256=entry.content_sha256,
+                force_reread=payload.force_reread,
+            )
+            if not should_process:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="skipped",
+                    content_sha256=entry.content_sha256,
+                    error_code="already_processed",
+                ))
+                continue
+
             attempt_id = ledger.begin_attempt(
                 owner_id=principal.owner_sub,
                 source_id=observation["source_id"],
+                folder_key=folder_key,
+                relative_path=entry.relative_path,
             )
 
             def finish_attempt(
