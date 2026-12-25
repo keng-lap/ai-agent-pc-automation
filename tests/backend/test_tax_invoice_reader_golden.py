@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
-import pytest
-
 from agent_backend.tax_invoice_reader.models import DocumentKind, ReviewState
 from agent_backend.tax_invoice_reader.reader import InvoiceReader
+import pytest
 
 
 GOLDEN_PATH = Path(__file__).parent / "fixtures" / "tax_invoice_golden_v1.json"
