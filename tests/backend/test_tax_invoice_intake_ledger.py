@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -174,3 +175,26 @@ def test_schema_version_mismatch_fails_closed(tmp_path):
 
     with pytest.raises(TaxInvoiceIntakeLedgerUnavailable, match="schema version"):
         SQLiteTaxInvoiceIntakeLedger(path, secure_storage=_TestSecureStorage())
+
+
+@pytest.mark.skipif(
+    sys.platform not in {"win32", "linux"},
+    reason="native secure SQLite adapter is enabled only on Windows and Linux",
+)
+def test_native_platform_storage_lease_supports_ledger_restart_recovery(tmp_path):
+    path = tmp_path / "private-state" / "intake.sqlite3"
+    first = SQLiteTaxInvoiceIntakeLedger(path)
+    source = observe(first, path="native/invoice.pdf")
+    attempt_id = first.begin_attempt(
+        owner_id="synthetic-owner", source_id=source["source_id"]
+    )
+
+    restarted = SQLiteTaxInvoiceIntakeLedger(path)
+    attempts = restarted.list_attempts(
+        owner_id="synthetic-owner",
+        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+    )
+
+    assert attempts[0]["attempt_id"] == attempt_id
+    assert attempts[0]["state"] == "UNKNOWN"
+    assert attempts[0]["result_code"] == "process_interrupted"
