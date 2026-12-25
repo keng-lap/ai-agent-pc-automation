@@ -153,6 +153,38 @@ class SQLiteTaxInvoiceIntakeLedger:
                     raise TaxInvoiceIntakeLedgerUnavailable(
                         "Intake ledger schema version is unsupported."
                     )
+                if version == _SCHEMA_VERSION:
+                    required_columns = {
+                        "tax_source_documents": {
+                            "source_id", "owner_id", "content_sha256", "created_at",
+                            "latest_attempt_id", "version",
+                        },
+                        "tax_source_observations": {
+                            "observation_id", "source_id", "relative_path",
+                            "first_seen_at", "last_seen_at",
+                        },
+                        "tax_extraction_attempts": {
+                            "attempt_id", "source_id", "attempt_number", "state",
+                            "started_at", "finished_at", "result_code", "folder_key",
+                            "relative_path",
+                        },
+                        "tax_folder_checkpoints": {
+                            "owner_id", "folder_key", "relative_path", "source_id",
+                            "content_sha256", "file_size", "mtime_ns", "ctime_ns",
+                            "state", "last_attempt_id", "updated_at",
+                        },
+                    }
+                    for table_name, expected in required_columns.items():
+                        actual = {
+                            str(row["name"])
+                            for row in connection.execute(
+                                f"PRAGMA table_info({table_name})"
+                            )
+                        }
+                        if not expected.issubset(actual):
+                            raise TaxInvoiceIntakeLedgerUnavailable(
+                                "Intake ledger schema is incomplete."
+                            )
 
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute(
