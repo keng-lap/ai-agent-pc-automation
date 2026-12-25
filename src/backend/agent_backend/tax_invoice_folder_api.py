@@ -13,15 +13,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from .auth_api import require_session
 from .oidc import SessionPrincipal
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
-from .tax_invoice_intake_ledger import (
-    SQLiteTaxInvoiceIntakeLedger,
-    TaxInvoiceIntakeLedgerConflict,
-    TaxInvoiceIntakeLedgerUnavailable,
-)
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
     TaxInvoiceFolderSettings,
     TaxInvoiceFolderStoreError,
+)
+from .tax_invoice_intake_ledger import (
+    SQLiteTaxInvoiceIntakeLedger,
+    TaxInvoiceIntakeLedgerConflict,
+    TaxInvoiceIntakeLedgerUnavailable,
 )
 from .tax_invoice_reader.folder_source import (
     FolderEntryState,
@@ -297,10 +297,12 @@ def scan_invoice_folder(
                 source_id=observation["source_id"],
             )
 
-            def finish_attempt(state: str, code: str) -> bool:
+            def finish_attempt(
+                state: str, code: str, *, _attempt_id: str = attempt_id
+            ) -> bool:
                 try:
                     ledger.finish_attempt(
-                        attempt_id,
+                        _attempt_id,
                         owner_id=principal.owner_sub,
                         state=state,
                         result_code=code,
