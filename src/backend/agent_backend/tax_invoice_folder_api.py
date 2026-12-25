@@ -253,7 +253,7 @@ def save_folder_settings(
 def scan_invoice_folder(
     request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
-    payload: InvoiceFolderScanRequest = InvoiceFolderScanRequest(),
+    payload: InvoiceFolderScanRequest | None = None,
 ) -> InvoiceFolderScanResponse:
     try:
         saved: TaxInvoiceFolderSettings | None = _store(request).get(owner_id=principal.owner_sub)
@@ -261,6 +261,7 @@ def scan_invoice_folder(
         raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
     if saved is None:
         raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
+    force_reread = force_reread if payload is not None else False
 
     try:
         scan = FolderScanner().scan(
@@ -322,7 +323,7 @@ def scan_invoice_folder(
             if (
                 observation["duplicate_content"]
                 and observation["new_path"]
-                and not payload.force_reread
+                and not force_reread
             ):
                 ledger.set_checkpoint_state(
                     owner_id=principal.owner_sub,
@@ -343,7 +344,7 @@ def scan_invoice_folder(
                 folder_key=folder_key,
                 relative_path=entry.relative_path,
                 content_sha256=entry.content_sha256,
-                force_reread=payload.force_reread,
+                force_reread=force_reread,
             )
             if not should_process:
                 results.append(InvoiceScanEntryResponse(
