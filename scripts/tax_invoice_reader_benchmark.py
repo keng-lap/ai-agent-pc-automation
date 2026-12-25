@@ -300,6 +300,19 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
     character_total = 0
     elapsed = []
     failed = 0
+    failed_fixture_ids = []
+    by_kind = {
+        kind: {
+            "fixture_count": sum(item.expected_kind == kind for item in fixtures),
+            "document_kind_correct": 0,
+            "complete_record_correct": 0,
+            "field_exact_match": {
+                field: {"correct": 0, "total": sum(item.expected_kind == kind for item in fixtures)}
+                for field in EXPECTED_FIELDS
+            },
+        }
+        for kind in DOC_TITLES
+    }
 
     for fixture in fixtures:
         started = time.perf_counter()
@@ -312,6 +325,8 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
             elapsed.append((time.perf_counter() - started) * 1000)
             kind_ok = result.document_kind.value == fixture.expected_kind
             kind_matches += int(kind_ok)
+            kind_metrics = by_kind[fixture.expected_kind]
+            kind_metrics["document_kind_correct"] += int(kind_ok)
             review_count += int(result.review_state.value != "ready")
             all_fields_match = kind_ok
             for field_name in EXPECTED_FIELDS:
@@ -320,15 +335,11 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
                     field_total[field_name] += 1
                     matched = bool(actual and actual.normalized_value == fixture.expected[field_name])
                     field_matches[field_name] += int(matched)
+                    kind_metrics["field_exact_match"][field_name]["correct"] += int(matched)
                     all_fields_match = all_fields_match and matched
             complete_matches += int(all_fields_match)
+            kind_metrics["complete_record_correct"] += int(all_fields_match)
             observed_lines = provider.recognize(fixture.image_bytes, page_number=1)
-            if fixture.name == fixtures[0].name:
-                sample = [line.text for line in observed_lines]
-                print(
-                    f"{name} synthetic sample OCR lines: {json.dumps(sample, ensure_ascii=False)}",
-                    flush=True,
-                )
             observed_text = "\n".join(line.text for line in observed_lines)
             gold = "".join(fixture.expected_text.split())
             observed = "".join(observed_text.split())
@@ -337,7 +348,12 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
         except Exception as exc:  # noqa: BLE001 - record fixture failure and continue the benchmark.
             failed += 1
             elapsed.append((time.perf_counter() - started) * 1000)
-            print(f"{name}: {fixture.name} failed ({type(exc).__name__})")
+            failed_fixture_ids.append(
+                {"fixture_id": fixture.name, "error_type": type(exc).__name__}
+            )
+            for field_name in EXPECTED_FIELDS:
+                if field_name in fixture.expected:
+                    field_total[field_name] += 1
 
     return {
         "engine": name,
@@ -354,6 +370,29 @@ def _evaluate_engine(name: str, provider, fixtures: tuple[Fixture, ...]) -> dict
             }
             for field in EXPECTED_FIELDS
         },
+        "document_kind_breakdown": {
+            kind: {
+                "fixture_count": metrics["fixture_count"],
+                "document_kind_accuracy": (
+                    metrics["document_kind_correct"] / metrics["fixture_count"]
+                    if metrics["fixture_count"] else 0.0
+                ),
+                "complete_record_accuracy": (
+                    metrics["complete_record_correct"] / metrics["fixture_count"]
+                    if metrics["fixture_count"] else 0.0
+                ),
+                "field_exact_match": {
+                    field: {
+                        **counts,
+                        "accuracy": counts["correct"] / counts["total"]
+                        if counts["total"] else 0.0,
+                    }
+                    for field, counts in metrics["field_exact_match"].items()
+                },
+            }
+            for kind, metrics in by_kind.items()
+        },
+        "failed_fixture_ids": failed_fixture_ids,
         "character_error_rate": character_errors / character_total if character_total else 1.0,
         "human_review_rate": review_count / len(fixtures),
         "mean_latency_ms": statistics.mean(elapsed) if elapsed else 0.0,
