@@ -8,9 +8,8 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Callable
 from io import BytesIO
-from typing import Protocol
+from typing import Callable, Protocol
 
 from .models import (
     DocumentKind,
@@ -26,6 +25,7 @@ from .models import (
 from .ocr import OCRProvider, PdfRasterizer
 
 READER_VERSION = "tax-invoice-reader-poc/0.2.0"
+
 
 def _normalize_thai_ocr_text(value: str) -> str:
     """Normalize NFC and the decomposed Thai sara-am sequence emitted by OCR."""
@@ -332,9 +332,9 @@ class InvoiceReader:
                 return None, "invalid_decimal_format"
             try:
                 amount = Decimal(value.replace(",", ""))
+                return format(amount.quantize(Decimal("0.01")), "f"), None
             except InvalidOperation:
                 return None, "invalid_decimal_format"
-            return format(amount.quantize(Decimal("0.01")), "f"), None
         if name == "issue_date":
             parts = re.split(r"[/-]", value)
             if len(parts) != 3 or any(not part.isdigit() for part in parts):
