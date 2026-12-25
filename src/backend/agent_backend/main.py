@@ -50,6 +50,7 @@ from .software_uninstall_approval_store import SQLiteSoftwareUninstallApprovalSt
 from .software_uninstall_worker import SoftwareUninstallWorker
 from .storage_api import router as storage_router
 from .tax_invoice_api import router as tax_invoice_router
+from .tax_invoice_folder_api import router as tax_invoice_folder_router
 from .workflow_definition_store import SQLiteWorkflowDefinitionStore
 from .workflow_definitions_api import router as workflow_definitions_router
 from .workflow_executor import WorkflowRuntimeWorker
@@ -190,6 +191,7 @@ def create_app(settings=None, auth_services=None, job_store=None, workflow_store
     application.include_router(software_bundle_router, dependencies=[Depends(require_session)])
     application.include_router(storage_router, dependencies=[Depends(require_session)])
     application.include_router(tax_invoice_router)
+    application.include_router(tax_invoice_folder_router)
     application.include_router(jobs_router)
     application.include_router(workflow_definitions_router)
 
