@@ -84,7 +84,12 @@ class SQLiteTaxInvoiceIntakeLedger:
             raise TaxInvoiceIntakeLedgerUnavailable("Intake ledger path must be absolute.")
         self._clock = clock or (lambda: datetime.now(UTC))
         self._lock = threading.RLock()
-        self._secure_storage = secure_storage or create_platform_secure_storage()
+        try:
+            self._secure_storage = secure_storage or create_platform_secure_storage()
+        except PlatformStorageUnavailable:
+            raise TaxInvoiceIntakeLedgerUnavailable(
+                "Intake ledger storage protection is unavailable."
+            ) from None
         self._initialize()
 
     @contextmanager
@@ -122,6 +127,11 @@ class SQLiteTaxInvoiceIntakeLedger:
                 if not mode or str(mode[0]).lower() != "wal":
                     raise TaxInvoiceIntakeLedgerUnavailable(
                         "Intake ledger could not enable WAL mode."
+                    )
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()
+                if not integrity or str(integrity[0]).lower() != "ok":
+                    raise TaxInvoiceIntakeLedgerUnavailable(
+                        "Intake ledger integrity check failed."
                     )
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                 if version not in (0, _SCHEMA_VERSION):
