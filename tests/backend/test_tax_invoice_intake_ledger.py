@@ -95,31 +95,45 @@ def test_explicit_reread_creates_a_new_immutable_attempt(tmp_path):
 
 def test_restart_reconciles_running_attempt_to_unknown_without_replaying_it(tmp_path):
     ledger = make_ledger(tmp_path)
-    source = observe(ledger)
-    interrupted = ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
+    folder_key = "0" * 64
+    digest = hashlib.sha256(b"synthetic invoice").hexdigest()
+    source = ledger.observe(
+        owner_id="synthetic-owner",
+        folder_key=folder_key,
+        relative_path="2026/invoice.pdf",
+        content_sha256=digest,
+    )
+    interrupted = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=source["source_id"],
+        folder_key=folder_key,
+        relative_path="2026/invoice.pdf",
+    )
 
     restarted = make_ledger(tmp_path)
     attempts = restarted.list_attempts(
         owner_id="synthetic-owner",
-        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+        content_sha256=digest,
     )
 
     assert attempts[0]["attempt_id"] == interrupted
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
-    assert observation["new_path"] is False
     checkpoint = restarted.get_checkpoint(
         owner_id="synthetic-owner",
-        folder_key="0" * 64,
-        relative_path="native/invoice.pdf",
+        folder_key=folder_key,
+        relative_path="2026/invoice.pdf",
     )
     assert checkpoint["state"] == "UNKNOWN"
     assert restarted.should_process(
         owner_id="synthetic-owner",
-        folder_key="0" * 64,
-        relative_path="native/invoice.pdf",
-        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+        folder_key=folder_key,
+        relative_path="2026/invoice.pdf",
+        content_sha256=digest,
     ) is True
+    assert "2026/invoice.pdf" not in restarted.get_folder_cursor(
+        owner_id="synthetic-owner", folder_key=folder_key
+    )
 
 
 def test_stale_worker_cannot_commit_after_a_newer_attempt_starts(tmp_path):
@@ -446,6 +460,7 @@ def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_pat
     assert {"folder_key", "relative_path"}.issubset(columns)
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
+    assert observation["new_path"] is False
 
 
 def test_v2_ledger_with_missing_tables_fails_closed(tmp_path):
