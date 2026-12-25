@@ -67,7 +67,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"Buyer\s*Tax\s*ID\s*[:：]?\s*([0-9 -]{13,20})",
     ),
     "recipient_branch": (
-        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)\s*[:：]?\s*(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)\s*[:：]?\s*(สำนักงานใหญ่|สาขา\s*[^\r\n]{1,20}|Head\s*Office|Branch\s*[^\r\n]{1,20})",
     ),
     "book_or_machine_number": (
         r"(?:เล่มที่|เลขที่เล่ม|เครื่องหมายเลข|Book\s*No\.?|Machine\s*No\.?)\s*[:：]?\s*([A-Za-z0-9ก-๙/_-]+)",
