@@ -57,7 +57,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)\s*[:：]?\s*([0-9๐-๙ -]{13,20})",
     ),
     "issuer_branch": (
-        r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+        r"(สำนักงานใหญ่|สาขา\s*[^\r\n]{1,20}|Head\s*Office|Branch\s*[^\r\n]{1,20})",
     ),
     "recipient_name": (
         r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|Customer|Buyer)\s*[:：]?\s*(.{2,120})",
@@ -410,6 +410,10 @@ class InvoiceReader:
                 item.normalized_value is None
                 or not self._valid_thai_tax_id(item.normalized_value)
             ):
+                issues.append(f"invalid_{name}")
+        for name in ("issuer_branch", "recipient_branch"):
+            item = next((value for value in fields if value.field_name == name), None)
+            if item and item.normalization_issue:
                 issues.append(f"invalid_{name}")
         date_field = next((item for item in fields if item.field_name == "issue_date"), None)
         if date_field and date_field.normalized_value is None:
