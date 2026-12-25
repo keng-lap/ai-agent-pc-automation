@@ -13,6 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from .auth_api import require_session
 from .oidc import SessionPrincipal
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
+from .tax_invoice_intake_ledger import (
+    SQLiteTaxInvoiceIntakeLedger,
+    TaxInvoiceIntakeLedgerUnavailable,
+)
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
     TaxInvoiceFolderSettings,
@@ -104,6 +108,34 @@ def _store(request: Request) -> SQLiteTaxInvoiceFolderStore:
                 raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
             request.app.state.tax_invoice_folder_store = store
         return store
+
+
+def _ledger(request: Request) -> SQLiteTaxInvoiceIntakeLedger:
+    lock = getattr(request.app.state, "tax_invoice_intake_ledger_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_intake_ledger_lock = lock
+    with lock:
+        ledger = getattr(request.app.state, "tax_invoice_intake_ledger", None)
+        if ledger is None:
+            job_path = getattr(request.app.state, "job_store_path", None)
+            if job_path is None:
+                raise HTTPException(status_code=503, detail="Local intake history is unavailable.")
+            jobs_directory = Path(job_path).parent
+            tax_directory = jobs_directory.with_name(jobs_directory.name + "-Tax")
+            try:
+                ledger = SQLiteTaxInvoiceIntakeLedger(
+                    tax_directory / "intake.sqlite3",
+                    secure_storage=getattr(
+                        request.app.state, "tax_invoice_intake_secure_storage", None
+                    ),
+                )
+            except TaxInvoiceIntakeLedgerUnavailable:
+                raise HTTPException(
+                    status_code=503, detail="Local intake history is unavailable."
+                ) from None
+            request.app.state.tax_invoice_intake_ledger = ledger
+        return ledger
 
 
 def _pending(request: Request) -> tuple[dict[str, tuple[str, Path, float]], threading.Lock]:
@@ -226,22 +258,85 @@ def scan_invoice_folder(
     except ValueError:
         raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
 
-    reader = InvoiceReader()
-    results: list[InvoiceScanEntryResponse] = []
-    for entry in scan.entries:
-        if entry.state != FolderEntryState.QUEUED or entry.document is None:
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.relative_path,
-                state=entry.state.value,
+    try:
+        ledger = _ledger(request)
+        # Persist every successfully fingerprinted observation before extraction.
+        # The ledger stores only the relative path and SHA-256, never file bytes.
+        for entry in scan.entries:
+            if entry.content_sha256 is not None:
+                ledger.observe(
+                    owner_id=principal.owner_sub,
+                    relative_path=entry.relative_path,
+                    content_sha256=entry.content_sha256,
+                )
+
+        reader = InvoiceReader()
+        results: list[InvoiceScanEntryResponse] = []
+        for entry in scan.entries:
+            if entry.state != FolderEntryState.QUEUED or entry.document is None:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state=entry.state.value,
+                    content_sha256=entry.content_sha256,
+                    error_code=entry.error_code,
+                ))
+                continue
+
+            observation = ledger.observe(
+                owner_id=principal.owner_sub,
+                relative_path=entry.relative_path,
                 content_sha256=entry.content_sha256,
-                error_code=entry.error_code,
-            ))
-            continue
-        try:
-            result = reader.read(
-                entry.document.content,
-                filename=entry.document.filename,
-                media_type=entry.document.media_type,
+            )
+            attempt_id = ledger.begin_attempt(
+                owner_id=principal.owner_sub,
+                source_id=observation["source_id"],
+            )
+            try:
+                result = reader.read(
+                    entry.document.content,
+                    filename=entry.document.filename,
+                    media_type=entry.document.media_type,
+                )
+            except RuntimeError:
+                ledger.finish_attempt(
+                    attempt_id,
+                    owner_id=principal.owner_sub,
+                    state="FAILED",
+                    result_code="local_ocr_unavailable",
+                )
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="failed",
+                    content_sha256=entry.content_sha256,
+                    error_code="local_ocr_unavailable",
+                ))
+                continue
+            except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
+                ledger.finish_attempt(
+                    attempt_id,
+                    owner_id=principal.owner_sub,
+                    state="FAILED",
+                    result_code="document_read_failed",
+                )
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="failed",
+                    content_sha256=entry.content_sha256,
+                    error_code="document_read_failed",
+                ))
+                continue
+
+            if result.review_state.value == "ready":
+                attempt_state, attempt_code = "SUCCEEDED", "extraction_complete"
+            elif result.review_state.value == "unsupported":
+                attempt_state, attempt_code = "FAILED", "unsupported_document"
+            else:
+                attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
+            ledger.finish_attempt(
+                attempt_id,
+                owner_id=principal.owner_sub,
+                state=attempt_state,
+                result_code=attempt_code,
             )
             results.append(InvoiceScanEntryResponse(
                 filename=entry.relative_path,
@@ -261,20 +356,11 @@ def scan_invoice_folder(
                     for item in result.fields
                 ],
             ))
-        except RuntimeError:
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.relative_path,
-                state="failed",
-                content_sha256=entry.content_sha256,
-                error_code="local_ocr_unavailable",
-            ))
-        except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename,
-                state="failed",
-                content_sha256=entry.content_sha256,
-                error_code="document_read_failed",
-            ))
+    except TaxInvoiceIntakeLedgerUnavailable:
+        raise HTTPException(
+            status_code=503, detail="Local intake history is unavailable; scan stopped safely."
+        ) from None
+
     return InvoiceFolderScanResponse(
         entries=results,
         files_seen=scan.files_seen,
