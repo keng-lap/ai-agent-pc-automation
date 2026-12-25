@@ -44,7 +44,7 @@ class FolderSelectionResponse(BaseModel):
 
 class SaveFolderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    selection_id: str = Field(min_length=32, max_length=128)
+    selection_id: str | None = Field(default=None, min_length=32, max_length=128)
     recursive: bool = False
 
 
@@ -173,15 +173,24 @@ def save_folder_settings(
     request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
 ) -> FolderSettingsResponse:
-    selections, lock = _pending(request)
-    with lock:
-        selected = selections.pop(payload.selection_id, None)
-    if selected is None:
-        raise HTTPException(status_code=409, detail="Folder selection expired or already used.")
-    session_id, folder, expires_at = selected
-    if session_id != principal.session_id or expires_at <= time.monotonic():
-        raise HTTPException(status_code=403, detail="Folder selection is not valid for this session.")
-    folder = _validate_selected_folder(folder)
+    if payload.selection_id is not None:
+        selections, lock = _pending(request)
+        with lock:
+            selected = selections.pop(payload.selection_id, None)
+        if selected is None:
+            raise HTTPException(status_code=409, detail="Folder selection expired or already used.")
+        session_id, folder, expires_at = selected
+        if session_id != principal.session_id or expires_at <= time.monotonic():
+            raise HTTPException(status_code=403, detail="Folder selection is not valid for this session.")
+        folder = _validate_selected_folder(folder)
+    else:
+        try:
+            current = _store(request).get(owner_id=principal.owner_sub)
+        except TaxInvoiceFolderStoreError:
+            raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
+        if current is None:
+            raise HTTPException(status_code=409, detail="Choose a folder before saving settings.")
+        folder = _validate_selected_folder(current.folder)
     try:
         saved = _store(request).save(
             owner_id=principal.owner_sub,
@@ -191,74 +200,3 @@ def save_folder_settings(
     except (TaxInvoiceFolderStoreError, ValueError):
         raise HTTPException(status_code=503, detail="Local folder settings could not be saved.") from None
     return FolderSettingsResponse(configured=True, folder_name=saved.folder.name, recursive=saved.recursive)
-
-
-@router.post("/api/tax/invoices/folder-scan", response_model=InvoiceFolderScanResponse)
-def scan_invoice_folder(
-    request: Request,
-    principal: Annotated[SessionPrincipal, Depends(_principal)],
-) -> InvoiceFolderScanResponse:
-    try:
-        saved: TaxInvoiceFolderSettings | None = _store(request).get(owner_id=principal.owner_sub)
-    except TaxInvoiceFolderStoreError:
-        raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
-    if saved is None:
-        raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
-
-    try:
-        scan = FolderScanner().scan(
-            FolderSourceConfig(folder=saved.folder, recursive=saved.recursive),
-        )
-    except ValueError:
-        raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
-
-    reader = InvoiceReader()
-    results: list[InvoiceScanEntryResponse] = []
-    for entry in scan.entries:
-        if entry.state != FolderEntryState.QUEUED or entry.document is None:
-            results.append(InvoiceScanEntryResponse(
-                filename=Path(entry.relative_path).name,
-                state=entry.state.value,
-                content_sha256=entry.content_sha256,
-                error_code=entry.error_code,
-            ))
-            continue
-        try:
-            result = reader.read(
-                entry.document.content,
-                filename=entry.document.filename,
-                media_type=entry.document.media_type,
-            )
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename,
-                state=result.review_state.value,
-                content_sha256=result.content_sha256,
-                document_kind=result.document_kind.value,
-                extraction_path=result.extraction_path.value,
-                issues=list(result.issues),
-                fields=[
-                    InvoiceFieldResponse(
-                        field_name=item.field_name,
-                        raw_value=item.raw_value,
-                        normalized_value=item.normalized_value,
-                        confidence=item.confidence,
-                        page_number=item.location.page_number,
-                    )
-                    for item in result.fields
-                ],
-            ))
-        except RuntimeError:
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename, state="failed", content_sha256=entry.content_sha256,
-                error_code="local_ocr_unavailable",
-            ))
-        except (ValueError, OSError):
-            results.append(InvoiceScanEntryResponse(
-                filename=entry.document.filename, state="failed", content_sha256=entry.content_sha256,
-                error_code="document_read_failed",
-            ))
-    return InvoiceFolderScanResponse(
-        entries=results,
-        files_seen=scan.files_seen,
-        limit_reached=scan.limit_reached,
-    )
