@@ -28,9 +28,6 @@ jobs:
           FRONTEND_PORT: "4200"
           LOCAL_AGENT_TOKEN: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: python -m pytest ../../tests/backend
-      - name: Diagnose Ruff autofix diff (temporary)
-        working-directory: src/backend
-        run: ruff check --diff ../../tests/backend/test_tax_invoice_reader_golden.py
       - name: Run Ruff
         working-directory: src/backend
         run: ruff check agent_backend ../../tests/backend
