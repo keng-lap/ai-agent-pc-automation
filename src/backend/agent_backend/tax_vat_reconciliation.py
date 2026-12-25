@@ -155,11 +155,18 @@ def build_vat_working_package(
     counts = Counter(record.disposition.value for record in scoped)
     blockers: set[str] = set()
     rows: list[VatRegisterRow] = []
-    for record in scoped:
+    seen_source_hashes: set[str] = set()
+    for record in sorted(scoped, key=lambda item: item.record_id):
         if record.disposition == RecordDisposition.PENDING_REVIEW:
             blockers.add(f"pending_review:{record.record_id}")
             continue
+        if record.disposition == RecordDisposition.DUPLICATE:
+            blockers.add(f"duplicate_candidate:{record.record_id}")
+            continue
         if record.disposition != RecordDisposition.ACCEPTED:
+            continue
+        if record.source_sha256 in seen_source_hashes:
+            blockers.add(f"duplicate_content_hash:{record.record_id}")
             continue
         if record.register == RegisterKind.PURCHASES:
             if record.input_vat_decision == InputVatDecision.UNRESOLVED:
@@ -188,6 +195,7 @@ def build_vat_working_package(
         ):
             blockers.add(f"missing_original_document_reference:{record.record_id}")
             continue
+        seen_source_hashes.add(record.source_sha256)
         rows.append(
             VatRegisterRow(
                 record_id=record.record_id,
