@@ -252,13 +252,25 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
     ).status_code == 200
 
     first = client.post("/api/tax/invoices/folder-scan", json={})
-    second = client.post("/api/tax/invoices/folder-scan", json={})
+    repeated = client.post("/api/tax/invoices/folder-scan", json={})
 
-    assert first.status_code == second.status_code == 200
+    assert first.status_code == repeated.status_code == 200
+    assert first.json()["entries"][0]["state"] == "needs_review"
+    assert repeated.json()["entries"][0]["state"] == "skipped"
+    assert repeated.json()["entries"][0]["error_code"] == "already_processed"
+
     digest = hashlib.sha256(invoice_bytes).hexdigest()
-    attempts = client.app.state.tax_invoice_intake_ledger.list_attempts(
-        owner_id=OWNER, content_sha256=digest
+    ledger = client.app.state.tax_invoice_intake_ledger
+    attempts = ledger.list_attempts(owner_id=OWNER, content_sha256=digest)
+    assert [item["state"] for item in attempts] == ["NEEDS_REVIEW"]
+    assert [item["attempt_number"] for item in attempts] == [1]
+
+    reread = client.post(
+        "/api/tax/invoices/folder-scan", json={"force_reread": True}
     )
+    assert reread.status_code == 200
+    assert reread.json()["entries"][0]["state"] == "needs_review"
+    attempts = ledger.list_attempts(owner_id=OWNER, content_sha256=digest)
     assert [item["state"] for item in attempts] == ["NEEDS_REVIEW", "NEEDS_REVIEW"]
     assert [item["attempt_number"] for item in attempts] == [1, 2]
 
