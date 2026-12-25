@@ -161,7 +161,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert str(selected) not in response.text
 
 
-def test_scan_requires_a_configured_folder():
+def test_scan_requires_a_configured_folder(tmp_path: Path):
     client = build_client(tmp_path=tmp_path)
 
     response = client.post("/api/tax/invoices/folder-scan")
