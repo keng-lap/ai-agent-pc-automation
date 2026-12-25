@@ -355,12 +355,22 @@ def scan_invoice_folder(
                 ))
                 continue
 
-            attempt_id = ledger.begin_attempt(
-                owner_id=principal.owner_sub,
-                source_id=observation["source_id"],
-                folder_key=folder_key,
-                relative_path=entry.relative_path,
-            )
+            try:
+                attempt_id = ledger.begin_attempt(
+                    owner_id=principal.owner_sub,
+                    source_id=observation["source_id"],
+                    folder_key=folder_key,
+                    relative_path=entry.relative_path,
+                    force_reread=force_reread,
+                )
+            except TaxInvoiceIntakeLedgerConflict:
+                results.append(InvoiceScanEntryResponse(
+                    filename=entry.relative_path,
+                    state="skipped",
+                    content_sha256=entry.content_sha256,
+                    error_code="already_in_progress",
+                ))
+                continue
 
             def finish_attempt(
                 state: str, code: str, *, _attempt_id: str = attempt_id
