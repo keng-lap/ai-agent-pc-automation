@@ -1,6 +1,5 @@
 import base64
 import hashlib
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -120,11 +119,8 @@ def test_invoice_read_api_requires_authenticated_session():
 
 
 def test_invoice_read_api_requires_local_agent_token():
-    client = TestClient(
-        build_client().app,
-        base_url="http://127.0.0.1:8000",
-        headers={"origin": "http://127.0.0.1:4200"},
-    )
+    client = build_client()
+    client.headers.pop("x-local-agent-token")
 
     response = client.post("/api/tax/invoices/read", json=payload())
 
