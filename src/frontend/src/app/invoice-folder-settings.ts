@@ -1,0 +1,163 @@
+import { HttpClient } from '@angular/common/http';
+import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { UiLanguage } from './chat/chat-api';
+
+type FolderSettings = {
+  configured: boolean;
+  folder_name: string | null;
+  recursive: boolean;
+};
+type FolderSelection = {
+  selection_id: string;
+  folder_name: string;
+};
+type ScanEntry = {
+  filename: string;
+  state: string;
+  content_sha256: string | null;
+  document_kind: string | null;
+  extraction_path: string | null;
+  issues: string[];
+  fields: Array<{
+    field_name: string;
+    raw_value: string;
+    normalized_value: string | null;
+    confidence: number;
+    page_number: number;
+  }>;
+  error_code: string | null;
+};
+type ScanResponse = {
+  entries: ScanEntry[];
+  files_seen: number;
+  limit_reached: boolean;
+};
+
+@Component({
+  selector: 'app-invoice-folder-settings',
+  standalone: true,
+  templateUrl: './invoice-folder-settings.html',
+  styleUrl: './invoice-folder-settings.css',
+})
+export class InvoiceFolderSettingsComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  @Input() language: UiLanguage = 'th';
+
+  protected readonly folderName = signal<string | null>(null);
+  protected readonly configured = signal(false);
+  protected readonly recursive = signal(false);
+  protected readonly pendingSelectionId = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  protected readonly scanning = signal(false);
+  protected readonly message = signal('');
+  protected readonly messageKind = signal<'info' | 'error' | 'success'>('info');
+  protected readonly results = signal<ScanEntry[]>([]);
+  protected readonly limitReached = signal(false);
+
+  ngOnInit(): void {
+    void this.loadSettings();
+  }
+
+  protected isThai(): boolean {
+    return this.language === 'th';
+  }
+
+  protected async loadSettings(): Promise<void> {
+    try {
+      const settings = await firstValueFrom(
+        this.http.get<FolderSettings>('/api/tax/invoices/folder-settings'),
+      );
+      this.applySettings(settings);
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'โหลดการตั้งค่าโฟลเดอร์ไม่สำเร็จ กรุณาตรวจสอบการเข้าสู่ระบบ'
+        : 'Could not load folder settings. Check your sign-in.');
+    }
+  }
+
+  protected async chooseFolder(): Promise<void> {
+    if (this.saving() || this.scanning()) return;
+    this.setMessage('info', this.isThai()
+      ? 'กำลังเปิดหน้าต่างเลือกโฟลเดอร์ของระบบ...'
+      : 'Opening the operating system folder picker...');
+    try {
+      const selection = await firstValueFrom(
+        this.http.post<FolderSelection>('/api/tax/invoices/folder-picker', {}),
+      );
+      this.pendingSelectionId.set(selection.selection_id);
+      this.folderName.set(selection.folder_name);
+      this.setMessage('success', this.isThai()
+        ? 'เลือกโฟลเดอร์แล้ว กดบันทึกเพื่อใช้เป็นแหล่งข้อมูลประจำ'
+        : 'Folder selected. Save it to make this your configured source.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'เปิด Native Folder Picker ไม่สำเร็จ หรือยกเลิกการเลือกโฟลเดอร์'
+        : 'The native folder picker was unavailable or the selection was cancelled.');
+    }
+  }
+
+  protected async saveSettings(): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    try {
+      const saved = await firstValueFrom(
+        this.http.put<FolderSettings>('/api/tax/invoices/folder-settings', {
+          selection_id: this.pendingSelectionId(),
+          recursive: this.recursive(),
+        }),
+      );
+      this.pendingSelectionId.set(null);
+      this.applySettings(saved);
+      this.setMessage('success', this.isThai()
+        ? 'บันทึกการตั้งค่าโฟลเดอร์ไว้ในเครื่องแล้ว'
+        : 'Folder settings saved locally on this device.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'บันทึกการตั้งค่าไม่สำเร็จ กรุณาเลือกโฟลเดอร์ใหม่แล้วลองอีกครั้ง'
+        : 'Could not save settings. Select the folder again and retry.');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async scanFolder(): Promise<void> {
+    if (!this.configured() || this.scanning() || this.pendingSelectionId()) return;
+    this.scanning.set(true);
+    this.results.set([]);
+    this.limitReached.set(false);
+    this.setMessage('info', this.isThai() ? 'กำลังสแกนโฟลเดอร์ในเครื่อง...' : 'Scanning the local folder...');
+    try {
+      const response = await firstValueFrom(
+        this.http.post<ScanResponse>('/api/tax/invoices/folder-scan', {}),
+      );
+      this.results.set(response.entries);
+      this.limitReached.set(response.limit_reached);
+      const failed = response.entries.filter((entry) => entry.state === 'failed').length;
+      this.setMessage(failed > 0 ? 'error' : 'success', this.isThai()
+        ? `สแกนเสร็จแล้ว ${response.entries.length} รายการ · พบ ${failed} รายการที่ต้องตรวจสอบ`
+        : `Scan complete: ${response.entries.length} entries · ${failed} require attention.`);
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'สแกนไม่สำเร็จ โฟลเดอร์อาจถูกย้าย ลบ หรือเปลี่ยนเป็น Symlink/Junction'
+        : 'Scan failed. The folder may have moved, been removed, or become a symlink/junction.');
+    } finally {
+      this.scanning.set(false);
+    }
+  }
+
+  protected setRecursive(value: boolean): void {
+    this.recursive.set(value);
+  }
+
+  private applySettings(settings: FolderSettings): void {
+    this.configured.set(settings.configured);
+    this.folderName.set(settings.folder_name);
+    this.recursive.set(settings.recursive);
+  }
+
+  private setMessage(kind: 'info' | 'error' | 'success', message: string): void {
+    this.messageKind.set(kind);
+    this.message.set(message);
+  }
+}

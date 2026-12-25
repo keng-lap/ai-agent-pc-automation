@@ -659,11 +659,11 @@ test('keeps every navigation destination visible at a narrow mobile viewport', a
 
   const navigation = page.getByRole('navigation', { name: 'นำทาง' });
   const items = navigation.locator('.rail-link');
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(6);
   for (const item of await items.all()) {
     await expect(item).toBeVisible();
   }
-  await expect(navigation.locator('svg.rail-icon')).toHaveCount(5);
+  await expect(navigation.locator('svg.rail-icon')).toHaveCount(6);
   const hasHorizontalOverflow = await navigation.evaluate((element) => element.scrollWidth > element.clientWidth);
   expect(hasHorizontalOverflow).toBe(false);
 
@@ -1218,7 +1218,7 @@ test('uses an accessible mobile navigation drawer at narrow widths', async ({ pa
     const navigation = page.getByRole('navigation', { name: 'นำทาง' });
     await expect(navigation).toBeVisible();
     const items = navigation.locator('.rail-link');
-    await expect(items).toHaveCount(5);
+    await expect(items).toHaveCount(6);
     await expect(navigation.locator('.rail-label-full').first()).toBeVisible();
     await expect(page.locator('.rail-profile-copy')).toBeVisible();
     await page.screenshot({
@@ -1468,7 +1468,7 @@ test('supports keyboard traversal of primary navigation and exposes the active d
   const navigation = page.getByRole('navigation', { name: 'นำทาง' });
   await expect(navigation).toBeVisible();
   const items = navigation.locator('.rail-link');
-  await expect(items).toHaveCount(5);
+  await expect(items).toHaveCount(6);
 
   for (const item of await items.all()) {
     await expect(item).toHaveAttribute('aria-label', /.+/);
@@ -1481,10 +1481,82 @@ test('supports keyboard traversal of primary navigation and exposes the active d
   await expect(items.nth(1)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(items.nth(2)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(items.nth(3)).toBeFocused();
   await page.keyboard.press('Enter');
 
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
-  await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
+  await expect(items.nth(3)).toHaveAttribute('aria-current', 'page');
   await expect(items.nth(0)).not.toHaveAttribute('aria-current', 'page');
 });
 
+
+
+test('captures the persistent local Invoice Reader folder settings and scan results', async ({ page }) => {
+  await page.route('**/api/tax/invoices/folder-settings', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ configured: false, folder_name: null, recursive: false }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ configured: true, folder_name: 'Invoices', recursive: false }),
+    });
+  });
+  await page.route('**/api/tax/invoices/folder-picker', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      selection_id: 'opaque-one-time-selection-id-1234567890',
+      folder_name: 'Invoices',
+    }),
+  }));
+  await page.route('**/api/tax/invoices/folder-scan', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      files_seen: 1,
+      limit_reached: false,
+      entries: [{
+        filename: 'invoice-001.pdf',
+        state: 'needs_review',
+        content_sha256: 'a'.repeat(64),
+        document_kind: 'full_tax_invoice',
+        extraction_path: 'pdf_text',
+        issues: ['missing_issue_date'],
+        fields: [],
+        error_code: null,
+      }],
+    }),
+  }));
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
+    await page.getByRole('button', { name: 'Invoice Reader' }).click();
+
+    await expect(page.getByRole('heading', { name: 'นำเข้าใบกำกับภาษี' })).toBeVisible();
+    await expect(page.getByText('LOCAL ONLY')).toBeVisible();
+    await expect(page.getByText('Manual Scan เท่านั้น · Auto Watch ปิดอยู่')).toBeVisible();
+    await expect(page.getByText('ยังไม่ได้ตั้งค่าโฟลเดอร์')).toBeVisible();
+
+    await page.getByRole('button', { name: 'เลือกโฟลเดอร์' }).click();
+    await expect(page.getByText('Invoices', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'บันทึกการตั้งค่า' }).click();
+    await expect(page.getByText('บันทึกการตั้งค่าโฟลเดอร์ไว้ในเครื่องแล้ว')).toBeVisible();
+    await page.getByRole('button', { name: 'สแกนโฟลเดอร์' }).click();
+    await expect(page.getByText('invoice-001.pdf')).toBeVisible();
+    await expect(page.getByText('needs_review')).toBeVisible();
+
+    await page.screenshot({
+      path: `${screenshotDirectory}/invoice-reader-local-folder-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});

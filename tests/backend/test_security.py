@@ -267,6 +267,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/software/uninstall/jobs",
         "/api/software/uninstall/proposals/{plan_id}/job",
         "/api/system/storage",
+        "/api/tax/invoices/folder-settings",
         "/api/software/install/jobs/{reservation_id}",
         "/api/software/install/jobs",
         "/api/plans/{plan_id}/software-approval/reservation",
@@ -281,6 +282,9 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/chat"]) == {"post"}
     assert set(paths["/api/chat/{conversation_id}"]) == {"get", "delete"}
     assert set(paths["/api/settings/gemini"]) == {"get", "put"}
+    assert set(paths["/api/tax/invoices/folder-settings"]) == {"get", "put"}
+    assert set(paths["/api/tax/invoices/folder-picker"]) == {"post"}
+    assert set(paths["/api/tax/invoices/folder-scan"]) == {"post"}
     assert set(paths["/api/diagnostics"]) == {"get", "put"}
     assert set(paths["/api/diagnostics/export"]) == {"get"}
     assert set(paths["/api/diagnostics/browser-events"]) == {"post"}
@@ -406,6 +410,7 @@ def test_runtime_dependencies_include_oidc_and_png_qr_requirements():
         "google-auth>=2.62.1",
         "requests>=2.32",
         "PyYAML>=6.0.2",
+        "pypdf>=6.2.0",
         "SecretStorage>=3.5.0,<4; sys_platform == 'linux'",
         "cryptography>=42; sys_platform == 'linux'",
         "pywin32>=311; sys_platform == 'win32'",

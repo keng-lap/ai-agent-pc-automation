@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from agent_backend.auth_api import require_session
+from agent_backend.config import load_settings
+from agent_backend.main import create_app
+from agent_backend.oidc import SessionPrincipal
+from agent_backend.tax_invoice_reader.models import (
+    DocumentKind,
+    ExtractionPath,
+    ReviewState,
+)
+
+HEADERS = {
+    "origin": "http://127.0.0.1:4200",
+    "x-local-agent-token": "a" * 64,
+}
+OWNER = "synthetic-tax-owner"
+
+
+def build_client(*, tmp_path: Path, authenticated: bool = True) -> TestClient:
+    settings = replace(load_settings(load_env_file=False), job_store_path=tmp_path / "jobs.sqlite3")
+    app = create_app(settings, auth_services=None)
+    if authenticated:
+        app.dependency_overrides[require_session] = lambda: SessionPrincipal(
+            owner_sub=OWNER,
+            session_id="tax-session",
+        )
+    return TestClient(app, base_url="http://127.0.0.1:8000", headers=HEADERS)
+
+
+def test_folder_settings_are_empty_until_native_folder_is_selected(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+
+    response = client.get("/api/tax/invoices/folder-settings")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "configured": False,
+        "folder_name": None,
+        "recursive": False,
+    }
+
+
+def test_native_selection_is_session_bound_and_persisted_locally(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    client = build_client(tmp_path=tmp_path)
+
+    picked = client.post("/api/tax/invoices/folder-picker", json={})
+    assert picked.status_code == 200
+    selection = picked.json()
+    assert selection["folder_name"] == "Invoices"
+    assert str(tmp_path) not in picked.text
+
+    saved = client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    )
+    assert saved.status_code == 200
+    assert saved.json() == {
+        "configured": True,
+        "folder_name": "Invoices",
+        "recursive": False,
+    }
+
+    loaded = client.get("/api/tax/invoices/folder-settings")
+    assert loaded.status_code == 200
+    assert loaded.json()["configured"] is True
+    assert str(selected) not in loaded.text
+
+
+def test_folder_selection_is_one_time_use(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+
+    first = client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    )
+    second = client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+
+
+def test_recursive_preference_can_be_updated_without_resending_a_path(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    updated = client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"recursive": True},
+    )
+
+    assert updated.status_code == 200
+    assert updated.json()["recursive"] is True
+
+
+def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    (selected / "invoice.pdf").write_bytes(b"%PDF synthetic invoice")
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type):
+            return SimpleNamespace(
+                review_state=ReviewState.NEEDS_REVIEW,
+                content_sha256="a" * 64,
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=("missing_issue_date",),
+                fields=(),
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    saved = client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    )
+    assert saved.status_code == 200
+
+    response = client.post("/api/tax/invoices/folder-scan", json={})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["files_seen"] == 1
+    assert body["entries"][0]["filename"] == "invoice.pdf"
+    assert body["entries"][0]["state"] == "needs_review"
+    assert body["entries"][0]["issues"] == ["missing_issue_date"]
+    assert str(selected) not in response.text
+
+
+def test_scan_requires_a_configured_folder(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+
+    response = client.post("/api/tax/invoices/folder-scan", json={})
+
+    assert response.status_code == 409
+
+
+def test_folder_api_requires_authenticated_session(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path, authenticated=False)
+
+    response = client.get("/api/tax/invoices/folder-settings")
+
+    assert response.status_code == 503
+
+
+def test_folder_settings_survive_store_recreation_and_are_owner_scoped(tmp_path: Path):
+    from agent_backend.tax_invoice_folder_store import SQLiteTaxInvoiceFolderStore
+
+    database = tmp_path / "tax-folders.sqlite3"
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    first = SQLiteTaxInvoiceFolderStore(database)
+    first.save(owner_id="owner-one", folder=selected, recursive=True)
+
+    reopened = SQLiteTaxInvoiceFolderStore(database)
+
+    assert reopened.get(owner_id="owner-one").folder == selected
+    assert reopened.get(owner_id="owner-one").recursive is True
+    assert reopened.get(owner_id="owner-two") is None
+
+
+def test_folder_picker_does_not_accept_a_browser_supplied_path(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+
+    response = client.post(
+        "/api/tax/invoices/folder-picker",
+        json={"folder": "C:\\\\sensitive"},
+    )
+
+    assert response.status_code == 422

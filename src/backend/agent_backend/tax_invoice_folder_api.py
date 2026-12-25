@@ -1,0 +1,282 @@
+"""Session-bound local invoice folder configuration and scanning API."""
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from .auth_api import require_session
+from .oidc import SessionPrincipal
+from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
+from .tax_invoice_folder_store import (
+    SQLiteTaxInvoiceFolderStore,
+    TaxInvoiceFolderSettings,
+    TaxInvoiceFolderStoreError,
+)
+from .tax_invoice_reader.folder_source import (
+    FolderEntryState,
+    FolderScanner,
+    FolderSourceConfig,
+)
+from .tax_invoice_reader.reader import InvoiceReader
+
+router = APIRouter()
+_SELECTION_TTL_SECONDS = 300
+
+
+class EmptyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class FolderSettingsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    configured: bool
+    folder_name: str | None
+    recursive: bool
+
+
+class FolderSelectionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    selection_id: str
+    folder_name: str
+
+
+class SaveFolderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    selection_id: str | None = Field(default=None, min_length=32, max_length=128)
+    recursive: bool = False
+
+
+class InvoiceFieldResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    field_name: str
+    raw_value: str
+    normalized_value: str | None
+    confidence: float
+    page_number: int
+
+
+class InvoiceScanEntryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    filename: str
+    state: str
+    content_sha256: str | None = None
+    document_kind: str | None = None
+    extraction_path: str | None = None
+    issues: list[str] = Field(default_factory=list)
+    fields: list[InvoiceFieldResponse] = Field(default_factory=list)
+    error_code: str | None = None
+
+
+class InvoiceFolderScanResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    entries: list[InvoiceScanEntryResponse]
+    files_seen: int
+    limit_reached: bool
+
+
+def _principal(value: Annotated[SessionPrincipal, Depends(require_session)]) -> SessionPrincipal:
+    if value is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return value
+
+
+def _store(request: Request) -> SQLiteTaxInvoiceFolderStore:
+    lock = getattr(request.app.state, "tax_invoice_folder_store_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_folder_store_lock = lock
+    with lock:
+        store = getattr(request.app.state, "tax_invoice_folder_store", None)
+        if store is None:
+            job_path = getattr(request.app.state, "job_store_path", None)
+            if job_path is None:
+                raise HTTPException(status_code=503, detail="Local folder settings are unavailable.")
+            store_path = Path(job_path).with_name("tax-invoice-folders.sqlite3")
+            try:
+                store = SQLiteTaxInvoiceFolderStore(store_path)
+            except TaxInvoiceFolderStoreError:
+                raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
+            request.app.state.tax_invoice_folder_store = store
+        return store
+
+
+def _pending(request: Request) -> tuple[dict[str, tuple[str, Path, float]], threading.Lock]:
+    lock = getattr(request.app.state, "tax_invoice_folder_selection_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_folder_selection_lock = lock
+    selections = getattr(request.app.state, "tax_invoice_folder_selections", None)
+    if selections is None:
+        selections = {}
+        request.app.state.tax_invoice_folder_selections = selections
+    return selections, lock
+
+
+def _validate_selected_folder(folder: Path) -> Path:
+    try:
+        if folder.is_symlink() or folder.is_junction():
+            raise ValueError
+        resolved = folder.resolve(strict=True)
+        if not resolved.is_dir():
+            raise ValueError
+        if resolved != folder.absolute():
+            raise ValueError
+        return resolved
+    except (OSError, RuntimeError, ValueError):
+        raise HTTPException(status_code=422, detail="Selected folder is unavailable or unsafe.") from None
+
+
+@router.get("/api/tax/invoices/folder-settings", response_model=FolderSettingsResponse)
+def get_folder_settings(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> FolderSettingsResponse:
+    try:
+        saved = _store(request).get(owner_id=principal.owner_sub)
+    except TaxInvoiceFolderStoreError:
+        raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
+    return FolderSettingsResponse(
+        configured=saved is not None,
+        folder_name=saved.folder.name if saved else None,
+        recursive=saved.recursive if saved else False,
+    )
+
+
+@router.post("/api/tax/invoices/folder-picker", response_model=FolderSelectionResponse)
+def pick_folder(
+    payload: EmptyRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> FolderSelectionResponse:
+    try:
+        selected = choose_invoice_folder()
+    except NativeFolderPickerUnavailable:
+        raise HTTPException(status_code=503, detail="Native folder picker is unavailable in this desktop session.") from None
+    if selected is None:
+        raise HTTPException(status_code=409, detail="Folder selection was cancelled.")
+    folder = _validate_selected_folder(selected)
+    selection_id = secrets.token_urlsafe(32)
+    selections, lock = _pending(request)
+    now = time.monotonic()
+    with lock:
+        expired = [key for key, (_, _, expiry) in selections.items() if expiry <= now]
+        for key in expired:
+            selections.pop(key, None)
+        selections[selection_id] = (principal.session_id, folder, now + _SELECTION_TTL_SECONDS)
+    return FolderSelectionResponse(selection_id=selection_id, folder_name=folder.name)
+
+
+@router.put("/api/tax/invoices/folder-settings", response_model=FolderSettingsResponse)
+def save_folder_settings(
+    payload: SaveFolderRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> FolderSettingsResponse:
+    if payload.selection_id is not None:
+        selections, lock = _pending(request)
+        with lock:
+            selected = selections.pop(payload.selection_id, None)
+        if selected is None:
+            raise HTTPException(status_code=409, detail="Folder selection expired or already used.")
+        session_id, folder, expires_at = selected
+        if session_id != principal.session_id or expires_at <= time.monotonic():
+            raise HTTPException(status_code=403, detail="Folder selection is not valid for this session.")
+        folder = _validate_selected_folder(folder)
+    else:
+        try:
+            current = _store(request).get(owner_id=principal.owner_sub)
+        except TaxInvoiceFolderStoreError:
+            raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
+        if current is None:
+            raise HTTPException(status_code=409, detail="Choose a folder before saving settings.")
+        folder = _validate_selected_folder(current.folder)
+    try:
+        saved = _store(request).save(
+            owner_id=principal.owner_sub,
+            folder=folder,
+            recursive=payload.recursive,
+        )
+    except (TaxInvoiceFolderStoreError, ValueError):
+        raise HTTPException(status_code=503, detail="Local folder settings could not be saved.") from None
+    return FolderSettingsResponse(configured=True, folder_name=saved.folder.name, recursive=saved.recursive)
+
+
+@router.post("/api/tax/invoices/folder-scan", response_model=InvoiceFolderScanResponse)
+def scan_invoice_folder(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> InvoiceFolderScanResponse:
+    try:
+        saved: TaxInvoiceFolderSettings | None = _store(request).get(owner_id=principal.owner_sub)
+    except TaxInvoiceFolderStoreError:
+        raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
+    if saved is None:
+        raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
+
+    try:
+        scan = FolderScanner().scan(
+            FolderSourceConfig(folder=saved.folder, recursive=saved.recursive),
+        )
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
+
+    reader = InvoiceReader()
+    results: list[InvoiceScanEntryResponse] = []
+    for entry in scan.entries:
+        if entry.state != FolderEntryState.QUEUED or entry.document is None:
+            results.append(InvoiceScanEntryResponse(
+                filename=entry.relative_path,
+                state=entry.state.value,
+                content_sha256=entry.content_sha256,
+                error_code=entry.error_code,
+            ))
+            continue
+        try:
+            result = reader.read(
+                entry.document.content,
+                filename=entry.document.filename,
+                media_type=entry.document.media_type,
+            )
+            results.append(InvoiceScanEntryResponse(
+                filename=entry.relative_path,
+                state=result.review_state.value,
+                content_sha256=result.content_sha256,
+                document_kind=result.document_kind.value,
+                extraction_path=result.extraction_path.value,
+                issues=list(result.issues),
+                fields=[
+                    InvoiceFieldResponse(
+                        field_name=item.field_name,
+                        raw_value=item.raw_value,
+                        normalized_value=item.normalized_value,
+                        confidence=item.confidence,
+                        page_number=item.location.page_number,
+                    )
+                    for item in result.fields
+                ],
+            ))
+        except RuntimeError:
+            results.append(InvoiceScanEntryResponse(
+                filename=entry.relative_path,
+                state="failed",
+                content_sha256=entry.content_sha256,
+                error_code="local_ocr_unavailable",
+            ))
+        except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
+            results.append(InvoiceScanEntryResponse(
+                filename=entry.document.filename,
+                state="failed",
+                content_sha256=entry.content_sha256,
+                error_code="document_read_failed",
+            ))
+    return InvoiceFolderScanResponse(
+        entries=results,
+        files_seen=scan.files_seen,
+        limit_reached=scan.limit_reached,
+    )

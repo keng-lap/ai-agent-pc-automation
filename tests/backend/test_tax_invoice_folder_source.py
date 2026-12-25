@@ -239,3 +239,19 @@ def test_watch_marks_recently_written_file_as_skipped_until_settled(tmp_path: Pa
     assert result.entries[0].state == FolderEntryState.SKIPPED
     assert result.entries[0].error_code == "file_not_settled"
     assert result.cursor == {}
+
+
+def test_folder_root_rejects_a_symlinked_parent_component(tmp_path: Path) -> None:
+    real_parent = tmp_path / "real-parent"
+    selected = real_parent / "Invoices"
+    selected.mkdir(parents=True)
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+    except OSError:
+        pytest.skip("directory symlink creation is unavailable on this host")
+
+    with pytest.raises(ValueError, match="symbolic link or junction"):
+        FolderScanner().scan(
+            FolderSourceConfig(linked_parent / "Invoices", recursive=False)
+        )

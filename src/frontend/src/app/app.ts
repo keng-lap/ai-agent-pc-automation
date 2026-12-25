@@ -30,6 +30,7 @@ import { SetupListComponent } from './setup-list';
 import { WorkflowBuilderComponent } from './workflow-builder/workflow-builder';
 import { JobMonitorComponent } from './job-monitor/job-monitor';
 import { SoftwareUninstallComponent } from './software-uninstall/software-uninstall';
+import { InvoiceFolderSettingsComponent } from './invoice-folder-settings';
 import { RuntimeDiagnosticsState } from './runtime-diagnostics.state';
 
 type EntryKind = 'user' | 'agent' | 'error';
@@ -501,7 +502,7 @@ function writeStoredConversationId(conversationId: string): void {
 
 @Component({
   selector: 'app-root',
-  imports: [GeminiSettingsComponent, BundleExecutionSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent, SoftwareUninstallComponent],
+  imports: [GeminiSettingsComponent, BundleExecutionSettingsComponent, SetupListComponent, WorkflowBuilderComponent, JobMonitorComponent, SoftwareUninstallComponent, InvoiceFolderSettingsComponent],
   styleUrls: ['./app.css', './dry-run-flow.css', './software-discovery.css'],
   templateUrl: './app.html',
 })
@@ -515,7 +516,7 @@ export class App implements AfterViewChecked {
   @ViewChild('messageLog') private messageLog?: ElementRef<HTMLElement>;
 
   protected readonly title = 'AI Agent PC Automation';
-  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'>('chat');
+  protected readonly activeView = signal<'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings' | 'invoices'>('chat');
   protected readonly isSidebarCollapsed = signal(readStoredSidebarCollapsed());
   protected readonly isMobileNavOpen = signal(false);
   protected readonly language = signal<UiLanguage>(readStoredLanguage());
@@ -996,7 +997,7 @@ export class App implements AfterViewChecked {
     }
   }
 
-  protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings'): void {
+  protected setActiveView(view: 'chat' | 'workflow' | 'jobs' | 'uninstall' | 'settings' | 'invoices'): void {
     this.persistChatSession();
     this.activeView.set(view);
     this.closeMobileNav();

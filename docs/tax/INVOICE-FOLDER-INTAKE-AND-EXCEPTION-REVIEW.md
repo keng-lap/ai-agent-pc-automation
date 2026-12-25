@@ -14,7 +14,7 @@ The folder source supports two selectable modes:
 1. **Manual Scan:** a host UI invokes a scan when the user presses Scan Folder.
 2. **Auto Watch:** a host UI/background task polls the selected folder and passes the returned cursor into the next poll. The scanner waits for a file to settle (default two seconds) before reading it, then detects new or changed files.
 
-The host application owns the folder picker, settings screen, polling schedule, pause/resume controls, and lifecycle. The current code is a backend library primitive; it does not add those UI controls or start a background thread/service.
+The TAX-011 host integration now provides a native OS folder picker and persistent local folder settings. The backend owns the selected path and invokes this scanner directly; the browser does not enumerate directories or upload file bytes. Auto Watch scheduling, pause/resume controls, and lifecycle remain future host-app responsibilities.
 
 Folder scanning:
 - Supports PDF, PNG, JPG/JPEG, TIF/TIFF and WEBP.

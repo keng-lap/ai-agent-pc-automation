@@ -21,6 +21,10 @@
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h3a3 3 0 0 1 3 3v6"/></svg>
         <span class="rail-label-full">ออกแบบ Workflow</span><span class="rail-label-short" aria-hidden="true">โฟลว์</span>
       </button>
+      <button type="button" class="rail-link" aria-label="Invoice Reader" title="{{ language() === 'th' ? 'นำเข้าใบ Invoice' : 'Invoice Reader' }}" [class.active]="activeView() === 'invoices'" [attr.aria-current]="activeView() === 'invoices' ? 'page' : null" (click)="setActiveView('invoices')">
+        <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>
+        <span class="rail-label-full">นำเข้าใบ Invoice</span><span class="rail-label-short" aria-hidden="true">ภาษี</span>
+      </button>
       <button type="button" class="rail-link" aria-label="ติดตามงาน" title="{{ language() === 'th' ? 'ติดตามงาน' : 'Job monitor' }}" [class.active]="activeView() === 'jobs'" [attr.aria-current]="activeView() === 'jobs' ? 'page' : null" (click)="setActiveView('jobs')">
         <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
         <span class="rail-label-full">ติดตามงาน</span><span class="rail-label-short" aria-hidden="true">งาน</span>
@@ -145,6 +149,9 @@
   } @else {
     @if (activeView() === 'workflow') {
       <app-workflow-builder [language]="language()"></app-workflow-builder>
+    }
+    @if (activeView() === 'invoices') {
+      <app-invoice-folder-settings [language]="language()"></app-invoice-folder-settings>
     }
     @if (activeView() === 'jobs') {
       <app-job-monitor [language]="language()"></app-job-monitor>
