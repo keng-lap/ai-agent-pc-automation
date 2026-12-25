@@ -133,7 +133,8 @@ def _ledger(request: Request) -> SQLiteTaxInvoiceIntakeLedger:
                 )
             except TaxInvoiceIntakeLedgerUnavailable:
                 raise HTTPException(
-                    status_code=503, detail="Local intake history is unavailable."
+                    status_code=503,
+                    detail="Local intake history is unavailable; scan stopped safely.",
                 ) from None
             request.app.state.tax_invoice_intake_ledger = ledger
         return ledger
