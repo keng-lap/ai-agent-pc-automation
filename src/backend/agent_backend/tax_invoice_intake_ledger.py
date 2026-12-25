@@ -336,11 +336,18 @@ class SQLiteTaxInvoiceIntakeLedger:
             with self._lock, self._connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
-                    "SELECT source_id FROM tax_source_documents "
+                    "SELECT source_id, latest_attempt_id FROM tax_source_documents "
                     "WHERE owner_id=? AND content_sha256=?",
                     (owner, digest),
                 ).fetchone()
                 is_existing_content = row is not None
+                latest_attempt_state = None
+                if row is not None and row["latest_attempt_id"] is not None:
+                    latest_attempt = connection.execute(
+                        "SELECT state FROM tax_extraction_attempts WHERE attempt_id=?",
+                        (row["latest_attempt_id"],),
+                    ).fetchone()
+                    latest_attempt_state = str(latest_attempt["state"]) if latest_attempt else None
                 if row is None:
                     source_id = uuid.uuid4().hex
                     connection.execute(
@@ -440,6 +447,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                     "new_path": observation is None,
                     "same_path_content": same_path_content,
                     "checkpoint_state": str(checkpoint["state"]) if same_path_content else "DISCOVERED",
+                    "latest_attempt_state": latest_attempt_state,
                 }
         except (sqlite3.Error, OSError):
             raise TaxInvoiceIntakeLedgerUnavailable(
