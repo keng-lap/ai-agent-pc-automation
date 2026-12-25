@@ -261,7 +261,7 @@ def scan_invoice_folder(
         raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
     if saved is None:
         raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
-    force_reread = force_reread if payload is not None else False
+    force_reread = payload.force_reread if payload is not None else False
 
     try:
         scan = FolderScanner().scan(
