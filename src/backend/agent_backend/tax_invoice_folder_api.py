@@ -29,6 +29,10 @@ router = APIRouter()
 _SELECTION_TTL_SECONDS = 300
 
 
+class EmptyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class FolderSettingsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     configured: bool
@@ -146,6 +150,7 @@ def get_folder_settings(
 
 @router.post("/api/tax/invoices/folder-picker", response_model=FolderSelectionResponse)
 def pick_folder(
+    payload: EmptyRequest,
     request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
 ) -> FolderSelectionResponse:
