@@ -5,18 +5,18 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
-from collections.abc import Callable
 from typing import Protocol
 
 from .models import (
+    NORMALIZER_VERSION,
     DocumentKind,
     ExtractionField,
     ExtractionPath,
-    NORMALIZER_VERSION,
     InvoiceReadResult,
     OCRLine,
     PageContent,
