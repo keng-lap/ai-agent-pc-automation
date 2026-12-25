@@ -84,6 +84,7 @@ describe('InvoiceFolderSettingsComponent', () => {
 
     await (fixture.componentInstance as any).chooseFolder();
     const scan = (fixture.componentInstance as any).scanFolder() as Promise<void>;
+    await vi.waitFor(() => expect(http.match('/api/tax/invoices/read')).toHaveLength(1));
     const request = http.expectOne('/api/tax/invoices/read');
     expect(request.request.body).not.toHaveProperty('folder_path');
     expect(request.request.body.filename).toBe('invoice.pdf');
@@ -106,11 +107,13 @@ describe('InvoiceFolderSettingsComponent', () => {
 
     await (fixture.componentInstance as any).chooseFolder();
     const scan = (fixture.componentInstance as any).scanFolder() as Promise<void>;
+    await vi.waitFor(() => expect(http.match('/api/tax/invoices/read')).toHaveLength(1));
     http.expectOne('/api/tax/invoices/read').flush({ detail: 'unavailable' }, { status: 503, statusText: 'Unavailable' });
+    await vi.waitFor(() => expect(http.match('/api/tax/invoices/read')).toHaveLength(1));
     http.expectOne('/api/tax/invoices/read').flush({ ...response, filename: 'second.pdf' });
     await scan;
 
-    expect(fixture.componentInstance.results().map((item) => item.state)).toEqual([
+    expect((fixture.componentInstance as any).results().map((item) => item.state)).toEqual([
       'failed',
       'needs_review',
     ]);
