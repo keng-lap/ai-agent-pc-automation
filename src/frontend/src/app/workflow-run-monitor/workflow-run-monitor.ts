@@ -38,7 +38,7 @@ const ACTIVE_RUN_STATES = new Set<WorkflowRunState>(['CREATED', 'QUEUED', 'RUNNI
   selector: 'app-workflow-run-monitor',
   standalone: true,
   templateUrl: './workflow-run-monitor.html',
-  styles: [`{ display:block; color:var(--text-primary); }
+  styles: [`:host { display:block; color:var(--text-primary); }
     .wrm { display:grid; gap:14px; min-width:0; }
     .wrm-head,.wrm-panel-head,.wrm-detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
     .wrm-head h3 { margin:0; font-size:16px; }
