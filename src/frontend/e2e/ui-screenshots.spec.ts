@@ -1481,10 +1481,12 @@ test('supports keyboard traversal of primary navigation and exposes the active d
   await expect(items.nth(1)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(items.nth(2)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(items.nth(3)).toBeFocused();
   await page.keyboard.press('Enter');
 
   await expect(page.getByRole('heading', { name: 'ติดตามการทำงาน' })).toBeVisible();
-  await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
+  await expect(items.nth(3)).toHaveAttribute('aria-current', 'page');
   await expect(items.nth(0)).not.toHaveAttribute('aria-current', 'page');
 });
 
