@@ -400,12 +400,14 @@ def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) 
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
     tsv = (
-        "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num"
-        "\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
-        "5\\t1\\t1\\t1\\t1\\t1\\t10\\t20\\t30\\t12\\t95\\tใบกำกับ\\n"
-        "5\\t1\\t1\\t1\\t1\\t2\\t45\\t20\\t20\\t12\\t85\\tภาษี\\n"
-        "5\\t1\\t1\\t1\\t2\\t1\\t10\\t50\\t20\\t10\\t-1\\t\\n"
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num"
+        "\tleft\ttop\twidth\theight\tconf\ttext\n"
+        "5\t1\t1\t1\t1\t1\t10\t20\t30\t12\t95\tใบกำกับ\n"
+        "5\t1\t1\t1\t1\t2\t45\t20\t20\t12\t85\tภาษี\n"
+        "5\t1\t1\t1\t2\t1\t10\t50\t20\t10\t-1\t\n"
     )
+    from pathlib import Path
+
     captured = {}
 
     def fake_run(args, **kwargs):
@@ -414,8 +416,6 @@ def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) 
         assert Path(args[1]).is_file()
         assert Path(args[1]).read_bytes() == b"synthetic-image"
         return SimpleNamespace(returncode=0, stdout=tsv, stderr="")
-
-    from pathlib import Path
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     lines = TesseractOCRProvider("C:/Tools/Tesseract-OCR/tesseract.exe").recognize(
