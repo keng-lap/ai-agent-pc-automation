@@ -157,7 +157,24 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
                 document_kind=DocumentKind.FULL_TAX_INVOICE,
                 extraction_path=ExtractionPath.PDF_TEXT,
                 issues=("missing_issue_date",),
-                fields=(),
+                fields=(
+                    SimpleNamespace(
+                        field_name="document_number",
+                        raw_value="INV-SYN-001",
+                        normalized_value="INV-SYN-001",
+                        confidence=0.96,
+                        source_text="เลขที่ใบกำกับภาษี: INV-SYN-001",
+                        location=SimpleNamespace(
+                            page_number=1,
+                            polygon=((10.0, 20.0), (100.0, 20.0), (100.0, 40.0), (10.0, 40.0)),
+                        ),
+                    ),
+                ),
+                source_file_id="synthetic-source-001",
+                reader_version="reader-test/1",
+                schema_version="schema-test/1",
+                normalizer_version="normalizer-test/1",
+                processed_at="2026-12-26T12:00:00+00:00",
             )
 
     monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
@@ -177,6 +194,21 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert body["entries"][0]["filename"] == "invoice.pdf"
     assert body["entries"][0]["state"] == "needs_review"
     assert body["entries"][0]["issues"] == ["missing_issue_date"]
+    entry = body["entries"][0]
+    assert entry["source_file_id"] == "synthetic-source-001"
+    assert entry["reader_version"] == "reader-test/1"
+    assert entry["schema_version"] == "schema-test/1"
+    assert entry["normalizer_version"] == "normalizer-test/1"
+    assert entry["processed_at"] == "2026-12-26T12:00:00+00:00"
+    assert entry["fields"][0] == {
+        "field_name": "document_number",
+        "raw_value": "INV-SYN-001",
+        "normalized_value": "INV-SYN-001",
+        "confidence": 0.96,
+        "page_number": 1,
+        "source_text": "เลขที่ใบกำกับภาษี: INV-SYN-001",
+        "region": [[10.0, 20.0], [100.0, 20.0], [100.0, 40.0], [10.0, 40.0]],
+    }
     assert str(selected) not in response.text
 
 

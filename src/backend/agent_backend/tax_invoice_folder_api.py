@@ -71,6 +71,8 @@ class InvoiceFieldResponse(BaseModel):
     normalized_value: str | None
     confidence: float
     page_number: int
+    source_text: str = ""
+    region: list[list[float]] | None = None
 
 
 class InvoiceScanEntryResponse(BaseModel):
@@ -83,6 +85,11 @@ class InvoiceScanEntryResponse(BaseModel):
     issues: list[str] = Field(default_factory=list)
     fields: list[InvoiceFieldResponse] = Field(default_factory=list)
     error_code: str | None = None
+    source_file_id: str | None = None
+    reader_version: str | None = None
+    schema_version: str | None = None
+    normalizer_version: str | None = None
+    processed_at: str | None = None
 
 
 class InvoiceFolderScanResponse(BaseModel):
@@ -452,9 +459,20 @@ def scan_invoice_folder(
                         normalized_value=item.normalized_value,
                         confidence=item.confidence,
                         page_number=item.location.page_number,
+                        source_text=getattr(item, "source_text", ""),
+                        region=(
+                            [list(point) for point in item.location.polygon]
+                            if getattr(item.location, "polygon", None) is not None
+                            else None
+                        ),
                     )
                     for item in result.fields
                 ],
+                source_file_id=getattr(result, "source_file_id", None),
+                reader_version=getattr(result, "reader_version", None),
+                schema_version=getattr(result, "schema_version", None),
+                normalizer_version=getattr(result, "normalizer_version", None),
+                processed_at=getattr(result, "processed_at", None),
             ))
     except TaxInvoiceIntakeLedgerUnavailable:
         raise HTTPException(
