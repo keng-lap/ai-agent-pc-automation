@@ -3761,6 +3761,97 @@
       "vat_amount": "7.00",
       "currency": "THB",
       "daily_summary_eligible": true
+    },
+    {
+      "id": "DUP-PUR-001",
+      "document_type": "full_tax_invoice",
+      "document_number": "SYN-DUP-PI-001",
+      "issue_date": "2026-12-15",
+      "received_date": "2026-12-16",
+      "receipt_sequence": null,
+      "seller_taxpayer_id": "SYN-SUPPLIER-DUP",
+      "seller_establishment_code": "00000",
+      "buyer_taxpayer_id": "SYN-TAXPAYER-A",
+      "buyer_establishment_id": "SYN-BRANCH-00000",
+      "taxable_base": "1000.00",
+      "vat_amount": "70.00",
+      "total_amount": "1070.00",
+      "content_sha256": "synthetic-sha256-duplicate-001",
+      "currency": "THB"
+    },
+    {
+      "id": "DUP-PUR-002",
+      "document_type": "full_tax_invoice",
+      "document_number": "SYN-DUP-PI-001",
+      "issue_date": "2026-12-15",
+      "received_date": "2026-12-16",
+      "receipt_sequence": null,
+      "seller_taxpayer_id": "SYN-SUPPLIER-DUP",
+      "seller_establishment_code": "00000",
+      "buyer_taxpayer_id": "SYN-TAXPAYER-A",
+      "buyer_establishment_id": "SYN-BRANCH-00000",
+      "taxable_base": "1000.00",
+      "vat_amount": "70.00",
+      "total_amount": "1070.00",
+      "content_sha256": "synthetic-sha256-duplicate-001",
+      "currency": "THB"
+    },
+    {
+      "id": "PUR-MISSING-RECEIPT-001",
+      "document_type": "full_tax_invoice",
+      "document_number": "SYN-PI-MISSING-RECEIPT",
+      "issue_date": "2026-12-14",
+      "received_date": null,
+      "receipt_sequence": null,
+      "upload_received_at": "2026-12-16T08:30:00Z",
+      "seller_taxpayer_id": "SYN-SUPPLIER-04",
+      "seller_establishment_code": "00000",
+      "buyer_taxpayer_id": "SYN-TAXPAYER-A",
+      "buyer_establishment_id": "SYN-BRANCH-00000",
+      "taxable_base": "400.00",
+      "vat_amount": "28.00",
+      "currency": "THB"
+    },
+    {
+      "id": "SALE-INVALID-ARITH-001",
+      "document_type": "full_tax_invoice",
+      "document_number": "SYN-INVALID-ARITH",
+      "issue_date": "2026-12-16",
+      "seller_taxpayer_id": "SYN-TAXPAYER-A",
+      "seller_establishment_id": "SYN-BRANCH-00000",
+      "taxable_base": "1000.00",
+      "vat_amount": "70.00",
+      "total_amount": "1075.00",
+      "currency": "THB"
+    },
+    {
+      "id": "SALE-INVALID-DATE-001",
+      "document_type": "full_tax_invoice",
+      "document_number": "SYN-INVALID-DATE",
+      "issue_date": "2026-02-30",
+      "seller_taxpayer_id": "SYN-TAXPAYER-A",
+      "seller_establishment_id": "SYN-BRANCH-00000",
+      "taxable_base": "100.00",
+      "vat_amount": "7.00",
+      "total_amount": "107.00",
+      "currency": "THB"
+    },
+    {
+      "id": "PUR-NOTE-MISSING-ORIGINAL-001",
+      "document_type": "credit_note",
+      "document_number": "SYN-PCN-NO-REF",
+      "issue_date": "2026-12-17",
+      "received_date": "2026-12-18",
+      "receipt_sequence": null,
+      "seller_taxpayer_id": "SYN-SUPPLIER-05",
+      "seller_establishment_code": "00000",
+      "buyer_taxpayer_id": "SYN-TAXPAYER-A",
+      "buyer_establishment_id": "SYN-BRANCH-00000",
+      "original_document_id": null,
+      "reason_code": "synthetic_goods_return",
+      "taxable_base_magnitude": "20.00",
+      "vat_magnitude": "1.40",
+      "currency": "THB"
     }
   ],
   "daily_summary_groups": [
@@ -4536,6 +4627,85 @@
       "scenario": "unverified_working_day_calendar",
       "expected": "DEADLINE_NOT_COMPUTED",
       "assertion": "store trigger and date; do not fabricate due date"
+    },
+    {
+      "id": "CTRL-015",
+      "scenario": "exact_duplicate_purchase_invoice_content",
+      "expected": "DUPLICATE_REVIEW",
+      "assertion": "retain_both_source_files_and_do_not_double_count_before_human_resolution"
+    },
+    {
+      "id": "CTRL-016",
+      "scenario": "purchase_invoice_missing_receipt_date",
+      "expected": "REVIEW_REQUIRED",
+      "assertion": "do_not_substitute_upload_timestamp_for_receipt_date"
+    },
+    {
+      "id": "CTRL-017",
+      "scenario": "invoice_amount_arithmetic_mismatch",
+      "expected": "REVIEW_REQUIRED",
+      "assertion": "do_not_project_invalid_amounts_into_approved_register"
+    },
+    {
+      "id": "CTRL-018",
+      "scenario": "invoice_impossible_issue_date",
+      "expected": "REVIEW_REQUIRED",
+      "assertion": "do_not_project_invalid_date_into_approved_register"
+    },
+    {
+      "id": "CTRL-019",
+      "scenario": "debit_or_credit_note_missing_original_reference",
+      "expected": "REVIEW_REQUIRED",
+      "assertion": "do_not_guess_original_document_relationship"
+    }
+  ],
+  "duplicate_candidate_groups": [
+    {
+      "id": "DUP-GROUP-EXACT-001",
+      "duplicate_type": "exact_content",
+      "source_document_ids": [
+        "DUP-PUR-001",
+        "DUP-PUR-002"
+      ],
+      "same_content_sha256": true,
+      "expected_state": "DUPLICATE_REVIEW",
+      "expected_register_rows_before_review": 0,
+      "retain_all_source_evidence": true
+    }
+  ],
+  "invalid_incomplete_cases": [
+    {
+      "id": "CASE-MISSING-RECEIPT-001",
+      "source_document_id": "PUR-MISSING-RECEIPT-001",
+      "expected_issue_codes": [
+        "missing_purchase_receipt_date"
+      ],
+      "expected_state": "REVIEW_REQUIRED",
+      "must_not_infer_from": "upload_received_at"
+    },
+    {
+      "id": "CASE-ARITHMETIC-001",
+      "source_document_id": "SALE-INVALID-ARITH-001",
+      "expected_issue_codes": [
+        "amounts_do_not_reconcile"
+      ],
+      "expected_state": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "CASE-INVALID-DATE-001",
+      "source_document_id": "SALE-INVALID-DATE-001",
+      "expected_issue_codes": [
+        "invalid_issue_date"
+      ],
+      "expected_state": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "CASE-NOTE-REFERENCE-001",
+      "source_document_id": "PUR-NOTE-MISSING-ORIGINAL-001",
+      "expected_issue_codes": [
+        "missing_original_document_reference"
+      ],
+      "expected_state": "REVIEW_REQUIRED"
     }
   ]
 }
