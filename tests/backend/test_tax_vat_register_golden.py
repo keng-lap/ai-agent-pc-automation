@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 
-
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "tax_vat_register_golden_v1.json"
 
 
@@ -76,7 +75,7 @@ def test_100_full_form_sales_invoices_can_use_linked_daily_summary(
     )
     base = sum(
         (Decimal(sources[source_id]["taxable_base"]) for source_id in source_ids),
-        Decimal("0"),
+        Decimal(0),
     )
     vat = sum((Decimal(sources[source_id]["vat_amount"]) for source_id in source_ids), Decimal("0"))
     assert base == Decimal(group["daily_summary_evidence"]["taxable_base_total"])
