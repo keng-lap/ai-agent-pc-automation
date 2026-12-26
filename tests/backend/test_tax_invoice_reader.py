@@ -394,8 +394,9 @@ def test_unrecognized_issuer_branch_is_preserved_and_requires_review() -> None:
 
 
 def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) -> None:
-    from agent_backend.tax_invoice_reader import ocr
     from types import SimpleNamespace
+
+    from agent_backend.tax_invoice_reader import ocr
 
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
@@ -472,7 +473,6 @@ def test_tesseract_provider_converts_timeout_and_process_errors(monkeypatch) -> 
 
 def test_tesseract_provider_converts_missing_executable_without_leaking_details(monkeypatch) -> None:
     from agent_backend.tax_invoice_reader import ocr
-
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
     def missing(*args, **kwargs):
