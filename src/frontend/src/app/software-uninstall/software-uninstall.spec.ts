@@ -9,6 +9,7 @@ describe('SoftwareUninstallComponent verification status', () => {
   let api: { getSoftwareUninstallInventory: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    TestBed.resetTestingModule();
     api = {
       getSoftwareUninstallInventory: vi.fn().mockReturnValue(of({
         candidates: [],
