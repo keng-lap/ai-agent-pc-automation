@@ -4400,6 +4400,19 @@
       "deductible_vat": null,
       "eligibility_state": "REVIEW_REQUIRED",
       "expected_include_in_approved_input_vat": false
+    },
+    {
+      "id": "SALES-BRANCH2-ROW-001",
+      "register_type": "sales_vat",
+      "establishment_id": "SYN-BRANCH-00002",
+      "tax_period": "2026-12",
+      "source_document_id": "SALE-BRANCH2-001",
+      "row_granularity": "one_per_full_invoice",
+      "entry_trigger": "invoice_issue_date",
+      "entry_trigger_date": "2026-12-01",
+      "deadline_rule": "within_3_working_days",
+      "taxable_base": "700.00",
+      "vat_amount": "49.00"
     }
   ],
   "review_events": [
