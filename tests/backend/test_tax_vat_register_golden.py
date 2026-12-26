@@ -1,0 +1,188 @@
+"""Structural acceptance tests for the synthetic Notification No. 89 VAT register fixtures.
+
+These tests validate fixture integrity and documented row-granularity examples only.
+They do not calculate tax liability or establish legal eligibility.
+"""
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+
+FIXTURE_PATH = Path(__file__).parent / "fixtures" / "tax_vat_register_golden_v1.json"
+
+
+@pytest.fixture(scope="module")
+def fixture() -> dict[str, Any]:
+    return json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+
+
+def _source_map(fixture: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    sources = fixture["source_documents"]
+    return {source["id"]: source for source in sources}
+
+
+def test_source_document_and_register_ids_are_unique(fixture: dict[str, Any]) -> None:
+    source_ids = [source["id"] for source in fixture["source_documents"]]
+    row_ids = [row["id"] for row in fixture["register_projections"]]
+    assert len(source_ids) == len(set(source_ids))
+    assert len(row_ids) == len(set(row_ids))
+
+
+def test_register_projection_sources_exist(fixture: dict[str, Any]) -> None:
+    sources = _source_map(fixture)
+    for row in fixture["register_projections"]:
+        source_ids = (
+            [row["source_document_id"]]
+            if "source_document_id" in row
+            else row["source_document_ids"]
+        )
+        assert source_ids
+        assert set(source_ids) <= sources.keys()
+
+
+def test_money_is_encoded_as_decimal_strings(fixture: dict[str, Any]) -> None:
+    money_key = re.compile(r"(?:amount|base|vat|total|magnitude)$", re.IGNORECASE)
+    for record in [
+        *fixture["source_documents"],
+        *fixture["register_projections"],
+    ]:
+        for key, value in record.items():
+            if money_key.search(key) and value is not None:
+                assert isinstance(value, str), (record.get("id"), key, value)
+                Decimal(value)
+
+
+def test_100_full_form_sales_invoices_can_use_linked_daily_summary(
+    fixture: dict[str, Any],
+) -> None:
+    group = next(
+        item
+        for item in fixture["daily_summary_groups"]
+        if item["id"] == "SALES-DAILY-100-001"
+    )
+    sources = _source_map(fixture)
+    source_ids = group["source_document_ids"]
+    assert group["invoice_count"] == 100
+    assert len(source_ids) == 100
+    assert all(sources[source_id]["seller_establishment_id"] == group["establishment_id"] for source_id in source_ids)
+    base = sum((Decimal(sources[source_id]["taxable_base"]) for source_id in source_ids), Decimal("0"))
+    vat = sum((Decimal(sources[source_id]["vat_amount"]) for source_id in source_ids), Decimal("0"))
+    assert base == Decimal(group["daily_summary_evidence"]["taxable_base_total"])
+    assert vat == Decimal(group["daily_summary_evidence"]["vat_total"])
+    assert group["preserve_all_invoice_evidence"] is True
+
+
+def test_99_invoices_and_100_without_summary_remain_individual(
+    fixture: dict[str, Any],
+) -> None:
+    groups = {item["id"]: item for item in fixture["daily_summary_groups"]}
+    assert groups["SALES-DAILY-99-001"]["invoice_count"] == 99
+    assert groups["SALES-DAILY-99-001"]["expected_projection"] == "99_individual_rows"
+    no_summary = groups["SALES-DAILY-100-NO-SUMMARY"]
+    assert no_summary["invoice_count"] == 100
+    assert no_summary["daily_summary_evidence"] is None
+    assert no_summary["expected_projection"] == "100_individual_rows"
+
+
+def test_daily_summary_threshold_is_not_pooled_across_establishments(
+    fixture: dict[str, Any],
+) -> None:
+    group = next(
+        item
+        for item in fixture["daily_summary_groups"]
+        if item["id"] == "SALES-DAILY-CROSS-BRANCH-001"
+    )
+    assert len(group["establishment_groups"]) == 2
+    for establishment_group in group["establishment_groups"]:
+        assert establishment_group["invoice_count"] == 50
+        assert len(establishment_group["source_document_ids"]) == 50
+        assert establishment_group["invoice_count"] < 100
+    assert group["expected_projection"] == "two_branch_partitions_no_daily_summary_exception_by_pooling"
+
+
+def test_purchase_register_order_uses_receipt_sequence_not_invoice_date(
+    fixture: dict[str, Any],
+) -> None:
+    rows = [
+        row
+        for row in fixture["register_projections"]
+        if row["register_type"] == "purchase_vat"
+    ]
+    assert [row["receipt_sequence"] for row in rows] == [1, 2, 3, 4, 5]
+    first_invoice, second_invoice = rows[0], rows[1]
+    assert first_invoice["invoice_date"] == "2026-12-03"
+    assert second_invoice["invoice_date"] == "2026-11-29"
+    assert first_invoice["entry_trigger_date"] < second_invoice["entry_trigger_date"]
+
+
+@pytest.mark.parametrize(
+    ("register_type", "source_ids"),
+    [
+        ("sales_vat", {"SALE-DN-001", "SALE-CN-001"}),
+        ("purchase_vat", {"PUR-DN-001", "PUR-CN-001"}),
+    ],
+)
+def test_debit_and_credit_notes_are_separate_rows_with_original_links(
+    fixture: dict[str, Any],
+    register_type: str,
+    source_ids: set[str],
+) -> None:
+    rows = [
+        row
+        for row in fixture["register_projections"]
+        if row["register_type"] == register_type
+        and row.get("source_document_id") in source_ids
+    ]
+    assert {row["source_document_id"] for row in rows} == source_ids
+    for row in rows:
+        assert row["row_granularity"] == "one_per_note"
+        assert row["original_document_id"]
+        assert row["tax_effect_direction"] == "PENDING_APPROVED_RULE"
+
+
+def test_mixed_use_purchase_is_not_included_before_human_review(
+    fixture: dict[str, Any],
+) -> None:
+    row = next(
+        item
+        for item in fixture["register_projections"]
+        if item["id"] == "PURCHASE-MIXED-001"
+    )
+    assert row["total_base"] == "1000.00"
+    assert row["total_vat"] == "70.00"
+    assert row["deductible_base"] is None
+    assert row["deductible_vat"] is None
+    assert row["eligibility_state"] == "REVIEW_REQUIRED"
+    assert row["expected_include_in_approved_input_vat"] is False
+
+
+def test_corrections_are_append_only_and_auditable(fixture: dict[str, Any]) -> None:
+    event = next(
+        item
+        for item in fixture["review_events"]
+        if item["event_type"] == "correction"
+    )
+    assert event["before"] != event["after"]
+    assert event["actor_id"]
+    assert event["occurred_at"]
+    assert event["reason_code"]
+    assert event["source_reference"]
+    assert event["expected_behavior"] == "append_event_preserve_original_and_previous_export"
+
+
+def test_working_day_deadline_is_not_fabricated(fixture: dict[str, Any]) -> None:
+    assert any(
+        item["id"] == "CTRL-014"
+        and item["expected"] == "DEADLINE_NOT_COMPUTED"
+        for item in fixture["expected_controls"]
+    )
+    for row in fixture["register_projections"]:
+        if row.get("deadline_rule") == "within_3_working_days":
+            assert row.get("entry_trigger")
+            assert row.get("entry_trigger_date")
