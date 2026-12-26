@@ -394,7 +394,7 @@ def test_unrecognized_issuer_branch_is_preserved_and_requires_review() -> None:
 
 
 def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) -> None:
-    import subprocess
+    from agent_backend.tax_invoice_reader import ocr
     from types import SimpleNamespace
 
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
@@ -417,7 +417,7 @@ def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) 
         assert Path(args[1]).read_bytes() == b"synthetic-image"
         return SimpleNamespace(returncode=0, stdout=tsv, stderr="")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(ocr.subprocess, "run", fake_run)
     lines = TesseractOCRProvider("C:/Tools/Tesseract-OCR/tesseract.exe").recognize(
         b"synthetic-image", page_number=3
     )
@@ -447,15 +447,15 @@ def test_tesseract_provider_rejects_empty_images_and_invalid_configuration() -> 
 
 
 def test_tesseract_provider_converts_timeout_and_process_errors(monkeypatch) -> None:
-    import subprocess
+    from agent_backend.tax_invoice_reader import ocr
     from types import SimpleNamespace
 
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
     def timeout(*args, **kwargs):
-        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+        raise ocr.subprocess.TimeoutExpired(args[0], kwargs["timeout"])
 
-    monkeypatch.setattr(subprocess, "run", timeout)
+    monkeypatch.setattr(ocr.subprocess, "run", timeout)
     with pytest.raises(RuntimeError, match="timed out"):
         TesseractOCRProvider("tesseract", timeout_seconds=2).recognize(
             b"synthetic", page_number=1
@@ -471,14 +471,14 @@ def test_tesseract_provider_converts_timeout_and_process_errors(monkeypatch) -> 
 
 
 def test_tesseract_provider_converts_missing_executable_without_leaking_details(monkeypatch) -> None:
-    import subprocess
+    from agent_backend.tax_invoice_reader import ocr
 
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
     def missing(*args, **kwargs):
         raise FileNotFoundError("private executable path")
 
-    monkeypatch.setattr(subprocess, "run", missing)
+    monkeypatch.setattr(ocr.subprocess, "run", missing)
     with pytest.raises(RuntimeError, match="could not be started") as error:
         TesseractOCRProvider("missing-tesseract").recognize(b"synthetic", page_number=1)
     assert "private executable path" not in str(error.value)
