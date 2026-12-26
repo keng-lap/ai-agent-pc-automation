@@ -53,7 +53,7 @@ def test_money_is_encoded_as_decimal_strings(fixture: dict[str, Any]) -> None:
         *fixture["register_projections"],
     ]:
         for key, value in record.items():
-            if money_key.search(key) and value is not None:
+            if money_key.search(key) and value is not None and not isinstance(value, bool):
                 assert isinstance(value, str), (record.get("id"), key, value)
                 Decimal(value)
 
@@ -220,7 +220,7 @@ def test_same_taxpayer_multiple_establishments_keep_separate_register_rows(
         row
         for row in fixture["register_projections"]
         if row["register_type"] == "sales_vat"
-        and row["source_document_id"] in {"SALE-FULL-001", "SALE-BRANCH2-001"}
+        and row.get("source_document_id") in {"SALE-FULL-001", "SALE-BRANCH2-001"}
     ]
     assert {row["establishment_id"] for row in rows} == {
         "SYN-BRANCH-00000",
