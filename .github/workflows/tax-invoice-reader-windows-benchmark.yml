@@ -1,6 +1,8 @@
 name: Tax Invoice Reader Windows Offline OCR Benchmark
 
 on:
+  push:
+    branches: [feat/TAX-019-windows-ocr-benchmark]
   pull_request:
     paths:
       - "scripts/tax_invoice_reader_benchmark.py"
