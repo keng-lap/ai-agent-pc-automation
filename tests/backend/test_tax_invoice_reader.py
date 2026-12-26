@@ -447,9 +447,9 @@ def test_tesseract_provider_rejects_empty_images_and_invalid_configuration() -> 
 
 
 def test_tesseract_provider_converts_timeout_and_process_errors(monkeypatch) -> None:
-    from agent_backend.tax_invoice_reader import ocr
     from types import SimpleNamespace
 
+    from agent_backend.tax_invoice_reader import ocr
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
     def timeout(*args, **kwargs):
@@ -462,7 +462,7 @@ def test_tesseract_provider_converts_timeout_and_process_errors(monkeypatch) -> 
         )
 
     monkeypatch.setattr(
-        subprocess,
+        ocr.subprocess,
         "run",
         lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="private"),
     )
