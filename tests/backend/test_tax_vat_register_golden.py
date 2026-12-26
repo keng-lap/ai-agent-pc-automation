@@ -241,3 +241,61 @@ def test_daily_summary_group_source_documents_exist(fixture: dict[str, Any]) -> 
                 == establishment_group["establishment_id"]
                 for source_id in ids
             )
+
+
+def test_exact_duplicate_sources_are_retained_but_not_double_counted(
+    fixture: dict[str, Any],
+) -> None:
+    group = fixture["duplicate_candidate_groups"][0]
+    sources = _source_map(fixture)
+    first, second = (
+        sources[source_id] for source_id in group["source_document_ids"]
+    )
+    assert first["content_sha256"] == second["content_sha256"]
+    assert first["document_number"] == second["document_number"]
+    assert group["expected_state"] == "DUPLICATE_REVIEW"
+    assert group["retain_all_source_evidence"] is True
+    projected_ids = {
+        row.get("source_document_id")
+        for row in fixture["register_projections"]
+    }
+    assert not projected_ids.intersection(group["source_document_ids"])
+
+
+def test_invalid_and_incomplete_documents_are_review_required(
+    fixture: dict[str, Any],
+) -> None:
+    sources = _source_map(fixture)
+    for case in fixture["invalid_incomplete_cases"]:
+        source = sources[case["source_document_id"]]
+        assert case["expected_state"] == "REVIEW_REQUIRED"
+        assert case["expected_issue_codes"]
+        assert source["id"] not in {
+            row.get("source_document_id")
+            for row in fixture["register_projections"]
+        }
+
+
+def test_missing_purchase_receipt_date_is_not_replaced_by_upload_time(
+    fixture: dict[str, Any],
+) -> None:
+    source = _source_map(fixture)["PUR-MISSING-RECEIPT-001"]
+    assert source["received_date"] is None
+    assert source["upload_received_at"]
+    assert source["receipt_sequence"] is None
+    assert any(
+        case["source_document_id"] == source["id"]
+        and case["must_not_infer_from"] == "upload_received_at"
+        for case in fixture["invalid_incomplete_cases"]
+    )
+
+
+def test_note_without_original_reference_is_not_projected(
+    fixture: dict[str, Any],
+) -> None:
+    source = _source_map(fixture)["PUR-NOTE-MISSING-ORIGINAL-001"]
+    assert source["original_document_id"] is None
+    assert source["id"] not in {
+        row.get("source_document_id")
+        for row in fixture["register_projections"]
+    }
