@@ -136,3 +136,25 @@ All amounts are decimal strings. There are no real tax IDs, names, addresses, in
 - Revenue Code sections 87 and 87/3: https://www.rd.go.th/5209.html
 - Existing logical contract: `docs/tax/TAX-SOURCE-DATA-CONTRACT-v0.1.md`
 - Existing invoice-reader golden dataset: `tests/backend/fixtures/tax_invoice_golden_v1.json`
+
+
+## 10. Duplicate, invalid and incomplete intake cases
+
+The golden fixture also includes non-projectable documents so that intake validation is tested separately from statutory register projection:
+
+- **Exact duplicate:** two distinct synthetic source-document IDs with the same synthetic content hash and invoice identity. Both source records remain visible; the pair is routed to `DUPLICATE_REVIEW` and neither is double-counted before human resolution.
+- **Missing purchase receipt date:** a purchase invoice has an upload timestamp but no evidence-backed receipt date or receipt sequence. It remains `REVIEW_REQUIRED`; upload time must not be substituted.
+- **Arithmetic mismatch:** a source invoice whose taxable base + VAT does not equal the stated total is review-required and must not enter an approved register.
+- **Impossible issue date:** a calendar-invalid date is retained as raw evidence but cannot be normalized into a tax period or approved register row.
+- **Missing note reference:** a received credit note without an original-document reference remains review-required; the application must not guess a likely invoice.
+
+These are routing and evidence-retention cases, not automatic tax conclusions. The source document is retained; an invalid or duplicate candidate is not silently deleted.
+
+| Case | Expected status | Must not happen |
+|---|---|---|
+| Exact duplicate invoice bytes | DUPLICATE_REVIEW | Delete one source or double-count both |
+| Missing purchase receipt date | REVIEW_REQUIRED | Use upload timestamp as receipt date |
+| Base/VAT/total arithmetic mismatch | REVIEW_REQUIRED | Project into approved totals |
+| Impossible issue date | REVIEW_REQUIRED | Infer a date or silently change tax period |
+| Note missing original reference | REVIEW_REQUIRED | Attach to a guessed original invoice |
+
