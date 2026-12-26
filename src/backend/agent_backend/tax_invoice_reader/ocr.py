@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable, Mapping
 from io import BytesIO
-import subprocess
 from typing import Any, Protocol
 
 from .models import OCRLine, SourceLocation
