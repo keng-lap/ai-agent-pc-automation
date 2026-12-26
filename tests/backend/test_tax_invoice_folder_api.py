@@ -150,7 +150,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
-        def read(self, content, *, filename, media_type):
+        def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
                 content_sha256=hashlib.sha256(content).hexdigest(),
@@ -170,7 +170,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
                         ),
                     ),
                 ),
-                source_file_id="synthetic-source-001",
+                source_file_id=source_file_id,
                 reader_version="reader-test/1",
                 schema_version="schema-test/1",
                 normalizer_version="normalizer-test/1",
@@ -265,7 +265,7 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
-        def read(self, content, *, filename, media_type):
+        def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
                 content_sha256=hashlib.sha256(content).hexdigest(),
@@ -346,7 +346,7 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
-        def read(self, content, *, filename, media_type):
+        def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
                 content_sha256=hashlib.sha256(content).hexdigest(),
