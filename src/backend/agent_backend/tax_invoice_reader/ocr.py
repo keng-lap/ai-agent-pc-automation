@@ -124,7 +124,7 @@ class TesseractOCRProvider:
                 raise RuntimeError("local Tesseract OCR failed")
 
         grouped: dict[tuple[int, int, int, int], dict[str, Any]] = {}
-        rows = csv.DictReader(io.StringIO(completed.stdout), delimiter="\\t")
+        rows = csv.DictReader(io.StringIO(completed.stdout), delimiter="\t")
         for row in rows:
             word = (row.get("text") or "").strip()
             try:
