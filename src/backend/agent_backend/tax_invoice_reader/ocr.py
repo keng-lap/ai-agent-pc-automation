@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable, Mapping
 from io import BytesIO
 from typing import Any, Protocol
@@ -88,7 +89,6 @@ class TesseractOCRProvider:
         import csv
         import io
         import statistics
-        import subprocess
         import tempfile
         from pathlib import Path
 
