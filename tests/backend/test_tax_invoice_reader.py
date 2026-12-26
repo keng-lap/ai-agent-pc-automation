@@ -391,3 +391,94 @@ def test_unrecognized_issuer_branch_is_preserved_and_requires_review() -> None:
     assert field.normalization_issue == "invalid_branch_code"
     assert "invalid_issuer_branch" in result.issues
     assert result.review_state == ReviewState.NEEDS_REVIEW
+
+
+def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
+
+    tsv = (
+        "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num"
+        "\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
+        "5\\t1\\t1\\t1\\t1\\t1\\t10\\t20\\t30\\t12\\t95\\tใบกำกับ\\n"
+        "5\\t1\\t1\\t1\\t1\\t2\\t45\\t20\\t20\\t12\\t85\\tภาษี\\n"
+        "5\\t1\\t1\\t1\\t2\\t1\\t10\\t50\\t20\\t10\\t-1\\t\\n"
+    )
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        assert Path(args[1]).is_file()
+        assert Path(args[1]).read_bytes() == b"synthetic-image"
+        return SimpleNamespace(returncode=0, stdout=tsv, stderr="")
+
+    from pathlib import Path
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    lines = TesseractOCRProvider("C:/Tools/Tesseract-OCR/tesseract.exe").recognize(
+        b"synthetic-image", page_number=3
+    )
+
+    assert len(lines) == 1
+    assert lines[0].text == "ใบกำกับภาษี"
+    assert lines[0].confidence == pytest.approx(0.9)
+    assert lines[0].location.page_number == 3
+    assert lines[0].location.polygon == (
+        (10.0, 20.0), (65.0, 20.0), (65.0, 32.0), (10.0, 32.0)
+    )
+    assert captured["args"][2:] == ["stdout", "-l", "tha+eng", "--psm", "6", "tsv"]
+    assert captured["kwargs"]["check"] is False
+    assert captured["kwargs"]["timeout"] == 45.0
+    assert captured["kwargs"]["capture_output"] is True
+
+
+def test_tesseract_provider_rejects_empty_images_and_invalid_configuration() -> None:
+    from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
+
+    with pytest.raises(ValueError, match="executable path"):
+        TesseractOCRProvider("")
+    with pytest.raises(ValueError, match="timeout"):
+        TesseractOCRProvider("tesseract", timeout_seconds=0)
+    with pytest.raises(ValueError, match="image bytes"):
+        TesseractOCRProvider("tesseract").recognize(b"", page_number=1)
+
+
+def test_tesseract_provider_converts_timeout_and_process_errors(monkeypatch) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", timeout)
+    with pytest.raises(RuntimeError, match="timed out"):
+        TesseractOCRProvider("tesseract", timeout_seconds=2).recognize(
+            b"synthetic", page_number=1
+        )
+
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="private"),
+    )
+    with pytest.raises(RuntimeError, match="OCR failed"):
+        TesseractOCRProvider("tesseract").recognize(b"synthetic", page_number=1)
+
+
+def test_tesseract_provider_converts_missing_executable_without_leaking_details(monkeypatch) -> None:
+    import subprocess
+
+    from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("private executable path")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(RuntimeError, match="could not be started") as error:
+        TesseractOCRProvider("missing-tesseract").recognize(b"synthetic", page_number=1)
+    assert "private executable path" not in str(error.value)
