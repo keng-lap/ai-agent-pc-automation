@@ -113,6 +113,11 @@ describe('InvoiceFolderSettingsComponent', () => {
     });
     await scanning;
     fixture.detectChanges();
+    const settings = http.expectOne('/api/tax/invoices/folder-settings');
+    expect(settings.request.method).toBe('GET');
+    settings.flush({ configured: true, folder_name: 'Invoices', recursive: false });
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect((fixture.componentInstance as any).results()[0].filename).toBe('invoice.pdf');
     expect((fixture.componentInstance as any).results()[0].state).toBe('needs_review');
