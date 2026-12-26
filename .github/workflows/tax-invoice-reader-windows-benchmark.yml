@@ -1,0 +1,65 @@
+name: Tax Invoice Reader Windows Offline OCR Benchmark
+
+on:
+  pull_request:
+    paths:
+      - "scripts/tax_invoice_reader_benchmark.py"
+      - ".github/workflows/tax-invoice-reader-windows-benchmark.yml"
+      - "src/backend/agent_backend/tax_invoice_reader/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-synthetic-ocr-benchmark:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install pinned Tesseract with Thai language data
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "tesseract-ocr-setup.exe"
+          $uri = "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.5.3.20260724.exe"
+          Invoke-WebRequest -Uri $uri -OutFile $installer
+          $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/LANGUAGES=tha", "/D=C:\Tools\Tesseract-OCR") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Tesseract installer failed: $($process.ExitCode)" }
+          $env:Path = "C:\Tools\Tesseract-OCR;$env:Path"
+          "C:\Tools\Tesseract-OCR" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "C:\Tools\Tesseract-OCR\tesseract.exe" --list-langs
+          if ($LASTEXITCODE -ne 0) { throw "Tesseract language verification failed" }
+          $languages = & "C:\Tools\Tesseract-OCR\tesseract.exe" --list-langs
+          if (($languages -join "`n") -notmatch "(?m)^tha$") { throw "Thai tessdata is missing" }
+
+      - name: Install CPU PaddleOCR and benchmark dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install paddlepaddle==3.2.0 paddleocr==3.8.0 Pillow numpy
+          python -m pip check
+
+      - name: Run synthetic Thai VAT OCR benchmark on Windows CPU
+        shell: pwsh
+        env:
+          PYTHONPATH: src/backend
+          PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
+        run: |
+          python scripts/tax_invoice_reader_benchmark.py --font "C:\Windows\Fonts\tahoma.ttf" --latin-font "C:\Windows\Fonts\tahoma.ttf" --output benchmark-results/invoice-reader-ocr-windows.json
+
+      - name: Upload aggregate metrics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tax-invoice-reader-windows-synthetic-ocr-benchmark
+          path: benchmark-results/invoice-reader-ocr-windows.json
+          if-no-files-found: warn
+          retention-days: 14
