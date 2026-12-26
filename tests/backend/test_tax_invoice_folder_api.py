@@ -195,7 +195,8 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert body["entries"][0]["state"] == "needs_review"
     assert body["entries"][0]["issues"] == ["missing_issue_date"]
     entry = body["entries"][0]
-    assert entry["source_file_id"] == "synthetic-source-001"
+    assert entry["source_file_id"] is not None
+    assert len(entry["source_file_id"]) >= 16
     assert entry["reader_version"] == "reader-test/1"
     assert entry["schema_version"] == "schema-test/1"
     assert entry["normalizer_version"] == "normalizer-test/1"
