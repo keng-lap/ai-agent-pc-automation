@@ -31,9 +31,12 @@ jobs:
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP "tesseract-ocr-setup.exe"
-          $uri = "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-5.5.3.20260724.exe"
+          $uri = "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe"
           Invoke-WebRequest -Uri $uri -OutFile $installer
-          $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/LANGUAGES=tha", "/D=C:\Tools\Tesseract-OCR") -Wait -PassThru
+          $expectedSha256 = "094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8"
+          $actualSha256 = (Get-FileHash -Path $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) { throw "Tesseract installer SHA-256 mismatch" }
+          $process = Start-Process -FilePath $installer -ArgumentList @("/S", "/LANGUAGES=tha+eng", "/D=C:\Tools\Tesseract-OCR") -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Tesseract installer failed: $($process.ExitCode)" }
           $env:Path = "C:\Tools\Tesseract-OCR;$env:Path"
           "C:\Tools\Tesseract-OCR" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
