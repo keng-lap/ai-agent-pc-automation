@@ -70,8 +70,14 @@ def test_100_full_form_sales_invoices_can_use_linked_daily_summary(
     source_ids = group["source_document_ids"]
     assert group["invoice_count"] == 100
     assert len(source_ids) == 100
-    assert all(sources[source_id]["seller_establishment_id"] == group["establishment_id"] for source_id in source_ids)
-    base = sum((Decimal(sources[source_id]["taxable_base"]) for source_id in source_ids), Decimal("0"))
+    assert all(
+        sources[source_id]["seller_establishment_id"] == group["establishment_id"]
+        for source_id in source_ids
+    )
+    base = sum(
+        (Decimal(sources[source_id]["taxable_base"]) for source_id in source_ids),
+        Decimal("0"),
+    )
     vat = sum((Decimal(sources[source_id]["vat_amount"]) for source_id in source_ids), Decimal("0"))
     assert base == Decimal(group["daily_summary_evidence"]["taxable_base_total"])
     assert vat == Decimal(group["daily_summary_evidence"]["vat_total"])
@@ -103,7 +109,10 @@ def test_daily_summary_threshold_is_not_pooled_across_establishments(
         assert establishment_group["invoice_count"] == 50
         assert len(establishment_group["source_document_ids"]) == 50
         assert establishment_group["invoice_count"] < 100
-    assert group["expected_projection"] == "two_branch_partitions_no_daily_summary_exception_by_pooling"
+    assert (
+        group["expected_projection"]
+        == "two_branch_partitions_no_daily_summary_exception_by_pooling"
+    )
 
 
 def test_purchase_register_order_uses_receipt_sequence_not_invoice_date(
@@ -186,3 +195,50 @@ def test_working_day_deadline_is_not_fabricated(fixture: dict[str, Any]) -> None
         if row.get("deadline_rule") == "within_3_working_days":
             assert row.get("entry_trigger")
             assert row.get("entry_trigger_date")
+
+
+
+def test_simplified_invoice_uses_its_own_daily_aggregation_rule(
+    fixture: dict[str, Any],
+) -> None:
+    row = next(
+        item
+        for item in fixture["register_projections"]
+        if item["id"] == "SALES-SIMPLE-DAILY-001"
+    )
+    source = _source_map(fixture)[row["source_document_ids"][0]]
+    assert source["document_type"] == "simplified_tax_invoice"
+    assert row["row_granularity"] == "daily_aggregate_simplified_invoice_rule"
+    assert row["taxable_base"] == "300.00"
+    assert row["vat_amount"] == "21.00"
+
+
+def test_same_taxpayer_multiple_establishments_keep_separate_register_rows(
+    fixture: dict[str, Any],
+) -> None:
+    rows = [
+        row
+        for row in fixture["register_projections"]
+        if row["register_type"] == "sales_vat"
+        and row["source_document_id"] in {"SALE-FULL-001", "SALE-BRANCH2-001"}
+    ]
+    assert {row["establishment_id"] for row in rows} == {
+        "SYN-BRANCH-00000",
+        "SYN-BRANCH-00002",
+    }
+    assert len(rows) == 2
+
+
+def test_daily_summary_group_source_documents_exist(fixture: dict[str, Any]) -> None:
+    sources = _source_map(fixture)
+    for group in fixture["daily_summary_groups"]:
+        if "source_document_ids" in group:
+            assert set(group["source_document_ids"]) <= sources.keys()
+        for establishment_group in group.get("establishment_groups", []):
+            ids = establishment_group["source_document_ids"]
+            assert set(ids) <= sources.keys()
+            assert all(
+                sources[source_id]["seller_establishment_id"]
+                == establishment_group["establishment_id"]
+                for source_id in ids
+            )
