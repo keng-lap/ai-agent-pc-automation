@@ -400,6 +400,7 @@ def scan_invoice_folder(
                     entry.document.content,
                     filename=entry.document.filename,
                     media_type=entry.document.media_type,
+                    source_file_id=observation["source_id"],
                 )
             except RuntimeError:
                 committed = finish_attempt("FAILED", "local_ocr_unavailable")
