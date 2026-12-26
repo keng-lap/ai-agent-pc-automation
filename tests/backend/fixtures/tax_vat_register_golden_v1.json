@@ -184,7 +184,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 001"
     },
     {
       "id": "SALE-100-002",
@@ -196,7 +197,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 002"
     },
     {
       "id": "SALE-100-003",
@@ -208,7 +210,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 003"
     },
     {
       "id": "SALE-100-004",
@@ -220,7 +223,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 004"
     },
     {
       "id": "SALE-100-005",
@@ -232,7 +236,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 005"
     },
     {
       "id": "SALE-100-006",
@@ -244,7 +249,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 006"
     },
     {
       "id": "SALE-100-007",
@@ -256,7 +262,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 007"
     },
     {
       "id": "SALE-100-008",
@@ -268,7 +275,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 008"
     },
     {
       "id": "SALE-100-009",
@@ -280,7 +288,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 009"
     },
     {
       "id": "SALE-100-010",
@@ -292,7 +301,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 010"
     },
     {
       "id": "SALE-100-011",
@@ -304,7 +314,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 011"
     },
     {
       "id": "SALE-100-012",
@@ -316,7 +327,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 012"
     },
     {
       "id": "SALE-100-013",
@@ -328,7 +340,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 013"
     },
     {
       "id": "SALE-100-014",
@@ -340,7 +353,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 014"
     },
     {
       "id": "SALE-100-015",
@@ -352,7 +366,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 015"
     },
     {
       "id": "SALE-100-016",
@@ -364,7 +379,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 016"
     },
     {
       "id": "SALE-100-017",
@@ -376,7 +392,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 017"
     },
     {
       "id": "SALE-100-018",
@@ -388,7 +405,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 018"
     },
     {
       "id": "SALE-100-019",
@@ -400,7 +418,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 019"
     },
     {
       "id": "SALE-100-020",
@@ -412,7 +431,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 020"
     },
     {
       "id": "SALE-100-021",
@@ -424,7 +444,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 021"
     },
     {
       "id": "SALE-100-022",
@@ -436,7 +457,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 022"
     },
     {
       "id": "SALE-100-023",
@@ -448,7 +470,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 023"
     },
     {
       "id": "SALE-100-024",
@@ -460,7 +483,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 024"
     },
     {
       "id": "SALE-100-025",
@@ -472,7 +496,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 025"
     },
     {
       "id": "SALE-100-026",
@@ -484,7 +509,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 026"
     },
     {
       "id": "SALE-100-027",
@@ -496,7 +522,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 027"
     },
     {
       "id": "SALE-100-028",
@@ -508,7 +535,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 028"
     },
     {
       "id": "SALE-100-029",
@@ -520,7 +548,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 029"
     },
     {
       "id": "SALE-100-030",
@@ -532,7 +561,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 030"
     },
     {
       "id": "SALE-100-031",
@@ -544,7 +574,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 031"
     },
     {
       "id": "SALE-100-032",
@@ -556,7 +587,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 032"
     },
     {
       "id": "SALE-100-033",
@@ -568,7 +600,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 033"
     },
     {
       "id": "SALE-100-034",
@@ -580,7 +613,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 034"
     },
     {
       "id": "SALE-100-035",
@@ -592,7 +626,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 035"
     },
     {
       "id": "SALE-100-036",
@@ -604,7 +639,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 036"
     },
     {
       "id": "SALE-100-037",
@@ -616,7 +652,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 037"
     },
     {
       "id": "SALE-100-038",
@@ -628,7 +665,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 038"
     },
     {
       "id": "SALE-100-039",
@@ -640,7 +678,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 039"
     },
     {
       "id": "SALE-100-040",
@@ -652,7 +691,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 040"
     },
     {
       "id": "SALE-100-041",
@@ -664,7 +704,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 041"
     },
     {
       "id": "SALE-100-042",
@@ -676,7 +717,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 042"
     },
     {
       "id": "SALE-100-043",
@@ -688,7 +730,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 043"
     },
     {
       "id": "SALE-100-044",
@@ -700,7 +743,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 044"
     },
     {
       "id": "SALE-100-045",
@@ -712,7 +756,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 045"
     },
     {
       "id": "SALE-100-046",
@@ -724,7 +769,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 046"
     },
     {
       "id": "SALE-100-047",
@@ -736,7 +782,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 047"
     },
     {
       "id": "SALE-100-048",
@@ -748,7 +795,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 048"
     },
     {
       "id": "SALE-100-049",
@@ -760,7 +808,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 049"
     },
     {
       "id": "SALE-100-050",
@@ -772,7 +821,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 050"
     },
     {
       "id": "SALE-100-051",
@@ -784,7 +834,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 051"
     },
     {
       "id": "SALE-100-052",
@@ -796,7 +847,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 052"
     },
     {
       "id": "SALE-100-053",
@@ -808,7 +860,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 053"
     },
     {
       "id": "SALE-100-054",
@@ -820,7 +873,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 054"
     },
     {
       "id": "SALE-100-055",
@@ -832,7 +886,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 055"
     },
     {
       "id": "SALE-100-056",
@@ -844,7 +899,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 056"
     },
     {
       "id": "SALE-100-057",
@@ -856,7 +912,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 057"
     },
     {
       "id": "SALE-100-058",
@@ -868,7 +925,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 058"
     },
     {
       "id": "SALE-100-059",
@@ -880,7 +938,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 059"
     },
     {
       "id": "SALE-100-060",
@@ -892,7 +951,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 060"
     },
     {
       "id": "SALE-100-061",
@@ -904,7 +964,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 061"
     },
     {
       "id": "SALE-100-062",
@@ -916,7 +977,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 062"
     },
     {
       "id": "SALE-100-063",
@@ -928,7 +990,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 063"
     },
     {
       "id": "SALE-100-064",
@@ -940,7 +1003,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 064"
     },
     {
       "id": "SALE-100-065",
@@ -952,7 +1016,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 065"
     },
     {
       "id": "SALE-100-066",
@@ -964,7 +1029,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 066"
     },
     {
       "id": "SALE-100-067",
@@ -976,7 +1042,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 067"
     },
     {
       "id": "SALE-100-068",
@@ -988,7 +1055,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 068"
     },
     {
       "id": "SALE-100-069",
@@ -1000,7 +1068,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 069"
     },
     {
       "id": "SALE-100-070",
@@ -1012,7 +1081,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 070"
     },
     {
       "id": "SALE-100-071",
@@ -1024,7 +1094,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 071"
     },
     {
       "id": "SALE-100-072",
@@ -1036,7 +1107,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 072"
     },
     {
       "id": "SALE-100-073",
@@ -1048,7 +1120,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 073"
     },
     {
       "id": "SALE-100-074",
@@ -1060,7 +1133,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 074"
     },
     {
       "id": "SALE-100-075",
@@ -1072,7 +1146,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 075"
     },
     {
       "id": "SALE-100-076",
@@ -1084,7 +1159,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 076"
     },
     {
       "id": "SALE-100-077",
@@ -1096,7 +1172,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 077"
     },
     {
       "id": "SALE-100-078",
@@ -1108,7 +1185,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 078"
     },
     {
       "id": "SALE-100-079",
@@ -1120,7 +1198,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 079"
     },
     {
       "id": "SALE-100-080",
@@ -1132,7 +1211,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 080"
     },
     {
       "id": "SALE-100-081",
@@ -1144,7 +1224,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 081"
     },
     {
       "id": "SALE-100-082",
@@ -1156,7 +1237,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 082"
     },
     {
       "id": "SALE-100-083",
@@ -1168,7 +1250,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 083"
     },
     {
       "id": "SALE-100-084",
@@ -1180,7 +1263,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 084"
     },
     {
       "id": "SALE-100-085",
@@ -1192,7 +1276,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 085"
     },
     {
       "id": "SALE-100-086",
@@ -1204,7 +1289,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 086"
     },
     {
       "id": "SALE-100-087",
@@ -1216,7 +1302,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 087"
     },
     {
       "id": "SALE-100-088",
@@ -1228,7 +1315,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 088"
     },
     {
       "id": "SALE-100-089",
@@ -1240,7 +1328,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 089"
     },
     {
       "id": "SALE-100-090",
@@ -1252,7 +1341,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 090"
     },
     {
       "id": "SALE-100-091",
@@ -1264,7 +1354,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 091"
     },
     {
       "id": "SALE-100-092",
@@ -1276,7 +1367,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 092"
     },
     {
       "id": "SALE-100-093",
@@ -1288,7 +1380,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 093"
     },
     {
       "id": "SALE-100-094",
@@ -1300,7 +1393,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 094"
     },
     {
       "id": "SALE-100-095",
@@ -1312,7 +1406,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 095"
     },
     {
       "id": "SALE-100-096",
@@ -1324,7 +1419,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 096"
     },
     {
       "id": "SALE-100-097",
@@ -1336,7 +1432,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 097"
     },
     {
       "id": "SALE-100-098",
@@ -1348,7 +1445,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 098"
     },
     {
       "id": "SALE-100-099",
@@ -1360,7 +1458,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 099"
     },
     {
       "id": "SALE-100-100",
@@ -1372,7 +1471,8 @@
       "taxable_base": "100.00",
       "vat_amount": "7.00",
       "currency": "THB",
-      "daily_summary_eligible": true
+      "daily_summary_eligible": true,
+      "recipient_name": "Synthetic Buyer 100"
     },
     {
       "id": "SALE-99-001",
@@ -3978,7 +4078,211 @@
         "invoice_count": 100,
         "taxable_base_total": "10000.00",
         "vat_total": "700.00",
-        "currency": "THB"
+        "currency": "THB",
+        "invoice_numbers": [
+          "SYN-100-001",
+          "SYN-100-002",
+          "SYN-100-003",
+          "SYN-100-004",
+          "SYN-100-005",
+          "SYN-100-006",
+          "SYN-100-007",
+          "SYN-100-008",
+          "SYN-100-009",
+          "SYN-100-010",
+          "SYN-100-011",
+          "SYN-100-012",
+          "SYN-100-013",
+          "SYN-100-014",
+          "SYN-100-015",
+          "SYN-100-016",
+          "SYN-100-017",
+          "SYN-100-018",
+          "SYN-100-019",
+          "SYN-100-020",
+          "SYN-100-021",
+          "SYN-100-022",
+          "SYN-100-023",
+          "SYN-100-024",
+          "SYN-100-025",
+          "SYN-100-026",
+          "SYN-100-027",
+          "SYN-100-028",
+          "SYN-100-029",
+          "SYN-100-030",
+          "SYN-100-031",
+          "SYN-100-032",
+          "SYN-100-033",
+          "SYN-100-034",
+          "SYN-100-035",
+          "SYN-100-036",
+          "SYN-100-037",
+          "SYN-100-038",
+          "SYN-100-039",
+          "SYN-100-040",
+          "SYN-100-041",
+          "SYN-100-042",
+          "SYN-100-043",
+          "SYN-100-044",
+          "SYN-100-045",
+          "SYN-100-046",
+          "SYN-100-047",
+          "SYN-100-048",
+          "SYN-100-049",
+          "SYN-100-050",
+          "SYN-100-051",
+          "SYN-100-052",
+          "SYN-100-053",
+          "SYN-100-054",
+          "SYN-100-055",
+          "SYN-100-056",
+          "SYN-100-057",
+          "SYN-100-058",
+          "SYN-100-059",
+          "SYN-100-060",
+          "SYN-100-061",
+          "SYN-100-062",
+          "SYN-100-063",
+          "SYN-100-064",
+          "SYN-100-065",
+          "SYN-100-066",
+          "SYN-100-067",
+          "SYN-100-068",
+          "SYN-100-069",
+          "SYN-100-070",
+          "SYN-100-071",
+          "SYN-100-072",
+          "SYN-100-073",
+          "SYN-100-074",
+          "SYN-100-075",
+          "SYN-100-076",
+          "SYN-100-077",
+          "SYN-100-078",
+          "SYN-100-079",
+          "SYN-100-080",
+          "SYN-100-081",
+          "SYN-100-082",
+          "SYN-100-083",
+          "SYN-100-084",
+          "SYN-100-085",
+          "SYN-100-086",
+          "SYN-100-087",
+          "SYN-100-088",
+          "SYN-100-089",
+          "SYN-100-090",
+          "SYN-100-091",
+          "SYN-100-092",
+          "SYN-100-093",
+          "SYN-100-094",
+          "SYN-100-095",
+          "SYN-100-096",
+          "SYN-100-097",
+          "SYN-100-098",
+          "SYN-100-099",
+          "SYN-100-100"
+        ],
+        "buyer_names": [
+          "Synthetic Buyer 001",
+          "Synthetic Buyer 002",
+          "Synthetic Buyer 003",
+          "Synthetic Buyer 004",
+          "Synthetic Buyer 005",
+          "Synthetic Buyer 006",
+          "Synthetic Buyer 007",
+          "Synthetic Buyer 008",
+          "Synthetic Buyer 009",
+          "Synthetic Buyer 010",
+          "Synthetic Buyer 011",
+          "Synthetic Buyer 012",
+          "Synthetic Buyer 013",
+          "Synthetic Buyer 014",
+          "Synthetic Buyer 015",
+          "Synthetic Buyer 016",
+          "Synthetic Buyer 017",
+          "Synthetic Buyer 018",
+          "Synthetic Buyer 019",
+          "Synthetic Buyer 020",
+          "Synthetic Buyer 021",
+          "Synthetic Buyer 022",
+          "Synthetic Buyer 023",
+          "Synthetic Buyer 024",
+          "Synthetic Buyer 025",
+          "Synthetic Buyer 026",
+          "Synthetic Buyer 027",
+          "Synthetic Buyer 028",
+          "Synthetic Buyer 029",
+          "Synthetic Buyer 030",
+          "Synthetic Buyer 031",
+          "Synthetic Buyer 032",
+          "Synthetic Buyer 033",
+          "Synthetic Buyer 034",
+          "Synthetic Buyer 035",
+          "Synthetic Buyer 036",
+          "Synthetic Buyer 037",
+          "Synthetic Buyer 038",
+          "Synthetic Buyer 039",
+          "Synthetic Buyer 040",
+          "Synthetic Buyer 041",
+          "Synthetic Buyer 042",
+          "Synthetic Buyer 043",
+          "Synthetic Buyer 044",
+          "Synthetic Buyer 045",
+          "Synthetic Buyer 046",
+          "Synthetic Buyer 047",
+          "Synthetic Buyer 048",
+          "Synthetic Buyer 049",
+          "Synthetic Buyer 050",
+          "Synthetic Buyer 051",
+          "Synthetic Buyer 052",
+          "Synthetic Buyer 053",
+          "Synthetic Buyer 054",
+          "Synthetic Buyer 055",
+          "Synthetic Buyer 056",
+          "Synthetic Buyer 057",
+          "Synthetic Buyer 058",
+          "Synthetic Buyer 059",
+          "Synthetic Buyer 060",
+          "Synthetic Buyer 061",
+          "Synthetic Buyer 062",
+          "Synthetic Buyer 063",
+          "Synthetic Buyer 064",
+          "Synthetic Buyer 065",
+          "Synthetic Buyer 066",
+          "Synthetic Buyer 067",
+          "Synthetic Buyer 068",
+          "Synthetic Buyer 069",
+          "Synthetic Buyer 070",
+          "Synthetic Buyer 071",
+          "Synthetic Buyer 072",
+          "Synthetic Buyer 073",
+          "Synthetic Buyer 074",
+          "Synthetic Buyer 075",
+          "Synthetic Buyer 076",
+          "Synthetic Buyer 077",
+          "Synthetic Buyer 078",
+          "Synthetic Buyer 079",
+          "Synthetic Buyer 080",
+          "Synthetic Buyer 081",
+          "Synthetic Buyer 082",
+          "Synthetic Buyer 083",
+          "Synthetic Buyer 084",
+          "Synthetic Buyer 085",
+          "Synthetic Buyer 086",
+          "Synthetic Buyer 087",
+          "Synthetic Buyer 088",
+          "Synthetic Buyer 089",
+          "Synthetic Buyer 090",
+          "Synthetic Buyer 091",
+          "Synthetic Buyer 092",
+          "Synthetic Buyer 093",
+          "Synthetic Buyer 094",
+          "Synthetic Buyer 095",
+          "Synthetic Buyer 096",
+          "Synthetic Buyer 097",
+          "Synthetic Buyer 098",
+          "Synthetic Buyer 099",
+          "Synthetic Buyer 100"
+        ]
       }
     },
     {
