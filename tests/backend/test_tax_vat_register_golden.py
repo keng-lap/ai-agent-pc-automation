@@ -81,6 +81,14 @@ def test_100_full_form_sales_invoices_can_use_linked_daily_summary(
     assert base == Decimal(group["daily_summary_evidence"]["taxable_base_total"])
     assert vat == Decimal(group["daily_summary_evidence"]["vat_total"])
     assert group["preserve_all_invoice_evidence"] is True
+    assert len(group["daily_summary_evidence"]["invoice_numbers"]) == 100
+    assert len(group["daily_summary_evidence"]["buyer_names"]) == 100
+    assert set(group["daily_summary_evidence"]["invoice_numbers"]) == {
+        sources[source_id]["document_number"] for source_id in source_ids
+    }
+    assert set(group["daily_summary_evidence"]["buyer_names"]) == {
+        sources[source_id]["recipient_name"] for source_id in source_ids
+    }
 
 
 def test_99_invoices_and_100_without_summary_remain_individual(
