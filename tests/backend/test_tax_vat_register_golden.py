@@ -77,7 +77,7 @@ def test_100_full_form_sales_invoices_can_use_linked_daily_summary(
         (Decimal(sources[source_id]["taxable_base"]) for source_id in source_ids),
         Decimal(0),
     )
-    vat = sum((Decimal(sources[source_id]["vat_amount"]) for source_id in source_ids), Decimal("0"))
+    vat = sum((Decimal(sources[source_id]["vat_amount"]) for source_id in source_ids), Decimal(0))
     assert base == Decimal(group["daily_summary_evidence"]["taxable_base_total"])
     assert vat == Decimal(group["daily_summary_evidence"]["vat_total"])
     assert group["preserve_all_invoice_evidence"] is True
