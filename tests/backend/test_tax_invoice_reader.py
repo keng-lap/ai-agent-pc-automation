@@ -397,7 +397,6 @@ def test_tesseract_provider_parses_lines_and_preserves_page_region(monkeypatch) 
     from types import SimpleNamespace
 
     from agent_backend.tax_invoice_reader import ocr
-
     from agent_backend.tax_invoice_reader.ocr import TesseractOCRProvider
 
     tsv = (
