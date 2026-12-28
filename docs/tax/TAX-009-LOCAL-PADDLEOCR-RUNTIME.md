@@ -19,7 +19,7 @@ The folder-scan API initializes this reader once per local backend process. Set 
 
 ## Provisioning boundary
 
-Provision PaddleOCR/PaddlePaddle and the approved Thai model artifacts as a separate, controlled installation step on the target machine. Do not put PaddleOCR/PaddlePaddle into the default backend dependency set: these are large optional native dependencies and must not be installed as a side effect of ordinary app setup.
+Provision PaddleOCR/PaddlePaddle and the Thai model artifacts as a separate, explicit operator step on the target machine. Do not put PaddleOCR/PaddlePaddle into the default backend dependency set: these are large optional native dependencies and must not be installed as a side effect of ordinary app setup. Model provisioning is explicit and downloads only when the operator runs the dedicated script.
 
 The benchmark used PaddleOCR 3.8.0 and PaddlePaddle 3.2.0 CPU. A compatible installation command for a supported CPU environment is:
 
@@ -64,6 +64,32 @@ Not yet verified:
 
 Do not infer production accuracy from the existing 40 synthetic fixtures. Do not use real taxpayer documents before the final joint UAT. Do not automatically approve OCR-derived fields or tax treatment.
 
+
+## Official Thai model provisioning
+
+The model download script uses the official PaddlePaddle model-hosting URLs linked by the PaddleOCR documentation:
+- Detection: `PP-OCRv5_mobile_det_infer.tar`
+- Thai + English recognition: `th_PP-OCRv5_mobile_rec_infer.tar`
+
+Run this once while internet access is available (it does not install Python packages):
+
+```powershell
+.\scripts\provision-tax009-paddleocr-models.ps1
+```
+
+It installs into the fixed default location:
+- `C:\ProgramData\AIWorkforce\models\PP-OCRv5_mobile_det_infer`
+- `C:\ProgramData\AIWorkforce\models\th_PP-OCRv5_mobile_rec_infer`
+
+The script validates archive paths before extraction, requires both `inference.yml` and `inference.pdiparams`, and reports a locally computed SHA-256 for each downloaded archive. The PaddleOCR model documentation does not publish a matching SHA-256 value, so the displayed hash is an audit fingerprint, **not** a vendor-authenticated checksum. Downloads use HTTPS from the official PaddlePaddle model host. The script does not download from third-party mirrors and does not run automatically at app startup. If the files are already present and valid, it reuses them without downloading again.
+
+After provisioning, run:
+
+```powershell
+.\scripts\test-tax009-paddleocr-runtime.ps1
+```
+
+The acceptance script discovers the standard ProgramData model folder automatically; no manual path entry or environment-variable setup is required. Only after provisioning and the online preflight should network access be disabled for the separate offline inference test.
 
 ## Target-machine acceptance script
 
