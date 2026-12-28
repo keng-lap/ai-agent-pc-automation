@@ -143,3 +143,53 @@ def test_local_paddle_provider_decodes_and_preserves_review_policy(
     assert result.field("document_number").location.polygon == (
         (1.0, 10.0), (40.0, 10.0), (40.0, 18.0), (1.0, 18.0)
     )
+
+
+
+def test_configured_reader_uses_native_text_when_no_model_paths_are_set() -> None:
+    from agent_backend.tax_invoice_reader.reader import InvoiceReader
+    from agent_backend.tax_invoice_reader.paddle_runtime import (
+        build_configured_local_invoice_reader,
+    )
+
+    reader = build_configured_local_invoice_reader({})
+    assert isinstance(reader, InvoiceReader)
+    assert reader._ocr is None
+
+
+def test_configured_reader_rejects_partial_model_configuration() -> None:
+    from agent_backend.tax_invoice_reader.paddle_runtime import (
+        build_configured_local_invoice_reader,
+    )
+
+    with pytest.raises(RuntimeError, match="configuration is incomplete"):
+        build_configured_local_invoice_reader(
+            {"TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR": "only-one-model"}
+        )
+
+
+def test_configured_reader_wires_local_provider_and_pdf_rasterizer(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from agent_backend.tax_invoice_reader.ocr import PdfiumRasterizer
+    from agent_backend.tax_invoice_reader.paddle_runtime import (
+        build_configured_local_invoice_reader,
+    )
+    from agent_backend.tax_invoice_reader import paddle_runtime
+
+    detection = _model_dir(tmp_path, "thai-det")
+    recognition = _model_dir(tmp_path, "thai-rec")
+    sentinel_provider = object()
+    monkeypatch.setattr(
+        paddle_runtime,
+        "build_local_paddle_ocr_provider",
+        lambda det, rec: sentinel_provider,
+    )
+    reader = build_configured_local_invoice_reader(
+        {
+            "TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR": str(detection),
+            "TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR": str(recognition),
+        }
+    )
+    assert reader._ocr is sentinel_provider
+    assert isinstance(reader._pdf_rasterizer, PdfiumRasterizer)
