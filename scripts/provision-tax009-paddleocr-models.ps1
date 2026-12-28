@@ -1,6 +1,6 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [string]$InstallRoot = (Join-Path $env:ProgramData "AIWorkforce\models"),
+    [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "AIWorkforce\models"),
     [switch]$Force
 )
 
