@@ -24,9 +24,21 @@ from .tax_invoice_reader.folder_source import (
     FolderSourceConfig,
 )
 from .tax_invoice_reader.reader import InvoiceReader
+from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
+from .tax_invoice_reader.runtime import find_tesseract_executable
 
 router = APIRouter()
 _SELECTION_TTL_SECONDS = 300
+
+
+def _build_invoice_reader() -> InvoiceReader:
+    executable = find_tesseract_executable()
+    if executable is None:
+        return InvoiceReader()
+    return InvoiceReader(
+        pdf_rasterizer=PdfiumRasterizer(),
+        ocr_provider=TesseractOCRProvider(executable),
+    )
 
 
 class EmptyRequest(BaseModel):
@@ -226,7 +238,7 @@ def scan_invoice_folder(
     except ValueError:
         raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
 
-    reader = InvoiceReader()
+    reader = _build_invoice_reader()
     results: list[InvoiceScanEntryResponse] = []
     for entry in scan.entries:
         if entry.state != FolderEntryState.QUEUED or entry.document is None:
