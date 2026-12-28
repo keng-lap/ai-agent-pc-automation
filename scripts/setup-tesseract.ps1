@@ -24,10 +24,78 @@ $exe = Join-Path $installDir 'tesseract.exe'
 
 function Test-TesseractReady {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
+    $versionText = @(& $exe --version 2>&1) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or $versionText -notmatch '(?i)tesseract\\s+v?5\\.5\\.6(?:\\.|\\s|$)') { return $false }
     $langs = @(& $exe --list-langs 2>&1)
     if ($LASTEXITCODE -ne 0) { return $false }
     $text = $langs -join "`n"
-    return ($text -match '(?m)^tha$' -and $text -match '(?m)^eng$')
+    return ($text -match '(?m)^tha
+}
+
+if (Test-TesseractReady) {
+    Write-Host "Tesseract $version already ready (Thai + English)." -ForegroundColor DarkGray
+    return
+}
+
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('aiwf-tesseract-' + [guid]::NewGuid().ToString('N'))
+$installer = Join-Path $tempRoot 'tesseract-setup.exe'
+New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+try {
+    Write-Host "Downloading verified Tesseract $version installer..."
+    Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+    $actualSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) {
+        throw 'Tesseract installer SHA256 verification failed; refusing to execute it.'
+    }
+
+    Write-Host 'Installing Tesseract for the current Windows user...'
+    $arguments = @('/S', '/LANGUAGES=tha+eng', "/D=`"$installDir`"")
+    $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+    if ($process.ExitCode -ne 0) {
+        throw "Tesseract installer failed with exit code $($process.ExitCode)."
+    }
+    if (-not (Test-TesseractReady)) {
+        throw 'Tesseract installation completed but Thai/English language data did not validate.'
+    }
+    Write-Host 'Tesseract ready: Thai + English.' -ForegroundColor Green
+}
+finally {
+    Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+ -and $text -match '(?m)^eng
+}
+
+if (Test-TesseractReady) {
+    Write-Host "Tesseract $version already ready (Thai + English)." -ForegroundColor DarkGray
+    return
+}
+
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('aiwf-tesseract-' + [guid]::NewGuid().ToString('N'))
+$installer = Join-Path $tempRoot 'tesseract-setup.exe'
+New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+try {
+    Write-Host "Downloading verified Tesseract $version installer..."
+    Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+    $actualSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) {
+        throw 'Tesseract installer SHA256 verification failed; refusing to execute it.'
+    }
+
+    Write-Host 'Installing Tesseract for the current Windows user...'
+    $arguments = @('/S', '/LANGUAGES=tha+eng', "/D=`"$installDir`"")
+    $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+    if ($process.ExitCode -ne 0) {
+        throw "Tesseract installer failed with exit code $($process.ExitCode)."
+    }
+    if (-not (Test-TesseractReady)) {
+        throw 'Tesseract installation completed but Thai/English language data did not validate.'
+    }
+    Write-Host 'Tesseract ready: Thai + English.' -ForegroundColor Green
+}
+finally {
+    Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+)
 }
 
 if (Test-TesseractReady) {
