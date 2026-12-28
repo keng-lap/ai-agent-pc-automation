@@ -29,17 +29,23 @@ The current repository does not yet contain a distributable Windows product inst
 - PR #385 adds optional PaddleOCR model-path configuration. This is not the selected product installation path and must not make PaddleOCR or separately downloaded models a prerequisite.
 - The intended product runtime is Tesseract with `tha` and `eng` traineddata included in the one offline installer. The app resolves paths from its installed bundle internally. No user-supplied PATH, environment variables, model directories, or post-install scripts.
 
-## Packaging decision process
+## Packaging decision
 
-No installer technology is selected yet. Compare free options (Inno Setup, WiX, MSIX) against the requirements below before implementation; do not select a tool solely because it is familiar.
+**Recommended: NSIS for the first Windows installer.** This is a product decision based on the current zero-budget requirement and future commercial distribution intent, subject to the initial build proving the required per-user and upgrade/uninstall behavior.
 
-1. Per-user installation under LocalAppData without admin/UAC.
-2. Offline installer containing the complete runtime payload.
+- NSIS documentation describes it as open source and free for any use, including commercial use, and it generates self-contained executable installers. See [NSIS introduction](https://nsis.sourceforge.io/Docs/Chapter1.html) and [NSIS applicable licenses](https://nsis.sourceforge.io/License).
+- Inno Setup supports non-administrative installs and single-EXE packaging, but its official site states commercial users are requested to purchase a commercial license. That is an unnecessary future cost risk for a product intended to be sellable. See [Inno Setup](https://jrsoftware.org/isinfo.php) and [FAQ](https://jrsoftware.org/isfaq.php).
+- WiX is capable of creating setup bundles, but its current binary distribution has an Open Source Maintenance Fee for revenue-generating use. This does not fit the zero-budget constraint without a later explicit budget decision. See [WiX maintenance-fee policy](https://docs.firegiant.com/wix/osmf/).
+- MSIX remains a possible future alternative, but the current product is a FastAPI + Angular desktop-local web app rather than a native packaged Windows UI app. Its package identity, data lifecycle and runtime integration need separate evaluation before replacing the simpler NSIS path.
+
+NSIS implementation requirements:
+1. Per-user installation under LocalAppData; explicitly set user-level execution and never request elevation for the normal install path.
+2. One offline EXE containing the complete runtime payload; no web bootstrapper or post-install downloads.
 3. Reproducible CI build and deterministic artifact manifest.
 4. Install, upgrade, rollback, and uninstall behavior that preserves per-user state.
 5. Support for a bundled backend runtime and Angular production assets.
 6. Support for bundled Tesseract executable and Thai/English traineddata.
-7. License/notice and artifact provenance requirements.
+7. Include notices for NSIS and all compression modules actually selected; validate every redistributable component license.
 8. Compatibility with loopback-only launch, Google OIDC callback, TOTP, DPAPI, and current ports.
 
 ## Target runtime layout (logical contract)
