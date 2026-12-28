@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -106,7 +107,7 @@ def test_local_paddle_provider_decodes_and_preserves_review_policy(
     recognition = _model_dir(tmp_path, "thai-rec")
 
     class Result:
-        json = {
+        json: ClassVar[dict] = {
             "res": {
                 "rec_texts": ["ใบกำกับภาษี", "เลขที่ใบกำกับภาษี: INV-SYN-001"],
                 "rec_scores": [0.99, 0.99],
@@ -147,10 +148,10 @@ def test_local_paddle_provider_decodes_and_preserves_review_policy(
 
 
 def test_configured_reader_uses_native_text_when_no_model_paths_are_set() -> None:
-    from agent_backend.tax_invoice_reader.reader import InvoiceReader
     from agent_backend.tax_invoice_reader.paddle_runtime import (
         build_configured_local_invoice_reader,
     )
+    from agent_backend.tax_invoice_reader.reader import InvoiceReader
 
     reader = build_configured_local_invoice_reader({})
     assert isinstance(reader, InvoiceReader)
@@ -171,11 +172,11 @@ def test_configured_reader_rejects_partial_model_configuration() -> None:
 def test_configured_reader_wires_local_provider_and_pdf_rasterizer(
     tmp_path: Path, monkeypatch
 ) -> None:
+    from agent_backend.tax_invoice_reader import paddle_runtime
     from agent_backend.tax_invoice_reader.ocr import PdfiumRasterizer
     from agent_backend.tax_invoice_reader.paddle_runtime import (
         build_configured_local_invoice_reader,
     )
-    from agent_backend.tax_invoice_reader import paddle_runtime
 
     detection = _model_dir(tmp_path, "thai-det")
     recognition = _model_dir(tmp_path, "thai-rec")
