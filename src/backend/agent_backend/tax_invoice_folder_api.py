@@ -23,7 +23,7 @@ from .tax_invoice_reader.folder_source import (
     FolderScanner,
     FolderSourceConfig,
 )
-from .tax_invoice_reader.reader import InvoiceReader
+from .tax_invoice_reader.paddle_runtime import build_configured_local_invoice_reader
 
 router = APIRouter()
 _SELECTION_TTL_SECONDS = 300
@@ -104,6 +104,25 @@ def _store(request: Request) -> SQLiteTaxInvoiceFolderStore:
                 raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
             request.app.state.tax_invoice_folder_store = store
         return store
+
+
+def _reader(request: Request):
+    lock = getattr(request.app.state, "tax_invoice_reader_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_reader_lock = lock
+    with lock:
+        reader = getattr(request.app.state, "tax_invoice_reader", None)
+        if reader is None:
+            try:
+                reader = build_configured_local_invoice_reader()
+            except (RuntimeError, ValueError):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Local invoice OCR runtime is unavailable or misconfigured.",
+                ) from None
+            request.app.state.tax_invoice_reader = reader
+        return reader
 
 
 def _pending(request: Request) -> tuple[dict[str, tuple[str, Path, float]], threading.Lock]:
@@ -226,7 +245,7 @@ def scan_invoice_folder(
     except ValueError:
         raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
 
-    reader = InvoiceReader()
+    reader = _reader(request)
     results: list[InvoiceScanEntryResponse] = []
     for entry in scan.entries:
         if entry.state != FolderEntryState.QUEUED or entry.document is None:
