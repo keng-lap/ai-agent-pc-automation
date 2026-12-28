@@ -2,7 +2,7 @@ import json
 import uuid
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Event
 
 from fastapi.testclient import TestClient
@@ -1051,6 +1051,10 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
     )
     assert run_response.status_code == 201, run_response.text
     run_id = run_response.json()["workflow_run"]["workflow_run_id"]
+    diagnostic_time = datetime.now(UTC)
+    diagnostic_time = diagnostic_time.replace(
+        microsecond=(diagnostic_time.microsecond // 1000) * 1000
+    )
     store.record_run_failure_diagnostic(
         run_id,
         owner_id=OWNER,
@@ -1058,7 +1062,7 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
         stage="NODE_EXECUTION",
         remediation_code="CHECK_NODE_CONFIGURATION",
         node_id="finish",
-        now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC),
+        now=diagnostic_time,
     )
 
     run_detail = client.get(f"/api/workflow-runs/{run_id}")
@@ -1074,8 +1078,8 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
         "stage": "NODE_EXECUTION",
         "node_id": "finish",
         "remediation_code": "CHECK_NODE_CONFIGURATION",
-        "occurred_at": "2026-12-20T12:00:00+00:00",
-        "expires_at": "2026-12-27T12:00:00+00:00",
+        "occurred_at": diagnostic_time.isoformat(),
+        "expires_at": (diagnostic_time + timedelta(days=7)).isoformat(),
     }
     assert "workflow_run_id" not in diagnostic
     assert "owner_id" not in diagnostic
