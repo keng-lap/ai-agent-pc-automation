@@ -15,7 +15,7 @@ The factory requires two pre-provisioned model directories:
 
 Each directory must contain `inference.yml` and `inference.pdiparams`. Missing, incomplete, or inaccessible model directories fail before the PaddleOCR constructor is called. The factory passes both explicit local paths and disables document orientation classification, document unwarping, and text-line orientation so optional modules cannot resolve implicit default models. Inference is pinned to CPU.
 
-The factory does not download models. It lazily imports PaddleOCR only when called. Image decoding uses Pillow and NumPy from the explicitly provisioned OCR runtime.
+The folder-scan API initializes this reader once per local backend process. Set both `TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR` and `TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR` in the backend process environment to enable it. If neither is set, the reader remains native-text-only; if only one is set, initialization fails closed. The factory does not download models. It lazily imports PaddleOCR only when called. Image decoding uses Pillow and NumPy from the explicitly provisioned OCR runtime.
 
 ## Provisioning boundary
 
@@ -34,8 +34,8 @@ Example configuration (paths are illustrative and remain local to the backend pr
 
 ```python
 provider = build_local_paddle_ocr_provider(
-    r"C:\\ProgramData\\AIWorkforce\\models\\PP-OCRv5_th_det",
-    r"C:\\ProgramData\\AIWorkforce\\models\\PP-OCRv5_th_rec",
+    r"C:\ProgramData\\AIWorkforce\\models\\PP-OCRv5_th_det",
+    r"C:\ProgramData\\AIWorkforce\\models\\PP-OCRv5_th_rec",
 )
 reader = InvoiceReader(
     pdf_rasterizer=PdfiumRasterizer(),
