@@ -27,41 +27,88 @@ Write-Host "Repository: $repoRoot"
 if (-not (Test-Path (Join-Path $backendRoot "agent_backend\tax_invoice_reader\paddle_runtime.py"))) {
     Stop-OnFailure "Run this script from a checkout containing TAX-009 PaddleOCR runtime."
 }
-$detection = if (-not [string]::IsNullOrWhiteSpace($DetectionModelDir)) {
-    $DetectionModelDir
-} else {
-    $env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR
+$roots = @(
+    $ModelSearchRoot
+    (Join-Path $HOME ".paddlex")
+    (Join-Path $HOME ".paddleocr")
+    (Join-Path $env:LOCALAPPDATA "PaddleOCR")
+    (Join-Path $env:LOCALAPPDATA "PaddleX")
+    (Join-Path $env:PROGRAMDATA "AIWorkforce\models")
+    (Join-Path $repoRoot "models")
+    "D:\AIWorkforce\models"
+    "C:\AIWorkforce\models"
+) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+
+function Test-ModelDirectory([string]$Path) {
+    return (Test-Path -LiteralPath $Path -PathType Container) -and
+        (Test-Path -LiteralPath (Join-Path $Path "inference.yml") -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $Path "inference.pdiparams") -PathType Leaf)
 }
-$recognition = if (-not [string]::IsNullOrWhiteSpace($RecognitionModelDir)) {
-    $RecognitionModelDir
-} else {
-    $env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR
-}
-if ([string]::IsNullOrWhiteSpace($detection)) {
-    $detection = Read-Host "Enter the LOCAL detection model folder (contains inference.yml)"
-}
-if ([string]::IsNullOrWhiteSpace($recognition)) {
-    $recognition = Read-Host "Enter the LOCAL recognition model folder (contains inference.yml)"
-}
-if ([string]::IsNullOrWhiteSpace($detection) -or [string]::IsNullOrWhiteSpace($recognition)) {
-    Stop-OnFailure "Both local model directories are required. No model download is attempted."
-}
-$env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR = $detection
-$env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR = $recognition
-foreach ($model in @(
-    @{ Name = "Detection model"; Path = $detection },
-    @{ Name = "Recognition model"; Path = $recognition }
-)) {
-    if (-not (Test-Path -LiteralPath $model.Path -PathType Container)) {
-        Stop-OnFailure "$($model.Name) directory does not exist."
+function Find-ModelDirectories([string[]]$SearchRoots) {
+    $found = @{}
+    foreach ($root in $SearchRoots) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        Write-Host "Searching: $root" -ForegroundColor DarkGray
+        Get-ChildItem -LiteralPath $root -Filter "inference.yml" -File -Recurse -ErrorAction SilentlyContinue |
+            ForEach-Object {
+                $dir = $_.DirectoryName
+                if (Test-ModelDirectory $dir) { $found[$dir] = $dir }
+            }
     }
-    foreach ($artifact in @("inference.yml", "inference.pdiparams")) {
-        if (-not (Test-Path -LiteralPath (Join-Path $model.Path $artifact) -PathType Leaf)) {
-            Stop-OnFailure "$($model.Name) is missing $artifact."
+    return @($found.Values | Sort-Object)
+}
+function Resolve-ModelDirectory([string]$Kind, [string]$ConfiguredPath, [string[]]$Found) {
+    if (-not [string]::IsNullOrWhiteSpace($ConfiguredPath)) {
+        if (-not (Test-ModelDirectory $ConfiguredPath)) {
+            Stop-OnFailure "$Kind model path is incomplete: $ConfiguredPath (requires inference.yml and inference.pdiparams)."
         }
+        return (Resolve-Path -LiteralPath $ConfiguredPath).Path
     }
-    Add-Result $model.Name "PASS" "Explicit local model artifacts found."
+    $matching = @($Found | Where-Object {
+        $candidate = (Split-Path -Leaf $_) + " " + $_
+        if ($Kind -eq "Detection") { $candidate -match "(?i)(^|[_\-\.\s])(det|detection)([_\-\.\s]|$)" }
+        else { $candidate -match "(?i)(^|[_\-\.\s])(rec|recognition)([_\-\.\s]|$)" }
+    })
+    if ($matching.Count -eq 1) {
+        Write-Host "Auto-detected $Kind model: $($matching[0])" -ForegroundColor Green
+        return $matching[0]
+    }
+    if ($matching.Count -gt 1) {
+        Write-Host "$Kind model candidates:" -ForegroundColor Cyan
+        for ($i = 0; $i -lt $matching.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $matching[$i]) }
+        $choice = Read-Host "Choose the $Kind model number (or press Enter to stop)"
+        $number = 0
+        if ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $matching.Count) {
+            return $matching[$number - 1]
+        }
+        Stop-OnFailure "No model selected. Re-run after approved provisioning or pass the explicit model-directory parameter."
+    }
+    return $null
 }
+
+$detectionConfigured = if (-not [string]::IsNullOrWhiteSpace($DetectionModelDir)) { $DetectionModelDir } else { $env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR }
+$recognitionConfigured = if (-not [string]::IsNullOrWhiteSpace($RecognitionModelDir)) { $RecognitionModelDir } else { $env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR }
+$candidates = Find-ModelDirectories -SearchRoots $roots
+$detection = Resolve-ModelDirectory -Kind "Detection" -ConfiguredPath $detectionConfigured -Found $candidates
+$recognition = Resolve-ModelDirectory -Kind "Recognition" -ConfiguredPath $recognitionConfigured -Found $candidates
+
+if ([string]::IsNullOrWhiteSpace($detection) -or [string]::IsNullOrWhiteSpace($recognition)) {
+    Write-Host ""
+    Write-Host "No complete local detection/recognition model pair was found." -ForegroundColor Red
+    Write-Host "Folders searched:" -ForegroundColor Yellow
+    $roots | ForEach-Object { Write-Host "  - $_" }
+    Write-Host "Each model folder must contain inference.yml AND inference.pdiparams."
+    Write-Host "Recommended location after approved model provisioning:"
+    Write-Host "  $env:PROGRAMDATA\AIWorkforce\models\PP-OCRv5_th_det"
+    Write-Host "  $env:PROGRAMDATA\AIWorkforce\models\PP-OCRv5_th_rec"
+    Write-Host "No model downloads are performed by this script."
+    Stop-OnFailure "The approved model files are not present in the searched locations; this is a provisioning gap, not an OCR inference failure."
+}
+$env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR = (Resolve-Path -LiteralPath $detection).Path
+$env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR = (Resolve-Path -LiteralPath $recognition).Path
+Add-Result "Detection model" "PASS" $env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR
+Add-Result "Recognition model" "PASS" $env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR
+
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
     Stop-OnFailure "Python executable was not found on PATH."
 }
