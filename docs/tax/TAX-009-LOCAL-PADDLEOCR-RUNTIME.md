@@ -67,7 +67,7 @@ Do not infer production accuracy from the existing 40 synthetic fixtures. Do not
 
 ## Target-machine acceptance script
 
-From the repository root on Windows 11, set both model-directory environment variables to the already provisioned local detection and recognition model folders. The script never installs packages or downloads models.
+From the repository root on Windows 11, run the script without entering any model paths. It automatically searches the common local PaddleX/PaddleOCR cache folders, the app model folder under ProgramData, the repository `models` folder, and the conventional `C:\\AIWorkforce\\models` / `D:\\AIWorkforce\\models` locations. It identifies folders containing both `inference.yml` and `inference.pdiparams`, then classifies detection and recognition folders from their names. If there are multiple candidates, it shows the full paths and asks you to select a numbered item. If no model pair exists, it prints every searched location and the exact expected folder layout. The script never installs packages or downloads models.
 
 Run focused unit tests and preflight checks:
 
@@ -81,4 +81,4 @@ For a real local inference probe, first disable network access at the operating-
 .\scripts\test-tax009-paddleocr-runtime.ps1 -InvoicePath "D:\Tax-Test\synthetic-scan.pdf" -ConfirmNetworkDisabled
 ```
 
-The script checks both model artifact folders, PaddleOCR 3.8.0, PaddlePaddle CPU device, focused tests, and (when an invoice path is supplied) actual inference through the configured InvoiceReader. The smoke probe prints aggregate metadata only; it does not print OCR text, taxpayer fields, or source paths. Exit code 0 means all requested checks passed; exit code 2 means preflight/unit checks passed but offline inference was not run; exit code 1 means a check failed.
+The script auto-discovers and checks both model artifact folders, PaddleOCR 3.8.0, PaddlePaddle CPU device, focused tests, and (when an invoice path is supplied) actual inference through the configured InvoiceReader. To add another search location, pass `-ModelSearchRoot "E:\\ApprovedModels"`. Explicit `-DetectionModelDir` and `-RecognitionModelDir` parameters or the corresponding environment variables override discovery. The smoke probe prints aggregate metadata only; it does not print OCR text, taxpayer fields, or source paths. Exit code 0 means all requested checks passed; exit code 2 means preflight/unit checks passed but offline inference was not run; exit code 1 means a check failed.
