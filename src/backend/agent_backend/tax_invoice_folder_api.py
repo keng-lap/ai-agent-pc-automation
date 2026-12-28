@@ -23,8 +23,8 @@ from .tax_invoice_reader.folder_source import (
     FolderScanner,
     FolderSourceConfig,
 )
-from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
+from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.runtime import find_tesseract_executable
 
 router = APIRouter()
