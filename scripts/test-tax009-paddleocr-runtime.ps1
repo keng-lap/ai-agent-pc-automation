@@ -39,6 +39,7 @@ foreach ($candidate in @(
     (Join-Path $HOME ".paddleocr"),
     (Join-Path $env:LOCALAPPDATA "PaddleOCR"),
     (Join-Path $env:LOCALAPPDATA "PaddleX"),
+    (Join-Path $env:LOCALAPPDATA "AIWorkforce\models"),
     (Join-Path $env:PROGRAMDATA "AIWorkforce\models"),
     (Join-Path $HOME "Downloads"),
     (Join-Path $HOME "Documents"),
