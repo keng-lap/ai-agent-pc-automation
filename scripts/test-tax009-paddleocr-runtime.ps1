@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [string]$DetectionModelDir,
+    [string]$RecognitionModelDir,
     [string]$InvoicePath,
     [switch]$ConfirmNetworkDisabled,
     [switch]$SkipUnitTests
@@ -25,11 +27,27 @@ Write-Host "Repository: $repoRoot"
 if (-not (Test-Path (Join-Path $backendRoot "agent_backend\tax_invoice_reader\paddle_runtime.py"))) {
     Stop-OnFailure "Run this script from a checkout containing TAX-009 PaddleOCR runtime."
 }
-$detection = $env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR
-$recognition = $env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR
-if ([string]::IsNullOrWhiteSpace($detection) -or [string]::IsNullOrWhiteSpace($recognition)) {
-    Stop-OnFailure "Set both TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR and TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR."
+$detection = if (-not [string]::IsNullOrWhiteSpace($DetectionModelDir)) {
+    $DetectionModelDir
+} else {
+    $env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR
 }
+$recognition = if (-not [string]::IsNullOrWhiteSpace($RecognitionModelDir)) {
+    $RecognitionModelDir
+} else {
+    $env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR
+}
+if ([string]::IsNullOrWhiteSpace($detection)) {
+    $detection = Read-Host "Enter the LOCAL detection model folder (contains inference.yml)"
+}
+if ([string]::IsNullOrWhiteSpace($recognition)) {
+    $recognition = Read-Host "Enter the LOCAL recognition model folder (contains inference.yml)"
+}
+if ([string]::IsNullOrWhiteSpace($detection) -or [string]::IsNullOrWhiteSpace($recognition)) {
+    Stop-OnFailure "Both local model directories are required. No model download is attempted."
+}
+$env:TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR = $detection
+$env:TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR = $recognition
 foreach ($model in @(
     @{ Name = "Detection model"; Path = $detection },
     @{ Name = "Recognition model"; Path = $recognition }
