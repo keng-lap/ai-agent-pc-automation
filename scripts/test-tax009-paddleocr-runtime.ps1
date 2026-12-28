@@ -54,6 +54,10 @@ if ($LASTEXITCODE -ne 0 -or ($versionOutput | Out-String).Trim() -ne "3.8.0") {
 Add-Result "PaddleOCR package" "PASS" "Version 3.8.0"
 $paddleOutput = & python -c "import paddle; print(paddle.__version__); print(paddle.device.get_device())" 2>&1
 if ($LASTEXITCODE -ne 0) { Stop-OnFailure "PaddlePaddle import/device probe failed." }
+$paddleLines = @($paddleOutput | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+if ($paddleLines.Count -lt 2 -or $paddleLines[-1] -notmatch "^cpu") {
+    Stop-OnFailure "PaddlePaddle must report CPU as its active device. Detected: $($paddleOutput | Out-String)"
+}
 Add-Result "PaddlePaddle runtime" "PASS" (($paddleOutput | Out-String).Trim() -replace "\r?\n", "; ")
 if (-not $SkipUnitTests) {
     Push-Location $backendRoot
@@ -77,8 +81,12 @@ if ($InvoicePath) {
     if ($extension -notin @(".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp")) {
         Stop-OnFailure "Unsupported test file type: $extension"
     }
-    & python $smokeRunner --file (Resolve-Path -LiteralPath $InvoicePath).Path
-    if ($LASTEXITCODE -ne 0) { Stop-OnFailure "Offline OCR inference probe failed." }
+    Push-Location $backendRoot
+    try {
+        & python $smokeRunner --file (Resolve-Path -LiteralPath $InvoicePath).Path
+        if ($LASTEXITCODE -ne 0) { Stop-OnFailure "Offline OCR inference probe failed." }
+    }
+    finally { Pop-Location }
     Add-Result "Offline OCR inference" "PASS" "Local inference completed; OCR output remains NEEDS_REVIEW."
 } else {
     Add-Result "Offline OCR inference" "NOT RUN" "Pass -InvoicePath with a synthetic scanned invoice after disabling network access."
