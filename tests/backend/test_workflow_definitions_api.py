@@ -1075,8 +1075,8 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
         "stage": "NODE_EXECUTION",
         "node_id": "finish",
         "remediation_code": "CHECK_NODE_CONFIGURATION",
-        "occurred_at": diagnostic_time.isoformat(),
-        "expires_at": (diagnostic_time + timedelta(days=7)).isoformat(),
+        "occurred_at": diagnostic_time.isoformat(timespec="milliseconds"),
+        "expires_at": (diagnostic_time + timedelta(days=7)).isoformat(timespec="milliseconds"),
     }
     assert "workflow_run_id" not in diagnostic
     assert "owner_id" not in diagnostic
