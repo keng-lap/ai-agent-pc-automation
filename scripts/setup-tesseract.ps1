@@ -47,7 +47,7 @@ try {
     }
 
     Write-Host 'Installing Tesseract for the current Windows user...'
-    $arguments = @('/S', '/LANGUAGES=tha+eng', "/D=$installDir")
+    $arguments = @('/S', '/LANGUAGES=tha+eng', "/D=`"$installDir`"")
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
     if ($process.ExitCode -ne 0) {
         throw "Tesseract installer failed with exit code $($process.ExitCode)."
