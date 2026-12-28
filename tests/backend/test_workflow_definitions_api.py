@@ -1051,8 +1051,9 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
     )
     assert run_response.status_code == 201, run_response.text
     run_id = run_response.json()["workflow_run"]["workflow_run_id"]
-    diagnostic_time = datetime.now(UTC).replace(
-        microsecond=(datetime.now(UTC).microsecond // 1000) * 1000
+    diagnostic_time = datetime.now(UTC)
+    diagnostic_time = diagnostic_time.replace(
+        microsecond=(diagnostic_time.microsecond // 1000) * 1000
     )
     store.record_run_failure_diagnostic(
         run_id,
