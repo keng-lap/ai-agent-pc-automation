@@ -77,9 +77,9 @@ Run this once while internet access is available (it does not install Python pac
 .\scripts\provision-tax009-paddleocr-models.ps1
 ```
 
-It installs into the fixed default location:
-- `C:\ProgramData\AIWorkforce\models\PP-OCRv5_mobile_det_infer`
-- `C:\ProgramData\AIWorkforce\models\th_PP-OCRv5_mobile_rec_infer`
+It installs into the per-user default location (no administrator/UAC permission required):
+- `%LOCALAPPDATA%\AIWorkforce\models\PP-OCRv5_mobile_det_infer`
+- `%LOCALAPPDATA%\AIWorkforce\models\th_PP-OCRv5_mobile_rec_infer`
 
 The script validates archive paths before extraction, requires both `inference.yml` and `inference.pdiparams`, and reports a locally computed SHA-256 for each downloaded archive. The PaddleOCR model documentation does not publish a matching SHA-256 value, so the displayed hash is an audit fingerprint, **not** a vendor-authenticated checksum. Downloads use HTTPS from the official PaddlePaddle model host. The script does not download from third-party mirrors and does not run automatically at app startup. If the files are already present and valid, it reuses them without downloading again.
 
@@ -89,7 +89,7 @@ After provisioning, run:
 .\scripts\test-tax009-paddleocr-runtime.ps1
 ```
 
-The acceptance script discovers the standard ProgramData model folder automatically; no manual path entry or environment-variable setup is required. Only after provisioning and the online preflight should network access be disabled for the separate offline inference test.
+The acceptance script discovers the standard per-user LocalAppData model folder automatically; no manual path entry or environment-variable setup is required. Only after provisioning and the online preflight should network access be disabled for the separate offline inference test.
 
 ## Target-machine acceptance script
 
