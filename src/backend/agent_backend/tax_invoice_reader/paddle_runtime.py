@@ -62,9 +62,16 @@ def build_local_paddle_ocr_provider(
     factory = paddle_ocr_factory
     if factory is None:
         try:
+            from importlib.metadata import PackageNotFoundError, version
+
+            installed_version = version("paddleocr")
+            if installed_version != PADDLEOCR_VERSION:
+                raise RuntimeError("local PaddleOCR runtime requires version 3.8.0")
             from paddleocr import PaddleOCR
-        except ImportError as exc:
-            raise RuntimeError("local PaddleOCR 3.8.0 runtime is not installed") from exc
+        except PackageNotFoundError:
+            raise RuntimeError("local PaddleOCR 3.8.0 runtime is not installed") from None
+        except ImportError:
+            raise RuntimeError("local PaddleOCR 3.8.0 runtime is not installed") from None
         factory = PaddleOCR
 
     try:
