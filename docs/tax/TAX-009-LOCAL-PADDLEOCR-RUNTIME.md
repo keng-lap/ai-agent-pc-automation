@@ -63,3 +63,22 @@ Not yet verified:
 - broader vendor layouts and practitioner acceptance.
 
 Do not infer production accuracy from the existing 40 synthetic fixtures. Do not use real taxpayer documents before the final joint UAT. Do not automatically approve OCR-derived fields or tax treatment.
+
+
+## Target-machine acceptance script
+
+From the repository root on Windows 11, set both model-directory environment variables to the already provisioned local detection and recognition model folders. The script never installs packages or downloads models.
+
+Run focused unit tests and preflight checks:
+
+```powershell
+.\scripts\test-tax009-paddleocr-runtime.ps1
+```
+
+For a real local inference probe, first disable network access at the operating-system level and use a synthetic scanned invoice (PDF or supported image). The switch is an operator attestation; the script does not change network settings or claim to independently enforce network isolation:
+
+```powershell
+.\scripts\test-tax009-paddleocr-runtime.ps1 -InvoicePath "D:\Tax-Test\synthetic-scan.pdf" -ConfirmNetworkDisabled
+```
+
+The script checks both model artifact folders, PaddleOCR 3.8.0, PaddlePaddle CPU device, focused tests, and (when an invoice path is supplied) actual inference through the configured InvoiceReader. The smoke probe prints aggregate metadata only; it does not print OCR text, taxpayer fields, or source paths. Exit code 0 means all requested checks passed; exit code 2 means preflight/unit checks passed but offline inference was not run; exit code 1 means a check failed.
