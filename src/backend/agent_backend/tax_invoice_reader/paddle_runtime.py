@@ -76,7 +76,7 @@ def build_local_paddle_ocr_provider(
             use_textline_orientation=False,
             device="cpu",
         )
-    except Exception as exc:  # noqa: BLE001 - hide paths/runtime internals from callers.
+    except Exception:  # noqa: BLE001 - hide paths/runtime internals from callers.
         raise RuntimeError("local PaddleOCR runtime could not be initialized") from None
 
     return PaddleOCRProvider(engine, image_decoder)
