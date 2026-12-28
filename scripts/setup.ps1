@@ -3,13 +3,19 @@
   One-time setup of the local development environment (Phase 1).
 .DESCRIPTION
   Checks the toolchain, creates .env from .env.example, creates the Python
-  virtual environment (.venv), installs backend and frontend dependencies.
-  Safe to run again.
+  virtual environment (.venv), backend/frontend dependencies, and (on Windows)
+  local Tesseract with Thai + English OCR data. Safe to run again.
 #>
 . (Join-Path $PSScriptRoot '_common.ps1')
 
 Assert-Toolchain
 Set-Location $script:RepoRoot
+
+if ($script:IsWin) {
+    Write-Host 'Preparing local Thai + English OCR runtime...'
+    & (Join-Path $PSScriptRoot 'setup-tesseract.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Tesseract setup failed. Existing Python/frontend setup was not modified.' }
+}
 
 if (-not (Test-Path '.env')) {
     Copy-Item '.env.example' '.env'
@@ -54,4 +60,4 @@ Push-Location 'src/frontend'
 try { Invoke-Checked 'npm' @('ci') } finally { Pop-Location }
 
 Write-Host ''
-Write-Host 'Setup complete. Next: scripts\dev.ps1 (run) or scripts\test.ps1 (test).' -ForegroundColor Green
+Write-Host 'Setup complete, including local Thai + English OCR on Windows. Next: scripts\dev.ps1 (run) or scripts\test.ps1 (test).' -ForegroundColor Green
