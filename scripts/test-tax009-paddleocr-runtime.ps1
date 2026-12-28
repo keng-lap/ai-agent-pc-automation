@@ -28,17 +28,28 @@ Write-Host "Repository: $repoRoot"
 if (-not (Test-Path (Join-Path $backendRoot "agent_backend\tax_invoice_reader\paddle_runtime.py"))) {
     Stop-OnFailure "Run this script from a checkout containing TAX-009 PaddleOCR runtime."
 }
-$roots = @(
-    $ModelSearchRoot
-    (Join-Path $HOME ".paddlex")
-    (Join-Path $HOME ".paddleocr")
-    (Join-Path $env:LOCALAPPDATA "PaddleOCR")
-    (Join-Path $env:LOCALAPPDATA "PaddleX")
-    (Join-Path $env:PROGRAMDATA "AIWorkforce\models")
-    (Join-Path $repoRoot "models")
-    "D:\AIWorkforce\models"
+# Build search roots without allowing empty optional parameters/environment variables
+# to introduce null entries into PowerShell pipelines.
+$rootCandidates = [System.Collections.Generic.List[string]]::new()
+foreach ($candidate in @($ModelSearchRoot)) {
+    if (-not [string]::IsNullOrWhiteSpace($candidate)) { $rootCandidates.Add($candidate.Trim()) }
+}
+foreach ($candidate in @(
+    (Join-Path $HOME ".paddlex"),
+    (Join-Path $HOME ".paddleocr"),
+    (Join-Path $env:LOCALAPPDATA "PaddleOCR"),
+    (Join-Path $env:LOCALAPPDATA "PaddleX"),
+    (Join-Path $env:PROGRAMDATA "AIWorkforce\models"),
+    (Join-Path $HOME "Downloads"),
+    (Join-Path $HOME "Documents"),
+    (Join-Path $HOME "Desktop"),
+    (Join-Path $repoRoot "models"),
+    "D:\AIWorkforce\models",
     "C:\AIWorkforce\models"
-) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+)) {
+    if (-not [string]::IsNullOrWhiteSpace($candidate)) { $rootCandidates.Add($candidate) }
+}
+$roots = @($rootCandidates | Select-Object -Unique)
 
 function Test-ModelDirectory([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Container) -and
@@ -46,17 +57,24 @@ function Test-ModelDirectory([string]$Path) {
         (Test-Path -LiteralPath (Join-Path $Path "inference.pdiparams") -PathType Leaf)
 }
 function Find-ModelDirectories([string[]]$SearchRoots) {
-    $found = @{}
-    foreach ($root in $SearchRoots) {
+    $found = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($root in @($SearchRoots)) {
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
         if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
         Write-Host "Searching: $root" -ForegroundColor DarkGray
-        Get-ChildItem -LiteralPath $root -Filter "inference.yml" -File -Recurse -ErrorAction SilentlyContinue |
-            ForEach-Object {
-                $dir = $_.DirectoryName
-                if (Test-ModelDirectory $dir) { $found[$dir] = $dir }
-            }
+        try {
+            Get-ChildItem -LiteralPath $root -Filter "inference.yml" -File -Recurse -ErrorAction SilentlyContinue |
+                ForEach-Object {
+                    if ($null -ne $_ -and -not [string]::IsNullOrWhiteSpace($_.DirectoryName)) {
+                        $dir = $_.DirectoryName
+                        if (Test-ModelDirectory $dir) { [void]$found.Add($dir) }
+                    }
+                }
+        } catch {
+            Write-Host "Skipped inaccessible search location: $root" -ForegroundColor DarkYellow
+        }
     }
-    return @($found.Values | Sort-Object)
+    return @($found | Sort-Object)
 }
 function Resolve-ModelDirectory([string]$Kind, [string]$ConfiguredPath, [string[]]$Found) {
     if (-not [string]::IsNullOrWhiteSpace($ConfiguredPath)) {
@@ -65,10 +83,15 @@ function Resolve-ModelDirectory([string]$Kind, [string]$ConfiguredPath, [string[
         }
         return (Resolve-Path -LiteralPath $ConfiguredPath).Path
     }
-    $matching = @($Found | Where-Object {
+    # Normalize null/empty discovery results before calling Split-Path.
+    $safeFound = @()
+    foreach ($item in @($Found)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$item)) { $safeFound += [string]$item }
+    }
+    $matching = @($safeFound | Where-Object {
         $candidate = (Split-Path -Leaf $_) + " " + $_
-        if ($Kind -eq "Detection") { $candidate -match "(?i)(^|[_\-\.\s])(det|detection)([_\-\.\s]|$)" }
-        else { $candidate -match "(?i)(^|[_\-\.\s])(rec|recognition)([_\-\.\s]|$)" }
+        if ($Kind -eq "Detection") { $candidate -match "(?i)(^|[_\\-\\.\\s])(det|detection)([_\\-\\.\\s]|$)" }
+        else { $candidate -match "(?i)(^|[_\\-\\.\\s])(rec|recognition)([_\\-\\.\\s]|$)" }
     })
     if ($matching.Count -eq 1) {
         Write-Host "Auto-detected $Kind model: $($matching[0])" -ForegroundColor Green
