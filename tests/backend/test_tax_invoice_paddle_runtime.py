@@ -10,7 +10,7 @@ from agent_backend.tax_invoice_reader.paddle_runtime import build_local_paddle_o
 def _model_dir(root: Path, name: str) -> Path:
     directory = root / name
     directory.mkdir()
-    (directory / "inference.yml").write_text("Global:\\n  model_name: synthetic\\n", encoding="utf-8")
+    (directory / "inference.yml").write_text("Global:\n  model_name: synthetic\n", encoding="utf-8")
     (directory / "inference.pdiparams").write_bytes(b"synthetic-model-weights")
     return directory
 
