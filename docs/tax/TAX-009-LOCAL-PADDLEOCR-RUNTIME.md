@@ -34,8 +34,8 @@ Example configuration (paths are illustrative and remain local to the backend pr
 
 ```python
 provider = build_local_paddle_ocr_provider(
-    r"C:\ProgramData\\AIWorkforce\\models\\PP-OCRv5_th_det",
-    r"C:\ProgramData\\AIWorkforce\\models\\PP-OCRv5_th_rec",
+    r"C:\ProgramData\AIWorkforce\models\\PP-OCRv5_th_det",
+    r"C:\ProgramData\AIWorkforce\models\\PP-OCRv5_th_rec",
 )
 reader = InvoiceReader(
     pdf_rasterizer=PdfiumRasterizer(),
