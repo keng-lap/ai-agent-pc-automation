@@ -2,7 +2,7 @@ import json
 import uuid
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Event
 
 from fastapi.testclient import TestClient
@@ -1076,7 +1076,7 @@ def test_workflow_run_monitor_exposes_only_allowlisted_failure_diagnostic(tmp_pa
         "node_id": "finish",
         "remediation_code": "CHECK_NODE_CONFIGURATION",
         "occurred_at": diagnostic_time.isoformat(),
-        "expires_at": (diagnostic_time + __import__("datetime").timedelta(days=7)).isoformat(),
+        "expires_at": (diagnostic_time + timedelta(days=7)).isoformat(),
     }
     assert "workflow_run_id" not in diagnostic
     assert "owner_id" not in diagnostic
