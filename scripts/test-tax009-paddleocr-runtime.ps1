@@ -2,6 +2,7 @@
 param(
     [string]$DetectionModelDir,
     [string]$RecognitionModelDir,
+    [string[]]$ModelSearchRoot = @(),
     [string]$InvoicePath,
     [switch]$ConfirmNetworkDisabled,
     [switch]$SkipUnitTests
