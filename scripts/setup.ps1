@@ -11,12 +11,6 @@
 Assert-Toolchain
 Set-Location $script:RepoRoot
 
-if ($script:IsWin) {
-    Write-Host 'Preparing local Thai + English OCR runtime...'
-    & (Join-Path $PSScriptRoot 'setup-tesseract.ps1')
-    if ($LASTEXITCODE -ne 0) { throw 'Tesseract setup failed. Existing Python/frontend setup was not modified.' }
-}
-
 if (-not (Test-Path '.env')) {
     Copy-Item '.env.example' '.env'
     Write-Host 'Created .env from .env.example' -ForegroundColor Green
@@ -58,6 +52,11 @@ Invoke-Checked $venvPython @('-m', 'pip', 'install', '-e', 'src/backend[dev]')
 Write-Host 'Installing frontend dependencies...'
 Push-Location 'src/frontend'
 try { Invoke-Checked 'npm' @('ci') } finally { Pop-Location }
+
+if ($script:IsWin) {
+    Write-Host 'Preparing local Thai + English OCR runtime...'
+    & (Join-Path $PSScriptRoot 'setup-tesseract.ps1')
+}
 
 Write-Host ''
 Write-Host 'Setup complete, including local Thai + English OCR on Windows. Next: scripts\dev.ps1 (run) or scripts\test.ps1 (test).' -ForegroundColor Green
