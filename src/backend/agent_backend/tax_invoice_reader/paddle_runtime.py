@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Mapping
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -79,3 +80,26 @@ def build_local_paddle_ocr_provider(
         raise RuntimeError("local PaddleOCR runtime could not be initialized") from None
 
     return PaddleOCRProvider(engine, image_decoder)
+
+
+
+def build_configured_local_invoice_reader(
+    environ: Mapping[str, str] | None = None,
+) -> Any:
+    """Build the reader from explicit local model-directory environment settings.
+
+    With neither setting present, retain native-text-only behavior. A partial
+    configuration is rejected rather than silently selecting a different engine.
+    """
+    from .ocr import PdfiumRasterizer
+    from .reader import InvoiceReader
+
+    settings = os.environ if environ is None else environ
+    detection_dir = settings.get("TAX_INVOICE_PADDLE_DETECTION_MODEL_DIR", "").strip()
+    recognition_dir = settings.get("TAX_INVOICE_PADDLE_RECOGNITION_MODEL_DIR", "").strip()
+    if not detection_dir and not recognition_dir:
+        return InvoiceReader()
+    if not detection_dir or not recognition_dir:
+        raise RuntimeError("local PaddleOCR model configuration is incomplete")
+    provider = build_local_paddle_ocr_provider(detection_dir, recognition_dir)
+    return InvoiceReader(ocr_provider=provider, pdf_rasterizer=PdfiumRasterizer())
