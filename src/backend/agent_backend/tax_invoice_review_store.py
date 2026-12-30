@@ -238,10 +238,13 @@ class SQLiteTaxInvoiceReviewStore:
             (owner, attempt),
         ).fetchall()
         event_list = [dict(item) for item in events]
-        status = "PENDING_REVIEW"
+        payload = json.loads(row["payload_json"])
+        status = payload.get("triage_status", "PENDING_REVIEW")
+        if status not in {"NEEDS_REVIEW", "SAMPLE_PENDING", "AUTO_CHECKED", "PENDING_REVIEW"}:
+            status = "PENDING_REVIEW"
         for event in event_list:
             if event["action"] == "accept":
-                status = "ACCEPTED"
+                status = "HUMAN_VERIFIED"
             elif event["action"] == "reject":
                 status = "REJECTED"
             elif event["action"] == "defer":
@@ -249,7 +252,7 @@ class SQLiteTaxInvoiceReviewStore:
         return {
             "source_file_id": row["source_id"], "attempt_id": row["attempt_id"],
             "filename": row["filename"], "content_sha256": row["content_sha256"],
-            "created_at": row["created_at"], "payload": json.loads(row["payload_json"]),
+            "created_at": row["created_at"], "payload": payload,
             "status": status, "events": event_list,
         }
 
@@ -335,7 +338,7 @@ class SQLiteTaxInvoiceReviewStore:
             snapshot = self._read_one(db, owner, attempt_id)
             if snapshot is None:
                 raise TaxInvoiceReviewNotFound("review snapshot not found")
-            if snapshot["status"] in {"ACCEPTED", "REJECTED"}:
+            if snapshot["status"] in {"HUMAN_VERIFIED", "REJECTED"}:
                 raise TaxInvoiceReviewConflict("review is already finalized")
             if action == "correct":
                 names = {str(item.get("field_name")) for item in snapshot["payload"].get("fields", [])}
