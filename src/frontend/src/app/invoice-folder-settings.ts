@@ -146,6 +146,90 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     }
   }
 
+  protected downloadReport(): void {
+    const entries = this.results();
+    if (entries.length === 0) return;
+    const rows: string[][] = [[
+      'source_file', 'source_sha256', 'document_state', 'document_kind',
+      'extraction_path', 'review_status', 'issue_codes', 'field_name',
+      'raw_value', 'normalized_value', 'confidence', 'page_number',
+      'tax_direction',
+    ]];
+    for (const entry of entries) {
+      const reviewStatus = entry.state === 'ready' ? 'PENDING_HUMAN_REVIEW' : 'EXCEPTION';
+      if (entry.fields.length === 0) {
+        rows.push([
+          entry.filename, entry.content_sha256 ?? '', entry.state,
+          entry.document_kind ?? '', entry.extraction_path ?? '',
+          reviewStatus, entry.issues.join(';'), '', '', '', '', '',
+          'UNCLASSIFIED',
+        ]);
+        continue;
+      }
+      for (const field of entry.fields) {
+        rows.push([
+          entry.filename, entry.content_sha256 ?? '', entry.state,
+          entry.document_kind ?? '', entry.extraction_path ?? '',
+          reviewStatus, entry.issues.join(';'), field.field_name,
+          field.raw_value, field.normalized_value ?? '',
+          String(field.confidence), String(field.page_number),
+          'UNCLASSIFIED',
+        ]);
+      }
+    }
+    this.downloadCsv('tax-invoice-extracted-draft.csv', rows);
+    this.setMessage('success', this.isThai()
+      ? 'สร้างรายงานข้อมูล OCR แล้ว · ทุกยอดยังเป็นฉบับร่างและรอการยืนยัน'
+      : 'OCR report exported. All values remain draft and require confirmation.');
+  }
+
+  protected downloadExceptions(): void {
+    const entries = this.results().filter((entry) =>
+      entry.state !== 'ready' || entry.issues.length > 0 ||
+      entry.fields.some((field) => field.confidence < 0.8),
+    );
+    if (entries.length === 0) {
+      this.setMessage('info', this.isThai()
+        ? 'ไม่พบรายการข้อยกเว้นจากผลสแกนชุดนี้'
+        : 'No scan exceptions were found.');
+      return;
+    }
+    const rows: string[][] = [[
+      'source_file', 'source_sha256', 'state', 'document_kind',
+      'issue_codes', 'error_code', 'field_name', 'raw_value',
+      'normalized_value', 'confidence', 'page_number',
+    ]];
+    for (const entry of entries) {
+      const flagged = entry.fields.length
+        ? entry.fields.filter((field) => field.confidence < 0.8)
+        : [null];
+      for (const field of flagged) {
+        rows.push([
+          entry.filename, entry.content_sha256 ?? '', entry.state,
+          entry.document_kind ?? '', entry.issues.join(';'),
+          entry.error_code ?? '', field?.field_name ?? '',
+          field?.raw_value ?? '', field?.normalized_value ?? '',
+          field ? String(field.confidence) : '',
+          field ? String(field.page_number) : '',
+        ]);
+      }
+    }
+    this.downloadCsv('tax-invoice-exceptions-draft.csv', rows);
+  }
+
+  private downloadCsv(filename: string, rows: string[][]): void {
+    const csv = '\\uFEFF' + rows.map((row) =>
+      row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(','),
+    ).join('\\r\\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   protected setRecursive(value: boolean): void {
     this.recursive.set(value);
   }
