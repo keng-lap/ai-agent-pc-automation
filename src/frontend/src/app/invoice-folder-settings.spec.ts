@@ -119,6 +119,12 @@ describe('InvoiceFolderSettingsComponent', () => {
         normalized_value: '1070.00',
         confidence: 0.99,
         page_number: 1,
+      }, {
+        field_name: 'reference',
+        raw_value: '=HYPERLINK(\"https://example.invalid\")',
+        normalized_value: '=HYPERLINK(\"https://example.invalid\")',
+        confidence: 0.9,
+        page_number: 1,
       }],
     }]);
     let exported: { filename: string; rows: string[][] } | null = null;
