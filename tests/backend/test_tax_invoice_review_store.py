@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -172,3 +173,19 @@ def test_duplicate_candidates_are_attached_to_original_review_without_reextracti
         candidate_path="archive/copy-of-invoice.pdf",
     )
     assert len(repeated["events"]) == 1
+
+@pytest.mark.skipif(os.name != "nt", reason="native Windows storage integration test")
+def test_native_windows_review_database_protects_snapshot_and_audit_events(tmp_path: Path):
+    store = SQLiteTaxInvoiceReviewStore(tmp_path / "Tax" / "review.sqlite3")
+    save(store)
+
+    reviewed = store.append_action(
+        owner_id=OWNER,
+        reviewer_id=OWNER,
+        attempt_id=ATTEMPT,
+        action="accept",
+        reason_code="verified_against_source",
+    )
+
+    assert reviewed["status"] == "ACCEPTED"
+    assert reviewed["events"][0]["reviewer_id"] == OWNER
