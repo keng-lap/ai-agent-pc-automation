@@ -139,7 +139,8 @@ describe('InvoiceFolderSettingsComponent', () => {
     const component = fixture.componentInstance as any;
     component.results.set([{
       filename: 'invoice-01.pdf',
-      state: 'ready',
+      state: 'auto_checked',
+      review_status: 'AUTO_CHECKED',
       content_sha256: 'b'.repeat(64),
       document_kind: 'full_tax_invoice',
       extraction_path: 'pdf_text',
@@ -169,8 +170,8 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect(exported).not.toBeNull();
     expect(exported!.filename).toBe('tax-invoice-extracted-raw.csv');
     expect(exported!.rows[1]).toEqual([
-      'invoice-01.pdf', 'b'.repeat(64), 'ready', 'full_tax_invoice',
-      'pdf_text', 'PENDING_HUMAN_REVIEW', '', 'total_amount',
+      'invoice-01.pdf', 'b'.repeat(64), 'auto_checked', 'full_tax_invoice',
+      'pdf_text', 'AUTO_CHECKED', '', 'total_amount',
       '1,070.00', '1070.00', '0.99', '1', 'UNCLASSIFIED',
     ]);
   });
@@ -275,6 +276,25 @@ describe('InvoiceFolderSettingsComponent', () => {
     await pending;
 
     expect((fixture.componentInstance as any).reviews()[0].filename).toBe('saved-invoice.pdf');
+  });
+
+
+  it('prioritizes exception and sample items while keeping auto-checked records available', () => {
+    const component = fixture.componentInstance as any;
+    component.reviews.set([
+      { attempt_id: '1'.repeat(32), status: 'AUTO_CHECKED' },
+      { attempt_id: '2'.repeat(32), status: 'SAMPLE_PENDING' },
+      { attempt_id: '3'.repeat(32), status: 'NEEDS_REVIEW' },
+      { attempt_id: '4'.repeat(32), status: 'HUMAN_VERIFIED' },
+    ]);
+
+    expect(component.visibleReviews().map((item: { status: string }) => item.status)).toEqual([
+      'SAMPLE_PENDING',
+      'NEEDS_REVIEW',
+    ]);
+
+    component.toggleReviewHistory();
+    expect(component.visibleReviews()).toHaveLength(4);
   });
 
   it('sends field corrections as append-only review actions with an explicit reason', async () => {

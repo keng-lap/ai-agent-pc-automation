@@ -61,6 +61,10 @@ type ReviewSnapshot = {
     schema_version: string | null;
     normalizer_version: string | null;
     processed_at: string | null;
+    triage_status?: string;
+    triage_reason_codes?: string[];
+    sampling_algorithm_version?: string;
+    sample_rate_percent?: number;
   };
   status: string;
   events: ReviewEvent[];
@@ -95,6 +99,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly batchCounts = signal<Record<string, number>>({});
   protected readonly correctionDrafts = signal<Record<string, string>>({});
   protected readonly limitReached = signal(false);
+  protected readonly showAllReviews = signal(false);
 
   ngOnInit(): void {
     void this.loadSettings();
@@ -103,6 +108,17 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   protected isThai(): boolean {
     return this.language === 'th';
+  }
+
+  protected visibleReviews(): ReviewSnapshot[] {
+    if (this.showAllReviews()) return this.reviews();
+    return this.reviews().filter((review) =>
+      ['NEEDS_REVIEW', 'PENDING_REVIEW', 'SAMPLE_PENDING', 'DEFERRED'].includes(review.status),
+    );
+  }
+
+  protected toggleReviewHistory(): void {
+    this.showAllReviews.update((value) => !value);
   }
 
   protected async loadSettings(): Promise<void> {
@@ -299,7 +315,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       'tax_direction',
     ]];
     for (const entry of entries) {
-      const reviewStatus = entry.state === 'ready' ? 'PENDING_HUMAN_REVIEW' : 'EXCEPTION';
+      const reviewStatus = entry.review_status ?? 'UNVERIFIED';
       if (entry.fields.length === 0) {
         rows.push([
           entry.filename, entry.content_sha256 ?? '', entry.state,
@@ -328,7 +344,8 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   protected downloadExceptions(): void {
     const entries = this.results().filter((entry) =>
-      entry.state !== 'ready' || entry.issues.length > 0,
+      ['needs_review', 'sample_pending', 'deferred', 'rejected', 'failed', 'duplicate', 'unknown'].includes(entry.state)
+        || entry.issues.length > 0,
     );
     if (entries.length === 0) {
       this.setMessage('info', this.isThai()

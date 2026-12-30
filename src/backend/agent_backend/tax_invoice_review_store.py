@@ -238,10 +238,13 @@ class SQLiteTaxInvoiceReviewStore:
             (owner, attempt),
         ).fetchall()
         event_list = [dict(item) for item in events]
-        status = "PENDING_REVIEW"
+        payload = json.loads(row["payload_json"])
+        status = payload.get("triage_status", "PENDING_REVIEW")
+        if status not in {"NEEDS_REVIEW", "SAMPLE_PENDING", "AUTO_CHECKED", "PENDING_REVIEW"}:
+            status = "PENDING_REVIEW"
         for event in event_list:
             if event["action"] == "accept":
-                status = "ACCEPTED"
+                status = "HUMAN_VERIFIED"
             elif event["action"] == "reject":
                 status = "REJECTED"
             elif event["action"] == "defer":
@@ -249,7 +252,7 @@ class SQLiteTaxInvoiceReviewStore:
         return {
             "source_file_id": row["source_id"], "attempt_id": row["attempt_id"],
             "filename": row["filename"], "content_sha256": row["content_sha256"],
-            "created_at": row["created_at"], "payload": json.loads(row["payload_json"]),
+            "created_at": row["created_at"], "payload": payload,
             "status": status, "events": event_list,
         }
 
@@ -260,16 +263,29 @@ class SQLiteTaxInvoiceReviewStore:
         with self._connection() as db:
             return self._read_one(db, owner, attempt_id)
 
-    def list_snapshots(self, *, owner_id: str, limit: int = 500) -> list[dict[str, Any]]:
+    def list_snapshots(self, *, owner_id: str, limit: int = 5000) -> list[dict[str, Any]]:
         owner = _owner(owner_id)
-        if type(limit) is not int or not 1 <= limit <= 1000:
+        if type(limit) is not int or not 1 <= limit <= 5000:
             raise ValueError("review list limit is invalid")
         with self._connection() as db:
             rows = db.execute(
                 """SELECT attempt_id FROM review_snapshots
                    WHERE owner_id=? ORDER BY created_at DESC LIMIT ?""", (owner, limit)
             ).fetchall()
-            return [self._read_one(db, owner, str(row["attempt_id"])) for row in rows]
+            snapshots = [
+                item for row in rows
+                if (item := self._read_one(db, owner, str(row["attempt_id"]))) is not None
+            ]
+        priority = {
+            "NEEDS_REVIEW": 0, "PENDING_REVIEW": 0, "DEFERRED": 1,
+            "SAMPLE_PENDING": 2, "AUTO_CHECKED": 3,
+            "HUMAN_VERIFIED": 4, "REJECTED": 5,
+        }
+        return sorted(
+            snapshots,
+            key=lambda item: (priority.get(item["status"], 6), item["created_at"]),
+            reverse=False,
+        )
 
     def record_duplicate_candidate(
         self, *, owner_id: str, source_id: str, candidate_path: str
@@ -335,7 +351,7 @@ class SQLiteTaxInvoiceReviewStore:
             snapshot = self._read_one(db, owner, attempt_id)
             if snapshot is None:
                 raise TaxInvoiceReviewNotFound("review snapshot not found")
-            if snapshot["status"] in {"ACCEPTED", "REJECTED"}:
+            if snapshot["status"] in {"HUMAN_VERIFIED", "REJECTED"}:
                 raise TaxInvoiceReviewConflict("review is already finalized")
             if action == "correct":
                 names = {str(item.get("field_name")) for item in snapshot["payload"].get("fields", [])}

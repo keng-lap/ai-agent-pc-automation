@@ -418,3 +418,110 @@ def test_invoice_report_download_requires_authenticated_session(tmp_path: Path):
     response = client.post("/api/tax/invoices/report.xlsx", json={"entries": []})
 
     assert response.status_code == 503
+
+
+def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
+    tmp_path: Path, monkeypatch
+):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    (selected / "passing.pdf").write_bytes(b"%PDF synthetic passing invoice")
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type, source_file_id=None):
+            return SimpleNamespace(
+                review_state=ReviewState.READY,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=(),
+                fields=(),
+                reader_version="reader-test/1",
+                schema_version="schema-test/1",
+                normalizer_version="normalizer-test/1",
+                processed_at="2026-12-30T00:00:00+00:00",
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "_build_invoice_reader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    first = client.post("/api/tax/invoices/folder-scan", json={})
+    assert first.status_code == 200
+    entry = first.json()["entries"][0]
+    assert entry["state"] == "sample_pending"
+    assert entry["review_status"] == "SAMPLE_PENDING"
+    assert first.json()["counts"]["sample_pending"] == 1
+
+    reviews = client.get("/api/tax/invoices/reviews")
+    assert reviews.status_code == 200
+    assert reviews.json()[0]["status"] == "SAMPLE_PENDING"
+    assert reviews.json()[0]["payload"]["sample_rate_percent"] == 5
+    assert reviews.json()[0]["payload"]["sampling_algorithm_version"] == (
+        "sha256-threshold-minimum-one/1"
+    )
+
+    repeated = client.post("/api/tax/invoices/folder-scan", json={})
+    assert repeated.status_code == 200
+    assert repeated.json()["entries"][0]["state"] == "skipped"
+    assert client.get("/api/tax/invoices/reviews").json()[0]["status"] == "SAMPLE_PENDING"
+
+
+def test_draft_report_uses_owner_scoped_persisted_triage_status_not_client_status(
+    tmp_path: Path,
+):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from agent_backend.tax_invoice_review_store import SQLiteTaxInvoiceReviewStore
+
+    client = build_client(tmp_path=tmp_path)
+    store = SQLiteTaxInvoiceReviewStore(
+        tmp_path.parent / f"{tmp_path.name}-Tax" / "review.sqlite3",
+        secure_storage=_LedgerTestStorage(),
+    )
+    attempt_id = "b" * 32
+    digest = "c" * 64
+    store.save_snapshot(
+        owner_id=OWNER,
+        source_id="a" * 32,
+        attempt_id=attempt_id,
+        filename="automatic.pdf",
+        content_sha256=digest,
+        payload={
+            "document_kind": "full_tax_invoice",
+            "extraction_path": "pdf_text",
+            "issues": [],
+            "fields": [],
+            "triage_status": "AUTO_CHECKED",
+            "sampling_algorithm_version": "sha256-threshold-minimum-one/1",
+            "sample_rate_percent": 5,
+        },
+    )
+
+    response = client.post(
+        "/api/tax/invoices/report.xlsx",
+        json={"entries": [{
+            "attempt_id": attempt_id,
+            "filename": "forged-name.pdf",
+            "state": "human_verified",
+            "review_status": "HUMAN_VERIFIED",
+            "content_sha256": digest,
+            "fields": [],
+        }]},
+    )
+
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as archive:
+        source = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+    assert "automatic.pdf" in source
+    assert "AUTO_CHECKED" in source
+    assert "forged-name.pdf" not in source
+    assert "HUMAN_VERIFIED" not in source

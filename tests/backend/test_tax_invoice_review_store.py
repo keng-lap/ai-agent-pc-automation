@@ -108,7 +108,7 @@ def test_accept_requires_reason_and_finalizes_without_mutating_snapshot(tmp_path
         action="accept", reason_code="verified_against_source",
     )
 
-    assert accepted["status"] == "ACCEPTED"
+    assert accepted["status"] == "HUMAN_VERIFIED"
     assert accepted["payload"] == PAYLOAD
     assert accepted["events"][0]["reason_code"] == "verified_against_source"
     with pytest.raises(TaxInvoiceReviewConflict):
@@ -187,5 +187,40 @@ def test_native_windows_review_database_protects_snapshot_and_audit_events(tmp_p
         reason_code="verified_against_source",
     )
 
-    assert reviewed["status"] == "ACCEPTED"
+    assert reviewed["status"] == "HUMAN_VERIFIED"
     assert reviewed["events"][0]["reviewer_id"] == OWNER
+
+
+def test_triage_status_survives_reopen_and_exception_queue_is_prioritized(tmp_path: Path):
+    store = make_store(tmp_path)
+    store.save_snapshot(
+        owner_id=OWNER,
+        source_id=SOURCE,
+        attempt_id=ATTEMPT,
+        filename="sampled.pdf",
+        content_sha256=DIGEST,
+        payload={**PAYLOAD, "triage_status": "SAMPLE_PENDING",
+                 "sampling_algorithm_version": "sha256-threshold-minimum-one/1",
+                 "sample_rate_percent": 5},
+    )
+    store.save_snapshot(
+        owner_id=OWNER,
+        source_id="d" * 32,
+        attempt_id="e" * 32,
+        filename="automatic.pdf",
+        content_sha256="f" * 64,
+        payload={**PAYLOAD, "triage_status": "AUTO_CHECKED",
+                 "sampling_algorithm_version": "sha256-threshold-minimum-one/1",
+                 "sample_rate_percent": 5},
+    )
+
+    reopened = make_store(tmp_path)
+    sample = reopened.get_snapshot(owner_id=OWNER, attempt_id=ATTEMPT)
+    assert sample is not None
+    assert sample["status"] == "SAMPLE_PENDING"
+    assert sample["payload"]["sampling_algorithm_version"] == (
+        "sha256-threshold-minimum-one/1"
+    )
+    assert [item["status"] for item in reopened.list_snapshots(owner_id=OWNER)] == [
+        "SAMPLE_PENDING", "AUTO_CHECKED",
+    ]
