@@ -132,10 +132,10 @@ describe('InvoiceFolderSettingsComponent', () => {
       exported = { filename, rows };
     };
 
-    component.downloadReport();
+    component.downloadRawData();
 
     expect(exported).not.toBeNull();
-    expect(exported!.filename).toBe('tax-invoice-extracted-draft.csv');
+    expect(exported!.filename).toBe('tax-invoice-extracted-raw.csv');
     expect(exported!.rows[1]).toEqual([
       'invoice-01.pdf', 'b'.repeat(64), 'ready', 'full_tax_invoice',
       'pdf_text', 'PENDING_HUMAN_REVIEW', '', 'total_amount',
@@ -174,6 +174,34 @@ describe('InvoiceFolderSettingsComponent', () => {
       'uncertain.pdf', 'c'.repeat(64), 'needs_review', 'full_tax_invoice',
       'low_confidence', '', 'tax_id', '01055', '', '0.42', '1',
     ]);
+  });
+
+  it('requests the draft Excel workbook using the current scan results', async () => {
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'invoice.pdf',
+      state: 'ready',
+      content_sha256: 'd'.repeat(64),
+      document_kind: 'full_tax_invoice',
+      extraction_path: 'pdf_text',
+      issues: [],
+      fields: [],
+      error_code: null,
+    }]);
+    let downloaded: { filename: string; blob: Blob } | null = null;
+    component.downloadFile = (filename: string, blob: Blob) => {
+      downloaded = { filename, blob };
+    };
+
+    const pending = component.downloadReport() as Promise<void>;
+    const request = http.expectOne('/api/tax/invoices/report.xlsx');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.entries[0].filename).toBe('invoice.pdf');
+    request.flush(new Blob(['workbook']));
+    await pending;
+
+    expect(downloaded).not.toBeNull();
+    expect(downloaded!.filename).toBe('tax-invoice-report-draft.xlsx');
   });
 
   it('escapes spreadsheet formulas in CSV serialization', () => {
