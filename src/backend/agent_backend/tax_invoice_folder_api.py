@@ -433,6 +433,20 @@ def scan_invoice_folder(
                 force_reread=force_reread,
             )
             if not should_process:
+                # Recover the narrow cross-database failure window where the
+                # intake attempt committed but its immutable review snapshot did not.
+                attempts = ledger.list_attempts(
+                    owner_id=principal.owner_sub,
+                    content_sha256=entry.content_sha256,
+                )
+                if attempts and attempts[-1]["state"] == "NEEDS_REVIEW":
+                    saved_review = _review_store(request).get_snapshot(
+                        owner_id=principal.owner_sub,
+                        attempt_id=attempts[-1]["attempt_id"],
+                    )
+                    if saved_review is None:
+                        should_process = True
+            if not should_process:
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
                     state="skipped",
