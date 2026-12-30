@@ -88,3 +88,5 @@
  .invoice-correction-control { flex-wrap:wrap; }
  .invoice-correction-control .invoice-secondary-button { width:100%; }
 }
+
+.invoice-batch-counts { display:flex; flex-wrap:wrap; gap:8px 14px; margin:12px 0 4px 42px; color:var(--text-secondary); font-size:10px; }
