@@ -95,6 +95,7 @@ describe('InvoiceFolderSettingsComponent', () => {
     request.flush({
       files_seen: 1,
       limit_reached: false,
+      counts: { needs_review: 1, failed: 0, duplicate: 0, skipped: 0 },
       entries: [{
         filename: 'invoice.pdf',
         state: 'needs_review',
@@ -129,6 +130,7 @@ describe('InvoiceFolderSettingsComponent', () => {
 
     expect((fixture.componentInstance as any).results()[0].filename).toBe('invoice.pdf');
     expect((fixture.componentInstance as any).results()[0].state).toBe('needs_review');
+    expect((fixture.componentInstance as any).batchCounts()).toEqual({ needs_review: 1, failed: 0, duplicate: 0, skipped: 0 });
     expect(fixture.nativeElement.textContent).toContain('INV-SYN-001');
     expect(fixture.nativeElement.textContent).toContain('เลขที่ใบกำกับภาษี: INV-SYN-001');
     expect(fixture.nativeElement.textContent).toContain('96%');
@@ -244,6 +246,76 @@ describe('InvoiceFolderSettingsComponent', () => {
 
     expect(csv).toContain("\"'=HYPERLINK(");
     expect(csv).toContain("'-1,200.00");
+  });
+
+
+  it('loads the persisted review queue for the signed-in owner', async () => {
+    const pending = (fixture.componentInstance as any).loadReviews() as Promise<void>;
+    const request = http.expectOne('/api/tax/invoices/reviews');
+    expect(request.request.method).toBe('GET');
+    request.flush([{
+      source_file_id: 'a'.repeat(32),
+      attempt_id: 'b'.repeat(32),
+      filename: 'saved-invoice.pdf',
+      content_sha256: 'c'.repeat(64),
+      created_at: '2026-12-30T10:00:00+00:00',
+      payload: {
+        document_kind: 'full_tax_invoice',
+        extraction_path: 'pdf_text',
+        issues: [],
+        fields: [],
+        reader_version: 'reader/1',
+        schema_version: 'schema/1',
+        normalizer_version: 'normalizer/1',
+        processed_at: null,
+      },
+      status: 'PENDING_REVIEW',
+      events: [],
+    }]);
+    await pending;
+
+    expect((fixture.componentInstance as any).reviews()[0].filename).toBe('saved-invoice.pdf');
+  });
+
+  it('sends field corrections as append-only review actions with an explicit reason', async () => {
+    const component = fixture.componentInstance as any;
+    const review = {
+      attempt_id: 'b'.repeat(32),
+      events: [],
+    };
+    component.setCorrectionDraft(review.attempt_id, 'document_number', 'INV-FIXED-1');
+
+    const pending = component.submitCorrection(review, 'document_number') as Promise<void>;
+    const request = http.expectOne('/api/tax/invoices/reviews/action');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      attempt_id: 'b'.repeat(32),
+      action: 'correct',
+      reason_code: 'ocr_transcription_error',
+      field_name: 'document_number',
+      corrected_value: 'INV-FIXED-1',
+    });
+    request.flush({
+      source_file_id: 'a'.repeat(32),
+      attempt_id: 'b'.repeat(32),
+      filename: 'saved-invoice.pdf',
+      content_sha256: 'c'.repeat(64),
+      created_at: '2026-12-30T10:00:00+00:00',
+      payload: { document_kind: 'full_tax_invoice', extraction_path: 'pdf_text', issues: [], fields: [] },
+      status: 'PENDING_REVIEW',
+      events: [{
+        event_id: 'd'.repeat(32),
+        action: 'correct',
+        field_name: 'document_number',
+        corrected_value: 'INV-FIXED-1',
+        reason_code: 'ocr_transcription_error',
+        reviewer_id: 'owner',
+        created_at: '2026-12-30T10:01:00+00:00',
+      }],
+    });
+    await pending;
+
+    expect(component.reviews()[0].events[0].corrected_value).toBe('INV-FIXED-1');
   });
 
 });
