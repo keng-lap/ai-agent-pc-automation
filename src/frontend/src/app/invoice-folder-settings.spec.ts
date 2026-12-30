@@ -184,7 +184,7 @@ describe('InvoiceFolderSettingsComponent', () => {
       ['invoice-2.pdf', '-1,200.00'],
     ]);
 
-    expect(csv).toContain("'=HYPERLINK(\"https://example.invalid\")");
+    expect(csv).toContain(String.raw`"'=HYPERLINK(""https://example.invalid"")"`);
     expect(csv).toContain("'-1,200.00");
   });
 
