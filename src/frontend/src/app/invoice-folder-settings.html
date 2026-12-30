@@ -70,10 +70,10 @@
     @if (results().length > 0) {
       <div class="invoice-action-row" aria-label="Report exports">
         <button type="button" class="invoice-primary-button" (click)="downloadReport()">
-          {{ isThai() ? 'ดาวน์โหลดรายงานข้อมูล OCR (CSV)' : 'Download extracted data report (CSV)' }}
+          {{ isThai() ? 'ดาวน์โหลดรายงานภาษี (Excel)' : 'Download tax report (Excel)' }}
         </button>
         <button type="button" class="invoice-secondary-button" (click)="downloadExceptions()">
-          {{ isThai() ? 'ดาวน์โหลดรายการข้อยกเว้น (CSV)' : 'Download exceptions (CSV)' }}
+          {{ isThai() ? 'ดาวน์โหลดข้อมูลดิบ OCR (CSV)' : 'Download raw OCR data (CSV)' }}
         </button>
       </div>
       <p class="invoice-ocr-note">{{ isThai() ? 'รายงานเป็นฉบับร่าง ข้อมูลทุกใบยังไม่ถือเป็นยอดภาษีที่ยืนยันแล้ว และยังไม่แยกภาษีซื้อ/ขายจนกว่าจะระบุผู้เสียภาษีของกิจการ' : 'Draft only: extracted values are not confirmed tax figures. Purchase/sales direction remains unclassified until the business taxpayer is identified.' }}</p>
