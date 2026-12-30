@@ -170,7 +170,7 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect(exported).not.toBeNull();
     expect(exported!.filename).toBe('tax-invoice-extracted-raw.csv');
     expect(exported!.rows[1]).toEqual([
-      'invoice-01.pdf', 'b'.repeat(64), 'ready', 'full_tax_invoice',
+      'invoice-01.pdf', 'b'.repeat(64), 'auto_checked', 'full_tax_invoice',
       'pdf_text', 'AUTO_CHECKED', '', 'total_amount',
       '1,070.00', '1070.00', '0.99', '1', 'UNCLASSIFIED',
     ]);
