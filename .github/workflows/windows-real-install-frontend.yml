@@ -3,6 +3,7 @@ name: Windows Real Install Frontend
 on:
   pull_request:
     paths:
+      - "scripts/setup.ps1"
       - "src/frontend/src/app/app.ts"
       - "src/frontend/src/app/app.html"
       - "src/frontend/src/app/chat/chat-api.ts"
@@ -21,6 +22,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate setup PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $env:GITHUB_WORKSPACE 'scripts/setup.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+          }
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
