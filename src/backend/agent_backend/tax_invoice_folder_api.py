@@ -35,16 +35,16 @@ from .tax_invoice_reader.models import ReviewState
 from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
 from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.runtime import find_tesseract_executable
-from .tax_invoice_triage import (
-    SAMPLING_ALGORITHM_VERSION,
-    select_sampled_documents,
-)
 from .tax_invoice_report import build_invoice_report_xlsx
 from .tax_invoice_review_store import (
     SQLiteTaxInvoiceReviewStore,
     TaxInvoiceReviewConflict,
     TaxInvoiceReviewNotFound,
     TaxInvoiceReviewUnavailable,
+)
+from .tax_invoice_triage import (
+    SAMPLING_ALGORITHM_VERSION,
+    select_sampled_documents,
 )
 
 router = APIRouter()
