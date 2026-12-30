@@ -146,7 +146,27 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     }
   }
 
-  protected downloadReport(): void {
+  protected async downloadReport(): Promise<void> {
+    const entries = this.results();
+    if (entries.length === 0) return;
+    try {
+      const file = await firstValueFrom(this.http.post(
+        '/api/tax/invoices/report.xlsx',
+        { entries },
+        { responseType: 'blob' },
+      ));
+      this.downloadFile('tax-invoice-report-draft.xlsx', file);
+      this.setMessage('success', this.isThai()
+        ? 'สร้างรายงาน Excel ฉบับร่างแล้ว · ข้อมูลยังรอการตรวจสอบ'
+        : 'Draft Excel report created. Extracted values still require review.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'สร้างรายงาน Excel ไม่สำเร็จ กรุณาสแกนใหม่แล้วลองอีกครั้ง'
+        : 'Could not create the Excel report. Scan again and retry.');
+    }
+  }
+
+  protected downloadRawData(): void {
     const entries = this.results();
     if (entries.length === 0) return;
     const rows: string[][] = [[
@@ -177,7 +197,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         ]);
       }
     }
-    this.downloadCsv('tax-invoice-extracted-draft.csv', rows);
+    this.downloadCsv('tax-invoice-extracted-raw.csv', rows);
     this.setMessage('success', this.isThai()
       ? 'สร้างรายงานข้อมูล OCR แล้ว · ทุกยอดยังเป็นฉบับร่างและรอการยืนยัน'
       : 'OCR report exported. All values remain draft and require confirmation.');
@@ -227,6 +247,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   private downloadCsv(filename: string, rows: string[][]): void {
     const blob = new Blob([this.serializeCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    this.downloadFile(filename, blob);
+  }
+
+  protected downloadFile(filename: string, blob: Blob): void {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
