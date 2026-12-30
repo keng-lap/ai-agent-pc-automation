@@ -692,6 +692,7 @@ def download_invoice_report(
         store = _review_store(request)
         authoritative_entries: list[dict] = []
         state_names = {
+            "PENDING_REVIEW": "needs_review",
             "NEEDS_REVIEW": "needs_review",
             "SAMPLE_PENDING": "sample_pending",
             "AUTO_CHECKED": "auto_checked",
