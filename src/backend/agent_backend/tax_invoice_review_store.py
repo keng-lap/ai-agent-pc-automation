@@ -10,12 +10,14 @@ import re
 import sqlite3
 import threading
 import uuid
+from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
+
 
 class TaxInvoiceReviewUnavailable(RuntimeError):
     """Review persistence is unavailable; callers must fail closed."""
