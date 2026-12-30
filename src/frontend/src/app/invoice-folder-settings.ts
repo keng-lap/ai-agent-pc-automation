@@ -185,8 +185,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   protected downloadExceptions(): void {
     const entries = this.results().filter((entry) =>
-      entry.state !== 'ready' || entry.issues.length > 0 ||
-      entry.fields.some((field) => field.confidence < 0.8),
+      entry.state !== 'ready' || entry.issues.length > 0,
     );
     if (entries.length === 0) {
       this.setMessage('info', this.isThai()
@@ -201,7 +200,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     ]];
     for (const entry of entries) {
       const flagged = entry.fields.length
-        ? entry.fields.filter((field) => field.confidence < 0.8)
+        ? (entry.state !== 'ready' || entry.issues.length > 0 ? entry.fields : [])
         : [null];
       for (const field of flagged) {
         rows.push([
