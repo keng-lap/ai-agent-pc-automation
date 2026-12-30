@@ -92,7 +92,7 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
                 str(field.get("raw_value") or ""), str(field.get("normalized_value") or ""),
                 review, "Tax purchase/sales direction has not been verified",
             ])
-        if state in {"needs_review", "sample_pending", "failed", "unsupported", "duplicate", "unknown"} or entry.get("issues"):
+        if state in {"needs_review", "sample_pending", "deferred", "rejected", "failed", "unsupported", "duplicate", "unknown"} or entry.get("issues"):
             for field in fields or [None]:
                 exceptions.append(common[:4] + [
                     ";".join(entry.get("issues") or []), str(entry.get("error_code") or ""),
