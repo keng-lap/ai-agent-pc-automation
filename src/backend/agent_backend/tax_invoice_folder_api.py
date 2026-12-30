@@ -356,6 +356,7 @@ def scan_invoice_folder(
         reader = _build_invoice_reader()
         results: list[InvoiceScanEntryResponse] = []
         triage_candidates: list[dict] = []
+        pending_duplicate_events: list[dict[str, str]] = []
         for entry in scan.entries:
             observation = None
             if entry.content_sha256 is not None:
@@ -378,11 +379,10 @@ def scan_invoice_folder(
                         relative_path=entry.relative_path,
                         state="DUPLICATE",
                     )
-                    _review_store(request).record_duplicate_candidate(
-                        owner_id=principal.owner_sub,
-                        source_id=observation["source_id"],
-                        candidate_path=entry.relative_path,
-                    )
+                    pending_duplicate_events.append({
+                        "source_id": observation["source_id"],
+                        "candidate_path": entry.relative_path,
+                    })
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
                     state=entry.state.value,
@@ -418,11 +418,10 @@ def scan_invoice_folder(
                     relative_path=entry.relative_path,
                     state="DUPLICATE",
                 )
-                _review_store(request).record_duplicate_candidate(
-                    owner_id=principal.owner_sub,
-                    source_id=observation["source_id"],
-                    candidate_path=entry.relative_path,
-                )
+                pending_duplicate_events.append({
+                    "source_id": observation["source_id"],
+                    "candidate_path": entry.relative_path,
+                })
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
                     state="duplicate",
@@ -620,6 +619,12 @@ def scan_invoice_folder(
                     "sampling_algorithm_version": SAMPLING_ALGORITHM_VERSION,
                     "sample_rate_percent": 5,
                 },
+            )
+        for duplicate in pending_duplicate_events:
+            _review_store(request).record_duplicate_candidate(
+                owner_id=principal.owner_sub,
+                source_id=duplicate["source_id"],
+                candidate_path=duplicate["candidate_path"],
             )
     except (TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceReviewUnavailable):
         raise HTTPException(
