@@ -12,7 +12,6 @@ from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
 from agent_backend.tax_invoice_review_store import SQLiteTaxInvoiceReviewStore
 
-
 HEADERS = {
     "origin": "http://127.0.0.1:4200",
     "x-local-agent-token": "a" * 64,
