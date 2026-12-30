@@ -52,7 +52,9 @@
       <span class="invoice-result-count">{{ results().length }}</span>
     </div>
     <div class="invoice-batch-counts" aria-label="Batch status counts">
-      <span>{{ isThai() ? 'รอตรวจ' : 'Needs review' }}: {{ batchCounts()['needs_review'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'ข้อยกเว้น' : 'Exceptions' }}: {{ batchCounts()['needs_review'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'สุ่มตรวจ' : 'Sample review' }}: {{ batchCounts()['sample_pending'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'ผ่านอัตโนมัติ' : 'Auto-checked' }}: {{ batchCounts()['auto_checked'] ?? 0 }}</span>
       <span>{{ isThai() ? 'ผิดพลาด' : 'Failed' }}: {{ batchCounts()['failed'] ?? 0 }}</span>
       <span>{{ isThai() ? 'เอกสารซ้ำ' : 'Duplicates' }}: {{ batchCounts()['duplicate'] ?? 0 }}</span>
       <span>{{ isThai() ? 'ข้าม' : 'Skipped' }}: {{ batchCounts()['skipped'] ?? 0 }}</span>
@@ -93,14 +95,19 @@
     }
     <section class="invoice-review-workspace" aria-labelledby="review-title">
       <div class="invoice-results-heading">
-        <div><span class="invoice-step">03</span><div><h3 id="review-title">{{ isThai() ? 'คิวตรวจสอบและยืนยัน' : 'Human review queue' }}</h3><p>{{ isThai() ? 'ข้อมูล OCR ทุกใบยังไม่ผ่านการยืนยัน ต้องตรวจเทียบหลักฐานก่อนรับรอง' : 'Every OCR result remains unapproved until a reviewer checks its source evidence.' }}</p></div></div>
-        <span class="invoice-result-count">{{ reviews().length }}</span>
+        <div><span class="invoice-step">03</span><div><h3 id="review-title">{{ isThai() ? 'คิวตรวจสอบและยืนยัน' : 'Human review queue' }}</h3><p>{{ isThai() ? 'ตรวจทุกใบด้วยกฎอัตโนมัติ แล้วแสดงเฉพาะข้อยกเว้นและรายการสุ่มตรวจ 5% ก่อน' : 'Every document is checked automatically. Exceptions and the deterministic 5% spot-check are prioritized.' }}</p></div></div>
+        <span class="invoice-result-count">{{ visibleReviews().length }}</span>
       </div>
-      @if (reviews().length === 0) {
+      <div class="invoice-action-row">
+        <button type="button" class="invoice-secondary-button" (click)="toggleReviewHistory()">
+          {{ showAllReviews() ? (isThai() ? 'แสดงเฉพาะรายการที่ต้องตรวจ' : 'Show review queue only') : (isThai() ? 'ดูเอกสารทั้งหมด' : 'Show all documents') }}
+        </button>
+      </div>
+      @if (visibleReviews().length === 0) {
         <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีรายการที่บันทึกไว้ในคิวตรวจ' : 'No persisted review items yet.' }}</div>
       } @else {
         <ul class="invoice-review-list">
-          @for (review of reviews(); track review.attempt_id) {
+          @for (review of visibleReviews(); track review.attempt_id) {
             <li>
               <div class="invoice-review-head">
                 <div class="invoice-file-copy">
@@ -122,7 +129,7 @@
                         <small class="invoice-corrected-value">{{ isThai() ? 'ค่าที่ผู้ตรวจแก้ล่าสุด' : 'Latest reviewer correction' }}: {{ corrected }}</small>
                       }
                     </div>
-                    @if (review.status === 'PENDING_REVIEW' || review.status === 'DEFERRED') {
+                    @if (review.status === 'PENDING_REVIEW' || review.status === 'NEEDS_REVIEW' || review.status === 'SAMPLE_PENDING' || review.status === 'DEFERRED') {
                       <div class="invoice-correction-control">
                         <input
                           type="text"
