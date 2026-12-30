@@ -12,6 +12,7 @@ from agent_backend.tax_invoice_review_store import (
     TaxInvoiceReviewNotFound,
 )
 
+
 class TestStorage:
     @contextmanager
     def protect_database(self, path: Path):
