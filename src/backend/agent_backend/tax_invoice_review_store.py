@@ -100,6 +100,7 @@ class SQLiteTaxInvoiceReviewStore:
         try:
             with self._lock, self._storage.protect_database(self.path) as lease:
                 db = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+                db.row_factory = sqlite3.Row
                 try:
                     db.execute("PRAGMA journal_mode=WAL")
                     db.execute("PRAGMA foreign_keys=ON")
