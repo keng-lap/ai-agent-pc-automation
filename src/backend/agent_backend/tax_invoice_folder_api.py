@@ -679,13 +679,50 @@ def apply_invoice_review_action(
 @router.post("/api/tax/invoices/report.xlsx")
 def download_invoice_report(
     payload: InvoiceReportRequest,
+    request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
 ) -> StreamingResponse:
-    """Create a draft XLSX from the authenticated user's current scan results."""
+    """Create a draft XLSX from owner-scoped persisted review snapshots."""
     try:
-        content = build_invoice_report_xlsx(payload.entries)
+        store = _review_store(request)
+        authoritative_entries: list[dict] = []
+        state_names = {
+            "NEEDS_REVIEW": "needs_review",
+            "SAMPLE_PENDING": "sample_pending",
+            "AUTO_CHECKED": "auto_checked",
+            "HUMAN_VERIFIED": "human_verified",
+            "DEFERRED": "deferred",
+            "REJECTED": "rejected",
+        }
+        for candidate in payload.entries:
+            attempt_id = candidate.get("attempt_id")
+            digest = candidate.get("content_sha256")
+            if not isinstance(attempt_id, str) or not isinstance(digest, str):
+                continue
+            snapshot = store.get_snapshot(
+                owner_id=principal.owner_sub,
+                attempt_id=attempt_id,
+            )
+            if snapshot is None or snapshot["content_sha256"] != digest:
+                continue
+            saved = snapshot["payload"]
+            review_status = snapshot["status"]
+            authoritative_entries.append({
+                "filename": snapshot["filename"],
+                "content_sha256": snapshot["content_sha256"],
+                "state": state_names.get(review_status, "unknown"),
+                "review_status": review_status,
+                "document_kind": saved.get("document_kind"),
+                "extraction_path": saved.get("extraction_path"),
+                "issues": saved.get("issues", []),
+                "fields": saved.get("fields", []),
+                "error_code": None,
+            })
+        content = build_invoice_report_xlsx(authoritative_entries)
     except (TypeError, ValueError, KeyError):
         raise HTTPException(status_code=422, detail="Invoice report data is invalid.") from None
+    except TaxInvoiceReviewUnavailable:
+        raise HTTPException(status_code=503, detail="Local review history is unavailable.") from None
     return StreamingResponse(
         iter([content]),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
