@@ -141,6 +141,7 @@ describe('InvoiceFolderSettingsComponent', () => {
       'pdf_text', 'PENDING_HUMAN_REVIEW', '', 'total_amount',
       '1,070.00', '1070.00', '0.99', '1', 'UNCLASSIFIED',
     ]);
+    expect(exported!.rows[2][8]).toBe("'=HYPERLINK(\"https://example.invalid\")");
   });
 
   it('exports low-confidence fields and non-ready files as exceptions', () => {
