@@ -344,7 +344,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   protected downloadExceptions(): void {
     const entries = this.results().filter((entry) =>
-      ['needs_review', 'sample_pending', 'failed', 'duplicate', 'unknown'].includes(entry.state)
+      ['needs_review', 'sample_pending', 'deferred', 'rejected', 'failed', 'duplicate', 'unknown'].includes(entry.state)
         || entry.issues.length > 0,
     );
     if (entries.length === 0) {
