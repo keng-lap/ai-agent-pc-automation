@@ -85,3 +85,36 @@ def test_report_workbook_keeps_formula_like_ocr_values_as_literal_text():
     assert 't="inlineStr"' in source
     assert "<f>" not in source
     assert "HYPERLINK" in source
+
+
+def test_report_labels_sample_and_auto_checked_rows_without_treating_them_as_approved():
+    workbook = build_invoice_report_xlsx([
+        {
+            "filename": "sample.pdf",
+            "state": "sample_pending",
+            "review_status": "SAMPLE_PENDING",
+            "content_sha256": "c" * 64,
+            "issues": [],
+            "fields": [],
+        },
+        {
+            "filename": "automatic.pdf",
+            "state": "auto_checked",
+            "review_status": "AUTO_CHECKED",
+            "content_sha256": "d" * 64,
+            "issues": [],
+            "fields": [],
+        },
+    ])
+
+    with ZipFile(BytesIO(workbook)) as archive:
+        source = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+        exceptions = archive.read("xl/worksheets/sheet4.xml").decode("utf-8")
+        summary = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+
+    assert "SAMPLE_PENDING" in source
+    assert "AUTO_CHECKED" in source
+    assert "sample.pdf" not in exceptions
+    assert "automatic.pdf" not in exceptions
+    assert "Auto-checked (not human verified)" in summary
+    assert "not human verification or tax approval" in summary
