@@ -346,8 +346,8 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
 
 
 def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Path):
-    from zipfile import ZipFile
     from io import BytesIO
+    from zipfile import ZipFile
 
     client = build_client(tmp_path=tmp_path)
     response = client.post(
