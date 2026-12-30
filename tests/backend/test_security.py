@@ -268,6 +268,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/software/uninstall/proposals/{plan_id}/job",
         "/api/system/storage",
         "/api/tax/invoices/folder-settings",
+        "/api/tax/invoices/reviews",
         "/api/software/install/jobs/{reservation_id}",
         "/api/software/install/jobs",
         "/api/plans/{plan_id}/software-approval/reservation",
@@ -285,6 +286,8 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/tax/invoices/folder-settings"]) == {"get", "put"}
     assert set(paths["/api/tax/invoices/folder-picker"]) == {"post"}
     assert set(paths["/api/tax/invoices/folder-scan"]) == {"post"}
+    assert set(paths["/api/tax/invoices/reviews"]) == {"get"}
+    assert set(paths["/api/tax/invoices/reviews/action"]) == {"post"}
     assert set(paths["/api/diagnostics"]) == {"get", "put"}
     assert set(paths["/api/diagnostics/export"]) == {"get"}
     assert set(paths["/api/diagnostics/browser-events"]) == {"post"}
