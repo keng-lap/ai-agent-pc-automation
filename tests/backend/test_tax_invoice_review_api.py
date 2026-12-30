@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from pathlib import Path
 from dataclasses import replace
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -11,6 +11,7 @@ from agent_backend.config import load_settings
 from agent_backend.main import create_app
 from agent_backend.oidc import SessionPrincipal
 from agent_backend.tax_invoice_review_store import SQLiteTaxInvoiceReviewStore
+
 
 HEADERS = {
     "origin": "http://127.0.0.1:4200",
