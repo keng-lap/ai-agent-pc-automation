@@ -69,6 +69,7 @@ type ScanResponse = {
   entries: ScanEntry[];
   files_seen: number;
   limit_reached: boolean;
+  counts: Record<string, number>;
 };
 
 @Component({
@@ -91,6 +92,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly messageKind = signal<'info' | 'error' | 'success'>('info');
   protected readonly results = signal<ScanEntry[]>([]);
   protected readonly reviews = signal<ReviewSnapshot[]>([]);
+  protected readonly batchCounts = signal<Record<string, number>>({});
   protected readonly correctionDrafts = signal<Record<string, string>>({});
   protected readonly limitReached = signal(false);
 
@@ -172,6 +174,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         this.http.post<ScanResponse>('/api/tax/invoices/folder-scan', {}),
       );
       this.results.set(response.entries);
+      this.batchCounts.set(response.counts ?? {});
       void this.loadReviews();
       this.limitReached.set(response.limit_reached);
       const failed = response.entries.filter((entry) => entry.state === 'failed').length;
