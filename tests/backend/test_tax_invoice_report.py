@@ -114,7 +114,7 @@ def test_report_labels_sample_and_auto_checked_rows_without_treating_them_as_app
 
     assert "SAMPLE_PENDING" in source
     assert "AUTO_CHECKED" in source
-    assert "sample.pdf" not in exceptions
+    assert "sample.pdf" in exceptions
     assert "automatic.pdf" not in exceptions
     assert "Auto-checked (not human verified)" in summary
     assert "not human verification or tax approval" in summary
