@@ -418,3 +418,57 @@ def test_invoice_report_download_requires_authenticated_session(tmp_path: Path):
     response = client.post("/api/tax/invoices/report.xlsx", json={"entries": []})
 
     assert response.status_code == 503
+
+
+def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
+    tmp_path: Path, monkeypatch
+):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    (selected / "passing.pdf").write_bytes(b"%PDF synthetic passing invoice")
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type, source_file_id=None):
+            return SimpleNamespace(
+                review_state=ReviewState.READY,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=(),
+                fields=(),
+                reader_version="reader-test/1",
+                schema_version="schema-test/1",
+                normalizer_version="normalizer-test/1",
+                processed_at="2026-12-30T00:00:00+00:00",
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "_build_invoice_reader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    first = client.post("/api/tax/invoices/folder-scan", json={})
+    assert first.status_code == 200
+    entry = first.json()["entries"][0]
+    assert entry["state"] == "sample_pending"
+    assert entry["review_status"] == "SAMPLE_PENDING"
+    assert first.json()["counts"]["sample_pending"] == 1
+
+    reviews = client.get("/api/tax/invoices/reviews")
+    assert reviews.status_code == 200
+    assert reviews.json()[0]["status"] == "SAMPLE_PENDING"
+    assert reviews.json()[0]["payload"]["sample_rate_percent"] == 5
+    assert reviews.json()[0]["payload"]["sampling_algorithm_version"] == (
+        "sha256-threshold-minimum-one/1"
+    )
+
+    repeated = client.post("/api/tax/invoices/folder-scan", json={})
+    assert repeated.status_code == 200
+    assert repeated.json()["entries"][0]["state"] == "skipped"
+    assert client.get("/api/tax/invoices/reviews").json()[0]["status"] == "SAMPLE_PENDING"
