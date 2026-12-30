@@ -263,16 +263,29 @@ class SQLiteTaxInvoiceReviewStore:
         with self._connection() as db:
             return self._read_one(db, owner, attempt_id)
 
-    def list_snapshots(self, *, owner_id: str, limit: int = 500) -> list[dict[str, Any]]:
+    def list_snapshots(self, *, owner_id: str, limit: int = 5000) -> list[dict[str, Any]]:
         owner = _owner(owner_id)
-        if type(limit) is not int or not 1 <= limit <= 1000:
+        if type(limit) is not int or not 1 <= limit <= 5000:
             raise ValueError("review list limit is invalid")
         with self._connection() as db:
             rows = db.execute(
                 """SELECT attempt_id FROM review_snapshots
                    WHERE owner_id=? ORDER BY created_at DESC LIMIT ?""", (owner, limit)
             ).fetchall()
-            return [self._read_one(db, owner, str(row["attempt_id"])) for row in rows]
+            snapshots = [
+                item for row in rows
+                if (item := self._read_one(db, owner, str(row["attempt_id"]))) is not None
+            ]
+        priority = {
+            "NEEDS_REVIEW": 0, "PENDING_REVIEW": 0, "DEFERRED": 1,
+            "SAMPLE_PENDING": 2, "AUTO_CHECKED": 3,
+            "HUMAN_VERIFIED": 4, "REJECTED": 5,
+        }
+        return sorted(
+            snapshots,
+            key=lambda item: (priority.get(item["status"], 6), item["created_at"]),
+            reverse=False,
+        )
 
     def record_duplicate_candidate(
         self, *, owner_id: str, source_id: str, candidate_path: str
