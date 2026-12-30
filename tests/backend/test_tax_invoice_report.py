@@ -48,6 +48,12 @@ def test_report_workbook_contains_registers_exceptions_and_traceable_source_data
             "Summary", "Purchase Register", "Sales Register",
             "Exceptions", "Unclassified", "Source Data",
         }
+        purchase_xml = archive.read("xl/worksheets/sheet2.xml").decode("utf-8")
+        sales_xml = archive.read("xl/worksheets/sheet3.xml").decode("utf-8")
+        assert "Supplier tax ID" in purchase_xml
+        assert "No classified purchase records" in purchase_xml
+        assert "Customer tax ID" in sales_xml
+        assert "No classified sales records" in sales_xml
         source_xml = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
         assert "purchase-invoice.pdf" in source_xml
         assert "a" * 64 in source_xml
