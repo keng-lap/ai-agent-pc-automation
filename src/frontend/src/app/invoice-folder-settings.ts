@@ -34,6 +34,36 @@ type ScanEntry = {
   schema_version: string | null;
   normalizer_version: string | null;
   processed_at: string | null;
+  attempt_id: string | null;
+  review_status: string | null;
+};
+type ReviewEvent = {
+  event_id: string;
+  action: string;
+  field_name: string | null;
+  corrected_value: string | null;
+  reason_code: string;
+  reviewer_id: string;
+  created_at: string;
+};
+type ReviewSnapshot = {
+  source_file_id: string;
+  attempt_id: string;
+  filename: string;
+  content_sha256: string;
+  created_at: string;
+  payload: {
+    document_kind: string | null;
+    extraction_path: string | null;
+    issues: string[];
+    fields: ScanEntry['fields'];
+    reader_version: string | null;
+    schema_version: string | null;
+    normalizer_version: string | null;
+    processed_at: string | null;
+  };
+  status: string;
+  events: ReviewEvent[];
 };
 type ScanResponse = {
   entries: ScanEntry[];
@@ -60,10 +90,13 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly message = signal('');
   protected readonly messageKind = signal<'info' | 'error' | 'success'>('info');
   protected readonly results = signal<ScanEntry[]>([]);
+  protected readonly reviews = signal<ReviewSnapshot[]>([]);
+  protected readonly correctionDrafts = signal<Record<string, string>>({});
   protected readonly limitReached = signal(false);
 
   ngOnInit(): void {
     void this.loadSettings();
+    void this.loadReviews();
   }
 
   protected isThai(): boolean {
@@ -139,6 +172,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         this.http.post<ScanResponse>('/api/tax/invoices/folder-scan', {}),
       );
       this.results.set(response.entries);
+      await this.loadReviews();
       this.limitReached.set(response.limit_reached);
       const failed = response.entries.filter((entry) => entry.state === 'failed').length;
       this.setMessage(failed > 0 ? 'error' : 'success', this.isThai()
@@ -151,6 +185,85 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     } finally {
       this.scanning.set(false);
     }
+  }
+
+  protected async loadReviews(): Promise<void> {
+    try {
+      const reviews = await firstValueFrom(
+        this.http.get<ReviewSnapshot[]>('/api/tax/invoices/reviews'),
+      );
+      this.reviews.set(reviews);
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'โหลดประวัติการตรวจไม่สำเร็จ ระบบจะไม่ถือว่ารายการใดผ่านการตรวจ'
+        : 'Could not load review history. No item will be treated as approved.');
+    }
+  }
+
+  protected setCorrectionDraft(attemptId: string, fieldName: string, value: string): void {
+    const key = `${attemptId}:${fieldName}`;
+    this.correctionDrafts.update((current) => ({ ...current, [key]: value }));
+  }
+
+  protected correctionDraft(attemptId: string, fieldName: string, fallback: string | null): string {
+    return this.correctionDrafts()[`${attemptId}:${fieldName}`] ?? fallback ?? '';
+  }
+
+  protected async submitCorrection(review: ReviewSnapshot, fieldName: string): Promise<void> {
+    const key = `${review.attempt_id}:${fieldName}`;
+    const value = this.correctionDrafts()[key];
+    if (value === undefined) return;
+    await this.submitReviewAction({
+      attempt_id: review.attempt_id,
+      action: 'correct',
+      reason_code: 'ocr_transcription_error',
+      field_name: fieldName,
+      corrected_value: value,
+    });
+    this.correctionDrafts.update((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  protected async reviewAction(review: ReviewSnapshot, action: 'accept' | 'reject' | 'defer'): Promise<void> {
+    const reason_code = action === 'accept'
+      ? 'verified_against_source'
+      : action === 'reject' ? 'unsupported_document' : 'need_more_evidence';
+    await this.submitReviewAction({ attempt_id: review.attempt_id, action, reason_code });
+  }
+
+  private async submitReviewAction(payload: {
+    attempt_id: string;
+    action: string;
+    reason_code: string;
+    field_name?: string;
+    corrected_value?: string;
+  }): Promise<void> {
+    try {
+      const updated = await firstValueFrom(
+        this.http.post<ReviewSnapshot>('/api/tax/invoices/reviews/action', payload),
+      );
+      this.reviews.update((items) => [
+        updated,
+        ...items.filter((item) => item.attempt_id !== updated.attempt_id),
+      ]);
+      this.setMessage('success', this.isThai()
+        ? 'บันทึกการตรวจพร้อมประวัติผู้ตรวจแล้ว'
+        : 'Review action and reviewer audit event saved.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'บันทึกผลตรวจไม่สำเร็จ ไม่มีการเปลี่ยนสถานะรายการ'
+        : 'Review action could not be saved. The item status was not changed.');
+    }
+  }
+
+  protected latestCorrection(review: ReviewSnapshot, fieldName: string): string | null {
+    const event = [...review.events].reverse().find((item) =>
+      item.action === 'correct' && item.field_name === fieldName,
+    );
+    return event?.corrected_value ?? null;
   }
 
   protected async downloadReport(): Promise<void> {
