@@ -103,4 +103,71 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect((fixture.componentInstance as any).results()[0].filename).toBe('invoice.pdf');
     expect((fixture.componentInstance as any).results()[0].state).toBe('needs_review');
   });
+  it('exports every OCR field with source traceability and keeps extracted values unapproved', () => {
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'invoice-01.pdf',
+      state: 'ready',
+      content_sha256: 'b'.repeat(64),
+      document_kind: 'full_tax_invoice',
+      extraction_path: 'pdf_text',
+      issues: [],
+      error_code: null,
+      fields: [{
+        field_name: 'total_amount',
+        raw_value: '1,070.00',
+        normalized_value: '1070.00',
+        confidence: 0.99,
+        page_number: 1,
+      }],
+    }]);
+    let exported: { filename: string; rows: string[][] } | null = null;
+    component.downloadCsv = (filename: string, rows: string[][]) => {
+      exported = { filename, rows };
+    };
+
+    component.downloadReport();
+
+    expect(exported).not.toBeNull();
+    expect(exported!.filename).toBe('tax-invoice-extracted-draft.csv');
+    expect(exported!.rows[1]).toEqual([
+      'invoice-01.pdf', 'b'.repeat(64), 'ready', 'full_tax_invoice',
+      'pdf_text', 'PENDING_HUMAN_REVIEW', '', 'total_amount',
+      '1,070.00', '1070.00', '0.99', '1', 'UNCLASSIFIED',
+    ]);
+  });
+
+  it('exports low-confidence fields and non-ready files as exceptions', () => {
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'uncertain.pdf',
+      state: 'needs_review',
+      content_sha256: 'c'.repeat(64),
+      document_kind: 'full_tax_invoice',
+      extraction_path: 'tesseract',
+      issues: ['low_confidence'],
+      error_code: null,
+      fields: [{
+        field_name: 'tax_id',
+        raw_value: '01055',
+        normalized_value: null,
+        confidence: 0.42,
+        page_number: 1,
+      }],
+    }]);
+    let exported: { filename: string; rows: string[][] } | null = null;
+    component.downloadCsv = (filename: string, rows: string[][]) => {
+      exported = { filename, rows };
+    };
+
+    component.downloadExceptions();
+
+    expect(exported).not.toBeNull();
+    expect(exported!.filename).toBe('tax-invoice-exceptions-draft.csv');
+    expect(exported!.rows[1]).toEqual([
+      'uncertain.pdf', 'c'.repeat(64), 'needs_review', 'full_tax_invoice',
+      'low_confidence', '', 'tax_id', '01055', '', '0.42', '1',
+    ]);
+  });
+
 });
