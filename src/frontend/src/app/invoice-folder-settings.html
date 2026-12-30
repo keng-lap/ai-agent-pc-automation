@@ -140,7 +140,7 @@
               </div>
               <div class="invoice-review-events">
                 @for (event of review.events; track event.event_id) {
-                  <small>{{ event.created_at }} · {{ event.action }} · {{ event.reason_code }} · {{ event.reviewer_id }}</small>
+                  <small>{{ event.created_at }} · {{ event.action }} · {{ event.reason_code }} · {{ event.reviewer_id }}{{ event.corrected_value ? ' · ' + event.corrected_value : '' }}</small>
                 }
               </div>
               @if (review.status === 'PENDING_REVIEW' || review.status === 'DEFERRED') {
