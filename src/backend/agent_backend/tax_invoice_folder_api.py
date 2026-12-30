@@ -119,6 +119,7 @@ class InvoiceFolderScanResponse(BaseModel):
     entries: list[InvoiceScanEntryResponse]
     files_seen: int
     limit_reached: bool
+    counts: dict[str, int] = Field(default_factory=dict)
 
 
 class InvoiceReportRequest(BaseModel):
@@ -371,6 +372,11 @@ def scan_invoice_folder(
                         relative_path=entry.relative_path,
                         state="DUPLICATE",
                     )
+                    _review_store(request).record_duplicate_candidate(
+                        owner_id=principal.owner_sub,
+                        source_id=observation["source_id"],
+                        candidate_path=entry.relative_path,
+                    )
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
                     state=entry.state.value,
@@ -405,6 +411,11 @@ def scan_invoice_folder(
                     folder_key=folder_key,
                     relative_path=entry.relative_path,
                     state="DUPLICATE",
+                )
+                _review_store(request).record_duplicate_candidate(
+                    owner_id=principal.owner_sub,
+                    source_id=observation["source_id"],
+                    candidate_path=entry.relative_path,
                 )
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
@@ -558,15 +569,20 @@ def scan_invoice_folder(
                 },
             )
             results.append(response_entry)
-    except TaxInvoiceIntakeLedgerUnavailable:
+    except (TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceReviewUnavailable):
         raise HTTPException(
-            status_code=503, detail="Local intake history is unavailable; scan stopped safely."
+            status_code=503,
+            detail="Local intake or review history is unavailable; scan stopped safely.",
         ) from None
 
+    counts: dict[str, int] = {}
+    for item in results:
+        counts[item.state] = counts.get(item.state, 0) + 1
     return InvoiceFolderScanResponse(
         entries=results,
         files_seen=scan.files_seen,
         limit_reached=scan.limit_reached,
+        counts=counts,
     )
 
 
