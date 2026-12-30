@@ -148,3 +148,27 @@ def test_database_triggers_prevent_update_or_delete_of_audit_events(tmp_path: Pa
             db.execute("DELETE FROM review_events")
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
             db.execute("UPDATE review_snapshots SET filename='changed.pdf'")
+
+def test_duplicate_candidates_are_attached_to_original_review_without_reextracting(tmp_path: Path):
+    store = make_store(tmp_path)
+    save(store)
+
+    flagged = store.record_duplicate_candidate(
+        owner_id=OWNER,
+        source_id=SOURCE,
+        candidate_path="archive/copy-of-invoice.pdf",
+    )
+
+    assert flagged is not None
+    assert flagged["status"] == "PENDING_REVIEW"
+    event = flagged["events"][0]
+    assert event["action"] == "duplicate_candidate"
+    assert event["reason_code"] == "duplicate_document"
+    assert event["corrected_value"] == "archive/copy-of-invoice.pdf"
+    assert event["reviewer_id"] == "system:folder-scan"
+    repeated = store.record_duplicate_candidate(
+        owner_id=OWNER,
+        source_id=SOURCE,
+        candidate_path="archive/copy-of-invoice.pdf",
+    )
+    assert len(repeated["events"]) == 1
