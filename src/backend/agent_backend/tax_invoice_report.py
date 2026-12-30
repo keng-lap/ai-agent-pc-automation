@@ -109,15 +109,22 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
         ["PP30", "Draft totals not calculated from unreviewed OCR values"],
         ["Control", "All extracted values require human review; no tax amount is approved."],
     ]
-    empty_register = [
-        ["Status", "Not populated automatically"],
-        ["Reason", "Purchase/sales direction cannot be safely inferred from OCR alone."],
-        ["Next step", "Verify taxpayer identity and document direction during review."],
+    purchase_register = [
+        ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
+         "Supplier branch", "Invoice number", "Issue date", "Receipt date",
+         "Taxable base", "Input VAT", "Total", "Review status", "Source page"],
+        ["", "", "", "", "", "", "", "", "", "", "", "", "No classified purchase records", ""],
+    ]
+    sales_register = [
+        ["Sequence", "Source file", "SHA-256", "Customer tax ID", "Customer name",
+         "Customer branch", "Invoice number", "Issue date", "Taxable base",
+         "Output VAT", "Total", "Review status", "Source page"],
+        ["", "", "", "", "", "", "", "", "", "", "", "No classified sales records", ""],
     ]
     sheets = [
         ("Summary", summary),
-        ("Purchase Register", empty_register),
-        ("Sales Register", empty_register),
+        ("Purchase Register", purchase_register),
+        ("Sales Register", sales_register),
         ("Exceptions", exceptions),
         ("Unclassified", unclassified),
         ("Source Data", source),
