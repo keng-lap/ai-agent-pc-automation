@@ -17,7 +17,15 @@ describe('InvoiceFolderSettingsComponent', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match('/api/tax/invoices/reviews').forEach((request) => request.flush([]));
+    http.match('/api/tax/invoices/folder-settings').forEach((request) => request.flush({
+      configured: false,
+      folder_name: null,
+      recursive: false,
+    }));
+    http.verify();
+  });
 
   it('loads only the saved folder name and recursive preference', async () => {
     const pending = (fixture.componentInstance as any).loadSettings() as Promise<void>;
