@@ -581,6 +581,7 @@ def scan_invoice_folder(
                 "filename": entry.relative_path,
                 "is_passing": is_passing,
             })
+            results.append(response_entry)
 
         passing_digests = [
             item["response"].content_sha256
@@ -620,7 +621,6 @@ def scan_invoice_folder(
                     "sample_rate_percent": 5,
                 },
             )
-            results.append(response_entry)
     except (TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceReviewUnavailable):
         raise HTTPException(
             status_code=503,
