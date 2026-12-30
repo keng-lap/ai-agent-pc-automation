@@ -372,6 +372,12 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
         "needs_review",
         "duplicate",
     ]
+    assert response.json()["counts"] == {"needs_review": 1, "duplicate": 1}
+    reviews = client.get("/api/tax/invoices/reviews").json()
+    assert len(reviews) == 1
+    duplicate_event = reviews[0]["events"][0]
+    assert duplicate_event["action"] == "duplicate_candidate"
+    assert duplicate_event["corrected_value"] == "b.pdf"
     attempts = client.app.state.tax_invoice_intake_ledger.list_attempts(
         owner_id=OWNER, content_sha256=hashlib.sha256(invoice_bytes).hexdigest()
     )
