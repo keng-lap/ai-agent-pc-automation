@@ -219,7 +219,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   private serializeCsv(rows: string[][]): string {
     return '\uFEFF' + rows.map((row) =>
       row.map((value) => {
-        const safeValue = value.length > 0 && '=+-@\\t\\r'.includes(value[0]) ? "'" + value : value;
+        const safeValue = value.length > 0 && ['=', '+', '-', '@', '\t', '\r'].includes(value[0]) ? "'" + value : value;
         return '"' + safeValue.replace(/"/g, '""') + '"';
       }).join(','),
     ).join('\\r\\n');
