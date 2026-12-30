@@ -8,6 +8,59 @@
 #>
 . (Join-Path $PSScriptRoot '_common.ps1')
 
+function Stop-ProjectAngularDevServer {
+    if (-not $script:IsWin) { return }
+
+    # Only stop this repository's Angular CLI process. In particular, do not
+    # stop arbitrary Node processes (for example editor or Codex runtimes).
+    $angularCliPath = (Join-Path $script:RepoRoot 'src\frontend\node_modules\@angular\cli\bin\ng.js').ToLowerInvariant()
+    try {
+        $processes = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction Stop)
+    } catch {
+        Write-Warning "Could not inspect running Node processes; npm install will still be retried safely. $($_.Exception.Message)"
+        return
+    }
+
+    foreach ($processInfo in $processes) {
+        $commandLine = ([string]$processInfo.CommandLine).Replace('/', '\').ToLowerInvariant()
+        if ($commandLine.Contains($angularCliPath)) {
+            try {
+                Write-Host "Stopping this repository's Angular dev server (PID $($processInfo.ProcessId)) before dependency installation..." -ForegroundColor Yellow
+                Stop-Process -Id ([int]$processInfo.ProcessId) -Force -ErrorAction Stop
+            } catch {
+                Write-Warning "Could not stop this repository's Angular dev server (PID $($processInfo.ProcessId)). npm will retry; if the file remains locked, close this app and rerun setup."
+            }
+        }
+    }
+    Start-Sleep -Seconds 2
+}
+
+function Install-FrontendDependencies {
+    Stop-ProjectAngularDevServer
+
+    # Windows may briefly deny deletion of npm's generated .cmd/.ps1 shims
+    # when the Angular CLI or antivirus has an open handle. Retry only EPERM;
+    # do not mutate package.json/package-lock.json or force an unsafe cleanup.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        Write-Host "Running npm ci (attempt $attempt of 3)..."
+        & npm ci
+        $npmExitCode = $LASTEXITCODE
+        if ($npmExitCode -eq 0) { return }
+
+        if ($script:IsWin -and $npmExitCode -eq -4048 -and $attempt -lt 3) {
+            $delaySeconds = 2 * $attempt
+            Write-Warning "Windows temporarily blocked an npm file operation (EPERM). Retrying in $delaySeconds seconds..."
+            Start-Sleep -Seconds $delaySeconds
+            continue
+        }
+
+        if ($script:IsWin -and $npmExitCode -eq -4048) {
+            throw "Frontend setup could not replace a locked file after 3 attempts. No project files or lockfiles were changed. Close this repository's running app/editor and rerun scripts\setup.ps1. If it still fails, Windows Security/antivirus may be holding a handle. npm exit code: $npmExitCode"
+        }
+        throw "Command failed (exit $npmExitCode): npm ci"
+    }
+}
+
 Assert-Toolchain
 Set-Location $script:RepoRoot
 
@@ -51,7 +104,7 @@ Invoke-Checked $venvPython @('-m', 'pip', 'install', '-e', 'src/backend[dev]')
 
 Write-Host 'Installing frontend dependencies...'
 Push-Location 'src/frontend'
-try { Invoke-Checked 'npm' @('ci') } finally { Pop-Location }
+try { Install-FrontendDependencies } finally { Pop-Location }
 
 if ($script:IsWin) {
     Write-Host 'Preparing local Thai + English OCR runtime...'
