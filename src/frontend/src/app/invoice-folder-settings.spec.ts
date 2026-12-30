@@ -141,7 +141,6 @@ describe('InvoiceFolderSettingsComponent', () => {
       'pdf_text', 'PENDING_HUMAN_REVIEW', '', 'total_amount',
       '1,070.00', '1070.00', '0.99', '1', 'UNCLASSIFIED',
     ]);
-    expect(exported!.rows[2][8]).toBe("'=HYPERLINK(\"https://example.invalid\")");
   });
 
   it('exports low-confidence fields and non-ready files as exceptions', () => {
@@ -175,6 +174,18 @@ describe('InvoiceFolderSettingsComponent', () => {
       'uncertain.pdf', 'c'.repeat(64), 'needs_review', 'full_tax_invoice',
       'low_confidence', '', 'tax_id', '01055', '', '0.42', '1',
     ]);
+  });
+
+  it('escapes spreadsheet formulas in CSV serialization', () => {
+    const component = fixture.componentInstance as any;
+    const csv = component.serializeCsv([
+      ['source_file', 'raw_value'],
+      ['invoice.pdf', '=HYPERLINK("https://example.invalid")'],
+      ['invoice-2.pdf', '-1,200.00'],
+    ]);
+
+    expect(csv).toContain("'=HYPERLINK(\"https://example.invalid\")");
+    expect(csv).toContain("'-1,200.00");
   });
 
 });
