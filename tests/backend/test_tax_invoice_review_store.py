@@ -108,7 +108,7 @@ def test_accept_requires_reason_and_finalizes_without_mutating_snapshot(tmp_path
         action="accept", reason_code="verified_against_source",
     )
 
-    assert accepted["status"] == "ACCEPTED"
+    assert accepted["status"] == "HUMAN_VERIFIED"
     assert accepted["payload"] == PAYLOAD
     assert accepted["events"][0]["reason_code"] == "verified_against_source"
     with pytest.raises(TaxInvoiceReviewConflict):
@@ -187,5 +187,5 @@ def test_native_windows_review_database_protects_snapshot_and_audit_events(tmp_p
         reason_code="verified_against_source",
     )
 
-    assert reviewed["status"] == "ACCEPTED"
+    assert reviewed["status"] == "HUMAN_VERIFIED"
     assert reviewed["events"][0]["reviewer_id"] == OWNER
