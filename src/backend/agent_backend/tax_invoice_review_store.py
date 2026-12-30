@@ -10,7 +10,7 @@ import re
 import sqlite3
 import threading
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterator
@@ -58,25 +58,35 @@ class SQLiteTaxInvoiceReviewStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        try:
-            with self._storage.protect_database(self.path) as lease:
+        with ExitStack() as stack:
+            try:
+                lease = stack.enter_context(self._storage.protect_database(self.path))
                 db = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA foreign_keys=ON")
+                db.execute("PRAGMA busy_timeout=5000")
+                db.execute("PRAGMA synchronous=FULL")
+                if str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
+                    db.close()
+                    raise TaxInvoiceReviewUnavailable("Review database is not in WAL mode.")
+                lease.verify()
+            except TaxInvoiceReviewUnavailable:
+                raise
+            except PlatformStorageUnavailable:
+                raise TaxInvoiceReviewUnavailable(
+                    "Review database protection is unavailable."
+                ) from None
+            except (OSError, sqlite3.Error):
+                raise TaxInvoiceReviewUnavailable("Review database is unavailable.") from None
+            try:
+                # Exceptions from the caller must retain their original type;
+                # only connection setup failures are translated above.
+                yield db
+            finally:
                 try:
-                    db.row_factory = sqlite3.Row
-                    db.execute("PRAGMA foreign_keys=ON")
-                    db.execute("PRAGMA busy_timeout=5000")
-                    db.execute("PRAGMA synchronous=FULL")
-                    if str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
-                        raise TaxInvoiceReviewUnavailable("Review database is not in WAL mode.")
-                    lease.verify()
-                    yield db
                     lease.verify()
                 finally:
                     db.close()
-        except PlatformStorageUnavailable:
-            raise TaxInvoiceReviewUnavailable("Review database protection is unavailable.") from None
-        except (OSError, sqlite3.Error):
-            raise TaxInvoiceReviewUnavailable("Review database is unavailable.") from None
 
     def _initialize(self) -> None:
         try:
