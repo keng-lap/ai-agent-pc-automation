@@ -62,7 +62,12 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
         state = str(entry.get("state") or "unknown")
         states[state] += 1
         fields = entry.get("fields") or []
-        review = "PENDING_HUMAN_REVIEW" if state == "ready" else "EXCEPTION"
+        review = str(entry.get("review_status") or (
+            "AUTO_CHECKED" if state == "auto_checked"
+            else "SAMPLE_PENDING" if state == "sample_pending"
+            else "NEEDS_REVIEW" if state == "needs_review"
+            else "UNVERIFIED"
+        ))
         common = [
             str(entry.get("filename") or ""), str(entry.get("content_sha256") or ""),
             state, str(entry.get("document_kind") or ""),
@@ -86,7 +91,7 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
                 str(field.get("raw_value") or ""), str(field.get("normalized_value") or ""),
                 review, "Tax purchase/sales direction has not been verified",
             ])
-        if state != "ready" or entry.get("issues"):
+        if state in {"needs_review", "sample_pending", "failed", "unsupported", "duplicate", "unknown"} or entry.get("issues"):
             for field in fields or [None]:
                 exceptions.append(common[:4] + [
                     ";".join(entry.get("issues") or []), str(entry.get("error_code") or ""),
@@ -100,14 +105,16 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
     summary = [
         ["Tax invoice scan report", "DRAFT — NOT A TAX-FILED OR APPROVED RETURN"],
         ["Documents scanned", str(len(entries))],
-        ["Ready for human review", str(states.get("ready", 0))],
-        ["Needs review", str(states.get("needs_review", 0))],
+        ["Exceptions requiring review", str(states.get("needs_review", 0))],
+        ["Sample pending human review", str(states.get("sample_pending", 0))],
+        ["Auto-checked (not human verified)", str(states.get("auto_checked", 0))],
+        ["Human verified", str(states.get("human_verified", 0))],
         ["Failed / unsupported", str(states.get("failed", 0) + states.get("unsupported", 0))],
-        ["Other states", str(sum(v for k, v in states.items() if k not in {"ready", "needs_review", "failed", "unsupported"}))],
+        ["Other states", str(sum(v for k, v in states.items() if k not in {"ready", "needs_review", "sample_pending", "auto_checked", "human_verified", "failed", "unsupported"}))],
         ["Purchase register", "Not classified — taxpayer identity / direction not verified"],
         ["Sales register", "Not classified — taxpayer identity / direction not verified"],
         ["PP30", "Draft totals not calculated from unreviewed OCR values"],
-        ["Control", "All extracted values require human review; no tax amount is approved."],
+        ["Control", "AUTO_CHECKED is not human verification or tax approval. Only explicit human verification may be treated as reviewed."],
     ]
     purchase_register = [
         ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
