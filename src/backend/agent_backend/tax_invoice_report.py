@@ -66,6 +66,7 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
             "AUTO_CHECKED" if state == "auto_checked"
             else "SAMPLE_PENDING" if state == "sample_pending"
             else "NEEDS_REVIEW" if state == "needs_review"
+            else "PENDING_HUMAN_REVIEW" if state == "ready"
             else "UNVERIFIED"
         ))
         common = [
