@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .auth_api import require_session
@@ -33,6 +34,7 @@ from .tax_invoice_reader.folder_source import (
 from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
 from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.runtime import find_tesseract_executable
+from .tax_invoice_report import build_invoice_report_xlsx
 
 router = APIRouter()
 _SELECTION_TTL_SECONDS = 300
@@ -102,6 +104,11 @@ class InvoiceFolderScanResponse(BaseModel):
     entries: list[InvoiceScanEntryResponse]
     files_seen: int
     limit_reached: bool
+
+
+class InvoiceReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    entries: list[dict] = Field(max_length=5000)
 
 
 def _principal(value: Annotated[SessionPrincipal, Depends(require_session)]) -> SessionPrincipal:
@@ -477,4 +484,21 @@ def scan_invoice_folder(
         entries=results,
         files_seen=scan.files_seen,
         limit_reached=scan.limit_reached,
+    )
+
+
+@router.post("/api/tax/invoices/report.xlsx")
+def download_invoice_report(
+    payload: InvoiceReportRequest,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> StreamingResponse:
+    """Create a draft XLSX from the authenticated user's current scan results."""
+    try:
+        content = build_invoice_report_xlsx(payload.entries)
+    except (TypeError, ValueError, KeyError):
+        raise HTTPException(status_code=422, detail="Invoice report data is invalid.") from None
+    return StreamingResponse(
+        iter([content]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="tax-invoice-report-draft.xlsx"'},
     )
