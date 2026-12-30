@@ -216,14 +216,17 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     this.downloadCsv('tax-invoice-exceptions-draft.csv', rows);
   }
 
-  private downloadCsv(filename: string, rows: string[][]): void {
-    const csv = '\uFEFF' + rows.map((row) =>
+  private serializeCsv(rows: string[][]): string {
+    return '\uFEFF' + rows.map((row) =>
       row.map((value) => {
-        const safeValue = value.length > 0 && '=+-@\t\r'.includes(value[0]) ? "'" + value : value;
+        const safeValue = value.length > 0 && '=+-@\\t\\r'.includes(value[0]) ? "'" + value : value;
         return '"' + safeValue.replace(/"/g, '""') + '"';
       }).join(','),
-    ).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    ).join('\\r\\n');
+  }
+
+  private downloadCsv(filename: string, rows: string[][]): void {
+    const blob = new Blob([this.serializeCsv(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
