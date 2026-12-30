@@ -103,4 +103,117 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect((fixture.componentInstance as any).results()[0].filename).toBe('invoice.pdf');
     expect((fixture.componentInstance as any).results()[0].state).toBe('needs_review');
   });
+  it('exports every OCR field with source traceability and keeps extracted values unapproved', () => {
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'invoice-01.pdf',
+      state: 'ready',
+      content_sha256: 'b'.repeat(64),
+      document_kind: 'full_tax_invoice',
+      extraction_path: 'pdf_text',
+      issues: [],
+      error_code: null,
+      fields: [{
+        field_name: 'total_amount',
+        raw_value: '1,070.00',
+        normalized_value: '1070.00',
+        confidence: 0.99,
+        page_number: 1,
+      }, {
+        field_name: 'reference',
+        raw_value: '=HYPERLINK(\"https://example.invalid\")',
+        normalized_value: '=HYPERLINK(\"https://example.invalid\")',
+        confidence: 0.9,
+        page_number: 1,
+      }],
+    }]);
+    let exported: { filename: string; rows: string[][] } | null = null;
+    component.downloadCsv = (filename: string, rows: string[][]) => {
+      exported = { filename, rows };
+    };
+
+    component.downloadRawData();
+
+    expect(exported).not.toBeNull();
+    expect(exported!.filename).toBe('tax-invoice-extracted-raw.csv');
+    expect(exported!.rows[1]).toEqual([
+      'invoice-01.pdf', 'b'.repeat(64), 'ready', 'full_tax_invoice',
+      'pdf_text', 'PENDING_HUMAN_REVIEW', '', 'total_amount',
+      '1,070.00', '1070.00', '0.99', '1', 'UNCLASSIFIED',
+    ]);
+  });
+
+  it('exports low-confidence fields and non-ready files as exceptions', () => {
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'uncertain.pdf',
+      state: 'needs_review',
+      content_sha256: 'c'.repeat(64),
+      document_kind: 'full_tax_invoice',
+      extraction_path: 'tesseract',
+      issues: ['low_confidence'],
+      error_code: null,
+      fields: [{
+        field_name: 'tax_id',
+        raw_value: '01055',
+        normalized_value: null,
+        confidence: 0.42,
+        page_number: 1,
+      }],
+    }]);
+    let exported: { filename: string; rows: string[][] } | null = null;
+    component.downloadCsv = (filename: string, rows: string[][]) => {
+      exported = { filename, rows };
+    };
+
+    component.downloadExceptions();
+
+    expect(exported).not.toBeNull();
+    expect(exported!.filename).toBe('tax-invoice-exceptions-draft.csv');
+    expect(exported!.rows[1]).toEqual([
+      'uncertain.pdf', 'c'.repeat(64), 'needs_review', 'full_tax_invoice',
+      'low_confidence', '', 'tax_id', '01055', '', '0.42', '1',
+    ]);
+  });
+
+  it('requests the draft Excel workbook using the current scan results', async () => {
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'invoice.pdf',
+      state: 'ready',
+      content_sha256: 'd'.repeat(64),
+      document_kind: 'full_tax_invoice',
+      extraction_path: 'pdf_text',
+      issues: [],
+      fields: [],
+      error_code: null,
+    }]);
+    let downloaded: { filename: string; blob: Blob } | null = null;
+    component.downloadFile = (filename: string, blob: Blob) => {
+      downloaded = { filename, blob };
+    };
+
+    const pending = component.downloadReport() as Promise<void>;
+    const request = http.expectOne('/api/tax/invoices/report.xlsx');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.entries[0].filename).toBe('invoice.pdf');
+    request.flush(new Blob(['workbook']));
+    await pending;
+
+    expect(downloaded).not.toBeNull();
+    expect(downloaded!.filename).toBe('tax-invoice-report-draft.xlsx');
+  });
+
+  it('escapes spreadsheet formulas in CSV serialization', () => {
+    const component = fixture.componentInstance as any;
+    const csv = component.serializeCsv([
+      ['source_file', 'raw_value'],
+      ['invoice.pdf', '=HYPERLINK("https://example.invalid")'],
+      ['invoice-2.pdf', '-1,200.00'],
+    ]);
+
+    expect(csv).toContain("\"'=HYPERLINK(");
+    expect(csv).toContain("'-1,200.00");
+  });
+
 });

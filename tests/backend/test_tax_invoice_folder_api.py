@@ -343,3 +343,39 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
         owner_id=OWNER, content_sha256=hashlib.sha256(invoice_bytes).hexdigest()
     )
     assert len(attempts) == 1
+
+
+def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Path):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    client = build_client(tmp_path=tmp_path)
+    response = client.post(
+        "/api/tax/invoices/report.xlsx",
+        json={"entries": [{
+            "filename": "synthetic.pdf",
+            "state": "ready",
+            "content_sha256": "a" * 64,
+            "document_kind": "full_tax_invoice",
+            "extraction_path": "pdf_text",
+            "issues": [],
+            "fields": [],
+            "error_code": None,
+        }]},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert "tax-invoice-report-draft.xlsx" in response.headers["content-disposition"]
+    with ZipFile(BytesIO(response.content)) as archive:
+        assert "xl/workbook.xml" in archive.namelist()
+
+
+def test_invoice_report_download_requires_authenticated_session(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path, authenticated=False)
+
+    response = client.post("/api/tax/invoices/report.xlsx", json={"entries": []})
+
+    assert response.status_code == 503

@@ -146,6 +146,119 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     }
   }
 
+  protected async downloadReport(): Promise<void> {
+    const entries = this.results();
+    if (entries.length === 0) return;
+    try {
+      const file = await firstValueFrom(this.http.post(
+        '/api/tax/invoices/report.xlsx',
+        { entries },
+        { responseType: 'blob' },
+      ));
+      this.downloadFile('tax-invoice-report-draft.xlsx', file);
+      this.setMessage('success', this.isThai()
+        ? 'สร้างรายงาน Excel ฉบับร่างแล้ว · ข้อมูลยังรอการตรวจสอบ'
+        : 'Draft Excel report created. Extracted values still require review.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'สร้างรายงาน Excel ไม่สำเร็จ กรุณาสแกนใหม่แล้วลองอีกครั้ง'
+        : 'Could not create the Excel report. Scan again and retry.');
+    }
+  }
+
+  protected downloadRawData(): void {
+    const entries = this.results();
+    if (entries.length === 0) return;
+    const rows: string[][] = [[
+      'source_file', 'source_sha256', 'document_state', 'document_kind',
+      'extraction_path', 'review_status', 'issue_codes', 'field_name',
+      'raw_value', 'normalized_value', 'confidence', 'page_number',
+      'tax_direction',
+    ]];
+    for (const entry of entries) {
+      const reviewStatus = entry.state === 'ready' ? 'PENDING_HUMAN_REVIEW' : 'EXCEPTION';
+      if (entry.fields.length === 0) {
+        rows.push([
+          entry.filename, entry.content_sha256 ?? '', entry.state,
+          entry.document_kind ?? '', entry.extraction_path ?? '',
+          reviewStatus, entry.issues.join(';'), '', '', '', '', '',
+          'UNCLASSIFIED',
+        ]);
+        continue;
+      }
+      for (const field of entry.fields) {
+        rows.push([
+          entry.filename, entry.content_sha256 ?? '', entry.state,
+          entry.document_kind ?? '', entry.extraction_path ?? '',
+          reviewStatus, entry.issues.join(';'), field.field_name,
+          field.raw_value, field.normalized_value ?? '',
+          String(field.confidence), String(field.page_number),
+          'UNCLASSIFIED',
+        ]);
+      }
+    }
+    this.downloadCsv('tax-invoice-extracted-raw.csv', rows);
+    this.setMessage('success', this.isThai()
+      ? 'สร้างรายงานข้อมูล OCR แล้ว · ทุกยอดยังเป็นฉบับร่างและรอการยืนยัน'
+      : 'OCR report exported. All values remain draft and require confirmation.');
+  }
+
+  protected downloadExceptions(): void {
+    const entries = this.results().filter((entry) =>
+      entry.state !== 'ready' || entry.issues.length > 0,
+    );
+    if (entries.length === 0) {
+      this.setMessage('info', this.isThai()
+        ? 'ไม่พบรายการข้อยกเว้นจากผลสแกนชุดนี้'
+        : 'No scan exceptions were found.');
+      return;
+    }
+    const rows: string[][] = [[
+      'source_file', 'source_sha256', 'state', 'document_kind',
+      'issue_codes', 'error_code', 'field_name', 'raw_value',
+      'normalized_value', 'confidence', 'page_number',
+    ]];
+    for (const entry of entries) {
+      const flagged = entry.fields.length
+        ? (entry.state !== 'ready' || entry.issues.length > 0 ? entry.fields : [])
+        : [null];
+      for (const field of flagged) {
+        rows.push([
+          entry.filename, entry.content_sha256 ?? '', entry.state,
+          entry.document_kind ?? '', entry.issues.join(';'),
+          entry.error_code ?? '', field?.field_name ?? '',
+          field?.raw_value ?? '', field?.normalized_value ?? '',
+          field ? String(field.confidence) : '',
+          field ? String(field.page_number) : '',
+        ]);
+      }
+    }
+    this.downloadCsv('tax-invoice-exceptions-draft.csv', rows);
+  }
+
+  private serializeCsv(rows: string[][]): string {
+    return '\uFEFF' + rows.map((row) =>
+      row.map((value) => {
+        const safeValue = value.length > 0 && ['=', '+', '-', '@', '\t', '\r'].includes(value[0]) ? "'" + value : value;
+        return '"' + safeValue.replace(/"/g, '""') + '"';
+      }).join(','),
+    ).join('\\r\\n');
+  }
+
+  private downloadCsv(filename: string, rows: string[][]): void {
+    const blob = new Blob([this.serializeCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    this.downloadFile(filename, blob);
+  }
+
+  protected downloadFile(filename: string, blob: Blob): void {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   protected setRecursive(value: boolean): void {
     this.recursive.set(value);
   }
