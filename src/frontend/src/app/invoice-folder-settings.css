@@ -53,3 +53,17 @@
  .invoice-secondary-button { width:100%; }
  .invoice-header { align-items:flex-start; }
 }
+
+.invoice-field-details { flex:1 0 100%; min-width:0; margin:4px 0 0 43px; color:var(--text-secondary); font-size:10px; }
+.invoice-field-details summary { width:fit-content; cursor:pointer; color:var(--text-primary); font-weight:700; }
+.invoice-field-details dl { display:grid; gap:7px; margin:10px 0 0; }
+.invoice-field-row { display:grid; grid-template-columns:minmax(105px, 0.35fr) minmax(0, 1fr); gap:9px; padding:8px; border:1px solid var(--border-subtle); border-radius:8px; }
+.invoice-field-row dt { font-weight:700; overflow-wrap:anywhere; }
+.invoice-field-row dd { display:grid; gap:3px; min-width:0; margin:0; overflow-wrap:anywhere; }
+.invoice-field-row dd strong { color:var(--text-primary); font-size:11px; }
+.invoice-field-row dd small { color:var(--text-secondary); line-height:1.45; }
+@media(max-width:640px) {
+ .invoice-result-list li { flex-wrap:wrap; }
+ .invoice-field-details { flex-basis:calc(100% - 43px); margin-left:43px; }
+ .invoice-field-row { grid-template-columns:1fr; gap:4px; }
+}

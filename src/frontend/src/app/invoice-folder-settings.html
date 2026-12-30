@@ -63,6 +63,24 @@
               <small>{{ item.error_code ?? (item.issues.length ? item.issues.join(', ') : (item.document_kind ?? 'Processed')) }}</small>
             </div>
             <span class="invoice-state" [attr.data-state]="item.state">{{ item.state }}</span>
+            @if (item.fields.length > 0) {
+              <details class="invoice-field-details">
+                <summary>{{ isThai() ? 'ดูข้อมูลที่อ่านได้' : 'View extracted fields' }} ({{ item.fields.length }})</summary>
+                <dl>
+                  @for (field of item.fields; track field.field_name) {
+                    <div class="invoice-field-row">
+                      <dt>{{ field.field_name }}</dt>
+                      <dd>
+                        <strong>{{ field.normalized_value ?? (isThai() ? 'ยังแปลงค่าไม่ได้' : 'Not normalized') }}</strong>
+                        <small>{{ isThai() ? 'ค่าต้นฉบับ' : 'Raw value' }}: {{ field.raw_value }}</small>
+                        <small>{{ isThai() ? 'ความมั่นใจ' : 'Confidence' }}: {{ (field.confidence * 100).toFixed(0) }}% · {{ isThai() ? 'หน้า' : 'Page' }} {{ field.page_number }}</small>
+                        @if (field.source_text) { <small>{{ isThai() ? 'ข้อความหลักฐาน' : 'Source evidence' }}: {{ field.source_text }}</small> }
+                      </dd>
+                    </div>
+                  }
+                </dl>
+              </details>
+            }
           </li>
         }
       </ul>

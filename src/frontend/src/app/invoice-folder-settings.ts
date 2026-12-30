@@ -25,8 +25,15 @@ type ScanEntry = {
     normalized_value: string | null;
     confidence: number;
     page_number: number;
+    source_text: string;
+    region: number[][] | null;
   }>;
   error_code: string | null;
+  source_file_id: string | null;
+  reader_version: string | null;
+  schema_version: string | null;
+  normalizer_version: string | null;
+  processed_at: string | null;
 };
 type ScanResponse = {
   entries: ScanEntry[];

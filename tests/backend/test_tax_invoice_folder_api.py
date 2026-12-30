@@ -150,14 +150,31 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
-        def read(self, content, *, filename, media_type):
+        def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
                 content_sha256=hashlib.sha256(content).hexdigest(),
                 document_kind=DocumentKind.FULL_TAX_INVOICE,
                 extraction_path=ExtractionPath.PDF_TEXT,
                 issues=("missing_issue_date",),
-                fields=(),
+                fields=(
+                    SimpleNamespace(
+                        field_name="document_number",
+                        raw_value="INV-SYN-001",
+                        normalized_value="INV-SYN-001",
+                        confidence=0.96,
+                        source_text="เลขที่ใบกำกับภาษี: INV-SYN-001",
+                        location=SimpleNamespace(
+                            page_number=1,
+                            polygon=((10.0, 20.0), (100.0, 20.0), (100.0, 40.0), (10.0, 40.0)),
+                        ),
+                    ),
+                ),
+                source_file_id=source_file_id,
+                reader_version="reader-test/1",
+                schema_version="schema-test/1",
+                normalizer_version="normalizer-test/1",
+                processed_at="2026-12-26T12:00:00+00:00",
             )
 
     monkeypatch.setattr(tax_invoice_folder_api, "_build_invoice_reader", FakeReader)
@@ -177,6 +194,22 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert body["entries"][0]["filename"] == "invoice.pdf"
     assert body["entries"][0]["state"] == "needs_review"
     assert body["entries"][0]["issues"] == ["missing_issue_date"]
+    entry = body["entries"][0]
+    assert entry["source_file_id"] is not None
+    assert len(entry["source_file_id"]) >= 16
+    assert entry["reader_version"] == "reader-test/1"
+    assert entry["schema_version"] == "schema-test/1"
+    assert entry["normalizer_version"] == "normalizer-test/1"
+    assert entry["processed_at"] == "2026-12-26T12:00:00+00:00"
+    assert entry["fields"][0] == {
+        "field_name": "document_number",
+        "raw_value": "INV-SYN-001",
+        "normalized_value": "INV-SYN-001",
+        "confidence": 0.96,
+        "page_number": 1,
+        "source_text": "เลขที่ใบกำกับภาษี: INV-SYN-001",
+        "region": [[10.0, 20.0], [100.0, 20.0], [100.0, 40.0], [10.0, 40.0]],
+    }
     assert str(selected) not in response.text
 
 
@@ -233,7 +266,7 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
-        def read(self, content, *, filename, media_type):
+        def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
                 content_sha256=hashlib.sha256(content).hexdigest(),
@@ -314,7 +347,7 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
-        def read(self, content, *, filename, media_type):
+        def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
                 content_sha256=hashlib.sha256(content).hexdigest(),

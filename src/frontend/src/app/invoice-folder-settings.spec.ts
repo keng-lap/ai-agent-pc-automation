@@ -94,14 +94,36 @@ describe('InvoiceFolderSettingsComponent', () => {
         document_kind: 'full_tax_invoice',
         extraction_path: 'pdf_text',
         issues: ['missing_issue_date'],
-        fields: [],
+        fields: [{
+          field_name: 'document_number',
+          raw_value: 'INV-SYN-001',
+          normalized_value: 'INV-SYN-001',
+          confidence: 0.96,
+          page_number: 1,
+          source_text: 'เลขที่ใบกำกับภาษี: INV-SYN-001',
+          region: [[10, 20], [100, 20], [100, 40], [10, 40]],
+        }],
         error_code: null,
+        source_file_id: 'synthetic-source-001',
+        reader_version: 'reader-test/1',
+        schema_version: 'schema-test/1',
+        normalizer_version: 'normalizer-test/1',
+        processed_at: '2026-12-26T12:00:00+00:00',
       }],
     });
     await scanning;
+    fixture.detectChanges();
+    const settings = http.expectOne('/api/tax/invoices/folder-settings');
+    expect(settings.request.method).toBe('GET');
+    settings.flush({ configured: true, folder_name: 'Invoices', recursive: false });
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect((fixture.componentInstance as any).results()[0].filename).toBe('invoice.pdf');
     expect((fixture.componentInstance as any).results()[0].state).toBe('needs_review');
+    expect(fixture.nativeElement.textContent).toContain('INV-SYN-001');
+    expect(fixture.nativeElement.textContent).toContain('เลขที่ใบกำกับภาษี: INV-SYN-001');
+    expect(fixture.nativeElement.textContent).toContain('96%');
   });
   it('exports every OCR field with source traceability and keeps extracted values unapproved', () => {
     const component = fixture.componentInstance as any;
