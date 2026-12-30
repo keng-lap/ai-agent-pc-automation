@@ -218,7 +218,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   private downloadCsv(filename: string, rows: string[][]): void {
     const csv = '\uFEFF' + rows.map((row) =>
-      row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(','),
+      row.map((value) => {
+        const safeValue = /^[=+\\-@\\t\\r]/.test(value) ? "'" + value : value;
+        return '"' + safeValue.replace(/"/g, '""') + '"';
+      }).join(','),
     ).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
