@@ -711,6 +711,7 @@ def test_malformed_persisted_workflow_diagnostic_fails_closed(tmp_path):
     store = _store(path)
     run = _active_run_for_diagnostics(store, now=datetime.now(UTC))
     run_id = run["workflow_run"]["workflow_run_id"]
+    now = datetime.now(UTC).replace(microsecond=0)
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA ignore_check_constraints = ON")
         connection.execute(
@@ -726,8 +727,8 @@ def test_malformed_persisted_workflow_diagnostic_fails_closed(tmp_path):
                 "UNREVIEWED_FAILURE",
                 "NODE_EXECUTION",
                 "CHECK_NODE_CONFIGURATION",
-                "2026-12-20T12:00:00.000Z",
-                "2026-12-27T12:00:00.000Z",
+                now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                (now + timedelta(days=7)).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             ),
         )
 

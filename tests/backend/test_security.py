@@ -411,6 +411,7 @@ def test_runtime_dependencies_include_oidc_and_png_qr_requirements():
         "requests>=2.32",
         "PyYAML>=6.0.2",
         "pypdf>=6.2.0",
+        "pypdfium2>=5.0.0",
         "SecretStorage>=3.5.0,<4; sys_platform == 'linux'",
         "cryptography>=42; sys_platform == 'linux'",
         "pywin32>=311; sys_platform == 'win32'",

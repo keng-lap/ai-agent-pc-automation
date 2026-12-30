@@ -141,7 +141,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
                 fields=(),
             )
 
-    monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
+    monkeypatch.setattr(tax_invoice_folder_api, "_build_invoice_reader", FakeReader)
     client = build_client(tmp_path=tmp_path)
     selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
     saved = client.put(
