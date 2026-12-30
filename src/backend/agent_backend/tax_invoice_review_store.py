@@ -231,6 +231,47 @@ class SQLiteTaxInvoiceReviewStore:
             ).fetchall()
             return [self._read_one(db, owner, str(row["attempt_id"])) for row in rows]
 
+    def record_duplicate_candidate(
+        self, *, owner_id: str, source_id: str, candidate_path: str
+    ) -> dict[str, Any] | None:
+        """Append a scanner-discovered duplicate path to the original review item."""
+        owner = _owner(owner_id)
+        if not _ID.fullmatch(source_id or ""):
+            raise ValueError("duplicate source identity is invalid")
+        if not isinstance(candidate_path, str) or not candidate_path or len(candidate_path) > 1024:
+            raise ValueError("duplicate candidate path is invalid")
+        with self._lock, self._connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT attempt_id FROM review_snapshots
+                   WHERE owner_id=? AND source_id=?
+                   ORDER BY created_at DESC LIMIT 1""",
+                (owner, source_id),
+            ).fetchone()
+            if row is None:
+                return None
+            attempt_id = str(row["attempt_id"])
+            duplicate = db.execute(
+                """SELECT 1 FROM review_events
+                   WHERE owner_id=? AND attempt_id=? AND action='duplicate_candidate'
+                     AND corrected_value=?""",
+                (owner, attempt_id, candidate_path),
+            ).fetchone()
+            if duplicate is None:
+                db.execute(
+                    """INSERT INTO review_events
+                       (event_id,owner_id,source_id,attempt_id,action,field_name,corrected_value,
+                        reason_code,reviewer_id,created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        uuid.uuid4().hex, owner, source_id, attempt_id,
+                        "duplicate_candidate", "duplicate_candidate_path", candidate_path,
+                        "duplicate_document", "system:folder-scan", _timestamp(),
+                    ),
+                )
+            db.commit()
+            return self._read_one(db, owner, attempt_id)
+
     def append_action(
         self, *, owner_id: str, reviewer_id: str, attempt_id: str,
         action: str, reason_code: str, field_name: str | None = None,
