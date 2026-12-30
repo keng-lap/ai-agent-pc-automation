@@ -35,6 +35,12 @@ from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
 from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.runtime import find_tesseract_executable
 from .tax_invoice_report import build_invoice_report_xlsx
+from .tax_invoice_review_store import (
+    SQLiteTaxInvoiceReviewStore,
+    TaxInvoiceReviewConflict,
+    TaxInvoiceReviewNotFound,
+    TaxInvoiceReviewUnavailable,
+)
 
 router = APIRouter()
 _SELECTION_TTL_SECONDS = 300
@@ -104,6 +110,8 @@ class InvoiceScanEntryResponse(BaseModel):
     schema_version: str | None = None
     normalizer_version: str | None = None
     processed_at: str | None = None
+    attempt_id: str | None = None
+    review_status: str | None = None
 
 
 class InvoiceFolderScanResponse(BaseModel):
@@ -116,6 +124,15 @@ class InvoiceFolderScanResponse(BaseModel):
 class InvoiceReportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     entries: list[dict] = Field(max_length=5000)
+
+
+class InvoiceReviewActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    attempt_id: str = Field(min_length=32, max_length=32)
+    action: str
+    reason_code: str
+    field_name: str | None = None
+    corrected_value: str | None = None
 
 
 def _principal(value: Annotated[SessionPrincipal, Depends(require_session)]) -> SessionPrincipal:
@@ -172,6 +189,36 @@ def _ledger(request: Request) -> SQLiteTaxInvoiceIntakeLedger:
                 ) from None
             request.app.state.tax_invoice_intake_ledger = ledger
         return ledger
+
+
+def _review_store(request: Request) -> SQLiteTaxInvoiceReviewStore:
+    lock = getattr(request.app.state, "tax_invoice_review_store_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_review_store_lock = lock
+    with lock:
+        store = getattr(request.app.state, "tax_invoice_review_store", None)
+        if store is None:
+            job_path = getattr(request.app.state, "job_store_path", None)
+            if job_path is None:
+                raise HTTPException(status_code=503, detail="Local review history is unavailable.")
+            jobs_directory = Path(job_path).parent
+            base_name = jobs_directory.name.removesuffix("-Jobs")
+            tax_directory = jobs_directory.with_name(base_name + "-Tax")
+            try:
+                store = SQLiteTaxInvoiceReviewStore(
+                    tax_directory / "review.sqlite3",
+                    secure_storage=getattr(
+                        request.app.state, "tax_invoice_intake_secure_storage", None
+                    ),
+                )
+            except TaxInvoiceReviewUnavailable:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Local review history is unavailable; operation stopped safely.",
+                ) from None
+            request.app.state.tax_invoice_review_store = store
+        return store
 
 
 def _pending(request: Request) -> tuple[dict[str, tuple[str, Path, float]], threading.Lock]:
@@ -450,11 +497,10 @@ def scan_invoice_folder(
                 ))
                 continue
 
-            if result.review_state.value == "ready":
-                attempt_state, attempt_code = "SUCCEEDED", "extraction_complete"
-            elif result.review_state.value == "unsupported":
+            if result.review_state.value == "unsupported":
                 attempt_state, attempt_code = "FAILED", "unsupported_document"
             else:
+                # OCR confidence or parser status must never approve a tax document.
                 attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
             committed = finish_attempt(attempt_state, attempt_code)
             if not committed:
@@ -465,9 +511,9 @@ def scan_invoice_folder(
                     error_code="attempt_superseded",
                 ))
                 continue
-            results.append(InvoiceScanEntryResponse(
+            response_entry = InvoiceScanEntryResponse(
                 filename=entry.relative_path,
-                state=result.review_state.value,
+                state="needs_review",
                 content_sha256=result.content_sha256,
                 document_kind=result.document_kind.value,
                 extraction_path=result.extraction_path.value,
@@ -488,12 +534,32 @@ def scan_invoice_folder(
                     )
                     for item in result.fields
                 ],
-                source_file_id=getattr(result, "source_file_id", None),
+                source_file_id=observation["source_id"],
                 reader_version=getattr(result, "reader_version", None),
                 schema_version=getattr(result, "schema_version", None),
                 normalizer_version=getattr(result, "normalizer_version", None),
                 processed_at=getattr(result, "processed_at", None),
-            ))
+                attempt_id=attempt_id,
+                review_status="PENDING_REVIEW",
+            )
+            _review_store(request).save_snapshot(
+                owner_id=principal.owner_sub,
+                source_id=observation["source_id"],
+                attempt_id=attempt_id,
+                filename=entry.relative_path,
+                content_sha256=result.content_sha256,
+                payload={
+                    "document_kind": response_entry.document_kind,
+                    "extraction_path": response_entry.extraction_path,
+                    "issues": response_entry.issues,
+                    "fields": [item.model_dump() for item in response_entry.fields],
+                    "reader_version": response_entry.reader_version,
+                    "schema_version": response_entry.schema_version,
+                    "normalizer_version": response_entry.normalizer_version,
+                    "processed_at": response_entry.processed_at,
+                },
+            )
+            results.append(response_entry)
     except TaxInvoiceIntakeLedgerUnavailable:
         raise HTTPException(
             status_code=503, detail="Local intake history is unavailable; scan stopped safely."
@@ -504,6 +570,44 @@ def scan_invoice_folder(
         files_seen=scan.files_seen,
         limit_reached=scan.limit_reached,
     )
+
+
+
+@router.get("/api/tax/invoices/reviews")
+def list_invoice_reviews(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> list[dict]:
+    try:
+        return _review_store(request).list_snapshots(owner_id=principal.owner_sub)
+    except (TaxInvoiceReviewUnavailable, ValueError):
+        raise HTTPException(status_code=503, detail="Local review history is unavailable.") from None
+
+
+@router.post("/api/tax/invoices/reviews/action")
+def apply_invoice_review_action(
+    payload: InvoiceReviewActionRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> dict:
+    try:
+        return _review_store(request).append_action(
+            owner_id=principal.owner_sub,
+            reviewer_id=principal.owner_sub,
+            attempt_id=payload.attempt_id,
+            action=payload.action,
+            reason_code=payload.reason_code,
+            field_name=payload.field_name,
+            corrected_value=payload.corrected_value,
+        )
+    except TaxInvoiceReviewNotFound:
+        raise HTTPException(status_code=404, detail="Review item not found.") from None
+    except TaxInvoiceReviewConflict:
+        raise HTTPException(status_code=409, detail="Review action conflicts with the current status.") from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Review action or reason is invalid.") from None
+    except TaxInvoiceReviewUnavailable:
+        raise HTTPException(status_code=503, detail="Local review history is unavailable.") from None
 
 
 @router.post("/api/tax/invoices/report.xlsx")
