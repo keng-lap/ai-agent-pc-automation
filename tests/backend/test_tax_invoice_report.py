@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZipFile
-from io import BytesIO
 
 from agent_backend.tax_invoice_report import build_invoice_report_xlsx
 
