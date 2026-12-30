@@ -36,11 +36,13 @@ def test_report_workbook_contains_registers_exceptions_and_traceable_source_data
     ])
 
     with ZipFile(BytesIO(workbook)) as archive:
+        workbook_root = ElementTree.fromstring(archive.read("xl/workbook.xml"))
         names = {
             node.attrib["name"]
-            for node in ElementTree.fromstring(archive.read("xl/workbook.xml"))
-            .findall("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheets/"
-                    "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheet")
+            for node in workbook_root.findall(
+                "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheets/"
+                "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheet"
+            )
         }
         assert names == {
             "Summary", "Purchase Register", "Sales Register",
