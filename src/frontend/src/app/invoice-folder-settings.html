@@ -51,6 +51,12 @@
       <div><span class="invoice-step">02</span><div><h3 id="results-title">{{ isThai() ? 'ผลการสแกน' : 'Scan results' }}</h3><p>{{ isThai() ? 'สถานะต่อไฟล์ โดยไฟล์ที่ผิดพลาดไม่หยุดไฟล์ถัดไป' : 'Per-file status. One failed file does not stop the next.' }}</p></div></div>
       <span class="invoice-result-count">{{ results().length }}</span>
     </div>
+    <div class="invoice-batch-counts" aria-label="Batch status counts">
+      <span>{{ isThai() ? 'รอตรวจ' : 'Needs review' }}: {{ batchCounts()['needs_review'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'ผิดพลาด' : 'Failed' }}: {{ batchCounts()['failed'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'เอกสารซ้ำ' : 'Duplicates' }}: {{ batchCounts()['duplicate'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'ข้าม' : 'Skipped' }}: {{ batchCounts()['skipped'] ?? 0 }}</span>
+    </div>
     @if (results().length === 0 && !scanning()) {
       <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีผลการสแกน ตั้งค่าโฟลเดอร์แล้วกดสแกน' : 'No scan results yet. Configure a folder and start a scan.' }}</div>
     } @else {
