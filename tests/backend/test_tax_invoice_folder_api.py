@@ -472,3 +472,56 @@ def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
     assert repeated.status_code == 200
     assert repeated.json()["entries"][0]["state"] == "skipped"
     assert client.get("/api/tax/invoices/reviews").json()[0]["status"] == "SAMPLE_PENDING"
+
+
+def test_draft_report_uses_owner_scoped_persisted_triage_status_not_client_status(
+    tmp_path: Path,
+):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from agent_backend.tax_invoice_review_store import SQLiteTaxInvoiceReviewStore
+
+    client = build_client(tmp_path=tmp_path)
+    store = SQLiteTaxInvoiceReviewStore(
+        tmp_path.parent / f"{tmp_path.name}-Tax" / "review.sqlite3",
+        secure_storage=_LedgerTestStorage(),
+    )
+    attempt_id = "b" * 32
+    digest = "c" * 64
+    store.save_snapshot(
+        owner_id=OWNER,
+        source_id="a" * 32,
+        attempt_id=attempt_id,
+        filename="automatic.pdf",
+        content_sha256=digest,
+        payload={
+            "document_kind": "full_tax_invoice",
+            "extraction_path": "pdf_text",
+            "issues": [],
+            "fields": [],
+            "triage_status": "AUTO_CHECKED",
+            "sampling_algorithm_version": "sha256-threshold-minimum-one/1",
+            "sample_rate_percent": 5,
+        },
+    )
+
+    response = client.post(
+        "/api/tax/invoices/report.xlsx",
+        json={"entries": [{
+            "attempt_id": attempt_id,
+            "filename": "forged-name.pdf",
+            "state": "human_verified",
+            "review_status": "HUMAN_VERIFIED",
+            "content_sha256": digest,
+            "fields": [],
+        }]},
+    )
+
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as archive:
+        source = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+    assert "automatic.pdf" in source
+    assert "AUTO_CHECKED" in source
+    assert "forged-name.pdf" not in source
+    assert "HUMAN_VERIFIED" not in source
