@@ -61,6 +61,7 @@ class SQLiteTaxInvoiceReviewStore:
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
         with ExitStack() as stack:
+            db = None
             try:
                 lease = stack.enter_context(self._storage.protect_database(self.path))
                 db = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
@@ -69,16 +70,21 @@ class SQLiteTaxInvoiceReviewStore:
                 db.execute("PRAGMA busy_timeout=5000")
                 db.execute("PRAGMA synchronous=FULL")
                 if str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
-                    db.close()
                     raise TaxInvoiceReviewUnavailable("Review database is not in WAL mode.")
                 lease.verify()
             except TaxInvoiceReviewUnavailable:
+                if db is not None:
+                    db.close()
                 raise
             except PlatformStorageUnavailable:
+                if db is not None:
+                    db.close()
                 raise TaxInvoiceReviewUnavailable(
                     "Review database protection is unavailable."
                 ) from None
             except (OSError, sqlite3.Error):
+                if db is not None:
+                    db.close()
                 raise TaxInvoiceReviewUnavailable("Review database is unavailable.") from None
             try:
                 # Exceptions from the caller must retain their original type;
@@ -149,6 +155,39 @@ class SQLiteTaxInvoiceReviewStore:
                                 BEGIN SELECT RAISE(ABORT, 'review snapshots are immutable'); END;
                             PRAGMA user_version=1;
                         """)
+                    required_columns = {
+                        "review_snapshots": {
+                            "source_id", "attempt_id", "owner_id", "filename",
+                            "content_sha256", "payload_json", "created_at",
+                        },
+                        "review_events": {
+                            "event_id", "owner_id", "source_id", "attempt_id", "action",
+                            "field_name", "corrected_value", "reason_code", "reviewer_id",
+                            "created_at",
+                        },
+                    }
+                    for table_name, expected in required_columns.items():
+                        actual = {
+                            str(row["name"])
+                            for row in db.execute(f"PRAGMA table_info({table_name})")
+                        }
+                        if not expected.issubset(actual):
+                            raise TaxInvoiceReviewUnavailable(
+                                "Review database schema is incomplete."
+                            )
+                    triggers = {
+                        str(row["name"])
+                        for row in db.execute(
+                            "SELECT name FROM sqlite_master WHERE type='trigger'"
+                        )
+                    }
+                    if not {
+                        "review_events_no_update", "review_events_no_delete",
+                        "review_snapshots_no_update", "review_snapshots_no_delete",
+                    }.issubset(triggers):
+                        raise TaxInvoiceReviewUnavailable(
+                            "Review database append-only protections are unavailable."
+                        )
                     lease.verify()
                 finally:
                     db.close()
