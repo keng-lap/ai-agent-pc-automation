@@ -172,7 +172,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         this.http.post<ScanResponse>('/api/tax/invoices/folder-scan', {}),
       );
       this.results.set(response.entries);
-      await this.loadReviews();
+      void this.loadReviews();
       this.limitReached.set(response.limit_reached);
       const failed = response.entries.filter((entry) => entry.state === 'failed').length;
       this.setMessage(failed > 0 ? 'error' : 'success', this.isThai()
