@@ -219,7 +219,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   private downloadCsv(filename: string, rows: string[][]): void {
     const csv = '\uFEFF' + rows.map((row) =>
       row.map((value) => {
-        const safeValue = /^[=+\\-@\\t\\r]/.test(value) ? "'" + value : value;
+        const safeValue = /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
         return '"' + safeValue.replace(/"/g, '""') + '"';
       }).join(','),
     ).join('\r\n');
