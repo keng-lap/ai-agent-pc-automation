@@ -497,11 +497,9 @@ def scan_invoice_folder(
                 ))
                 continue
 
-            if result.review_state.value == "unsupported":
-                attempt_state, attempt_code = "FAILED", "unsupported_document"
-            else:
-                # OCR confidence or parser status must never approve a tax document.
-                attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
+            # Every readable document, including unsupported/ambiguous types, needs
+            # a human decision. OCR confidence and parser status are never approval.
+            attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
             committed = finish_attempt(attempt_state, attempt_code)
             if not committed:
                 results.append(InvoiceScanEntryResponse(
