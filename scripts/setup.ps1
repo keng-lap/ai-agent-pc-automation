@@ -38,26 +38,29 @@ function Stop-ProjectAngularDevServer {
 function Install-FrontendDependencies {
     Stop-ProjectAngularDevServer
 
-    # Windows may briefly deny deletion of npm's generated .cmd/.ps1 shims
-    # when the Angular CLI or antivirus has an open handle. Retry only EPERM;
-    # do not mutate package.json/package-lock.json or force an unsafe cleanup.
+    # npm ci deletes the entire node_modules tree before reinstalling. On
+    # Windows, an editor, antivirus, or another process can hold a generated
+    # .cmd/.ps1 shim open and make that destructive cleanup fail with EPERM.
+    # npm install is lockfile-driven and reconciles the existing tree in place,
+    # avoiding the unnecessary full-tree deletion on repeatable local setup.
+    # Keep retries for transient Windows file-system contention.
     for ($attempt = 1; $attempt -le 3; $attempt++) {
-        Write-Host "Running npm ci (attempt $attempt of 3)..."
-        & npm ci
+        Write-Host "Running lockfile-based npm install (attempt $attempt of 3)..."
+        & npm install --no-audit --no-fund
         $npmExitCode = $LASTEXITCODE
         if ($npmExitCode -eq 0) { return }
 
         if ($script:IsWin -and $npmExitCode -eq -4048 -and $attempt -lt 3) {
-            $delaySeconds = 2 * $attempt
+            $delaySeconds = 3 * $attempt
             Write-Warning "Windows temporarily blocked an npm file operation (EPERM). Retrying in $delaySeconds seconds..."
             Start-Sleep -Seconds $delaySeconds
             continue
         }
 
         if ($script:IsWin -and $npmExitCode -eq -4048) {
-            throw "Frontend setup could not replace a locked file after 3 attempts. No project files or lockfiles were changed. Close this repository's running app/editor and rerun scripts\setup.ps1. If it still fails, Windows Security/antivirus may be holding a handle. npm exit code: $npmExitCode"
+            throw "Frontend setup could not reconcile dependencies because Windows kept a file locked after 3 attempts. npm install uses the existing lockfile and does not perform npm ci's full node_modules deletion. Check the npm debug log above for the exact locked path. npm exit code: $npmExitCode"
         }
-        throw "Command failed (exit $npmExitCode): npm ci"
+        throw "Command failed (exit $npmExitCode): npm install --no-audit --no-fund"
     }
 }
 
