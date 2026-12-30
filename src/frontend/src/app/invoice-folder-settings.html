@@ -51,6 +51,12 @@
       <div><span class="invoice-step">02</span><div><h3 id="results-title">{{ isThai() ? 'ผลการสแกน' : 'Scan results' }}</h3><p>{{ isThai() ? 'สถานะต่อไฟล์ โดยไฟล์ที่ผิดพลาดไม่หยุดไฟล์ถัดไป' : 'Per-file status. One failed file does not stop the next.' }}</p></div></div>
       <span class="invoice-result-count">{{ results().length }}</span>
     </div>
+    <div class="invoice-batch-counts" aria-label="Batch status counts">
+      <span>{{ isThai() ? 'รอตรวจ' : 'Needs review' }}: {{ batchCounts()['needs_review'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'ผิดพลาด' : 'Failed' }}: {{ batchCounts()['failed'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'เอกสารซ้ำ' : 'Duplicates' }}: {{ batchCounts()['duplicate'] ?? 0 }}</span>
+      <span>{{ isThai() ? 'ข้าม' : 'Skipped' }}: {{ batchCounts()['skipped'] ?? 0 }}</span>
+    </div>
     @if (results().length === 0 && !scanning()) {
       <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีผลการสแกน ตั้งค่าโฟลเดอร์แล้วกดสแกน' : 'No scan results yet. Configure a folder and start a scan.' }}</div>
     } @else {
@@ -85,6 +91,76 @@
         }
       </ul>
     }
+    <section class="invoice-review-workspace" aria-labelledby="review-title">
+      <div class="invoice-results-heading">
+        <div><span class="invoice-step">03</span><div><h3 id="review-title">{{ isThai() ? 'คิวตรวจสอบและยืนยัน' : 'Human review queue' }}</h3><p>{{ isThai() ? 'ข้อมูล OCR ทุกใบยังไม่ผ่านการยืนยัน ต้องตรวจเทียบหลักฐานก่อนรับรอง' : 'Every OCR result remains unapproved until a reviewer checks its source evidence.' }}</p></div></div>
+        <span class="invoice-result-count">{{ reviews().length }}</span>
+      </div>
+      @if (reviews().length === 0) {
+        <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีรายการที่บันทึกไว้ในคิวตรวจ' : 'No persisted review items yet.' }}</div>
+      } @else {
+        <ul class="invoice-review-list">
+          @for (review of reviews(); track review.attempt_id) {
+            <li>
+              <div class="invoice-review-head">
+                <div class="invoice-file-copy">
+                  <strong>{{ review.filename }}</strong>
+                  <small>{{ review.payload.document_kind ?? 'Unknown document' }} · {{ review.payload.issues.join(', ') }}</small>
+                  <small>{{ isThai() ? 'สถานะ' : 'Status' }}: {{ review.status }} · {{ isThai() ? 'หลักฐาน SHA-256' : 'Source SHA-256' }}: {{ review.content_sha256 }}</small>
+                </div>
+                <span class="invoice-state" [attr.data-state]="review.status.toLowerCase()">{{ review.status }}</span>
+              </div>
+              <div class="invoice-review-fields">
+                @for (field of review.payload.fields; track field.field_name) {
+                  <div class="invoice-review-field">
+                    <div>
+                      <strong>{{ field.field_name }}</strong>
+                      <small>{{ isThai() ? 'ค่าดิบจาก OCR' : 'Raw OCR' }}: {{ field.raw_value }}</small>
+                      <small>{{ isThai() ? 'ค่าที่ปรับรูปแบบ' : 'Normalized candidate' }}: {{ field.normalized_value ?? '—' }}</small>
+                      <small>{{ isThai() ? 'หลักฐาน' : 'Evidence' }} · {{ isThai() ? 'หน้า' : 'page' }} {{ field.page_number }} · {{ field.source_text }}</small>
+                      @if (latestCorrection(review, field.field_name); as corrected) {
+                        <small class="invoice-corrected-value">{{ isThai() ? 'ค่าที่ผู้ตรวจแก้ล่าสุด' : 'Latest reviewer correction' }}: {{ corrected }}</small>
+                      }
+                    </div>
+                    @if (review.status === 'PENDING_REVIEW' || review.status === 'DEFERRED') {
+                      <div class="invoice-correction-control">
+                        <input
+                          type="text"
+                          [value]="correctionDraft(review.attempt_id, field.field_name, latestCorrection(review, field.field_name) ?? field.normalized_value)"
+                          (input)="setCorrectionDraft(review.attempt_id, field.field_name, $any($event.target).value)"
+                          [attr.aria-label]="(isThai() ? 'แก้ไขค่า ' : 'Correct ') + field.field_name"
+                        />
+                        <button type="button" class="invoice-secondary-button" (click)="submitCorrection(review, field.field_name)">
+                          {{ isThai() ? 'บันทึกการแก้ไข' : 'Save correction' }}
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+              <div class="invoice-review-events">
+                @for (event of review.events; track event.event_id) {
+                  <small>{{ event.created_at }} · {{ event.action }} · {{ event.reason_code }} · {{ event.reviewer_id }}{{ event.corrected_value ? ' · ' + event.corrected_value : '' }}</small>
+                }
+              </div>
+              @if (review.status === 'PENDING_REVIEW' || review.status === 'DEFERRED') {
+                <div class="invoice-action-row">
+                  <button type="button" class="invoice-primary-button" (click)="reviewAction(review, 'accept')">
+                    {{ isThai() ? 'ยืนยันว่าตรวจแล้ว' : 'Accept reviewed document' }}
+                  </button>
+                  <button type="button" class="invoice-secondary-button" (click)="reviewAction(review, 'defer')">
+                    {{ isThai() ? 'พักไว้ตรวจภายหลัง' : 'Defer' }}
+                  </button>
+                  <button type="button" class="invoice-secondary-button" (click)="reviewAction(review, 'reject')">
+                    {{ isThai() ? 'ปฏิเสธเอกสาร' : 'Reject document' }}
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
     @if (results().length > 0) {
       <div class="invoice-action-row" aria-label="Report exports">
         <button type="button" class="invoice-primary-button" (click)="downloadReport()">
