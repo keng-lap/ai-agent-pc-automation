@@ -33,6 +33,11 @@ from .tax_invoice_reader.folder_source import (
 )
 from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
 from .tax_invoice_reader.reader import InvoiceReader
+from .tax_invoice_reader.models import ReviewState
+from .tax_invoice_triage import (
+    SAMPLING_ALGORITHM_VERSION,
+    select_sampled_documents,
+)
 from .tax_invoice_reader.runtime import find_tesseract_executable
 from .tax_invoice_report import build_invoice_report_xlsx
 from .tax_invoice_review_store import (
@@ -350,6 +355,7 @@ def scan_invoice_folder(
         folder_key = hashlib.sha256(normalized_folder.encode("utf-8")).hexdigest()
         reader = _build_invoice_reader()
         results: list[InvoiceScanEntryResponse] = []
+        triage_candidates: list[dict] = []
         for entry in scan.entries:
             observation = None
             if entry.content_sha256 is not None:
@@ -439,7 +445,7 @@ def scan_invoice_folder(
                     owner_id=principal.owner_sub,
                     content_sha256=entry.content_sha256,
                 )
-                if attempts and attempts[-1]["state"] == "NEEDS_REVIEW":
+                if attempts and attempts[-1]["state"] in {"NEEDS_REVIEW", "SUCCEEDED"}:
                     saved_review = _review_store(request).get_snapshot(
                         owner_id=principal.owner_sub,
                         attempt_id=attempts[-1]["attempt_id"],
@@ -522,10 +528,13 @@ def scan_invoice_folder(
                 ))
                 continue
 
-            # Every readable document, including unsupported/ambiguous types, needs
-            # a human decision. OCR confidence and parser status are never approval.
-            attempt_state, attempt_code = "NEEDS_REVIEW", "review_required"
-            committed = finish_attempt(attempt_state, attempt_code)
+            # The reader's deterministic validation is authoritative for triage.
+            # READY means extraction checks passed; it never means human/tax approval.
+            is_passing = result.review_state == ReviewState.READY
+            committed = finish_attempt(
+                "SUCCEEDED" if is_passing else "NEEDS_REVIEW",
+                "auto_checks_passed" if is_passing else "review_required",
+            )
             if not committed:
                 results.append(InvoiceScanEntryResponse(
                     filename=entry.relative_path,
@@ -536,7 +545,7 @@ def scan_invoice_folder(
                 continue
             response_entry = InvoiceScanEntryResponse(
                 filename=entry.relative_path,
-                state="needs_review",
+                state="auto_checked" if is_passing else "needs_review",
                 content_sha256=result.content_sha256,
                 document_kind=result.document_kind.value,
                 extraction_path=result.extraction_path.value,
@@ -551,7 +560,8 @@ def scan_invoice_folder(
                         source_text=getattr(item, "source_text", ""),
                         region=(
                             [list(point) for point in item.location.polygon]
-                            if getattr(item.location, "polygon", None) is not None
+                            if getattr(item, "location", None) is not None
+                            and getattr(item.location, "polygon", None) is not None
                             else None
                         ),
                     )
@@ -563,14 +573,38 @@ def scan_invoice_folder(
                 normalizer_version=getattr(result, "normalizer_version", None),
                 processed_at=getattr(result, "processed_at", None),
                 attempt_id=attempt_id,
-                review_status="PENDING_REVIEW",
+                review_status="AUTO_CHECKED" if is_passing else "NEEDS_REVIEW",
             )
+            triage_candidates.append({
+                "response": response_entry,
+                "source_id": observation["source_id"],
+                "filename": entry.relative_path,
+                "is_passing": is_passing,
+            })
+
+        passing_digests = [
+            item["response"].content_sha256
+            for item in triage_candidates
+            if item["is_passing"] and item["response"].content_sha256 is not None
+        ]
+        sampled_digests = select_sampled_documents(passing_digests)
+        for candidate in triage_candidates:
+            response_entry = candidate["response"]
+            if candidate["is_passing"]:
+                sampled = response_entry.content_sha256 in sampled_digests
+                triage_status = "SAMPLE_PENDING" if sampled else "AUTO_CHECKED"
+                response_entry.state = "sample_pending" if sampled else "auto_checked"
+                response_entry.review_status = triage_status
+            else:
+                triage_status = "NEEDS_REVIEW"
+                response_entry.state = "needs_review"
+                response_entry.review_status = triage_status
             _review_store(request).save_snapshot(
                 owner_id=principal.owner_sub,
-                source_id=observation["source_id"],
-                attempt_id=attempt_id,
-                filename=entry.relative_path,
-                content_sha256=result.content_sha256,
+                source_id=candidate["source_id"],
+                attempt_id=response_entry.attempt_id,
+                filename=candidate["filename"],
+                content_sha256=response_entry.content_sha256,
                 payload={
                     "document_kind": response_entry.document_kind,
                     "extraction_path": response_entry.extraction_path,
@@ -580,6 +614,10 @@ def scan_invoice_folder(
                     "schema_version": response_entry.schema_version,
                     "normalizer_version": response_entry.normalizer_version,
                     "processed_at": response_entry.processed_at,
+                    "triage_status": triage_status,
+                    "triage_reason_codes": response_entry.issues,
+                    "sampling_algorithm_version": SAMPLING_ALGORITHM_VERSION,
+                    "sample_rate_percent": 5,
                 },
             )
             results.append(response_entry)
