@@ -544,7 +544,10 @@ def test_background_scan_job_reports_real_processing_progress_and_is_owner_scope
         time.sleep(0.02)
         progress_callback("processing", 2, 2)
         return tax_invoice_folder_api.InvoiceFolderScanResponse(
-            entries=[], files_seen=2, limit_reached=False, counts={"skipped": 2},
+            entries=[
+                tax_invoice_folder_api.InvoiceScanEntryResponse(filename="one.pdf", state="skipped"),
+                tax_invoice_folder_api.InvoiceScanEntryResponse(filename="two.pdf", state="skipped"),
+            ], files_seen=2, limit_reached=False, counts={"skipped": 2},
         )
 
     monkeypatch.setattr(tax_invoice_folder_api, "_execute_invoice_folder_scan", fake_scan)
@@ -567,7 +570,7 @@ def test_background_scan_job_reports_real_processing_progress_and_is_owner_scope
     assert status["status"] == "completed"
     assert status["phase"] == "completed"
     assert status["percent"] == 100
-    assert status["processed"] == status["total"] == 0
+    assert status["processed"] == status["total"] == 2
     assert status["counts"] == {"skipped": 2}
 
     client.app.dependency_overrides[require_session] = lambda: SessionPrincipal(
