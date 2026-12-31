@@ -1515,12 +1515,25 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
       folder_name: 'Invoices',
     }),
   }));
-  await page.route('**/api/tax/invoices/folder-scan', (route) => route.fulfill({
+  await page.route('**/api/tax/invoices/folder-scan-jobs', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ job_id: 'synthetic-invoice-scan-job-0000000000000001' }),
+  }));
+  await page.route('**/api/tax/invoices/folder-scan-jobs/synthetic-invoice-scan-job-0000000000000001', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
+      job_id: 'synthetic-invoice-scan-job-0000000000000001',
+      status: 'completed',
+      phase: 'completed',
+      processed: 1,
+      total: 1,
+      percent: 100,
       files_seen: 1,
       limit_reached: false,
+      counts: { needs_review: 1 },
+      error_code: null,
       entries: [{
         filename: 'invoice-001.pdf',
         state: 'needs_review',
@@ -1532,6 +1545,11 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
         error_code: null,
       }],
     }),
+  }));
+  await page.route('**/api/tax/invoices/reviews', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([]),
   }));
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
