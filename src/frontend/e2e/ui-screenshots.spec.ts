@@ -1541,11 +1541,25 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
         document_kind: 'full_tax_invoice',
         extraction_path: 'pdf_text',
         issues: ['missing_issue_date'],
-        fields: [],
+        fields: [
+          { field_name: 'issuer_name', raw_value: 'Example Seller Co., Ltd.', normalized_value: 'Example Seller Co., Ltd.', confidence: 0.98, page_number: 1, source_text: 'Seller Example Seller Co., Ltd.', region: null },
+          { field_name: 'issuer_tax_id', raw_value: '0100000000001', normalized_value: '0100000000001', confidence: 0.99, page_number: 1, source_text: 'Tax ID 0100000000001', region: null },
+          { field_name: 'issuer_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่', confidence: 0.97, page_number: 1, source_text: 'สำนักงานใหญ่', region: null },
+          { field_name: 'recipient_name', raw_value: 'My Company Co., Ltd.', normalized_value: 'My Company Co., Ltd.', confidence: 0.98, page_number: 1, source_text: 'Buyer My Company Co., Ltd.', region: null },
+          { field_name: 'recipient_tax_id', raw_value: '0100000000002', normalized_value: '0100000000002', confidence: 0.99, page_number: 1, source_text: 'Tax ID 0100000000002', region: null },
+          { field_name: 'recipient_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่', confidence: 0.97, page_number: 1, source_text: 'สำนักงานใหญ่', region: null },
+        ],
         error_code: null,
       }],
     }),
   }));
+  await page.route('**/api/tax/invoices/company-identity', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
+    }
+    const identity = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(identity) });
+  });
   await page.route('**/api/tax/invoices/reviews', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -1568,11 +1582,67 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     await page.getByRole('button', { name: 'บันทึกการตั้งค่า' }).click();
     await expect(page.getByText('บันทึกการตั้งค่าโฟลเดอร์ไว้ในเครื่องแล้ว')).toBeVisible();
     await page.getByRole('button', { name: 'สแกนโฟลเดอร์' }).click();
-    await expect(page.getByText('invoice-001.pdf')).toBeVisible();
-    await expect(page.getByText('needs_review')).toBeVisible();
+    // A successful scan with unconfirmed company identity intentionally opens the identity step.
+    await expect(page.getByRole('heading', { name: 'ยืนยันบริษัทและสาขาของคุณ' })).toBeVisible();
 
+    const layout = await page.locator('app-invoice-folder-settings').evaluate((host) => {
+      const main = document.querySelector<HTMLElement>('.main-column');
+      const rect = host.getBoundingClientRect();
+      return {
+        hostWidth: rect.width,
+        mainWidth: main?.clientWidth ?? 0,
+        hostHeight: rect.height,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(layout.hostWidth).toBeGreaterThan(layout.mainWidth * 0.9);
+    expect(layout.hostHeight).toBeGreaterThan(0);
+    expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+
+    const tabs = page.getByRole('navigation', { name: 'Invoice workspace sections' });
+    await expect(tabs).toBeVisible();
+    const tabLayout = await tabs.evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      height: element.getBoundingClientRect().height,
+      buttonCount: element.querySelectorAll('button').length,
+    }));
+    expect(tabLayout.buttonCount).toBe(5);
+    expect(tabLayout.height).toBeLessThan(70);
+    expect(tabLayout.scrollWidth).toBeGreaterThanOrEqual(tabLayout.clientWidth);
+
+    await expect(page.locator('.invoice-company-choice').filter({ hasText: 'My Company Co., Ltd.' })).toBeVisible();
     await page.screenshot({
       path: `${screenshotDirectory}/invoice-reader-local-folder-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    // The scan results live in the overview tab; identity confirmation is a separate step.
+    await tabs.getByRole('button', { name: /ภาพรวม/ }).click();
+    await expect(page.getByText('invoice-001.pdf')).toBeVisible();
+    await expect(page.getByText('needs_review')).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/invoice-reader-scan-results-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await tabs.getByRole('button', { name: 'ยืนยันกิจการ' }).click();
+    await expect(page.getByRole('heading', { name: 'ยืนยันบริษัทและสาขาของคุณ' })).toBeVisible();
+    const confirm = page.getByRole('button', { name: /ยืนยันบริษัทและสาขานี้/ });
+    await expect(confirm).toBeDisabled();
+    const ownCompany = page.getByRole('button', { name: /My Company Co\., Ltd\./ });
+    await expect(ownCompany).toContainText('สำนักงานใหญ่');
+    await expect(ownCompany).toContainText('เลขผู้เสียภาษี');
+    await ownCompany.click();
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+    await expect(page.getByText('ยืนยันบริษัทและสาขาแล้ว ระบบจะใช้เลขผู้เสียภาษีนี้จำแนกเอกสาร')).toBeVisible();
+    await expect(page.getByText(/ภาษีซื้อ · เป็นของบริษัท/)).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/invoice-company-confirmed-${viewport.width}x${viewport.height}.png`,
       fullPage: true,
       animations: 'disabled',
     });

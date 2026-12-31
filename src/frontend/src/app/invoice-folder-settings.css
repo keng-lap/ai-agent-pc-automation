@@ -1,4 +1,4 @@
-:host { display:block; color:var(--text-primary); }
+:host { display:block; width:100%; min-width:0; height:100%; min-height:0; flex:1 1 auto; align-self:stretch; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; color:var(--text-primary); }
 .invoice-shell { width:min(100% - 36px, 1120px); margin:28px auto; display:grid; gap:18px; }
 .invoice-header,.invoice-section-heading,.invoice-results-heading,.invoice-folder-row,.invoice-action-row,.invoice-result-list li { display:flex; align-items:center; }
 .invoice-header,.invoice-results-heading { justify-content:space-between; gap:16px; }
@@ -66,4 +66,24 @@
  .invoice-result-list li { flex-wrap:wrap; }
  .invoice-field-details { flex-basis:calc(100% - 43px); margin-left:43px; }
  .invoice-field-row { grid-template-columns:1fr; gap:4px; }
+}
+
+/* Invoice is a full workspace view, not a narrow content card. */
+.invoice-shell { width:min(100% - 40px, 1240px); margin:24px auto 36px; }
+.invoice-tabs {
+  display:flex;
+  flex-wrap:nowrap;
+  gap:8px;
+  min-width:0;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  padding:8px;
+}
+.invoice-tabs button { flex:0 0 auto; min-height:42px; padding-inline:15px; white-space:nowrap; }
+@media(max-width:640px) {
+  .invoice-shell { width:calc(100% - 24px); margin:16px auto 24px; }
+  .invoice-tabs { display:flex; flex-wrap:nowrap; }
+  .invoice-tabs button { min-height:44px; padding-inline:12px; }
+  .invoice-source-card,.invoice-results,.invoice-review-workspace { min-width:0; }
 }
