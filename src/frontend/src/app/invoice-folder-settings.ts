@@ -164,7 +164,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       if (/สำนักงานใหญ่|head\s*office/i.test(text)) return { code: '00000', name: 'สำนักงานใหญ่' };
       const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
       const ascii = text.replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit)));
-      const match = ascii.match(/(?:สาขา|branch)\s*0*(\\d{1,5})/i);
+      const match = ascii.match(/(?:สาขา|branch)\s*0*(\d{1,5})/i);
       if (match) {
         const code = match[1].padStart(5, '0');
         return { code, name: 'สาขา ' + code };
