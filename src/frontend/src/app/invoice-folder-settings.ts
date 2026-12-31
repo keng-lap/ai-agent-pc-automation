@@ -161,10 +161,11 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     const pending = this.visibleReviews();
     const hasExceptions = pending.some(review => ['NEEDS_REVIEW', 'PENDING_REVIEW', 'DEFERRED'].includes(review.status));
     const hasSamples = pending.some(review => review.status === 'SAMPLE_PENDING');
-    if (hasExceptions || (pending.length === 0 && (counts['needs_review'] ?? 0) > 0)) {
+    const hasLoadedSnapshots = this.reviews().length > 0;
+    if (hasExceptions || (!hasLoadedSnapshots && (counts['needs_review'] ?? 0) > 0)) {
       return { tab: 'review', title: this.isThai() ? 'ขั้นต่อไป: ตรวจข้อยกเว้น' : 'Next: review exceptions', detail: this.isThai() ? 'เริ่มจากเอกสารที่อ่านไม่ผ่านหรือมีข้อมูลขัดแย้ง จากนั้นตรวจรายการสุ่ม 5%' : 'Resolve exceptions first, then complete the deterministic 5% spot-check.' };
     }
-    if (hasSamples || (pending.length === 0 && (counts['sample_pending'] ?? 0) > 0)) {
+    if (hasSamples || (!hasLoadedSnapshots && (counts['sample_pending'] ?? 0) > 0)) {
       return { tab: 'review', title: this.isThai() ? 'ขั้นต่อไป: ตรวจตัวอย่าง 5%' : 'Next: complete the 5% sample', detail: this.isThai() ? 'รายการที่ผ่านการตรวจอัตโนมัติยังต้องสุ่มตรวจ และยังไม่ใช่การอนุมัติภาษี' : 'Auto-checked documents still require spot-checking; this is not tax approval.' };
     }
     return { tab: 'reports', title: this.isThai() ? 'ขั้นต่อไป: เตรียมรายงานฉบับร่าง' : 'Next: prepare draft reports', detail: this.isThai() ? 'ตรวจคิวให้ครบก่อนส่งออก รายงานยังไม่ใช่ยอดภาษีที่ยืนยันแล้ว' : 'Review the queue before export. Reports remain unapproved drafts.' };
@@ -351,6 +352,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         updated,
         ...items.filter((item) => item.attempt_id !== updated.attempt_id),
       ]);
+      this.reviewPage.set(0);
       this.setMessage('success', this.isThai()
         ? 'บันทึกการตรวจพร้อมประวัติผู้ตรวจแล้ว'
         : 'Review action and reviewer audit event saved.');
