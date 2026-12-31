@@ -119,7 +119,7 @@
         }
       </ul>
       </div>
-      <div class="invoice-pagination"><span>{{ results().length ? (resultPage() + 1) + ' / ' + resultPageCount() : '0' }} · {{ isThai() ? 'หน้า' : 'pages' }}</span><button type="button" class="invoice-secondary-button" [disabled]="resultPage() === 0" (click)="resultPage.update(page => page - 1)">{{ isThai() ? 'ก่อนหน้า' : 'Previous' }}</button><button type="button" class="invoice-secondary-button" [disabled]="resultPage() + 1 >= resultPageCount()" (click)="resultPage.update(page => page + 1)">{{ isThai() ? 'ถัดไป' : 'Next' }}</button></div>
+      <div class="invoice-pagination"><span>{{ results().length ? (resultPage() + 1) + ' / ' + resultPageCount() : '0' }} · {{ isThai() ? 'หน้า' : 'pages' }}</span><button type="button" class="invoice-secondary-button" [disabled]="resultPage() === 0" (click)="previousResultPage()">{{ isThai() ? 'ก่อนหน้า' : 'Previous' }}</button><button type="button" class="invoice-secondary-button" [disabled]="resultPage() + 1 >= resultPageCount()" (click)="nextResultPage()">{{ isThai() ? 'ถัดไป' : 'Next' }}</button></div>
     }
     @if (results().length > 0) { <div class="invoice-next-step"><div><strong>{{ nextStep().title }}</strong><p>{{ nextStep().detail }}</p></div><button type="button" class="invoice-primary-button" (click)="setTab(nextStep().tab)">{{ isThai() ? 'ไปขั้นตอนถัดไป' : 'Continue' }}</button></div> }
   </section>
@@ -198,7 +198,7 @@
             </li>
           }
         </ul></div>
-        <div class="invoice-pagination"><span>{{ visibleReviews().length ? (reviewPage() + 1) + ' / ' + reviewPageCount() : '0' }} · {{ isThai() ? 'หน้า' : 'pages' }}</span><button type="button" class="invoice-secondary-button" [disabled]="reviewPage() === 0" (click)="reviewPage.update(page => page - 1)">{{ isThai() ? 'ก่อนหน้า' : 'Previous' }}</button><button type="button" class="invoice-secondary-button" [disabled]="reviewPage() + 1 >= reviewPageCount()" (click)="reviewPage.update(page => page + 1)">{{ isThai() ? 'ถัดไป' : 'Next' }}</button></div>
+        <div class="invoice-pagination"><span>{{ visibleReviews().length ? (reviewPage() + 1) + ' / ' + reviewPageCount() : '0' }} · {{ isThai() ? 'หน้า' : 'pages' }}</span><button type="button" class="invoice-secondary-button" [disabled]="reviewPage() === 0" (click)="previousReviewPage()">{{ isThai() ? 'ก่อนหน้า' : 'Previous' }}</button><button type="button" class="invoice-secondary-button" [disabled]="reviewPage() + 1 >= reviewPageCount()" (click)="nextReviewPage()">{{ isThai() ? 'ถัดไป' : 'Next' }}</button></div>
       }
     </section>
   }
