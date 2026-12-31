@@ -12,6 +12,18 @@ type FolderSelection = {
   selection_id: string;
   folder_name: string;
 };
+type CompanyIdentity = {
+  company_name: string;
+  tax_id: string;
+  branch_code: string;
+  branch_name: string;
+};
+type CompanyCandidate = CompanyIdentity & {
+  key: string;
+  document_count: number;
+  buyer_count: number;
+  seller_count: number;
+};
 type ScanEntry = {
   filename: string;
   state: string;
@@ -95,13 +107,16 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly message = signal('');
   protected readonly messageKind = signal<'info' | 'error' | 'success'>('info');
   protected readonly results = signal<ScanEntry[]>([]);
+  protected readonly companyIdentity = signal<CompanyIdentity | null>(null);
+  protected readonly selectedCompanyKey = signal('');
+  protected readonly savingCompanyIdentity = signal(false);
   protected readonly reviews = signal<ReviewSnapshot[]>([]);
   protected readonly batchCounts = signal<Record<string, number>>({});
   protected readonly correctionDrafts = signal<Record<string, string>>({});
   protected readonly limitReached = signal(false);
   protected readonly showAllReviews = signal(false);
   protected readonly scanProgress = signal<ScanJobStatus | null>(null);
-  protected readonly activeTab = signal<'source' | 'summary' | 'review' | 'reports'>('source');
+  protected readonly activeTab = signal<'source' | 'identity' | 'summary' | 'review' | 'reports'>('source');
   protected readonly resultPage = signal(0);
   protected readonly reviewPage = signal(0);
   protected readonly pageSize = 20;
@@ -110,6 +125,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   ngOnInit(): void {
     void this.loadSettings();
     void this.loadReviews();
+    void this.loadCompanyIdentity();
     if (typeof window !== 'undefined') {
       const jobId = window.localStorage.getItem('tax-invoice-active-scan-job');
       if (jobId) void this.resumeScanJob(jobId);
@@ -132,7 +148,144 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     this.reviewPage.set(0);
   }
 
-  protected setTab(tab: 'source' | 'summary' | 'review' | 'reports'): void { this.activeTab.set(tab); }
+  protected setTab(tab: 'source' | 'identity' | 'summary' | 'review' | 'reports'): void { this.activeTab.set(tab); }
+
+  protected companyCandidates(): CompanyCandidate[] {
+    const candidates = new Map<string, CompanyCandidate & { files: Set<string> }>();
+    const normalizeTaxId = (value: string | null | undefined): string | null => {
+      if (!value) return null;
+      const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
+      const ascii = value.replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit)));
+      const digits = ascii.replace(/\D/g, '');
+      return digits.length === 13 ? digits : null;
+    };
+    const branch = (value: string | null | undefined): { code: string; name: string } => {
+      const text = (value ?? '').trim();
+      if (/สำนักงานใหญ่|head\s*office/i.test(text)) return { code: '00000', name: 'สำนักงานใหญ่' };
+      const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
+      const ascii = text.replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit)));
+      const match = ascii.match(/(?:สาขา|branch)\s*0*(\d{1,5})/i);
+      if (match) {
+        const code = match[1].padStart(5, '0');
+        return { code, name: 'สาขา ' + code };
+      }
+      return { code: '', name: 'ไม่ระบุสาขา' };
+    };
+    for (const entry of this.results()) {
+      const values = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
+      for (const side of [
+        { name: values.get('issuer_name'), tax: values.get('issuer_tax_id'), branch: values.get('issuer_branch'), role: 'seller' as const },
+        { name: values.get('recipient_name'), tax: values.get('recipient_tax_id'), branch: values.get('recipient_branch'), role: 'buyer' as const },
+      ]) {
+        const companyName = (side.name ?? '').replace(/\s+/g, ' ').trim();
+        const taxId = normalizeTaxId(side.tax);
+        if (!companyName && !taxId) continue;
+        const branchValue = branch(side.branch);
+        const key = (taxId ?? companyName.toLocaleLowerCase()) + ':' + branchValue.code;
+        let candidate = candidates.get(key);
+        if (!candidate) {
+          candidate = {
+            key, company_name: companyName || 'ไม่พบชื่อบริษัท',
+            tax_id: taxId ?? '', branch_code: branchValue.code,
+            branch_name: branchValue.name, document_count: 0,
+            buyer_count: 0, seller_count: 0, files: new Set<string>(),
+          };
+          candidates.set(key, candidate);
+        }
+        if (companyName && candidate.company_name === 'ไม่พบชื่อบริษัท') candidate.company_name = companyName;
+        candidate.files.add(entry.filename);
+        if (side.role === 'buyer') candidate.buyer_count += 1;
+        else candidate.seller_count += 1;
+      }
+    }
+    return [...candidates.values()]
+      .map(({ files, ...candidate }) => ({ ...candidate, document_count: files.size }))
+      .sort((a, b) => b.document_count - a.document_count || a.company_name.localeCompare(b.company_name));
+  }
+
+  protected canConfirmCompanyIdentity(): boolean {
+    return !this.savingCompanyIdentity()
+      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && /^\d{13}$/.test(item.tax_id));
+  }
+
+  protected selectCompanyCandidate(key: string): void { this.selectedCompanyKey.set(key); }
+
+  protected async loadCompanyIdentity(): Promise<void> {
+    try {
+      const identity = await firstValueFrom(this.http.get<CompanyIdentity | null>('/api/tax/invoices/company-identity'));
+      this.companyIdentity.set(identity);
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'โหลดข้อมูลกิจการที่ยืนยันไว้ไม่สำเร็จ'
+        : 'Could not load the saved company identity.');
+    }
+  }
+
+  protected async confirmCompanyIdentity(): Promise<void> {
+    const candidate = this.companyCandidates().find(item => item.key === this.selectedCompanyKey());
+    if (!candidate || !candidate.tax_id) {
+      this.setMessage('error', this.isThai()
+        ? 'ยังยืนยันไม่ได้ เพราะเอกสารไม่มีเลขประจำตัวผู้เสียภาษี 13 หลักที่อ่านได้'
+        : 'Cannot confirm: a readable 13-digit taxpayer ID is required.');
+      return;
+    }
+    this.savingCompanyIdentity.set(true);
+    try {
+      const saved = await firstValueFrom(this.http.put<CompanyIdentity>(
+        '/api/tax/invoices/company-identity',
+        {
+          company_name: candidate.company_name,
+          tax_id: candidate.tax_id,
+          branch_code: candidate.branch_code,
+          branch_name: candidate.branch_name,
+        },
+      ));
+      this.companyIdentity.set(saved);
+      this.activeTab.set('summary');
+      this.setMessage('success', this.isThai()
+        ? 'ยืนยันบริษัทและสาขาแล้ว ระบบจะใช้เลขผู้เสียภาษีนี้จำแนกเอกสาร'
+        : 'Company and branch confirmed. The taxpayer ID will be used to classify invoices.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'บันทึกบริษัทและสาขาไม่สำเร็จ กรุณาลองอีกครั้ง'
+        : 'Could not save the company identity. Try again.');
+    } finally {
+      this.savingCompanyIdentity.set(false);
+    }
+  }
+
+  protected classifyEntry(entry: ScanEntry): 'purchase' | 'sales' | 'unrelated' | 'needs_review' {
+    const identity = this.companyIdentity();
+    if (!identity) return 'needs_review';
+    const taxId = (value: string | null | undefined): string => {
+      const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
+      return (value ?? '').replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit))).replace(/\D/g, '');
+    };
+    const fields = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
+    const seller = taxId(fields.get('issuer_tax_id'));
+    const buyer = taxId(fields.get('recipient_tax_id'));
+    if (!seller && !buyer) return 'needs_review';
+    const sellerMatch = seller === identity.tax_id;
+    const buyerMatch = buyer === identity.tax_id;
+    if (sellerMatch && buyerMatch) return 'needs_review';
+    if (buyerMatch) return 'purchase';
+    if (sellerMatch) return 'sales';
+    if (!seller || !buyer) return 'needs_review';
+    return 'unrelated';
+  }
+
+  protected classificationLabel(entry: ScanEntry): string {
+    const labels = this.isThai()
+      ? { purchase: 'ภาษีซื้อ · เป็นของบริษัท', sales: 'ภาษีขาย · เป็นของบริษัท', unrelated: 'ไม่เกี่ยวข้อง · ตัดออกจากชุดบริษัท', needs_review: 'รอตรวจ · ข้อมูลไม่ครบ/ขัดแย้ง' }
+      : { purchase: 'Purchase · Company document', sales: 'Sales · Company document', unrelated: 'Unrelated · Exclude from company set', needs_review: 'Needs review · Missing/conflicting data' };
+    return labels[this.classifyEntry(entry)];
+  }
+
+  protected classificationCounts(): Record<string, number> {
+    const counts: Record<string, number> = { purchase: 0, sales: 0, unrelated: 0, needs_review: 0 };
+    for (const entry of this.results()) counts[this.classifyEntry(entry)] += 1;
+    return counts;
+  }
   protected previousResultPage(): void { this.resultPage.update(page => Math.max(0, page - 1)); }
   protected nextResultPage(): void { this.resultPage.update(page => Math.min(this.resultPageCount() - 1, page + 1)); }
   protected previousReviewPage(): void { this.reviewPage.update(page => Math.max(0, page - 1)); }
@@ -267,7 +420,13 @@ export class InvoiceFolderSettingsComponent implements OnInit {
           this.limitReached.set(status.limit_reached);
           void this.loadReviews();
           try { if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job'); } catch { /* best-effort resume hint cleanup */ }
-          this.activeTab.set('summary');
+          const candidates = this.companyCandidates();
+          if (!this.companyIdentity() && candidates.length > 0) {
+            this.selectedCompanyKey.set('');
+            this.activeTab.set('identity');
+          } else {
+            this.activeTab.set('summary');
+          }
           const failed = status.entries.filter(entry => entry.state === 'failed').length;
           this.setMessage(failed > 0 ? 'error' : 'success', this.isThai()
             ? `สแกนเสร็จแล้ว ${status.entries.length} รายการ · พบ ${failed} รายการที่ต้องตรวจสอบ`

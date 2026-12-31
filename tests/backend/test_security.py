@@ -288,6 +288,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/software/uninstall/proposals/{plan_id}/job",
         "/api/system/storage",
         "/api/tax/invoices/folder-settings",
+        "/api/tax/invoices/company-identity",
         "/api/tax/invoices/folder-scan-jobs/{job_id}",
         "/api/tax/invoices/reviews",
         "/api/tax/invoices/reviews/{attempt_id}/preview",
@@ -306,6 +307,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/chat/{conversation_id}"]) == {"get", "delete"}
     assert set(paths["/api/settings/gemini"]) == {"get", "put"}
     assert set(paths["/api/tax/invoices/folder-settings"]) == {"get", "put"}
+    assert set(paths["/api/tax/invoices/company-identity"]) == {"get", "put"}
     assert set(paths["/api/tax/invoices/folder-picker"]) == {"post"}
     assert set(paths["/api/tax/invoices/folder-scan"]) == {"post"}
     assert set(paths["/api/tax/invoices/reviews"]) == {"get"}

@@ -721,3 +721,52 @@ def test_background_scan_rejects_a_second_concurrent_job_for_same_owner(tmp_path
     second = client.post("/api/tax/invoices/folder-scan-jobs", json={})
     release_event.set()
     assert second.status_code == 409
+
+
+
+def test_company_identity_is_persisted_and_owner_scoped(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    payload = {
+        "company_name": "บริษัท เอไอ เอเจนท์ ออโตเมชั่น จำกัด",
+        "tax_id": "0105567000001",
+        "branch_code": "00000",
+        "branch_name": "สำนักงานใหญ่",
+    }
+
+    assert client.get("/api/tax/invoices/company-identity").status_code == 200
+    saved = client.put("/api/tax/invoices/company-identity", json=payload)
+    assert saved.status_code == 200
+    assert saved.json() == payload
+    assert client.get("/api/tax/invoices/company-identity").json() == payload
+
+    other_owner = client.app.dependency_overrides[require_session]
+    client.app.dependency_overrides[require_session] = lambda: SessionPrincipal(
+        owner_sub="another-owner", session_id="another-session",
+    )
+    assert client.get("/api/tax/invoices/company-identity").json() is None
+    client.app.dependency_overrides[require_session] = other_owner
+
+
+def test_company_identity_rejects_invalid_taxpayer_id(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    response = client.put("/api/tax/invoices/company-identity", json={
+        "company_name": "Example Co., Ltd.",
+        "tax_id": "12345",
+        "branch_code": "00000",
+        "branch_name": "สำนักงานใหญ่",
+    })
+    assert response.status_code == 422
+
+
+
+def test_company_identity_can_preserve_unknown_branch_without_assuming_head_office(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    response = client.put("/api/tax/invoices/company-identity", json={
+        "company_name": "Example Co., Ltd.",
+        "tax_id": "0100000000001",
+        "branch_code": "",
+        "branch_name": "ไม่ระบุสาขา",
+    })
+    assert response.status_code == 200
+    assert response.json()["branch_code"] == ""
+    assert response.json()["branch_name"] == "ไม่ระบุสาขา"

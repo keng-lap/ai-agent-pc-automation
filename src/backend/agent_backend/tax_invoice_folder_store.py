@@ -18,6 +18,14 @@ class TaxInvoiceFolderSettings:
     recursive: bool = False
 
 
+@dataclass(frozen=True)
+class TaxInvoiceCompanyIdentity:
+    company_name: str
+    tax_id: str
+    branch_code: str
+    branch_name: str
+
+
 class SQLiteTaxInvoiceFolderStore:
     """Stores only local folder settings; never uploads or logs the folder path."""
 
@@ -33,6 +41,18 @@ class SQLiteTaxInvoiceFolderStore:
                         owner_id TEXT PRIMARY KEY,
                         folder TEXT NOT NULL,
                         recursive INTEGER NOT NULL DEFAULT 0,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tax_invoice_company_identity (
+                        owner_id TEXT PRIMARY KEY,
+                        company_name TEXT NOT NULL,
+                        tax_id TEXT NOT NULL,
+                        branch_code TEXT NOT NULL,
+                        branch_name TEXT NOT NULL,
                         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                     )
                     """
@@ -95,6 +115,67 @@ class SQLiteTaxInvoiceFolderStore:
             return value
         except (sqlite3.Error, OSError):
             raise TaxInvoiceFolderStoreError("Invoice folder settings could not be saved.") from None
+
+    def get_company_identity(self, *, owner_id: str) -> TaxInvoiceCompanyIdentity | None:
+        owner_id = self._owner(owner_id)
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    """
+                    SELECT company_name, tax_id, branch_code, branch_name
+                    FROM tax_invoice_company_identity WHERE owner_id=?
+                    """,
+                    (owner_id,),
+                ).fetchone()
+            if row is None:
+                return None
+            return TaxInvoiceCompanyIdentity(
+                company_name=row["company_name"],
+                tax_id=row["tax_id"],
+                branch_code=row["branch_code"],
+                branch_name=row["branch_name"],
+            )
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceFolderStoreError("Invoice company identity is unavailable.") from None
+
+    def save_company_identity(
+        self, *, owner_id: str, company_name: str, tax_id: str,
+        branch_code: str, branch_name: str,
+    ) -> TaxInvoiceCompanyIdentity:
+        owner_id = self._owner(owner_id)
+        values = (company_name, tax_id, branch_code, branch_name)
+        if any(not isinstance(value, str) or (not value.strip() and index != 2) for index, value in enumerate(values)):
+            raise ValueError("company identity fields must be non-empty")
+        if len(company_name.strip()) > 200 or len(tax_id) != 13 or not tax_id.isdigit():
+            raise ValueError("invalid company identity")
+        if (branch_code and (len(branch_code) != 5 or not branch_code.isdigit())) or len(branch_name.strip()) > 80:
+            raise ValueError("invalid company branch")
+        identity = TaxInvoiceCompanyIdentity(
+            company_name=company_name.strip(),
+            tax_id=tax_id,
+            branch_code=branch_code,
+            branch_name=branch_name.strip(),
+        )
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO tax_invoice_company_identity
+                        (owner_id, company_name, tax_id, branch_code, branch_name, updated_at)
+                    VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(owner_id) DO UPDATE SET
+                        company_name=excluded.company_name,
+                        tax_id=excluded.tax_id,
+                        branch_code=excluded.branch_code,
+                        branch_name=excluded.branch_name,
+                        updated_at=CURRENT_TIMESTAMP
+                    """,
+                    (owner_id, identity.company_name, identity.tax_id,
+                     identity.branch_code, identity.branch_name),
+                )
+            return identity
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceFolderStoreError("Invoice company identity could not be saved.") from None
 
     def clear(self, *, owner_id: str) -> None:
         owner_id = self._owner(owner_id)

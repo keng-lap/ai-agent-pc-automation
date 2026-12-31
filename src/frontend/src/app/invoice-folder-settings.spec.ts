@@ -19,6 +19,7 @@ describe('InvoiceFolderSettingsComponent', () => {
 
   afterEach(() => {
     http.match('/api/tax/invoices/reviews').forEach((request) => request.flush([]));
+    http.match('/api/tax/invoices/company-identity').forEach((request) => request.flush(null));
     http.match('/api/tax/invoices/folder-settings').forEach((request) => request.flush({
       configured: false,
       folder_name: null,
@@ -353,4 +354,61 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect(component.reviews()[0].events[0].corrected_value).toBe('INV-FIXED-1');
   });
 
+});
+
+
+
+describe('invoice company identification', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [InvoiceFolderSettingsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('groups OCR buyer and seller names by taxpayer ID and branch for one-time confirmation', async () => {
+    const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
+    const http = TestBed.inject(HttpTestingController);
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'purchase.pdf', fields: [
+        { field_name: 'issuer_name', raw_value: 'Vendor Co.', normalized_value: 'Vendor Co.' },
+        { field_name: 'issuer_tax_id', raw_value: '0100000000002', normalized_value: '0100000000002' },
+        { field_name: 'issuer_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่' },
+        { field_name: 'recipient_name', raw_value: 'บริษัท ตัวอย่าง จำกัด', normalized_value: 'บริษัท ตัวอย่าง จำกัด' },
+        { field_name: 'recipient_tax_id', raw_value: '0100000000001', normalized_value: '0100000000001' },
+        { field_name: 'recipient_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่' },
+      ],
+    }, {
+      filename: 'sales.pdf', fields: [
+        { field_name: 'issuer_name', raw_value: 'บริษัท ตัวอย่าง จำกัด', normalized_value: 'บริษัท ตัวอย่าง จำกัด' },
+        { field_name: 'issuer_tax_id', raw_value: '0100000000001', normalized_value: '0100000000001' },
+        { field_name: 'issuer_branch', raw_value: 'สาขา 2', normalized_value: 'สาขา 2' },
+        { field_name: 'recipient_name', raw_value: 'Customer Co.', normalized_value: 'Customer Co.' },
+        { field_name: 'recipient_tax_id', raw_value: '0100000000003', normalized_value: '0100000000003' },
+      ],
+    }]);
+    const candidates = component.companyCandidates();
+    expect(component.canConfirmCompanyIdentity()).toBe(false);
+    expect(candidates.some((item: any) => item.tax_id === '0100000000001' && item.branch_code === '00000')).toBe(true);
+    expect(candidates.some((item: any) => item.tax_id === '0100000000001' && item.branch_code === '00002')).toBe(true);
+    const selected = candidates.find((item: any) => item.tax_id === '0100000000001' && item.branch_code === '00000');
+    component.selectCompanyCandidate(selected.key);
+    const confirming = component.confirmCompanyIdentity();
+    const request = http.expectOne('/api/tax/invoices/company-identity');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body.tax_id).toBe('0100000000001');
+    expect(request.request.body.branch_code).toBe('00000');
+    request.flush(request.request.body);
+    await confirming;
+    expect(component.companyIdentity().tax_id).toBe('0100000000001');
+    expect(component.classifyEntry(component.results()[0])).toBe('purchase');
+    expect(component.classifyEntry(component.results()[1])).toBe('sales');
+    expect(component.classificationLabel(component.results()[0])).toContain('ภาษีซื้อ');
+    fixture.destroy();
+  });
 });
