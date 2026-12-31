@@ -534,6 +534,14 @@ def test_background_scan_job_reports_real_processing_progress_and_is_owner_scope
     from agent_backend import tax_invoice_folder_api
 
     client = build_client(tmp_path=tmp_path)
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
 
     def fake_scan(request, principal, payload=None, progress_callback=None):
         assert principal.owner_sub == OWNER
@@ -586,6 +594,14 @@ def test_background_scan_rejects_a_second_concurrent_job_for_same_owner(tmp_path
     from agent_backend import tax_invoice_folder_api
 
     client = build_client(tmp_path=tmp_path)
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
     started_event = threading.Event()
     release_event = threading.Event()
 
