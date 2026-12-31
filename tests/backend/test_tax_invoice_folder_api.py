@@ -429,6 +429,54 @@ def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Pat
         assert "xl/workbook.xml" in archive.namelist()
 
 
+def test_review_source_preview_returns_original_pdf_only_for_unchanged_owned_file(
+    tmp_path: Path, monkeypatch
+):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    original = b"%PDF-1.4 synthetic invoice preview"
+    (selected / "preview.pdf").write_bytes(original)
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type, source_file_id=None):
+            return SimpleNamespace(
+                review_state=ReviewState.NEEDS_REVIEW,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=("missing_issue_date",),
+                fields=(),
+                reader_version="reader-test/1",
+                schema_version="schema-test/1",
+                normalizer_version="normalizer-test/1",
+                processed_at="2026-12-30T00:00:00+00:00",
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "_build_invoice_reader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+    scan = client.post("/api/tax/invoices/folder-scan", json={})
+    assert scan.status_code == 200
+    attempt_id = scan.json()["entries"][0]["attempt_id"]
+
+    preview = client.get(f"/api/tax/invoices/reviews/{attempt_id}/preview")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"].startswith("application/pdf")
+    assert preview.headers["content-disposition"].startswith("inline")
+    assert preview.content == original
+
+    (selected / "preview.pdf").write_bytes(b"%PDF-1.4 changed")
+    changed = client.get(f"/api/tax/invoices/reviews/{attempt_id}/preview")
+    assert changed.status_code == 409
+
+
 def test_invoice_report_rejects_empty_or_unmatched_entries(tmp_path: Path):
     client = build_client(tmp_path=tmp_path)
 

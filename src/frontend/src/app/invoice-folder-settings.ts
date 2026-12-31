@@ -312,6 +312,31 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     return this.correctionDrafts()[`${attemptId}:${fieldName}`] ?? fallback ?? '';
   }
 
+  protected async previewDocument(review: ReviewSnapshot): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const previewWindow = window.open('', '_blank');
+    if (!previewWindow) {
+      this.setMessage('error', this.isThai()
+        ? 'เบราว์เซอร์บล็อกหน้าต่าง Preview กรุณาอนุญาต Pop-up'
+        : 'The browser blocked the preview window. Allow pop-ups and try again.');
+      return;
+    }
+    try {
+      const blob = await firstValueFrom(this.http.get(
+        `/api/tax/invoices/reviews/${encodeURIComponent(review.attempt_id)}/preview`,
+        { responseType: 'blob' },
+      ));
+      const url = URL.createObjectURL(blob);
+      previewWindow.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      previewWindow.close();
+      this.setMessage('error', this.isThai()
+        ? 'เปิดเอกสารต้นฉบับไม่ได้ ไฟล์อาจถูกย้าย แก้ไข หรือลบไปแล้ว'
+        : 'Could not preview the original document. It may have been moved, changed, or deleted.');
+    }
+  }
+
   protected async submitCorrection(review: ReviewSnapshot, fieldName: string): Promise<void> {
     const key = `${review.attempt_id}:${fieldName}`;
     const value = this.correctionDrafts()[key];
