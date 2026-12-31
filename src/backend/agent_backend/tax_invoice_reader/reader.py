@@ -25,7 +25,7 @@ from .models import (
 )
 from .ocr import OCRProvider, PdfRasterizer
 
-READER_VERSION = "tax-invoice-reader-poc/0.2.0"
+READER_VERSION = "tax-invoice-reader-poc/0.3.0"
 
 
 def _normalize_thai_ocr_text(value: str) -> str:
@@ -60,7 +60,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(สำนักงานใหญ่|สาขา\s*[^\r\n]{1,20}|Head\s*Office|Branch\s*[^\r\n]{1,20})",
     ),
     "recipient_name": (
-        r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|Customer|Buyer)\s*[:：]?\s*(.{2,120})",
+        r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ\s*/\s*ลูกค้า|ผู้ซื้อ|Customer|Buyer)\s*[:：]?\s*(.{2,120})",
     ),
     "recipient_tax_id": (
         r"(?:เลขประจำตัวผู้เสียภาษีผู้ซื้อ|เลขประจำตัวผู้เสียภาษี.*ผู้ซื้อ|ผู้ซื้อ).*?([0-9๐-๙ -]{13,20})",
@@ -362,7 +362,7 @@ class InvoiceReader:
             match = re.search(r"(?:สาขา\s*|branch\s*)([0-9]{1,5})", value, flags=re.IGNORECASE)
             return (match.group(1).zfill(5), None) if match else (None, "invalid_branch_code")
         if name in {"issuer_name", "recipient_name"}:
-            return re.sub(r"\s+", "", value), None
+            return re.sub(r"\s+", " ", value).strip(), None
         if name == "tax_rate":
             candidate = value.replace("%", "").strip()
             if not re.fullmatch(r"\d{1,2}(?:\.\d{1,2})?", candidate):
