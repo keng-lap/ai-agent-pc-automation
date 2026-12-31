@@ -75,13 +75,31 @@ def test_native_pdf_extracts_fields_and_reconciles() -> None:
     assert result.extraction_path.value == "pdf_text"
     assert result.field("document_number").normalized_value == "INV-2026-001"
     assert result.field("issuer_tax_id").normalized_value == "0105551234567"
-    assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่างจำกัด"
-    assert result.field("recipient_name").normalized_value == "บริษัทผู้ซื้อจำกัด"
+    assert result.field("issuer_name").normalized_value == "บริษัท ตัวอย่าง จำกัด"
+    assert result.field("recipient_name").normalized_value == "บริษัท ผู้ซื้อ จำกัด"
     assert result.field("issue_date").normalized_value == "2026-12-24"
     assert result.field("tax_rate").normalized_value == "7.00"
     assert result.field("currency").normalized_value == "THB"
     assert result.field("total_amount").normalized_value == "1070.00"
     assert result.field("total_amount").location.page_number == 1
+
+
+def test_buyer_customer_label_preserves_company_name() -> None:
+    company = "บริษัท เอไอ เอเจนท์ ออโตเมชั่น จำกัด"
+    text = FULL.replace(
+        "ชื่อผู้ซื้อ: บริษัท ผู้ซื้อ จำกัด",
+        f"ผู้ซื้อ / ลูกค้า: {company}",
+    )
+    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
+        b"%PDF buyer-customer-label",
+        filename="buyer-customer.pdf",
+        media_type="application/pdf",
+    )
+    field = result.field("recipient_name")
+    assert field is not None
+    assert field.raw_value == company
+    assert field.normalized_value == company
+    assert field.source_text == f"ผู้ซื้อ / ลูกค้า: {company}"
 
 
 def test_thai_digits_preserve_raw_value_and_normalize_date() -> None:

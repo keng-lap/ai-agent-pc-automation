@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 SCHEMA_VERSION = "tax-invoice-reader-schema/1"
-NORMALIZER_VERSION = "tax-invoice-normalizer/0.2.0"
+NORMALIZER_VERSION = "tax-invoice-normalizer/0.3.0"
 
 
 class DocumentKind(StrEnum):
