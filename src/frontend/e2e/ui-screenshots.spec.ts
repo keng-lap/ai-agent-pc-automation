@@ -1612,7 +1612,7 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     expect(tabLayout.height).toBeLessThan(70);
     expect(tabLayout.scrollWidth).toBeGreaterThanOrEqual(tabLayout.clientWidth);
 
-    await expect(page.getByRole('button', { name: /My Company Co\\., Ltd\\./ })).toBeVisible();
+    await expect(page.locator('.invoice-company-choice').filter({ hasText: 'My Company Co., Ltd.' })).toBeVisible();
     await page.screenshot({
       path: `${screenshotDirectory}/invoice-reader-local-folder-${viewport.width}x${viewport.height}.png`,
       fullPage: true,
