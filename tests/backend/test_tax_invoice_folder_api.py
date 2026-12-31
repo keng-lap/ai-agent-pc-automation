@@ -411,12 +411,41 @@ def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Pat
     from io import BytesIO
     from zipfile import ZipFile
 
+    from agent_backend.tax_invoice_review_store import SQLiteTaxInvoiceReviewStore
+
     client = build_client(tmp_path=tmp_path)
+    store = SQLiteTaxInvoiceReviewStore(
+        tmp_path.parent / f"{tmp_path.name}-Tax" / "review.sqlite3",
+        secure_storage=_LedgerTestStorage(),
+    )
+    attempt_id = "a" * 32
+    digest = "b" * 64
+    store.save_snapshot(
+        owner_id=OWNER,
+        source_id="c" * 32,
+        attempt_id=attempt_id,
+        filename="invoice.pdf",
+        content_sha256=digest,
+        payload={
+            "document_kind": "full_tax_invoice",
+            "extraction_path": "pdf_text",
+            "issues": [],
+            "fields": [{
+                "field_name": "total_amount",
+                "raw_value": "1070.00",
+                "normalized_value": "1070.00",
+                "confidence": 0.99,
+                "page_number": 1,
+                "source_text": "ยอดรวม 1070.00",
+            }],
+            "triage_status": "NEEDS_REVIEW",
+        },
+    )
     response = client.post(
         "/api/tax/invoices/report.xlsx",
         json={"entries": [{
-            "attempt_id": "a" * 32,
-            "content_sha256": "a" * 64,
+            "attempt_id": attempt_id,
+            "content_sha256": digest,
         }]},
     )
 
@@ -544,7 +573,10 @@ def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
 
     repeated = client.post("/api/tax/invoices/folder-scan", json={})
     assert repeated.status_code == 200
-    assert repeated.json()["entries"][0]["state"] == "skipped"
+    repeated_entry = repeated.json()["entries"][0]
+    assert repeated_entry["state"] == "sample_pending"
+    assert repeated_entry["attempt_id"] == entry["attempt_id"]
+    assert repeated_entry["fields"] == entry["fields"]
     assert client.get("/api/tax/invoices/reviews").json()[0]["status"] == "SAMPLE_PENDING"
 
 
