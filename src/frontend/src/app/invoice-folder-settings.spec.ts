@@ -408,6 +408,7 @@ describe('invoice company identification', () => {
     expect(component.companyIdentity().tax_id).toBe('0100000000001');
     expect(component.classifyEntry(component.results()[0])).toBe('purchase');
     expect(component.classifyEntry(component.results()[1])).toBe('sales');
+    expect(component.classificationLabel(component.results()[0])).toContain('ภาษีซื้อ');
     fixture.destroy();
   });
 });

@@ -264,13 +264,21 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     const fields = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
     const seller = taxId(fields.get('issuer_tax_id'));
     const buyer = taxId(fields.get('recipient_tax_id'));
-    if (!seller || !buyer) return 'needs_review';
+    if (!seller && !buyer) return 'needs_review';
     const sellerMatch = seller === identity.tax_id;
     const buyerMatch = buyer === identity.tax_id;
     if (sellerMatch && buyerMatch) return 'needs_review';
     if (buyerMatch) return 'purchase';
     if (sellerMatch) return 'sales';
+    if (!seller || !buyer) return 'needs_review';
     return 'unrelated';
+  }
+
+  protected classificationLabel(entry: ScanEntry): string {
+    const labels = this.isThai()
+      ? { purchase: 'ภาษีซื้อ · เป็นของบริษัท', sales: 'ภาษีขาย · เป็นของบริษัท', unrelated: 'ไม่เกี่ยวข้อง · ตัดออกจากชุดบริษัท', needs_review: 'รอตรวจ · ข้อมูลไม่ครบ/ขัดแย้ง' }
+      : { purchase: 'Purchase · Company document', sales: 'Sales · Company document', unrelated: 'Unrelated · Exclude from company set', needs_review: 'Needs review · Missing/conflicting data' };
+    return labels[this.classifyEntry(entry)];
   }
 
   protected classificationCounts(): Record<string, number> {
