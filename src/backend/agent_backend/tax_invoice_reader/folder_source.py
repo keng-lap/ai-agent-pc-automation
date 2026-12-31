@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from collections.abc import Callable
 
 from .batch import InputDocument
 
@@ -94,6 +95,7 @@ class FolderScanner:
         *,
         known_sha256: frozenset[str] = frozenset(),
         cursor: dict[str, tuple[int, int, int, str]] | None = None,
+        progress_callback: Callable[[int], None] | None = None,
     ) -> FolderScanResult:
         root_input = Path(config.folder).expanduser()
         if root_input.is_symlink() or root_input.is_junction():
@@ -131,6 +133,8 @@ class FolderScanner:
             if media_type is None:
                 continue
             files_seen += 1
+            if progress_callback is not None:
+                progress_callback(files_seen)
             relative = candidate.relative_to(root).as_posix()
             try:
                 resolved = candidate.resolve(strict=True)
