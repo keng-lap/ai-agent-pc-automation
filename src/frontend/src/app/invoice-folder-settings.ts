@@ -76,13 +76,6 @@ type ScanJobStatus = {
   entries: ScanEntry[]; files_seen: number; limit_reached: boolean;
   counts: Record<string, number>; error_code: string | null;
 };
-type ScanResponse = {
-  entries: ScanEntry[];
-  files_seen: number;
-  limit_reached: boolean;
-  counts: Record<string, number>;
-};
-
 @Component({
   selector: 'app-invoice-folder-settings',
   standalone: true,
@@ -165,10 +158,13 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected reviewPageCount(): number { return Math.max(1, Math.ceil(this.visibleReviews().length / this.pageSize)); }
   protected nextStep(): { tab: 'review' | 'reports'; title: string; detail: string } {
     const counts = this.batchCounts();
-    if ((counts['needs_review'] ?? 0) > 0 || (counts['failed'] ?? 0) > 0 || (counts['duplicate'] ?? 0) > 0) {
+    const pending = this.visibleReviews();
+    const hasExceptions = pending.some(review => ['NEEDS_REVIEW', 'PENDING_REVIEW', 'DEFERRED'].includes(review.status));
+    const hasSamples = pending.some(review => review.status === 'SAMPLE_PENDING');
+    if (hasExceptions || (pending.length === 0 && (counts['needs_review'] ?? 0) > 0)) {
       return { tab: 'review', title: this.isThai() ? 'ขั้นต่อไป: ตรวจข้อยกเว้น' : 'Next: review exceptions', detail: this.isThai() ? 'เริ่มจากเอกสารที่อ่านไม่ผ่านหรือมีข้อมูลขัดแย้ง จากนั้นตรวจรายการสุ่ม 5%' : 'Resolve exceptions first, then complete the deterministic 5% spot-check.' };
     }
-    if ((counts['sample_pending'] ?? 0) > 0) {
+    if (hasSamples || (pending.length === 0 && (counts['sample_pending'] ?? 0) > 0)) {
       return { tab: 'review', title: this.isThai() ? 'ขั้นต่อไป: ตรวจตัวอย่าง 5%' : 'Next: complete the 5% sample', detail: this.isThai() ? 'รายการที่ผ่านการตรวจอัตโนมัติยังต้องสุ่มตรวจ และยังไม่ใช่การอนุมัติภาษี' : 'Auto-checked documents still require spot-checking; this is not tax approval.' };
     }
     return { tab: 'reports', title: this.isThai() ? 'ขั้นต่อไป: เตรียมรายงานฉบับร่าง' : 'Next: prepare draft reports', detail: this.isThai() ? 'ตรวจคิวให้ครบก่อนส่งออก รายงานยังไม่ใช่ยอดภาษีที่ยืนยันแล้ว' : 'Review the queue before export. Reports remain unapproved drafts.' };
@@ -243,7 +239,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     this.setMessage('info', this.isThai() ? 'กำลังเตรียมสแกนโฟลเดอร์...' : 'Preparing the folder scan...');
     try {
       const started = await firstValueFrom(this.http.post<ScanJobStart>('/api/tax/invoices/folder-scan-jobs', {}));
-      if (typeof window !== 'undefined') window.localStorage.setItem('tax-invoice-active-scan-job', started.job_id);
+      try { if (typeof window !== 'undefined') window.localStorage.setItem('tax-invoice-active-scan-job', started.job_id); } catch { /* localStorage is optional; active polling still works. */ }
       await this.pollScanJob(started.job_id);
     } catch {
       this.scanning.set(false);
@@ -269,7 +265,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
           this.batchCounts.set(status.counts ?? {});
           this.limitReached.set(status.limit_reached);
           void this.loadReviews();
-          if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job');
+          try { if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job'); } catch { /* best-effort resume hint cleanup */ }
           this.activeTab.set('summary');
           const failed = status.entries.filter(entry => entry.state === 'failed').length;
           this.setMessage(failed > 0 ? 'error' : 'success', this.isThai()
@@ -278,7 +274,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
           return;
         }
         if (status.status === 'failed') {
-          if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job');
+          try { if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job'); } catch { /* best-effort resume hint cleanup */ }
           this.setMessage('error', this.isThai() ? 'งานสแกนหยุดอย่างปลอดภัย ไม่สามารถอ่านโฟลเดอร์หรือบันทึกประวัติได้' : 'The scan stopped safely. The folder or local review store was unavailable.');
           return;
         }
@@ -286,7 +282,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       }
     } catch {
       this.setMessage('error', this.isThai() ? 'ติดตามสถานะสแกนไม่สำเร็จ งานอาจหยุดแล้ว กรุณาลองใหม่' : 'Could not retrieve scan progress. The job may have stopped; retry the scan.');
-      if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job');
+      try { if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job'); } catch { /* best-effort resume hint cleanup */ }
     } finally {
       this.scanning.set(false);
     }
