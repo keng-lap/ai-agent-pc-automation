@@ -74,6 +74,22 @@ class FolderSettingsResponse(BaseModel):
     recursive: bool
 
 
+class CompanyIdentityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    company_name: str = Field(min_length=1, max_length=200)
+    tax_id: str = Field(min_length=13, max_length=13, pattern=r"^\\d{13}$")
+    branch_code: str = Field(min_length=5, max_length=5, pattern=r"^\\d{5}$")
+    branch_name: str = Field(min_length=1, max_length=80)
+
+
+class CompanyIdentityResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    company_name: str
+    tax_id: str
+    branch_code: str
+    branch_name: str
+
+
 class FolderSelectionResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     selection_id: str
@@ -391,6 +407,51 @@ def save_folder_settings(
     except (TaxInvoiceFolderStoreError, ValueError):
         raise HTTPException(status_code=503, detail="Local folder settings could not be saved.") from None
     return FolderSettingsResponse(configured=True, folder_name=saved.folder.name, recursive=saved.recursive)
+
+
+@router.get("/api/tax/invoices/company-identity", response_model=CompanyIdentityResponse | None)
+def get_company_identity(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> CompanyIdentityResponse | None:
+    try:
+        saved = _store(request).get_company_identity(owner_id=principal.owner_sub)
+    except (TaxInvoiceFolderStoreError, ValueError):
+        raise HTTPException(status_code=503, detail="Local company identity is unavailable.") from None
+    if saved is None:
+        return None
+    return CompanyIdentityResponse(
+        company_name=saved.company_name,
+        tax_id=saved.tax_id,
+        branch_code=saved.branch_code,
+        branch_name=saved.branch_name,
+    )
+
+
+@router.put("/api/tax/invoices/company-identity", response_model=CompanyIdentityResponse)
+def save_company_identity(
+    payload: CompanyIdentityRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> CompanyIdentityResponse:
+    try:
+        saved = _store(request).save_company_identity(
+            owner_id=principal.owner_sub,
+            company_name=payload.company_name,
+            tax_id=payload.tax_id,
+            branch_code=payload.branch_code,
+            branch_name=payload.branch_name,
+        )
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Company identity is invalid.") from None
+    except TaxInvoiceFolderStoreError:
+        raise HTTPException(status_code=503, detail="Local company identity could not be saved.") from None
+    return CompanyIdentityResponse(
+        company_name=saved.company_name,
+        tax_id=saved.tax_id,
+        branch_code=saved.branch_code,
+        branch_name=saved.branch_name,
+    )
 
 
 def _execute_invoice_folder_scan(
