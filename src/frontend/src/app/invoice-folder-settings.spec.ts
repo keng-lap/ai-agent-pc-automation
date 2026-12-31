@@ -393,6 +393,7 @@ describe('invoice company identification', () => {
       ],
     }]);
     const candidates = component.companyCandidates();
+    expect(component.canConfirmCompanyIdentity()).toBe(false);
     expect(candidates.some((item: any) => item.tax_id === '0100000000001' && item.branch_code === '00000')).toBe(true);
     expect(candidates.some((item: any) => item.tax_id === '0100000000001' && item.branch_code === '00002')).toBe(true);
     const selected = candidates.find((item: any) => item.tax_id === '0100000000001' && item.branch_code === '00000');
