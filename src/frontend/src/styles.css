@@ -3382,3 +3382,18 @@ app-job-monitor .jm-install-content>header span { font-size:12px; line-height:1.
   .invoice-scan-spark { animation:none; }
   .invoice-scan-beam { top:42px; }
 }
+
+/* Invoice company identification UI; kept global to respect Angular component-style budgets. */
+.invoice-company-choice { display:flex; align-items:flex-start; gap:12px; width:100%; padding:14px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-surface); color:var(--text-primary); text-align:left; cursor:pointer; }
+.invoice-company-choice.is-selected { border-color:var(--status-success); background:var(--bg-surface-elevated); }
+.invoice-company-choice__radio { display:grid; place-items:center; width:22px; height:22px; flex:0 0 auto; border:1px solid var(--border-strong); border-radius:50%; color:var(--status-success); font-size:12px; }
+.invoice-company-choice__copy { display:grid; gap:5px; min-width:0; }
+.invoice-company-choice__copy strong { font-size:12px; overflow-wrap:anywhere; }
+.invoice-company-choice__copy small { color:var(--text-secondary); font-size:10px; line-height:1.45; overflow-wrap:anywhere; }
+.invoice-company-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:14px 0; padding:13px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-surface-elevated); }
+.invoice-company-summary > div { display:grid; gap:4px; min-width:0; }
+.invoice-company-summary strong { font-size:11px; overflow-wrap:anywhere; }
+.invoice-company-summary small { color:var(--text-secondary); font-size:10px; }
+@media(max-width:640px) {
+ .invoice-company-summary { align-items:stretch; flex-direction:column; }
+}
