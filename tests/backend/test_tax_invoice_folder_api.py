@@ -273,7 +273,13 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
                 document_kind=DocumentKind.FULL_TAX_INVOICE,
                 extraction_path=ExtractionPath.PDF_TEXT,
                 issues=("missing_issue_date",),
-                fields=(),
+                fields=(SimpleNamespace(
+                    field_name="total_amount",
+                    raw_value="1,070.00",
+                    normalized_value="1070.00",
+                    confidence=0.99,
+                    location=SimpleNamespace(page_number=1, polygon=None),
+                ),),
             )
 
     monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
@@ -289,8 +295,25 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
 
     assert first.status_code == repeated.status_code == 200
     assert first.json()["entries"][0]["state"] == "needs_review"
-    assert repeated.json()["entries"][0]["state"] == "skipped"
-    assert repeated.json()["entries"][0]["error_code"] == "already_processed"
+    assert repeated.json()["entries"][0]["state"] == "needs_review"
+    assert repeated.json()["entries"][0]["attempt_id"] == first.json()["entries"][0]["attempt_id"]
+    assert repeated.json()["entries"][0]["fields"][0]["normalized_value"] == "1070.00"
+
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    report = client.post(
+        "/api/tax/invoices/report.xlsx",
+        json={"entries": [{
+            "attempt_id": repeated.json()["entries"][0]["attempt_id"],
+            "content_sha256": repeated.json()["entries"][0]["content_sha256"],
+        }]},
+    )
+    assert report.status_code == 200
+    with ZipFile(BytesIO(report.content)) as archive:
+        source_data = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+    assert "invoice.pdf" in source_data
+    assert "1070.00" in source_data
 
     digest = hashlib.sha256(invoice_bytes).hexdigest()
     ledger = client.app.state.tax_invoice_intake_ledger
@@ -388,12 +411,41 @@ def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Pat
     from io import BytesIO
     from zipfile import ZipFile
 
+    from agent_backend.tax_invoice_review_store import SQLiteTaxInvoiceReviewStore
+
     client = build_client(tmp_path=tmp_path)
+    store = SQLiteTaxInvoiceReviewStore(
+        tmp_path.parent / f"{tmp_path.name}-Tax" / "review.sqlite3",
+        secure_storage=_LedgerTestStorage(),
+    )
+    attempt_id = "a" * 32
+    digest = "b" * 64
+    store.save_snapshot(
+        owner_id=OWNER,
+        source_id="c" * 32,
+        attempt_id=attempt_id,
+        filename="invoice.pdf",
+        content_sha256=digest,
+        payload={
+            "document_kind": "full_tax_invoice",
+            "extraction_path": "pdf_text",
+            "issues": [],
+            "fields": [{
+                "field_name": "total_amount",
+                "raw_value": "1070.00",
+                "normalized_value": "1070.00",
+                "confidence": 0.99,
+                "page_number": 1,
+                "source_text": "ยอดรวม 1070.00",
+            }],
+            "triage_status": "NEEDS_REVIEW",
+        },
+    )
     response = client.post(
         "/api/tax/invoices/report.xlsx",
         json={"entries": [{
-            "attempt_id": "a" * 32,
-            "content_sha256": "a" * 64,
+            "attempt_id": attempt_id,
+            "content_sha256": digest,
         }]},
     )
 
@@ -404,6 +456,63 @@ def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Pat
     assert "tax-invoice-report-draft.xlsx" in response.headers["content-disposition"]
     with ZipFile(BytesIO(response.content)) as archive:
         assert "xl/workbook.xml" in archive.namelist()
+
+
+def test_review_source_preview_returns_original_pdf_only_for_unchanged_owned_file(
+    tmp_path: Path, monkeypatch
+):
+    from agent_backend import tax_invoice_folder_api
+
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    original = b"%PDF-1.4 synthetic invoice preview"
+    (selected / "preview.pdf").write_bytes(original)
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+
+    class FakeReader:
+        def read(self, content, *, filename, media_type, source_file_id=None):
+            return SimpleNamespace(
+                review_state=ReviewState.NEEDS_REVIEW,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                document_kind=DocumentKind.FULL_TAX_INVOICE,
+                extraction_path=ExtractionPath.PDF_TEXT,
+                issues=("missing_issue_date",),
+                fields=(),
+                reader_version="reader-test/1",
+                schema_version="schema-test/1",
+                normalizer_version="normalizer-test/1",
+                processed_at="2026-12-30T00:00:00+00:00",
+            )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "_build_invoice_reader", FakeReader)
+    client = build_client(tmp_path=tmp_path)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+    scan = client.post("/api/tax/invoices/folder-scan", json={})
+    assert scan.status_code == 200
+    attempt_id = scan.json()["entries"][0]["attempt_id"]
+
+    preview = client.get(f"/api/tax/invoices/reviews/{attempt_id}/preview")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"].startswith("application/pdf")
+    assert preview.headers["content-disposition"].startswith("inline")
+    assert preview.content == original
+
+    (selected / "preview.pdf").write_bytes(b"%PDF-1.4 changed")
+    changed = client.get(f"/api/tax/invoices/reviews/{attempt_id}/preview")
+    assert changed.status_code == 409
+
+
+def test_invoice_report_rejects_empty_or_unmatched_entries(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+
+    response = client.post("/api/tax/invoices/report.xlsx", json={"entries": []})
+
+    assert response.status_code == 409
+    assert "No saved invoice scan data" in response.json()["detail"]
 
 
 def test_invoice_report_download_requires_authenticated_session(tmp_path: Path):
@@ -464,7 +573,10 @@ def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
 
     repeated = client.post("/api/tax/invoices/folder-scan", json={})
     assert repeated.status_code == 200
-    assert repeated.json()["entries"][0]["state"] == "skipped"
+    repeated_entry = repeated.json()["entries"][0]
+    assert repeated_entry["state"] == "sample_pending"
+    assert repeated_entry["attempt_id"] == entry["attempt_id"]
+    assert repeated_entry["fields"] == entry["fields"]
     assert client.get("/api/tax/invoices/reviews").json()[0]["status"] == "SAMPLE_PENDING"
 
 

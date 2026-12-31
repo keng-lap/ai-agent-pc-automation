@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 import os
 import secrets
 import threading
@@ -11,7 +12,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .auth_api import require_session
@@ -526,12 +527,54 @@ def _execute_invoice_folder_scan(
                     if saved_review is None:
                         should_process = True
             if not should_process:
-                results.append(InvoiceScanEntryResponse(
-                    filename=entry.relative_path,
-                    state="skipped",
+                attempts = ledger.list_attempts(
+                    owner_id=principal.owner_sub,
                     content_sha256=entry.content_sha256,
-                    error_code="already_processed",
-                ))
+                )
+                saved_review = None
+                if attempts and attempts[-1]["state"] in {"NEEDS_REVIEW", "SUCCEEDED"}:
+                    saved_review = _review_store(request).get_snapshot(
+                        owner_id=principal.owner_sub,
+                        attempt_id=attempts[-1]["attempt_id"],
+                    )
+                if saved_review is not None:
+                    saved = saved_review["payload"]
+                    review_status = saved_review["status"]
+                    state = {
+                        "NEEDS_REVIEW": "needs_review",
+                        "PENDING_REVIEW": "needs_review",
+                        "SAMPLE_PENDING": "sample_pending",
+                        "AUTO_CHECKED": "auto_checked",
+                        "HUMAN_VERIFIED": "human_verified",
+                        "DEFERRED": "deferred",
+                        "REJECTED": "rejected",
+                    }.get(review_status, "unknown")
+                    results.append(InvoiceScanEntryResponse(
+                        filename=saved_review["filename"],
+                        state=state,
+                        content_sha256=saved_review["content_sha256"],
+                        document_kind=saved.get("document_kind"),
+                        extraction_path=saved.get("extraction_path"),
+                        issues=saved.get("issues", []),
+                        fields=[
+                            InvoiceFieldResponse(**field)
+                            for field in saved.get("fields", [])
+                        ],
+                        source_file_id=saved_review["source_file_id"],
+                        reader_version=saved.get("reader_version"),
+                        schema_version=saved.get("schema_version"),
+                        normalizer_version=saved.get("normalizer_version"),
+                        processed_at=saved.get("processed_at"),
+                        attempt_id=saved_review["attempt_id"],
+                        review_status=review_status,
+                    ))
+                else:
+                    results.append(InvoiceScanEntryResponse(
+                        filename=entry.relative_path,
+                        state="skipped",
+                        content_sha256=entry.content_sha256,
+                        error_code="already_processed",
+                    ))
                 continue
 
             try:
@@ -807,6 +850,52 @@ def list_invoice_reviews(
         raise HTTPException(status_code=503, detail="Local review history is unavailable.") from None
 
 
+@router.get("/api/tax/invoices/reviews/{attempt_id}/preview")
+def preview_invoice_source(
+    attempt_id: str,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+):
+    """Preview the original local document after verifying owner, path and content digest."""
+    try:
+        snapshot = _review_store(request).get_snapshot(
+            owner_id=principal.owner_sub,
+            attempt_id=attempt_id,
+        )
+        folder_settings = _store(request).get(owner_id=principal.owner_sub)
+    except (TaxInvoiceReviewUnavailable, TaxInvoiceFolderStoreError, ValueError):
+        raise HTTPException(status_code=503, detail="Local invoice source is unavailable.") from None
+    if snapshot is None or folder_settings is None:
+        raise HTTPException(status_code=404, detail="Invoice source not found.")
+    root = folder_settings.folder.resolve()
+    try:
+        source = (root / snapshot["filename"]).resolve(strict=True)
+        if not source.is_relative_to(root) or not source.is_file():
+            raise HTTPException(status_code=404, detail="Invoice source not found.")
+        if source.stat().st_size > 25 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Invoice preview exceeds the 25 MiB limit.")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Invoice source is no longer available.") from None
+    except OSError:
+        raise HTTPException(status_code=503, detail="Invoice source could not be read.") from None
+    if digest != snapshot["content_sha256"]:
+        raise HTTPException(status_code=409, detail="Invoice source changed after scanning. Scan the folder again.")
+    media_type = mimetypes.guess_type(source.name)[0]
+    if media_type not in {"application/pdf", "image/jpeg", "image/png", "image/webp", "image/tiff"}:
+        raise HTTPException(status_code=415, detail="Preview is available only for PDF and image documents.")
+    return FileResponse(
+        source,
+        media_type=media_type,
+        filename=source.name,
+        content_disposition_type="inline",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )
+
+
 @router.post("/api/tax/invoices/reviews/action")
 def apply_invoice_review_action(
     payload: InvoiceReviewActionRequest,
@@ -874,6 +963,11 @@ def download_invoice_report(
                 "fields": saved.get("fields", []),
                 "error_code": None,
             })
+        if not authoritative_entries:
+            raise HTTPException(
+                status_code=409,
+                detail="No saved invoice scan data is available to export. Scan the folder again.",
+            )
         content = build_invoice_report_xlsx(authoritative_entries)
     except (TypeError, ValueError, KeyError):
         raise HTTPException(status_code=422, detail="Invoice report data is invalid.") from None
