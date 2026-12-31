@@ -6,6 +6,7 @@ import os
 import secrets
 import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Annotated
 
@@ -127,6 +128,26 @@ class InvoiceFolderScanResponse(BaseModel):
     counts: dict[str, int] = Field(default_factory=dict)
 
 
+class ScanJobStartResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    job_id: str
+
+
+class ScanJobStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    job_id: str
+    status: str
+    phase: str
+    processed: int
+    total: int | None
+    percent: int | None
+    entries: list[InvoiceScanEntryResponse] = Field(default_factory=list)
+    files_seen: int = 0
+    limit_reached: bool = False
+    counts: dict[str, int] = Field(default_factory=dict)
+    error_code: str | None = None
+
+
 class InvoiceReportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     entries: list[dict] = Field(max_length=5000)
@@ -239,6 +260,43 @@ def _pending(request: Request) -> tuple[dict[str, tuple[str, Path, float]], thre
     return selections, lock
 
 
+
+def _scan_job_registry(request: Request) -> tuple[dict[str, dict], threading.Lock]:
+    lock = getattr(request.app.state, "tax_invoice_scan_jobs_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.tax_invoice_scan_jobs_lock = lock
+    jobs = getattr(request.app.state, "tax_invoice_scan_jobs", None)
+    if jobs is None:
+        jobs = {}
+        request.app.state.tax_invoice_scan_jobs = jobs
+    return jobs, lock
+
+
+def _update_scan_job(request: Request, job_id: str, **changes: object) -> None:
+    jobs, lock = _scan_job_registry(request)
+    with lock:
+        job = jobs.get(job_id)
+        if job is not None:
+            job.update(changes)
+            if job.get("total"):
+                job["percent"] = min(99, int(job["processed"] * 100 / job["total"]))
+            elif job.get("phase") == "processing" and job.get("total") == 0:
+                job["percent"] = 100
+
+
+def _tracked_scan_entries(
+    entries: tuple, progress_callback: Callable[[int, int], None] | None,
+) -> Iterator:
+    total = len(entries)
+    processed = 0
+    for entry in entries:
+        yield entry
+        processed += 1
+        if progress_callback is not None:
+            progress_callback(processed, total)
+
+
 def _validate_selected_folder(folder: Path) -> Path:
     try:
         if folder.is_symlink() or folder.is_junction():
@@ -328,11 +386,11 @@ def save_folder_settings(
     return FolderSettingsResponse(configured=True, folder_name=saved.folder.name, recursive=saved.recursive)
 
 
-@router.post("/api/tax/invoices/folder-scan", response_model=InvoiceFolderScanResponse)
-def scan_invoice_folder(
+def _execute_invoice_folder_scan(
     request: Request,
-    principal: Annotated[SessionPrincipal, Depends(_principal)],
+    principal: SessionPrincipal,
     payload: InvoiceFolderScanRequest | None = None,
+    progress_callback: Callable[[str, int, int | None], None] | None = None,
 ) -> InvoiceFolderScanResponse:
     try:
         saved: TaxInvoiceFolderSettings | None = _store(request).get(owner_id=principal.owner_sub)
@@ -345,6 +403,10 @@ def scan_invoice_folder(
     try:
         scan = FolderScanner().scan(
             FolderSourceConfig(folder=saved.folder, recursive=saved.recursive),
+            progress_callback=(
+                (lambda discovered: progress_callback("discovering", discovered, None))
+                if progress_callback is not None else None
+            ),
         )
     except ValueError:
         raise HTTPException(status_code=409, detail="Configured folder is unavailable or unsafe. Select it again.") from None
@@ -357,7 +419,13 @@ def scan_invoice_folder(
         results: list[InvoiceScanEntryResponse] = []
         triage_candidates: list[dict] = []
         pending_duplicate_events: list[dict[str, str]] = []
-        for entry in scan.entries:
+        if progress_callback is not None:
+            progress_callback("processing", 0, len(scan.entries))
+        for entry in _tracked_scan_entries(
+            scan.entries,
+            (lambda processed, total: progress_callback("processing", processed, total))
+            if progress_callback is not None else None,
+        ):
             observation = None
             if entry.content_sha256 is not None:
                 file_size, mtime_ns, ctime_ns = entry.fingerprint or (0, 0, 0)
@@ -642,6 +710,78 @@ def scan_invoice_folder(
         counts=counts,
     )
 
+
+@router.post("/api/tax/invoices/folder-scan", response_model=InvoiceFolderScanResponse)
+def scan_invoice_folder(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+    payload: InvoiceFolderScanRequest | None = None,
+) -> InvoiceFolderScanResponse:
+    return _execute_invoice_folder_scan(request, principal, payload)
+
+
+@router.post("/api/tax/invoices/folder-scan-jobs", response_model=ScanJobStartResponse)
+def start_invoice_folder_scan_job(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+    payload: InvoiceFolderScanRequest | None = None,
+) -> ScanJobStartResponse:
+    job_id = secrets.token_urlsafe(24)
+    jobs, lock = _scan_job_registry(request)
+    now = time.monotonic()
+    with lock:
+        expired = [key for key, value in jobs.items() if now - value.get("created", now) > 7200]
+        for key in expired:
+            jobs.pop(key, None)
+        if any(value.get("owner_id") == principal.owner_sub and value.get("status") == "running" for value in jobs.values()):
+            raise HTTPException(status_code=409, detail="An invoice scan is already running.")
+        jobs[job_id] = {
+            "owner_id": principal.owner_sub, "status": "running", "phase": "discovering",
+            "processed": 0, "total": None, "percent": None, "entries": [],
+            "files_seen": 0, "limit_reached": False, "counts": {},
+            "error_code": None, "created": now,
+        }
+
+    def report_progress(phase: str, processed: int, total: int | None) -> None:
+        _update_scan_job(
+            request, job_id, phase=phase, processed=processed, total=total,
+            percent=(min(99, int(processed * 100 / total)) if total else None),
+        )
+
+    def run_scan() -> None:
+        try:
+            result = _execute_invoice_folder_scan(
+                request, principal, payload, progress_callback=report_progress,
+            )
+            _update_scan_job(
+                request, job_id, status="completed", phase="completed",
+                processed=len(result.entries), total=len(result.entries), percent=100,
+                entries=[entry.model_dump() for entry in result.entries],
+                files_seen=result.files_seen, limit_reached=result.limit_reached,
+                counts=result.counts, error_code=None,
+            )
+        except HTTPException:
+            _update_scan_job(request, job_id, status="failed", phase="failed", error_code="scan_unavailable")
+        except Exception:  # noqa: BLE001 - keep private filesystem/parser details out of job status.
+            _update_scan_job(request, job_id, status="failed", phase="failed", error_code="scan_failed")
+
+    threading.Thread(target=run_scan, name="tax-invoice-scan", daemon=True).start()
+    return ScanJobStartResponse(job_id=job_id)
+
+
+@router.get("/api/tax/invoices/folder-scan-jobs/{job_id}", response_model=ScanJobStatusResponse)
+def get_invoice_folder_scan_job(
+    job_id: str,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> ScanJobStatusResponse:
+    jobs, lock = _scan_job_registry(request)
+    with lock:
+        job = jobs.get(job_id)
+        if job is None or job.get("owner_id") != principal.owner_sub:
+            raise HTTPException(status_code=404, detail="Scan job not found.")
+        snapshot = {key: value for key, value in job.items() if key not in {"owner_id", "created"}}
+    return ScanJobStatusResponse(job_id=job_id, **snapshot)
 
 
 @router.get("/api/tax/invoices/reviews")
