@@ -21,6 +21,7 @@ $url = 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesse
 $expectedSha256 = '094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8'
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Tesseract-OCR'
 $exe = Join-Path $installDir 'tesseract.exe'
+$tessdataDir = Join-Path $installDir 'tessdata'
 
 function Test-TesseractReady {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
@@ -30,7 +31,12 @@ function Test-TesseractReady {
         return $false
     }
 
-    $languageOutput = @(& $exe --list-langs 2>&1)
+    if (-not (Test-Path -LiteralPath (Join-Path $tessdataDir 'tha.traineddata') -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $tessdataDir 'eng.traineddata') -PathType Leaf)) {
+        return $false
+    }
+
+    $languageOutput = @(& $exe --tessdata-dir $tessdataDir --list-langs 2>&1)
     if ($LASTEXITCODE -ne 0) { return $false }
     $languageText = $languageOutput -join [Environment]::NewLine
 
@@ -59,14 +65,21 @@ try {
     }
 
     Write-Host 'Installing Tesseract for the current Windows user...'
-    $arguments = @('/S', '/LANGUAGES=tha+eng', "/D=`"$installDir`"")
+    # Tesseract 5.5.6 expects comma-separated language names. /D must be the
+    # final option and must not quote the directory, even when it has spaces.
+    $arguments = @('/S', '/LANGUAGES=tha,eng', "/D=$installDir")
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
     if ($process.ExitCode -ne 0) {
         throw "Tesseract installer failed with exit code $($process.ExitCode)."
     }
 
     if (-not (Test-TesseractReady)) {
-        throw 'Tesseract installation completed but Thai/English language data did not validate.'
+        $presentLanguages = if (Test-Path -LiteralPath $exe -PathType Leaf) {
+            @(& $exe --tessdata-dir $tessdataDir --list-langs 2>&1) -join '; '
+        } else {
+            'tesseract.exe was not found in the expected per-user install directory'
+        }
+        throw "Tesseract $version installed but Thai/English language data did not validate. Expected files: '$tessdataDir\tha.traineddata' and '$tessdataDir\eng.traineddata'. Detected: $presentLanguages"
     }
 
     Write-Host 'Tesseract ready: Thai + English.' -ForegroundColor Green
