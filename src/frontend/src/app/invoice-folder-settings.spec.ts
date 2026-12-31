@@ -225,6 +225,7 @@ describe('InvoiceFolderSettingsComponent', () => {
     component.results.set([{
       filename: 'invoice.pdf',
       state: 'ready',
+      attempt_id: 'e'.repeat(32),
       content_sha256: 'd'.repeat(64),
       document_kind: 'full_tax_invoice',
       extraction_path: 'pdf_text',
@@ -240,7 +241,10 @@ describe('InvoiceFolderSettingsComponent', () => {
     const pending = component.downloadReport() as Promise<void>;
     const request = http.expectOne('/api/tax/invoices/report.xlsx');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body.entries[0].filename).toBe('invoice.pdf');
+    expect(request.request.body.entries).toEqual([{
+      attempt_id: 'e'.repeat(32),
+      content_sha256: 'd'.repeat(64),
+    }]);
     request.flush(new Blob(['workbook']));
     await pending;
 
