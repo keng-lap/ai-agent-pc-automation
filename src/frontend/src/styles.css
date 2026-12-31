@@ -3280,3 +3280,105 @@ app-job-monitor .jm-install-content>header span { font-size:12px; line-height:1.
  .invoice-pagination { flex-wrap:wrap; }
  .invoice-list-scroll { max-height:62vh; }
 }
+
+
+/* TAX scan feedback: animated document scanner tied to the real running job state. */
+.invoice-scan-visual {
+  position:relative;
+  display:grid;
+  place-items:center;
+  min-height:126px;
+  margin-top:14px;
+  overflow:hidden;
+  border:1px solid var(--border-subtle);
+  border-radius:13px;
+  background:
+    radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--action-primary) 10%, transparent), transparent 58%),
+    var(--bg-surface-elevated);
+}
+.invoice-scan-document {
+  position:absolute;
+  width:76px;
+  height:91px;
+  padding:13px 10px;
+  border:1px solid var(--border-strong);
+  border-radius:8px;
+  background:var(--bg-surface);
+  box-shadow:0 5px 14px rgb(0 0 0 / 8%);
+}
+.invoice-scan-document--back {
+  transform:translate(15px,-5px) rotate(8deg);
+  opacity:.55;
+}
+.invoice-scan-document--back span,
+.invoice-scan-document--front > span {
+  display:block;
+  height:4px;
+  margin-bottom:7px;
+  border-radius:5px;
+  background:var(--border-strong);
+}
+.invoice-scan-document--back span:nth-child(2) { width:75%; }
+.invoice-scan-document--back span:nth-child(3) { width:55%; }
+.invoice-scan-document--front {
+  transform:translate(-8px,1px) rotate(-5deg);
+  animation:invoice-scan-float 2.4s ease-in-out infinite;
+}
+.invoice-scan-document--front .invoice-scan-document__title {
+  width:55%;
+  height:7px;
+  margin-bottom:10px;
+  background:var(--action-primary);
+  opacity:.75;
+}
+.invoice-scan-document--front > span:nth-of-type(2) { width:78%; }
+.invoice-scan-document--front > span:nth-of-type(3) { width:62%; }
+.invoice-scan-beam {
+  position:absolute;
+  right:-7px;
+  left:-7px;
+  top:8px;
+  height:2px;
+  border-radius:2px;
+  background:var(--action-primary);
+  box-shadow:0 0 8px color-mix(in srgb, var(--action-primary) 75%, transparent);
+  animation:invoice-scan-beam 1.65s ease-in-out infinite alternate;
+}
+.invoice-scan-spark {
+  position:absolute;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--action-primary);
+  opacity:.65;
+  animation:invoice-scan-pulse 1.2s ease-in-out infinite alternate;
+}
+.invoice-scan-spark--one { transform:translate(-64px,-35px); }
+.invoice-scan-spark--two { transform:translate(62px,25px); animation-delay:.45s; }
+.invoice-scan-caption {
+  position:absolute;
+  right:12px;
+  bottom:9px;
+  color:var(--text-secondary);
+  font-size:10px;
+  font-weight:650;
+  letter-spacing:.02em;
+}
+@keyframes invoice-scan-beam {
+  from { top:9px; opacity:.55; }
+  to { top:76px; opacity:1; }
+}
+@keyframes invoice-scan-float {
+  0%,100% { translate:0 0; }
+  50% { translate:0 -4px; }
+}
+@keyframes invoice-scan-pulse {
+  from { scale:.65; opacity:.35; }
+  to { scale:1.25; opacity:.9; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .invoice-scan-document--front,
+  .invoice-scan-beam,
+  .invoice-scan-spark { animation:none; }
+  .invoice-scan-beam { top:42px; }
+}

@@ -148,9 +148,15 @@ class ScanJobStatusResponse(BaseModel):
     error_code: str | None = None
 
 
+class InvoiceReportEntryReference(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    attempt_id: str = Field(min_length=32, max_length=32)
+    content_sha256: str = Field(min_length=64, max_length=64)
+
+
 class InvoiceReportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    entries: list[dict] = Field(max_length=5000)
+    entries: list[InvoiceReportEntryReference] = Field(max_length=5000)
 
 
 class InvoiceReviewActionRequest(BaseModel):
@@ -847,10 +853,8 @@ def download_invoice_report(
             "REJECTED": "rejected",
         }
         for candidate in payload.entries:
-            attempt_id = candidate.get("attempt_id")
-            digest = candidate.get("content_sha256")
-            if not isinstance(attempt_id, str) or not isinstance(digest, str):
-                continue
+            attempt_id = candidate.attempt_id
+            digest = candidate.content_sha256
             snapshot = store.get_snapshot(
                 owner_id=principal.owner_sub,
                 attempt_id=attempt_id,

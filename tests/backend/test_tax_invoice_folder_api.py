@@ -392,14 +392,8 @@ def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Pat
     response = client.post(
         "/api/tax/invoices/report.xlsx",
         json={"entries": [{
-            "filename": "synthetic.pdf",
-            "state": "ready",
+            "attempt_id": "a" * 32,
             "content_sha256": "a" * 64,
-            "document_kind": "full_tax_invoice",
-            "extraction_path": "pdf_text",
-            "issues": [],
-            "fields": [],
-            "error_code": None,
         }]},
     )
 
@@ -510,11 +504,7 @@ def test_draft_report_uses_owner_scoped_persisted_triage_status_not_client_statu
         "/api/tax/invoices/report.xlsx",
         json={"entries": [{
             "attempt_id": attempt_id,
-            "filename": "forged-name.pdf",
-            "state": "human_verified",
-            "review_status": "HUMAN_VERIFIED",
             "content_sha256": digest,
-            "fields": [],
         }]},
     )
 

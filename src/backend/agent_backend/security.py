@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 from .config import Settings
 
 MAX_REQUEST_BYTES = 16 * 1024
+MAX_INVOICE_REPORT_REQUEST_BYTES = 1024 * 1024
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 AGENT_TOKEN_HEADER = b"x-local-agent-token"
 
@@ -53,6 +54,11 @@ class LocalWebSecurityMiddleware:
 
         path = scope.get("path", "")
         method = scope["method"].upper()
+        request_limit = (
+            MAX_INVOICE_REPORT_REQUEST_BYTES
+            if method == "POST" and path == "/api/tax/invoices/report.xlsx"
+            else MAX_REQUEST_BYTES
+        )
         origins = headers.get(b"origin", [])
         if len(origins) > 1:
             await self._reject(send, 403, "Origin not allowed.")
@@ -102,7 +108,7 @@ class LocalWebSecurityMiddleware:
             if declared_length < 0:
                 await self._reject(send, 400, "Invalid Content-Length.")
                 return
-            if declared_length > MAX_REQUEST_BYTES:
+            if declared_length > request_limit:
                 await self._reject(send, 413, "Request body too large.")
                 return
 
@@ -115,7 +121,7 @@ class LocalWebSecurityMiddleware:
                 break
             body_messages.append(message)
             body_size += len(message.get("body", b""))
-            if body_size > MAX_REQUEST_BYTES:
+            if body_size > request_limit:
                 await self._reject(send, 413, "Request body too large.")
                 return
             if not message.get("more_body", False):
