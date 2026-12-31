@@ -359,6 +359,17 @@ describe('InvoiceFolderSettingsComponent', () => {
 
 
 describe('invoice company identification', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [InvoiceFolderSettingsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
   it('groups OCR buyer and seller names by taxpayer ID and branch for one-time confirmation', async () => {
     const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
     const http = TestBed.inject(HttpTestingController);

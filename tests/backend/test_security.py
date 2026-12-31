@@ -307,6 +307,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
     assert set(paths["/api/chat/{conversation_id}"]) == {"get", "delete"}
     assert set(paths["/api/settings/gemini"]) == {"get", "put"}
     assert set(paths["/api/tax/invoices/folder-settings"]) == {"get", "put"}
+    assert set(paths["/api/tax/invoices/company-identity"]) == {"get", "put"}
     assert set(paths["/api/tax/invoices/folder-picker"]) == {"post"}
     assert set(paths["/api/tax/invoices/folder-scan"]) == {"post"}
     assert set(paths["/api/tax/invoices/reviews"]) == {"get"}
