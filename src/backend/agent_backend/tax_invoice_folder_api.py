@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 import os
 import secrets
 import threading
@@ -12,7 +13,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-import mimetypes
 from pydantic import BaseModel, ConfigDict, Field
 
 from .auth_api import require_session
