@@ -144,7 +144,7 @@ class SQLiteTaxInvoiceFolderStore:
     ) -> TaxInvoiceCompanyIdentity:
         owner_id = self._owner(owner_id)
         values = (company_name, tax_id, branch_code, branch_name)
-        if any(not isinstance(value, str) or not value.strip() for value in values):
+        if any(not isinstance(value, str) or (not value.strip() and index != 2) for index, value in enumerate(values)):
             raise ValueError("company identity fields must be non-empty")
         if len(company_name.strip()) > 200 or len(tax_id) != 13 or not tax_id.isdigit():
             raise ValueError("invalid company identity")

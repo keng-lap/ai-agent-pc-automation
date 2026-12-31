@@ -756,3 +756,17 @@ def test_company_identity_rejects_invalid_taxpayer_id(tmp_path: Path):
         "branch_name": "สำนักงานใหญ่",
     })
     assert response.status_code == 422
+
+
+
+def test_company_identity_can_preserve_unknown_branch_without_assuming_head_office(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    response = client.put("/api/tax/invoices/company-identity", json={
+        "company_name": "Example Co., Ltd.",
+        "tax_id": "0100000000001",
+        "branch_code": "",
+        "branch_name": "ไม่ระบุสาขา",
+    })
+    assert response.status_code == 200
+    assert response.json()["branch_code"] == ""
+    assert response.json()["branch_name"] == "ไม่ระบุสาขา"
