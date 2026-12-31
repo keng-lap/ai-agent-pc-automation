@@ -156,20 +156,20 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       if (!value) return null;
       const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
       const ascii = value.replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit)));
-      const digits = ascii.replace(/\\D/g, '');
+      const digits = ascii.replace(/\D/g, '');
       return digits.length === 13 ? digits : null;
     };
     const branch = (value: string | null | undefined): { code: string; name: string } => {
       const text = (value ?? '').trim();
-      if (/สำนักงานใหญ่|head\\s*office/i.test(text)) return { code: '00000', name: 'สำนักงานใหญ่' };
+      if (/สำนักงานใหญ่|head\s*office/i.test(text)) return { code: '00000', name: 'สำนักงานใหญ่' };
       const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
       const ascii = text.replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit)));
-      const match = ascii.match(/(?:สาขา|branch)\\s*0*(\\d{1,5})/i);
+      const match = ascii.match(/(?:สาขา|branch)\s*0*(\\d{1,5})/i);
       if (match) {
         const code = match[1].padStart(5, '0');
         return { code, name: 'สาขา ' + code };
       }
-      return { code: '00000', name: 'สำนักงานใหญ่' };
+      return { code: '', name: 'ไม่ระบุสาขา' };
     };
     for (const entry of this.results()) {
       const values = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
@@ -177,7 +177,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         { name: values.get('issuer_name'), tax: values.get('issuer_tax_id'), branch: values.get('issuer_branch'), role: 'seller' as const },
         { name: values.get('recipient_name'), tax: values.get('recipient_tax_id'), branch: values.get('recipient_branch'), role: 'buyer' as const },
       ]) {
-        const companyName = (side.name ?? '').replace(/\\s+/g, ' ').trim();
+        const companyName = (side.name ?? '').replace(/\s+/g, ' ').trim();
         const taxId = normalizeTaxId(side.tax);
         if (!companyName && !taxId) continue;
         const branchValue = branch(side.branch);
@@ -201,6 +201,11 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     return [...candidates.values()]
       .map(({ files, ...candidate }) => ({ ...candidate, document_count: files.size }))
       .sort((a, b) => b.document_count - a.document_count || a.company_name.localeCompare(b.company_name));
+  }
+
+  protected canConfirmCompanyIdentity(): boolean {
+    return !this.savingCompanyIdentity()
+      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && /^\d{13}$/.test(item.tax_id));
   }
 
   protected selectCompanyCandidate(key: string): void { this.selectedCompanyKey.set(key); }
@@ -253,8 +258,8 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     const identity = this.companyIdentity();
     if (!identity) return 'needs_review';
     const taxId = (value: string | null | undefined): string => {
-      const thaiDigits = '๐๑๒๓๔๕๶๗๘๙';
-      return (value ?? '').replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit))).replace(/\\D/g, '');
+      const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
+      return (value ?? '').replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit))).replace(/\D/g, '');
     };
     const fields = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
     const seller = taxId(fields.get('issuer_tax_id'));

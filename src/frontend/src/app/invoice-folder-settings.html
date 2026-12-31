@@ -107,7 +107,7 @@
           }
         </div>
         <div class="invoice-action-row">
-          <button type="button" class="invoice-primary-button" [disabled]="savingCompanyIdentity() || !companyCandidates().find(item => item.key === selectedCompanyKey())?.tax_id" (click)="confirmCompanyIdentity()">
+          <button type="button" class="invoice-primary-button" [disabled]="!canConfirmCompanyIdentity()" (click)="confirmCompanyIdentity()">
             {{ savingCompanyIdentity() ? (isThai() ? 'กำลังบันทึก…' : 'Saving…') : (isThai() ? 'ยืนยันบริษัทและสาขานี้' : 'Confirm this company and branch') }}
           </button>
           <span class="invoice-action-hint">{{ isThai() ? 'ยืนยันครั้งเดียว · เปลี่ยนได้ภายหลัง' : 'Confirm once · change later if needed.' }}</span>

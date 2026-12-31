@@ -77,8 +77,8 @@ class FolderSettingsResponse(BaseModel):
 class CompanyIdentityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     company_name: str = Field(min_length=1, max_length=200)
-    tax_id: str = Field(min_length=13, max_length=13, pattern=r"^\\d{13}$")
-    branch_code: str = Field(min_length=5, max_length=5, pattern=r"^\\d{5}$")
+    tax_id: str = Field(min_length=13, max_length=13, pattern=r"^\d{13}$")
+    branch_code: str = Field(max_length=5, pattern=r"^(?:\d{5})?$")
     branch_name: str = Field(min_length=1, max_length=80)
 
 
