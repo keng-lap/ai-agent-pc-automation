@@ -525,3 +525,97 @@ def test_draft_report_uses_owner_scoped_persisted_triage_status_not_client_statu
     assert "AUTO_CHECKED" in source
     assert "forged-name.pdf" not in source
     assert "HUMAN_VERIFIED" not in source
+
+
+
+def test_background_scan_job_reports_real_processing_progress_and_is_owner_scoped(tmp_path: Path, monkeypatch):
+    import time
+
+    from agent_backend import tax_invoice_folder_api
+
+    client = build_client(tmp_path=tmp_path)
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+
+    def fake_scan(request, principal, payload=None, progress_callback=None):
+        assert principal.owner_sub == OWNER
+        progress_callback("discovering", 3, None)
+        progress_callback("processing", 0, 2)
+        time.sleep(0.02)
+        progress_callback("processing", 1, 2)
+        time.sleep(0.02)
+        progress_callback("processing", 2, 2)
+        return tax_invoice_folder_api.InvoiceFolderScanResponse(
+            entries=[
+                tax_invoice_folder_api.InvoiceScanEntryResponse(filename="one.pdf", state="skipped"),
+                tax_invoice_folder_api.InvoiceScanEntryResponse(filename="two.pdf", state="skipped"),
+            ], files_seen=2, limit_reached=False, counts={"skipped": 2},
+        )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "_execute_invoice_folder_scan", fake_scan)
+    started = client.post("/api/tax/invoices/folder-scan-jobs", json={})
+    assert started.status_code == 200
+    job_id = started.json()["job_id"]
+    assert len(job_id) >= 32
+
+    deadline = time.monotonic() + 3
+    status = None
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/tax/invoices/folder-scan-jobs/{job_id}")
+        assert response.status_code == 200
+        status = response.json()
+        if status["status"] == "completed":
+            break
+        time.sleep(0.01)
+
+    assert status is not None
+    assert status["status"] == "completed"
+    assert status["phase"] == "completed"
+    assert status["percent"] == 100
+    assert status["processed"] == status["total"] == 2
+    assert status["counts"] == {"skipped": 2}
+
+    client.app.dependency_overrides[require_session] = lambda: SessionPrincipal(
+        owner_sub="different-owner", session_id="other-session",
+    )
+    hidden = client.get(f"/api/tax/invoices/folder-scan-jobs/{job_id}")
+    assert hidden.status_code == 404
+
+
+def test_background_scan_rejects_a_second_concurrent_job_for_same_owner(tmp_path: Path, monkeypatch):
+    import threading
+
+    from agent_backend import tax_invoice_folder_api
+
+    client = build_client(tmp_path=tmp_path)
+    selected = tmp_path / "Invoices"
+    selected.mkdir()
+    monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
+    selection = client.post("/api/tax/invoices/folder-picker", json={}).json()
+    assert client.put(
+        "/api/tax/invoices/folder-settings",
+        json={"selection_id": selection["selection_id"], "recursive": False},
+    ).status_code == 200
+    started_event = threading.Event()
+    release_event = threading.Event()
+
+    def slow_scan(request, principal, payload=None, progress_callback=None):
+        started_event.set()
+        release_event.wait(timeout=2)
+        return tax_invoice_folder_api.InvoiceFolderScanResponse(
+            entries=[], files_seen=0, limit_reached=False, counts={},
+        )
+
+    monkeypatch.setattr(tax_invoice_folder_api, "_execute_invoice_folder_scan", slow_scan)
+    first = client.post("/api/tax/invoices/folder-scan-jobs", json={})
+    assert first.status_code == 200
+    assert started_event.wait(timeout=1)
+    second = client.post("/api/tax/invoices/folder-scan-jobs", json={})
+    release_event.set()
+    assert second.status_code == 409

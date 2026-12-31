@@ -89,13 +89,24 @@ describe('InvoiceFolderSettingsComponent', () => {
       recursive: false,
     });
     const scanning = (fixture.componentInstance as any).scanFolder() as Promise<void>;
-    const request = http.expectOne('/api/tax/invoices/folder-scan');
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({});
+    const start = http.expectOne('/api/tax/invoices/folder-scan-jobs');
+    expect(start.request.method).toBe('POST');
+    expect(start.request.body).toEqual({});
+    start.flush({ job_id: 'synthetic-scan-job-000000000000000000000001' });
+    await Promise.resolve();
+    const request = http.expectOne('/api/tax/invoices/folder-scan-jobs/synthetic-scan-job-000000000000000000000001');
+    expect(request.request.method).toBe('GET');
     request.flush({
+      job_id: 'synthetic-scan-job-000000000000000000000001',
+      status: 'completed',
+      phase: 'completed',
+      processed: 1,
+      total: 1,
+      percent: 100,
       files_seen: 1,
       limit_reached: false,
       counts: { needs_review: 1, failed: 0, duplicate: 0, skipped: 0 },
+      error_code: null,
       entries: [{
         filename: 'invoice.pdf',
         state: 'needs_review',

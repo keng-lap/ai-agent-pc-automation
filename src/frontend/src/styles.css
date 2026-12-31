@@ -3243,3 +3243,40 @@ app-job-monitor .jm-install-content>header {
   app-job-monitor .jm-install-content>header { align-items:stretch; flex-direction:column; }
 }
 app-job-monitor .jm-install-content>header span { font-size:12px; line-height:1.55; }
+
+
+/* TAX-026: compact tabbed workspace, bounded scroll regions and pagination. */
+.invoice-tabs { display:flex; gap:7px; flex-wrap:wrap; padding:7px; border:1px solid var(--border-subtle); border-radius:14px; background:var(--bg-surface); }
+.invoice-tabs button { display:flex; align-items:center; gap:7px; min-height:38px; padding:0 13px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--text-secondary); font:inherit; font-size:11px; font-weight:700; cursor:pointer; }
+.invoice-tabs button.active { border-color:var(--border-subtle); background:var(--bg-surface-elevated); color:var(--text-primary); }
+.invoice-tabs button:disabled { opacity:.4; cursor:not-allowed; }
+.invoice-tabs button span { display:grid; place-items:center; min-width:19px; height:19px; padding:0 5px; border-radius:6px; background:var(--bg-surface-elevated); font-size:9px; }
+.invoice-progress-card,.invoice-next-step { padding:18px 20px; border:1px solid var(--border-subtle); border-radius:16px; background:var(--bg-surface); }
+.invoice-progress-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.invoice-progress-heading > div { display:grid; gap:5px; }
+.invoice-progress-heading strong,.invoice-next-step strong { font-size:13px; }
+.invoice-progress-heading small,.invoice-next-step p,.invoice-progress-card > p { margin:0; color:var(--text-secondary); font-size:10px; line-height:1.5; }
+.invoice-progress-percent { font-size:22px !important; font-variant-numeric:tabular-nums; }
+.invoice-progress-indeterminate { color:var(--text-secondary); font-size:11px; }
+.invoice-progress-track { height:9px; margin-top:15px; overflow:hidden; border-radius:99px; background:var(--bg-surface-elevated); }
+.invoice-progress-track span { display:block; height:100%; border-radius:inherit; background:var(--action-primary); transition:width .25s ease; }
+.invoice-progress-track.is-indeterminate span { width:32%; animation:invoice-progress 1.2s ease-in-out infinite alternate; }
+@keyframes invoice-progress { from { transform:translateX(0); } to { transform:translateX(210%); } }
+.invoice-progress-card > p { margin-top:9px; }
+.invoice-search { display:flex; align-items:center; gap:12px; margin:15px 0 10px; color:var(--text-secondary); font-size:10px; }
+.invoice-search input { flex:1; min-width:0; min-height:36px; padding:7px 10px; border:1px solid var(--border-strong); border-radius:9px; background:var(--bg-surface-elevated); color:var(--text-primary); font:inherit; }
+.invoice-list-scroll { max-height:520px; overflow:auto; overscroll-behavior:contain; padding-right:4px; }
+.invoice-review-scroll { max-height:620px; }
+.invoice-pagination { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:12px; }
+.invoice-pagination > span { margin-right:auto; color:var(--text-secondary); font-size:10px; }
+.invoice-pagination .invoice-secondary-button { width:auto; min-height:32px; }
+.invoice-next-step { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:14px; background:var(--bg-surface-elevated); }
+.invoice-next-step p { margin-top:5px; }
+@media(max-width:640px) {
+ .invoice-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .invoice-tabs button { justify-content:center; }
+ .invoice-next-step { align-items:stretch; flex-direction:column; }
+ .invoice-search { align-items:stretch; flex-direction:column; gap:6px; }
+ .invoice-pagination { flex-wrap:wrap; }
+ .invoice-list-scroll { max-height:62vh; }
+}

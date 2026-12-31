@@ -8,6 +8,13 @@
     <span class="invoice-local-pill">LOCAL ONLY</span>
   </header>
 
+  <nav class="invoice-tabs" aria-label="Invoice workspace sections">
+    <button type="button" [class.active]="activeTab() === 'source'" (click)="setTab('source')">{{ isThai() ? 'โฟลเดอร์และสแกน' : 'Source & scan' }}</button>
+    <button type="button" [class.active]="activeTab() === 'summary'" (click)="setTab('summary')" [disabled]="results().length === 0">{{ isThai() ? 'ภาพรวม' : 'Overview' }} <span>{{ results().length }}</span></button>
+    <button type="button" [class.active]="activeTab() === 'review'" (click)="setTab('review')" [disabled]="reviews().length === 0">{{ isThai() ? 'คิวตรวจ' : 'Review queue' }} <span>{{ visibleReviews().length }}</span></button>
+    <button type="button" [class.active]="activeTab() === 'reports'" (click)="setTab('reports')" [disabled]="results().length === 0">{{ isThai() ? 'รายงาน' : 'Reports' }}</button>
+  </nav>
+  @if (activeTab() === 'source') {
   <section class="invoice-source-card" aria-labelledby="source-title">
     <div class="invoice-section-heading">
       <div><span class="invoice-step">01</span><div><h3 id="source-title">{{ isThai() ? 'โฟลเดอร์ต้นทาง' : 'Source folder' }}</h3><p>{{ isThai() ? 'เลือกผ่านหน้าต่าง Folder Picker ของระบบปฏิบัติการ' : 'Choose a folder using the operating system dialog.' }}</p></div></div>
@@ -42,10 +49,27 @@
     </div>
   </section>
 
+  }
+  @if (scanning() && scanProgress(); as progress) {
+    <section class="invoice-progress-card" aria-live="polite">
+      <div class="invoice-progress-heading">
+        <div><strong>{{ isThai() ? 'กำลังประมวลผลเอกสาร' : 'Processing documents' }}</strong>
+          <small>{{ progress.phase === 'discovering' ? (isThai() ? 'กำลังค้นหาและตรวจไฟล์อย่างปลอดภัย · เปอร์เซ็นต์จะแสดงเมื่อทราบจำนวนไฟล์' : 'Discovering and validating files · percentage appears after the file count is known') : (isThai() ? 'อ่านและจัดประเภทเอกสารทีละไฟล์' : 'Reading and classifying each document') }}</small>
+        </div>
+        @if (progress.percent !== null) { <strong class="invoice-progress-percent">{{ progress.percent }}%</strong> }
+        @else { <span class="invoice-progress-indeterminate">{{ isThai() ? 'กำลังค้นหา' : 'Discovering' }}</span> }
+      </div>
+      @if (progress.percent !== null) {
+        <div class="invoice-progress-track" role="progressbar" [attr.aria-valuenow]="progress.percent" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress.percent"></span></div>
+      } @else { <div class="invoice-progress-track is-indeterminate"><span></span></div> }
+      <p>{{ progress.phase === 'discovering' ? (isThai() ? 'ค้นพบแล้ว' : 'Discovered') : (isThai() ? 'ประมวลผลแล้ว' : 'Processed') }} {{ progress.processed }}{{ progress.total !== null ? ' / ' + progress.total : '' }} {{ isThai() ? 'ไฟล์' : 'files' }}</p>
+    </section>
+  }
   @if (message()) {
     <p class="invoice-feedback" [class.invoice-feedback--error]="messageKind() === 'error'" [class.invoice-feedback--success]="messageKind() === 'success'" role="status">{{ message() }}</p>
   }
 
+  @if (activeTab() === 'summary') {
   <section class="invoice-results" aria-labelledby="results-title">
     <div class="invoice-results-heading">
       <div><span class="invoice-step">02</span><div><h3 id="results-title">{{ isThai() ? 'ผลการสแกน' : 'Scan results' }}</h3><p>{{ isThai() ? 'สถานะต่อไฟล์ โดยไฟล์ที่ผิดพลาดไม่หยุดไฟล์ถัดไป' : 'Per-file status. One failed file does not stop the next.' }}</p></div></div>
@@ -62,8 +86,11 @@
     @if (results().length === 0 && !scanning()) {
       <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีผลการสแกน ตั้งค่าโฟลเดอร์แล้วกดสแกน' : 'No scan results yet. Configure a folder and start a scan.' }}</div>
     } @else {
+      <label class="invoice-search"><span>{{ isThai() ? 'ค้นหาเอกสาร' : 'Search documents' }}</span><input type="search" [value]="searchTerm()" (input)="setSearchTerm($any($event.target).value)" [placeholder]="isThai() ? 'ชื่อไฟล์ สถานะ หรือข้อยกเว้น' : 'Filename, status, or exception'" /></label>
+      <div class="invoice-list-scroll" role="region" [attr.aria-label]="isThai() ? 'รายการผลการสแกน' : 'Scan result list'">
+      @if (pageResults().length === 0) { <div class="invoice-empty-state">{{ isThai() ? 'ไม่พบเอกสารที่ตรงกับคำค้นหา' : 'No documents match this search.' }}</div> }
       <ul class="invoice-result-list">
-        @for (item of results(); track $index) {
+        @for (item of pageResults(); track item.filename) {
           <li>
             <div class="invoice-file-mark" aria-hidden="true">▧</div>
             <div class="invoice-file-copy">
@@ -92,7 +119,13 @@
           </li>
         }
       </ul>
+      </div>
+      <div class="invoice-pagination"><span>{{ results().length ? (resultPage() + 1) + ' / ' + resultPageCount() : '0' }} · {{ isThai() ? 'หน้า' : 'pages' }}</span><button type="button" class="invoice-secondary-button" [disabled]="resultPage() === 0" (click)="previousResultPage()">{{ isThai() ? 'ก่อนหน้า' : 'Previous' }}</button><button type="button" class="invoice-secondary-button" [disabled]="resultPage() + 1 >= resultPageCount()" (click)="nextResultPage()">{{ isThai() ? 'ถัดไป' : 'Next' }}</button></div>
     }
+    @if (results().length > 0) { <div class="invoice-next-step"><div><strong>{{ nextStep().title }}</strong><p>{{ nextStep().detail }}</p></div><button type="button" class="invoice-primary-button" (click)="setTab(nextStep().tab)">{{ isThai() ? 'ไปขั้นตอนถัดไป' : 'Continue' }}</button></div> }
+  </section>
+  }
+  @if (activeTab() === 'review') {
     <section class="invoice-review-workspace" aria-labelledby="review-title">
       <div class="invoice-results-heading">
         <div><span class="invoice-step">03</span><div><h3 id="review-title">{{ isThai() ? 'คิวตรวจสอบและยืนยัน' : 'Human review queue' }}</h3><p>{{ isThai() ? 'ตรวจทุกใบด้วยกฎอัตโนมัติ แล้วแสดงเฉพาะข้อยกเว้นและรายการสุ่มตรวจ 5% ก่อน' : 'Every document is checked automatically. Exceptions and the deterministic 5% spot-check are prioritized.' }}</p></div></div>
@@ -106,8 +139,8 @@
       @if (visibleReviews().length === 0) {
         <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่มีรายการที่บันทึกไว้ในคิวตรวจ' : 'No persisted review items yet.' }}</div>
       } @else {
-        <ul class="invoice-review-list">
-          @for (review of visibleReviews(); track review.attempt_id) {
+        <div class="invoice-list-scroll invoice-review-scroll" role="region" [attr.aria-label]="isThai() ? 'คิวตรวจเอกสาร' : 'Review queue'"><ul class="invoice-review-list">
+          @for (review of pageReviews(); track review.attempt_id) {
             <li>
               <div class="invoice-review-head">
                 <div class="invoice-file-copy">
@@ -150,7 +183,7 @@
                   <small>{{ event.created_at }} · {{ event.action }} · {{ event.reason_code }} · {{ event.reviewer_id }}{{ event.corrected_value ? ' · ' + event.corrected_value : '' }}</small>
                 }
               </div>
-              @if (review.status === 'PENDING_REVIEW' || review.status === 'DEFERRED') {
+              @if (review.status === 'PENDING_REVIEW' || review.status === 'NEEDS_REVIEW' || review.status === 'SAMPLE_PENDING' || review.status === 'DEFERRED') {
                 <div class="invoice-action-row">
                   <button type="button" class="invoice-primary-button" (click)="reviewAction(review, 'accept')">
                     {{ isThai() ? 'ยืนยันว่าตรวจแล้ว' : 'Accept reviewed document' }}
@@ -165,9 +198,12 @@
               }
             </li>
           }
-        </ul>
+        </ul></div>
+        <div class="invoice-pagination"><span>{{ visibleReviews().length ? (reviewPage() + 1) + ' / ' + reviewPageCount() : '0' }} · {{ isThai() ? 'หน้า' : 'pages' }}</span><button type="button" class="invoice-secondary-button" [disabled]="reviewPage() === 0" (click)="previousReviewPage()">{{ isThai() ? 'ก่อนหน้า' : 'Previous' }}</button><button type="button" class="invoice-secondary-button" [disabled]="reviewPage() + 1 >= reviewPageCount()" (click)="nextReviewPage()">{{ isThai() ? 'ถัดไป' : 'Next' }}</button></div>
       }
     </section>
+  }
+  @if (activeTab() === 'reports') {
     @if (results().length > 0) {
       <div class="invoice-action-row" aria-label="Report exports">
         <button type="button" class="invoice-primary-button" (click)="downloadReport()">
@@ -182,7 +218,7 @@
       </div>
       <p class="invoice-ocr-note">{{ isThai() ? 'รายงานเป็นฉบับร่าง ข้อมูลทุกใบยังไม่ถือเป็นยอดภาษีที่ยืนยันแล้ว และยังไม่แยกภาษีซื้อ/ขายจนกว่าจะระบุผู้เสียภาษีของกิจการ' : 'Draft only: extracted values are not confirmed tax figures. Purchase/sales direction remains unclassified until the business taxpayer is identified.' }}</p>
     }
-    @if (limitReached()) { <p class="invoice-feedback invoice-feedback--error" role="alert">{{ isThai() ? 'ถึงขีดจำกัดการสแกน ระบบหยุดอย่างปลอดภัย' : 'A scan limit was reached. Scanning stopped safely.' }}</p> }
-  </section>
+  }
+  @if (activeTab() === 'summary' && limitReached()) { <p class="invoice-feedback invoice-feedback--error" role="alert">{{ isThai() ? 'ถึงขีดจำกัดการสแกน ระบบหยุดอย่างปลอดภัย' : 'A scan limit was reached. Scanning stopped safely.' }}</p> }
   <footer class="invoice-footer">{{ isThai() ? 'เก็บค่าโฟลเดอร์ไว้ใน Local App Data ของผู้ใช้ ไม่เปิดให้ Cloud เข้าถึง' : 'Folder settings stay in this user’s local app data and are not accessible to cloud services.' }}</footer>
 </section>
