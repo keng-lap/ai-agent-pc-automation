@@ -84,8 +84,7 @@ def test_native_pdf_extracts_fields_and_reconciles() -> None:
     assert result.field("total_amount").location.page_number == 1
 
 
-
-def test_buyer_customer_combined_label_extracts_only_company_name_and_preserves_spacing() -> None:
+def test_buyer_customer_label_preserves_company_name() -> None:
     company = "บริษัท เอไอ เอเจนท์ ออโตเมชั่น จำกัด"
     text = FULL.replace(
         "ชื่อผู้ซื้อ: บริษัท ผู้ซื้อ จำกัด",
@@ -101,7 +100,6 @@ def test_buyer_customer_combined_label_extracts_only_company_name_and_preserves_
     assert field.raw_value == company
     assert field.normalized_value == company
     assert field.source_text == f"ผู้ซื้อ / ลูกค้า: {company}"
-
 
 
 def test_thai_digits_preserve_raw_value_and_normalize_date() -> None:
