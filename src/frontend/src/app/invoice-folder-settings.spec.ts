@@ -93,6 +93,7 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect(start.request.method).toBe('POST');
     expect(start.request.body).toEqual({});
     start.flush({ job_id: 'synthetic-scan-job-000000000000000000000001' });
+    await Promise.resolve();
     const request = http.expectOne('/api/tax/invoices/folder-scan-jobs/synthetic-scan-job-000000000000000000000001');
     expect(request.request.method).toBe('GET');
     request.flush({
