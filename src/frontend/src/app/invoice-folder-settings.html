@@ -182,7 +182,7 @@
                   <small>{{ event.created_at }} · {{ event.action }} · {{ event.reason_code }} · {{ event.reviewer_id }}{{ event.corrected_value ? ' · ' + event.corrected_value : '' }}</small>
                 }
               </div>
-              @if (review.status === 'PENDING_REVIEW' || review.status === 'DEFERRED') {
+              @if (review.status === 'PENDING_REVIEW' || review.status === 'NEEDS_REVIEW' || review.status === 'SAMPLE_PENDING' || review.status === 'DEFERRED') {
                 <div class="invoice-action-row">
                   <button type="button" class="invoice-primary-button" (click)="reviewAction(review, 'accept')">
                     {{ isThai() ? 'ยืนยันว่าตรวจแล้ว' : 'Accept reviewed document' }}
