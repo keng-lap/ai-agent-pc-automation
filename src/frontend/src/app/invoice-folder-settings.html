@@ -218,7 +218,6 @@
       </div>
       <p class="invoice-ocr-note">{{ isThai() ? 'รายงานเป็นฉบับร่าง ข้อมูลทุกใบยังไม่ถือเป็นยอดภาษีที่ยืนยันแล้ว และยังไม่แยกภาษีซื้อ/ขายจนกว่าจะระบุผู้เสียภาษีของกิจการ' : 'Draft only: extracted values are not confirmed tax figures. Purchase/sales direction remains unclassified until the business taxpayer is identified.' }}</p>
     }
-    }
   }
   @if (activeTab() === 'summary' && limitReached()) { <p class="invoice-feedback invoice-feedback--error" role="alert">{{ isThai() ? 'ถึงขีดจำกัดการสแกน ระบบหยุดอย่างปลอดภัย' : 'A scan limit was reached. Scanning stopped safely.' }}</p> }
   <footer class="invoice-footer">{{ isThai() ? 'เก็บค่าโฟลเดอร์ไว้ใน Local App Data ของผู้ใช้ ไม่เปิดให้ Cloud เข้าถึง' : 'Folder settings stay in this user’s local app data and are not accessible to cloud services.' }}</footer>
