@@ -50,7 +50,7 @@
   </section>
 
   }
-  @if (activeTab() === 'source' && scanning() && scanProgress(); as progress) {
+  @if (scanning() && scanProgress(); as progress) {
     <section class="invoice-progress-card" aria-live="polite">
       <div class="invoice-progress-heading">
         <div><strong>{{ isThai() ? 'กำลังประมวลผลเอกสาร' : 'Processing documents' }}</strong>
@@ -88,6 +88,7 @@
     } @else {
       <label class="invoice-search"><span>{{ isThai() ? 'ค้นหาเอกสาร' : 'Search documents' }}</span><input type="search" [value]="searchTerm()" (input)="setSearchTerm($any($event.target).value)" [placeholder]="isThai() ? 'ชื่อไฟล์ สถานะ หรือข้อยกเว้น' : 'Filename, status, or exception'" /></label>
       <div class="invoice-list-scroll" role="region" [attr.aria-label]="isThai() ? 'รายการผลการสแกน' : 'Scan result list'">
+      @if (pageResults().length === 0) { <div class="invoice-empty-state">{{ isThai() ? 'ไม่พบเอกสารที่ตรงกับคำค้นหา' : 'No documents match this search.' }}</div> }
       <ul class="invoice-result-list">
         @for (item of pageResults(); track item.filename) {
           <li>
