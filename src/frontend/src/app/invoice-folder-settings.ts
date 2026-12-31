@@ -373,13 +373,20 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected async downloadReport(): Promise<void> {
     const entries = this.results();
     if (entries.length === 0) return;
+    const reportEntries = entries.filter(entry => entry.attempt_id && entry.content_sha256).map(entry => ({
+      attempt_id: entry.attempt_id!,
+      content_sha256: entry.content_sha256!,
+    }));
+    if (reportEntries.length === 0) {
+      this.setMessage('error', this.isThai()
+        ? 'ไม่มีข้อมูลผลสแกนที่บันทึกไว้สำหรับส่งออก กรุณาสแกนโฟลเดอร์อีกครั้ง'
+        : 'No saved scan results are available to export. Scan the folder again.');
+      return;
+    }
     try {
       const file = await firstValueFrom(this.http.post(
         '/api/tax/invoices/report.xlsx',
-        { entries: entries.filter(entry => entry.attempt_id && entry.content_sha256).map(entry => ({
-          attempt_id: entry.attempt_id,
-          content_sha256: entry.content_sha256,
-        })) },
+        { entries: reportEntries },
         { responseType: 'blob' },
       ));
       this.downloadFile('tax-invoice-report-draft.xlsx', file);

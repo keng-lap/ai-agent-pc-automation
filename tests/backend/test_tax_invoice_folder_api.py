@@ -273,7 +273,13 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
                 document_kind=DocumentKind.FULL_TAX_INVOICE,
                 extraction_path=ExtractionPath.PDF_TEXT,
                 issues=("missing_issue_date",),
-                fields=(),
+                fields=(SimpleNamespace(
+                    field_name="total_amount",
+                    raw_value="1,070.00",
+                    normalized_value="1070.00",
+                    confidence=0.99,
+                    location=SimpleNamespace(page_number=1, polygon=None),
+                ),),
             )
 
     monkeypatch.setattr(tax_invoice_folder_api, "InvoiceReader", FakeReader)
@@ -289,8 +295,25 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
 
     assert first.status_code == repeated.status_code == 200
     assert first.json()["entries"][0]["state"] == "needs_review"
-    assert repeated.json()["entries"][0]["state"] == "skipped"
-    assert repeated.json()["entries"][0]["error_code"] == "already_processed"
+    assert repeated.json()["entries"][0]["state"] == "needs_review"
+    assert repeated.json()["entries"][0]["attempt_id"] == first.json()["entries"][0]["attempt_id"]
+    assert repeated.json()["entries"][0]["fields"][0]["normalized_value"] == "1070.00"
+
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    report = client.post(
+        "/api/tax/invoices/report.xlsx",
+        json={"entries": [{
+            "attempt_id": repeated.json()["entries"][0]["attempt_id"],
+            "content_sha256": repeated.json()["entries"][0]["content_sha256"],
+        }]},
+    )
+    assert report.status_code == 200
+    with ZipFile(BytesIO(report.content)) as archive:
+        source_data = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+    assert "invoice.pdf" in source_data
+    assert "1070.00" in source_data
 
     digest = hashlib.sha256(invoice_bytes).hexdigest()
     ledger = client.app.state.tax_invoice_intake_ledger
@@ -404,6 +427,15 @@ def test_invoice_report_download_is_authenticated_and_returns_xlsx(tmp_path: Pat
     assert "tax-invoice-report-draft.xlsx" in response.headers["content-disposition"]
     with ZipFile(BytesIO(response.content)) as archive:
         assert "xl/workbook.xml" in archive.namelist()
+
+
+def test_invoice_report_rejects_empty_or_unmatched_entries(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+
+    response = client.post("/api/tax/invoices/report.xlsx", json={"entries": []})
+
+    assert response.status_code == 409
+    assert "No saved invoice scan data" in response.json()["detail"]
 
 
 def test_invoice_report_download_requires_authenticated_session(tmp_path: Path):

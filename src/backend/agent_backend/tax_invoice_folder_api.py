@@ -526,12 +526,54 @@ def _execute_invoice_folder_scan(
                     if saved_review is None:
                         should_process = True
             if not should_process:
-                results.append(InvoiceScanEntryResponse(
-                    filename=entry.relative_path,
-                    state="skipped",
+                attempts = ledger.list_attempts(
+                    owner_id=principal.owner_sub,
                     content_sha256=entry.content_sha256,
-                    error_code="already_processed",
-                ))
+                )
+                saved_review = None
+                if attempts and attempts[-1]["state"] in {"NEEDS_REVIEW", "SUCCEEDED"}:
+                    saved_review = _review_store(request).get_snapshot(
+                        owner_id=principal.owner_sub,
+                        attempt_id=attempts[-1]["attempt_id"],
+                    )
+                if saved_review is not None:
+                    saved = saved_review["payload"]
+                    review_status = saved_review["status"]
+                    state = {
+                        "NEEDS_REVIEW": "needs_review",
+                        "PENDING_REVIEW": "needs_review",
+                        "SAMPLE_PENDING": "sample_pending",
+                        "AUTO_CHECKED": "auto_checked",
+                        "HUMAN_VERIFIED": "human_verified",
+                        "DEFERRED": "deferred",
+                        "REJECTED": "rejected",
+                    }.get(review_status, "unknown")
+                    results.append(InvoiceScanEntryResponse(
+                        filename=saved_review["filename"],
+                        state=state,
+                        content_sha256=saved_review["content_sha256"],
+                        document_kind=saved.get("document_kind"),
+                        extraction_path=saved.get("extraction_path"),
+                        issues=saved.get("issues", []),
+                        fields=[
+                            InvoiceFieldResponse(**field)
+                            for field in saved.get("fields", [])
+                        ],
+                        source_file_id=saved_review["source_file_id"],
+                        reader_version=saved.get("reader_version"),
+                        schema_version=saved.get("schema_version"),
+                        normalizer_version=saved.get("normalizer_version"),
+                        processed_at=saved.get("processed_at"),
+                        attempt_id=saved_review["attempt_id"],
+                        review_status=review_status,
+                    ))
+                else:
+                    results.append(InvoiceScanEntryResponse(
+                        filename=entry.relative_path,
+                        state="skipped",
+                        content_sha256=entry.content_sha256,
+                        error_code="already_processed",
+                    ))
                 continue
 
             try:
@@ -874,6 +916,11 @@ def download_invoice_report(
                 "fields": saved.get("fields", []),
                 "error_code": None,
             })
+        if not authoritative_entries:
+            raise HTTPException(
+                status_code=409,
+                detail="No saved invoice scan data is available to export. Scan the folder again.",
+            )
         content = build_invoice_report_xlsx(authoritative_entries)
     except (TypeError, ValueError, KeyError):
         raise HTTPException(status_code=422, detail="Invoice report data is invalid.") from None
