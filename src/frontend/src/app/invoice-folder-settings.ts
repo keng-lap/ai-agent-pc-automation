@@ -140,6 +140,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   }
 
   protected setTab(tab: 'source' | 'summary' | 'review' | 'reports'): void { this.activeTab.set(tab); }
+  protected previousResultPage(): void { this.resultPage.update(page => Math.max(0, page - 1)); }
+  protected nextResultPage(): void { this.resultPage.update(page => Math.min(this.resultPageCount() - 1, page + 1)); }
+  protected previousReviewPage(): void { this.reviewPage.update(page => Math.max(0, page - 1)); }
+  protected nextReviewPage(): void { this.reviewPage.update(page => Math.min(this.reviewPageCount() - 1, page + 1)); }
   protected setSearchTerm(value: string): void { this.searchTerm.set(value); this.resultPage.set(0); }
   protected pageResults(): ScanEntry[] {
     const query = this.searchTerm().trim().toLocaleLowerCase();
