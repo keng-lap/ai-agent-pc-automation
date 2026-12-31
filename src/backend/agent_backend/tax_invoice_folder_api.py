@@ -726,6 +726,12 @@ def start_invoice_folder_scan_job(
     principal: Annotated[SessionPrincipal, Depends(_principal)],
     payload: InvoiceFolderScanRequest | None = None,
 ) -> ScanJobStartResponse:
+    try:
+        configured = _store(request).get(owner_id=principal.owner_sub)
+    except TaxInvoiceFolderStoreError:
+        raise HTTPException(status_code=503, detail="Local folder settings are unavailable.") from None
+    if configured is None:
+        raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
     job_id = secrets.token_urlsafe(24)
     jobs, lock = _scan_job_registry(request)
     now = time.monotonic()
