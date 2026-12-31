@@ -10,8 +10,8 @@ import os
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 
 from .batch import InputDocument
 
