@@ -1582,8 +1582,8 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     await page.getByRole('button', { name: 'บันทึกการตั้งค่า' }).click();
     await expect(page.getByText('บันทึกการตั้งค่าโฟลเดอร์ไว้ในเครื่องแล้ว')).toBeVisible();
     await page.getByRole('button', { name: 'สแกนโฟลเดอร์' }).click();
-    await expect(page.getByText('invoice-001.pdf')).toBeVisible();
-    await expect(page.getByText('needs_review')).toBeVisible();
+    // A successful scan with unconfirmed company identity intentionally opens the identity step.
+    await expect(page.getByRole('heading', { name: 'ยืนยันบริษัทและสาขาของคุณ' })).toBeVisible();
 
     const layout = await page.locator('app-invoice-folder-settings').evaluate((host) => {
       const main = document.querySelector<HTMLElement>('.main-column');
@@ -1612,8 +1612,19 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     expect(tabLayout.height).toBeLessThan(70);
     expect(tabLayout.scrollWidth).toBeGreaterThanOrEqual(tabLayout.clientWidth);
 
+    await expect(page.getByRole('button', { name: /My Company Co\\., Ltd\\./ })).toBeVisible();
     await page.screenshot({
       path: `${screenshotDirectory}/invoice-reader-local-folder-${viewport.width}x${viewport.height}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    // The scan results live in the overview tab; identity confirmation is a separate step.
+    await tabs.getByRole('button', { name: /ภาพรวม/ }).click();
+    await expect(page.getByText('invoice-001.pdf')).toBeVisible();
+    await expect(page.getByText('needs_review')).toBeVisible();
+    await page.screenshot({
+      path: `${screenshotDirectory}/invoice-reader-scan-results-${viewport.width}x${viewport.height}.png`,
       fullPage: true,
       animations: 'disabled',
     });
