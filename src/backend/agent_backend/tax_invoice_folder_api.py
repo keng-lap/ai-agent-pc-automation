@@ -279,7 +279,9 @@ def _update_scan_job(request: Request, job_id: str, **changes: object) -> None:
         job = jobs.get(job_id)
         if job is not None:
             job.update(changes)
-            if job.get("total"):
+            if job.get("status") == "completed":
+                job["percent"] = 100
+            elif job.get("total"):
                 job["percent"] = min(99, int(job["processed"] * 100 / job["total"]))
             elif job.get("phase") == "processing" and job.get("total") == 0:
                 job["percent"] = 100
@@ -289,10 +291,8 @@ def _tracked_scan_entries(
     entries: tuple, progress_callback: Callable[[int, int], None] | None,
 ) -> Iterator:
     total = len(entries)
-    processed = 0
-    for entry in entries:
+    for processed, entry in enumerate(entries, start=1):
         yield entry
-        processed += 1
         if progress_callback is not None:
             progress_callback(processed, total)
 
