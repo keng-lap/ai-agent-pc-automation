@@ -38,15 +38,13 @@ function Stop-ProjectAngularDevServer {
 function Install-FrontendDependencies {
     Stop-ProjectAngularDevServer
 
-    # npm ci deletes the entire node_modules tree before reinstalling. On
-    # Windows, an editor, antivirus, or another process can hold a generated
-    # .cmd/.ps1 shim open and make that destructive cleanup fail with EPERM.
-    # npm install is lockfile-driven and reconciles the existing tree in place,
-    # avoiding the unnecessary full-tree deletion on repeatable local setup.
-    # Keep retries for transient Windows file-system contention.
+    # Use the exact npm version declared by package.json's packageManager field.
+    # npm 11 may retire/move existing package files during reification; this
+    # project is pinned to npm 10.9.7 so local setup and CI use the same client.
+    # Keep bounded retries for transient Windows file-system contention.
     for ($attempt = 1; $attempt -le 3; $attempt++) {
-        Write-Host "Running lockfile-based npm install (attempt $attempt of 3)..."
-        & npm install --no-audit --no-fund
+        Write-Host "Running pinned npm 10.9.7 install (attempt $attempt of 3)..."
+        & npx --yes --package=npm@10.9.7 npm install --no-audit --no-fund
         $npmExitCode = $LASTEXITCODE
         if ($npmExitCode -eq 0) { return }
 
@@ -58,9 +56,9 @@ function Install-FrontendDependencies {
         }
 
         if ($script:IsWin -and $npmExitCode -eq -4048) {
-            throw "Frontend setup could not reconcile dependencies because Windows kept a file locked after 3 attempts. npm install uses the existing lockfile and does not perform npm ci's full node_modules deletion. Check the npm debug log above for the exact locked path. npm exit code: $npmExitCode"
+            throw "Frontend setup could not reconcile dependencies because Windows kept a file locked after 3 attempts. pinned npm 10.9.7 install uses the existing lockfile. Check the npm debug log above for the exact locked path. npm exit code: $npmExitCode"
         }
-        throw "Command failed (exit $npmExitCode): npm install --no-audit --no-fund"
+        throw "Command failed (exit $npmExitCode): npx --yes --package=npm@10.9.7 npm install --no-audit --no-fund"
     }
 }
 
