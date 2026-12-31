@@ -227,6 +227,26 @@ def test_oversized_body_is_rejected_before_json_parsing():
     assert response.json() == {"detail": "Request body too large."}
 
 
+def test_invoice_report_allows_bounded_reference_payload_above_general_limit():
+    response = client.post(
+        "/api/tax/invoices/report.xlsx",
+        content=b"x" * (MAX_REQUEST_BYTES + 1),
+        headers={**GOOD_HEADERS, "content-type": "application/json"},
+    )
+    assert response.status_code == 422
+
+
+def test_invoice_report_still_rejects_payload_above_report_limit():
+    from agent_backend.security import MAX_INVOICE_REPORT_REQUEST_BYTES
+
+    response = client.post(
+        "/api/tax/invoices/report.xlsx",
+        content=b"x" * (MAX_INVOICE_REPORT_REQUEST_BYTES + 1),
+        headers={**GOOD_HEADERS, "content-type": "application/json"},
+    )
+    assert response.status_code == 413
+
+
 def test_preflight_is_not_handled_and_no_cors_headers_are_sent():
     response = client.options(
         "/api/chat",

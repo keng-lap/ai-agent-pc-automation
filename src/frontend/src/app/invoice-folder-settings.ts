@@ -376,7 +376,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     try {
       const file = await firstValueFrom(this.http.post(
         '/api/tax/invoices/report.xlsx',
-        { entries },
+        { entries: entries.filter(entry => entry.attempt_id && entry.content_sha256).map(entry => ({
+          attempt_id: entry.attempt_id,
+          content_sha256: entry.content_sha256,
+        })) },
         { responseType: 'blob' },
       ));
       this.downloadFile('tax-invoice-report-draft.xlsx', file);
