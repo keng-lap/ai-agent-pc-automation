@@ -62,7 +62,7 @@
       @if (progress.percent !== null) {
         <div class="invoice-progress-track" role="progressbar" [attr.aria-valuenow]="progress.percent" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress.percent"></span></div>
       } @else { <div class="invoice-progress-track is-indeterminate"><span></span></div> }
-      <p>{{ isThai() ? 'ดำเนินการแล้ว' : 'Processed' }} {{ progress.processed }}{{ progress.total !== null ? ' / ' + progress.total : '' }} {{ isThai() ? 'ไฟล์' : 'files' }}</p>
+      <p>{{ progress.phase === 'discovering' ? (isThai() ? 'ค้นพบแล้ว' : 'Discovered') : (isThai() ? 'ประมวลผลแล้ว' : 'Processed') }} {{ progress.processed }}{{ progress.total !== null ? ' / ' + progress.total : '' }} {{ isThai() ? 'ไฟล์' : 'files' }}</p>
     </section>
   }
   @if (message()) {
