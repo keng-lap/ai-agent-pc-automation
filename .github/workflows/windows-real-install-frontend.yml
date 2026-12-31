@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "scripts/setup.ps1"
+      - "scripts/setup-tesseract.ps1"
       - "src/frontend/src/app/app.ts"
       - "src/frontend/src/app/app.html"
       - "src/frontend/src/app/chat/chat-api.ts"
@@ -18,22 +19,39 @@ permissions:
 jobs:
   windows-real-install-frontend:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Validate setup PowerShell syntax
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $env:GITHUB_WORKSPACE 'scripts/setup.ps1'),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | Format-List | Out-String | Write-Error
+          foreach ($relativePath in @('scripts/setup.ps1', 'scripts/setup-tesseract.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $env:GITHUB_WORKSPACE $relativePath),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+            }
+          }
+      - name: Install and verify Tesseract Thai + English runtime
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/setup-tesseract.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Tesseract setup failed with exit code $LASTEXITCODE"
+          }
+          $tesseract = Join-Path $env:LOCALAPPDATA 'Programs\Tesseract-OCR\tesseract.exe'
+          $tessdata = Join-Path $env:LOCALAPPDATA 'Programs\Tesseract-OCR\tessdata'
+          & $tesseract --tessdata-dir $tessdata --list-langs
+          if ($LASTEXITCODE -ne 0) { throw 'Tesseract could not list installed languages.' }
+          $languages = @(& $tesseract --tessdata-dir $tessdata --list-langs)
+          if (($languages -notcontains 'tha') -or ($languages -notcontains 'eng')) {
+            throw 'Windows runner does not have both Thai and English Tesseract language data.'
           }
       - name: Set up Node
         uses: actions/setup-node@v4
