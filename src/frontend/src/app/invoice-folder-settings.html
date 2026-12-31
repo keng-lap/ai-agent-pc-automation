@@ -59,6 +59,16 @@
         @if (progress.percent !== null) { <strong class="invoice-progress-percent">{{ progress.percent }}%</strong> }
         @else { <span class="invoice-progress-indeterminate">{{ isThai() ? 'กำลังค้นหา' : 'Discovering' }}</span> }
       </div>
+      <div class="invoice-scan-visual" aria-hidden="true">
+        <div class="invoice-scan-document invoice-scan-document--back"><span></span><span></span><span></span></div>
+        <div class="invoice-scan-document invoice-scan-document--front">
+          <span class="invoice-scan-document__title"></span><span></span><span></span><span></span>
+          <i class="invoice-scan-beam"></i>
+        </div>
+        <div class="invoice-scan-spark invoice-scan-spark--one"></div>
+        <div class="invoice-scan-spark invoice-scan-spark--two"></div>
+        <span class="invoice-scan-caption">{{ progress.phase === 'discovering' ? (isThai() ? 'กำลังค้นหาไฟล์' : 'Finding files') : (isThai() ? 'กำลังอ่านเอกสาร' : 'Reading documents') }}</span>
+      </div>
       @if (progress.percent !== null) {
         <div class="invoice-progress-track" role="progressbar" [attr.aria-valuenow]="progress.percent" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress.percent"></span></div>
       } @else { <div class="invoice-progress-track is-indeterminate"><span></span></div> }
