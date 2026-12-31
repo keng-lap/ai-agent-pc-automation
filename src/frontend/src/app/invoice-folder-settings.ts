@@ -413,7 +413,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
           void this.loadReviews();
           try { if (typeof window !== 'undefined') window.localStorage.removeItem('tax-invoice-active-scan-job'); } catch { /* best-effort resume hint cleanup */ }
           const candidates = this.companyCandidates();
-          if (!this.companyIdentity()) {
+          if (!this.companyIdentity() && candidates.length > 0) {
             this.selectedCompanyKey.set(candidates[0]?.key ?? '');
             this.activeTab.set('identity');
           } else {
