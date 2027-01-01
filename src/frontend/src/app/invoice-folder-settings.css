@@ -87,3 +87,14 @@
   .invoice-tabs button { min-height:44px; padding-inline:12px; }
   .invoice-source-card,.invoice-results,.invoice-review-workspace { min-width:0; }
 }
+
+.invoice-validation-guidance {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.45rem 0.6rem;
+  border-inline-start: 3px solid var(--color-warning, #b7791f);
+  border-radius: 0.25rem;
+  background: var(--surface-subtle, rgba(127, 127, 127, 0.08));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
