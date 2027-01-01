@@ -274,6 +274,25 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     return 'unrelated';
   }
 
+  protected validationGuidance(issue: string): string | null {
+    const guidance: Record<string, { th: string; en: string }> = {
+      invalid_issuer_tax_id: {
+        th: 'ตัวอย่างที่ถูกต้อง: 0105551234567 (เลขประจำตัวผู้เสียภาษี 13 หลัก) · ตรวจจากเอกสารต้นฉบับและเลขตรวจสอบ ห้ามเดาตัวเลข',
+        en: 'Valid example: 0105551234567 (13-digit Thai taxpayer ID). Verify against the source and check digit; never guess digits.',
+      },
+      invalid_issuer_branch: {
+        th: 'ตัวอย่างที่ถูกต้อง: 00000 = สำนักงานใหญ่ หรือ 00001 = สาขา 00001 (รหัสสาขา 5 หลัก) · ตรวจจากเอกสารต้นฉบับ',
+        en: 'Valid examples: 00000 = head office; 00001 = branch 00001 (five-digit branch code). Verify against the source.',
+      },
+      invalid_issue_date: {
+        th: 'ตัวอย่างที่ถูกต้อง: 2026-12-24 (ค.ศ. YYYY-MM-DD) · วันที่บนเอกสารอาจเป็น 24/12/2569 (พ.ศ.) ต้องเป็นวันที่ตามปฏิทินจริง',
+        en: 'Valid example: 2026-12-24 (Gregorian YYYY-MM-DD). The source may show 24/12/2569 (B.E.); it must be a real calendar date.',
+      },
+    };
+    const item = guidance[issue];
+    return item ? (this.isThai() ? item.th : item.en) : null;
+  }
+
   protected classificationLabel(entry: ScanEntry): string {
     const labels = this.isThai()
       ? { purchase: 'ภาษีซื้อ · เป็นของบริษัท', sales: 'ภาษีขาย · เป็นของบริษัท', unrelated: 'ไม่เกี่ยวข้อง · ตัดออกจากชุดบริษัท', needs_review: 'รอตรวจ · ข้อมูลไม่ครบ/ขัดแย้ง' }
