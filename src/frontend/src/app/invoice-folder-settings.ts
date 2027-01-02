@@ -212,9 +212,18 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       .sort((a, b) => b.document_count - a.document_count || a.company_name.localeCompare(b.company_name));
   }
 
+  protected isValidThaiTaxId(value: string): boolean {
+    if (!/^\d{13}$/.test(value)) return false;
+    const checksum = value.slice(0, 12).split('').reduce(
+      (sum, digit, index) => sum + Number(digit) * (13 - index),
+      0,
+    );
+    return (11 - (checksum % 11)) % 10 === Number(value[12]);
+  }
+
   protected canConfirmCompanyIdentity(): boolean {
     return !this.savingCompanyIdentity()
-      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && /^\d{13}$/.test(item.tax_id));
+      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && this.isValidThaiTaxId(item.tax_id));
   }
 
   protected selectCompanyCandidate(key: string): void { this.selectedCompanyKey.set(key); }

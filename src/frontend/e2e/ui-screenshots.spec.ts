@@ -1543,10 +1543,10 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
         issues: ['missing_issue_date'],
         fields: [
           { field_name: 'issuer_name', raw_value: 'Example Seller Co., Ltd.', normalized_value: 'Example Seller Co., Ltd.', confidence: 0.98, page_number: 1, source_text: 'Seller Example Seller Co., Ltd.', region: null },
-          { field_name: 'issuer_tax_id', raw_value: '0100000000001', normalized_value: '0100000000001', confidence: 0.99, page_number: 1, source_text: 'Tax ID 0100000000001', region: null },
+          { field_name: 'issuer_tax_id', raw_value: '0105561012345', normalized_value: '0105561012345', confidence: 0.99, page_number: 1, source_text: 'Tax ID 0105561012345', region: null },
           { field_name: 'issuer_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่', confidence: 0.97, page_number: 1, source_text: 'สำนักงานใหญ่', region: null },
           { field_name: 'recipient_name', raw_value: 'My Company Co., Ltd.', normalized_value: 'My Company Co., Ltd.', confidence: 0.98, page_number: 1, source_text: 'Buyer My Company Co., Ltd.', region: null },
-          { field_name: 'recipient_tax_id', raw_value: '0100000000002', normalized_value: '0100000000002', confidence: 0.99, page_number: 1, source_text: 'Tax ID 0100000000002', region: null },
+          { field_name: 'recipient_tax_id', raw_value: '0105551234567', normalized_value: '0105551234567', confidence: 0.99, page_number: 1, source_text: 'Tax ID 0105551234567', region: null },
           { field_name: 'recipient_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่', confidence: 0.97, page_number: 1, source_text: 'สำนักงานใหญ่', region: null },
         ],
         error_code: null,
@@ -1632,6 +1632,10 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     await tabs.getByRole('button', { name: 'ยืนยันกิจการ' }).click();
     await expect(page.getByRole('heading', { name: 'ยืนยันบริษัทและสาขาของคุณ' })).toBeVisible();
     const confirm = page.getByRole('button', { name: /ยืนยันบริษัทและสาขานี้/ });
+    await expect(confirm).toBeDisabled();
+    const invalidCompany = page.getByRole('button', { name: /Example Seller Co/ });
+    await invalidCompany.click();
+    await expect(invalidCompany).toContainText('เลขตรวจสอบไม่ถูกต้อง');
     await expect(confirm).toBeDisabled();
     const ownCompany = page.getByRole('button', { name: /My Company Co\., Ltd\./ });
     await expect(ownCompany).toContainText('สำนักงานใหญ่');
