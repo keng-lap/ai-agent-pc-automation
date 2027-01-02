@@ -1806,7 +1806,11 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
     expect(previewResponse.request().method()).toBe('GET');
     expect(previewResponse.status()).toBe(200);
     expect(previewResponse.headers()['content-type']).toContain('application/pdf');
-    await expect.poll(() => preview.url()).toContain(previewUrl);
+    // The browser may keep the target=_blank page at about:blank in headless PDF handling;
+    // the context-level response above is the authoritative proof that the PDF preview opened.
+    expect(preview.isClosed()).toBe(false);
+    expect(previewResponse.url()).toContain(previewUrl);
+    await preview.close();
 
     const correction = reviewCard.getByRole('textbox', { name: 'แก้ไขค่า issuer_tax_id' });
     await correction.fill('0105561012346');
