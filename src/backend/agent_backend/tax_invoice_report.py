@@ -162,6 +162,11 @@ def build_invoice_report_xlsx(
                     str((field or {}).get("page_number", "")),
                 ])
 
+    if len(purchase_register) == 1:
+        purchase_register.append(["", "", "", "", "", "", "", "", "", "", "", "", "No classified purchase records", ""])
+    if len(sales_register) == 1:
+        sales_register.append(["", "", "", "", "", "", "", "", "", "", "", "No classified sales records", ""])
+
     summary = [
         ["Tax invoice scan report", "DRAFT — NOT A TAX-FILED OR APPROVED RETURN"],
         ["Documents scanned", str(len(entries))],
@@ -172,8 +177,8 @@ def build_invoice_report_xlsx(
         ["Failed / unsupported", str(states.get("failed", 0) + states.get("unsupported", 0))],
         ["Other states", str(sum(v for k, v in states.items() if k not in {"ready", "needs_review", "sample_pending", "auto_checked", "human_verified", "failed", "unsupported"}))],
         ["Confirmed business tax ID", _digits(company_tax_id) if company_tax_id else "Not confirmed"],
-        ["Purchase register", str(len(purchase_register) - 2) + " documents classified by buyer taxpayer ID"],
-        ["Sales register", str(len(sales_register) - 2) + " documents classified by seller taxpayer ID"],
+        ["Purchase register", str(len(purchase_register) - 1) + " documents classified by buyer taxpayer ID"],
+        ["Sales register", str(len(sales_register) - 1) + " documents classified by seller taxpayer ID"],
         ["PP30", "Draft totals not calculated from unreviewed OCR values"],
         ["Control", "AUTO_CHECKED is not human verification or tax approval. Only explicit human verification may be treated as reviewed."],
     ]
@@ -181,13 +186,11 @@ def build_invoice_report_xlsx(
         ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
          "Supplier branch", "Invoice number", "Issue date", "Receipt date",
          "Taxable base", "Input VAT", "Total", "Review status", "Source page"],
-        ["", "", "", "", "", "", "", "", "", "", "", "", "No classified purchase records", ""],
     ]
     sales_register = [
         ["Sequence", "Source file", "SHA-256", "Customer tax ID", "Customer name",
          "Customer branch", "Invoice number", "Issue date", "Taxable base",
          "Output VAT", "Total", "Review status", "Source page"],
-        ["", "", "", "", "", "", "", "", "", "", "", "No classified sales records", ""],
     ]
     sheets = [
         ("Summary", summary),
