@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import mimetypes
 import os
+import re
 import secrets
 import threading
 import time
@@ -51,6 +52,26 @@ from .tax_invoice_triage import (
 
 router = APIRouter()
 _SELECTION_TTL_SECONDS = 300
+
+
+def _matches_company_tax_id(fields, tax_id: str) -> bool:
+    thai_digits = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
+    expected = re.sub(r"\\D", "", tax_id.translate(thai_digits))
+    if len(expected) != 13:
+        return False
+    for field in fields:
+        if isinstance(field, dict):
+            name = field.get("field_name")
+            value = field.get("normalized_value") or field.get("raw_value") or ""
+        else:
+            name = getattr(field, "field_name", None)
+            value = getattr(field, "normalized_value", None) or getattr(field, "raw_value", "")
+        if name not in {"issuer_tax_id", "recipient_tax_id"}:
+            continue
+        actual = re.sub(r"\\D", "", str(value).translate(thai_digits))
+        if actual == expected:
+            return True
+    return False
 
 
 def _build_invoice_reader() -> InvoiceReader:
@@ -456,14 +477,18 @@ def save_company_identity(
     except TaxInvoiceFolderStoreError:
         raise HTTPException(status_code=503, detail="Local company identity could not be saved.") from None
     try:
-        company_id = hashlib.sha256(
-            saved.tax_id.encode()
-        ).hexdigest()[:32]
+        snapshots = _review_store(request).list_snapshots(owner_id=principal.owner_sub)
+        matching_attempts = [
+            item["attempt_id"] for item in snapshots
+            if _matches_company_tax_id(item["payload"].get("fields", []), saved.tax_id)
+        ]
+        company_id = hashlib.sha256(saved.tax_id.encode()).hexdigest()[:32]
         _ledger(request).assign_company_to_unassigned(
             owner_id=principal.owner_sub, company_id=company_id,
+            attempt_ids=matching_attempts,
         )
-    except (TaxInvoiceIntakeLedgerUnavailable, ValueError):
-        raise HTTPException(status_code=503, detail="Company identity was saved, but imported records could not be assigned safely.") from None
+    except (TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceReviewUnavailable, ValueError):
+        raise HTTPException(status_code=503, detail="Company identity was saved, but matching imported records could not be assigned safely.") from None
     return CompanyIdentityResponse(
         company_name=saved.company_name,
         tax_id=saved.tax_id,
@@ -792,7 +817,12 @@ def _execute_invoice_folder_scan(
                     period_id = issue_date.normalized_value[:7]
             ledger.set_attempt_scope(
                 owner_id=principal.owner_sub, attempt_id=attempt_id,
-                period_id=period_id, company_id=company_id,
+                period_id=period_id,
+                company_id=(
+                    company_id if saved_identity is not None
+                    and _matches_company_tax_id(response_entry.fields, saved_identity.tax_id)
+                    else None
+                ),
             )
             triage_candidates.append({
                 "response": response_entry,
