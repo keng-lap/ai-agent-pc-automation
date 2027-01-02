@@ -244,6 +244,5 @@ def test_explicit_full_clean_removes_owner_history_and_restores_immutability(tmp
         owner_id=OWNER, reviewer_id=OWNER, attempt_id=ATTEMPT,
         action="defer", reason_code="need_more_evidence",
     )
-    with store._connection() as db:
-        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
-            db.execute("DELETE FROM review_events")
+    with store._connection() as db, pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        db.execute("DELETE FROM review_events")
