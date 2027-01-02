@@ -115,6 +115,8 @@ describe('InvoiceFolderSettingsComponent', () => {
     scopes.flush({ imports: [], periods: [], companies: [] });
     const reviews = http.expectOne('/api/tax/invoices/reviews');
     reviews.flush([]);
+    const identity = http.expectOne('/api/tax/invoices/company-identity');
+    identity.flush(null);
     await deleting;
     expect(confirm).toHaveBeenCalledOnce();
     expect(confirm.mock.calls[0][0]).toContain('3');
