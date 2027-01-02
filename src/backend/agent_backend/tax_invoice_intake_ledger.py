@@ -981,6 +981,10 @@ class SQLiteTaxInvoiceIntakeLedger:
                         "SELECT COUNT(*) FROM tax_extraction_attempts WHERE source_id=?", (source_id,)
                     ).fetchone()[0]
                     if not remaining:
+                        connection.execute(
+                            "DELETE FROM tax_folder_checkpoints WHERE owner_id=? AND source_id=?",
+                            (owner, source_id),
+                        )
                         removed_observations += connection.execute(
                             "DELETE FROM tax_source_observations WHERE source_id=?", (source_id,)
                         ).rowcount
