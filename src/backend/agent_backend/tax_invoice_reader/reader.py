@@ -84,7 +84,8 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(?:อัตราภาษี|VAT\s*Rate)\s*[:：]?\s*([0-9]{1,2}(?:\.[0-9]+)?\s*%)",
     ),
     "vat_amount": (
-        r"(?:ภาษีมูลค่าเพิ่ม|จำนวนภาษี|VAT)\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
+        r"ภาษีมูลค่าเพิ่ม\s*[0-9]{1,2}(?:\.[0-9]+)?\s*%\s*[:：]\s*([0-9,]+(?:\.[0-9]{1,2})?)",
+        r"(?:ภาษีมูลค่าเพิ่ม|จำนวนภาษี|VAT)\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)(?!\s*%)",
     ),
     "total_amount": (
         r"(?:จำนวนเงินรวมทั้งสิ้น|รวมทั้งสิ้น|ยอดรวมสุทธิ|Grand\s*Total|Total\s*Amount)\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
@@ -583,6 +584,59 @@ class InvoiceReader:
                             "recipient_branch", raw, normalized,
                             max(0.0, min(1.0, lines[branch_index].confidence)),
                             lines[branch_index].text, lines[branch_index].location,
+                            READER_VERSION, NORMALIZER_VERSION, None,
+                        ))
+                        break
+
+            if not any(item.field_name == "vat_amount" for item in output):
+                vat_label = re.compile(
+                    self._pattern_allowing_thai_spacing(
+                        r"(?:ภาษีมูลค่าเพิ่ม|จำนวนภาษี|VAT)"
+                    ),
+                    flags=re.IGNORECASE,
+                )
+                for label_index, label_line in enumerate(lines):
+                    label_text = _normalize_thai_ocr_text(label_line.text)
+                    label_match = vat_label.search(label_text)
+                    if not label_match:
+                        continue
+                    # A percentage printed beside the VAT label is a rate, not
+                    # the monetary amount. Prefer the amount after the colon.
+                    inline_amount = re.search(
+                        r"[:：]\s*([0-9๐-๙,]+(?:\.[0-9]{1,2})?)\s*$",
+                        label_text[label_match.end():],
+                    )
+                    candidate = inline_amount.group(1) if inline_amount else None
+                    source_text = label_line.text
+                    value_line = label_line
+                    if candidate is None:
+                        for offset in range(1, min(4, len(lines) - label_index)):
+                            next_line = lines[label_index + offset]
+                            raw_next = next_line.text.strip()
+                            if re.fullmatch(r"[0-9๐-๙]{1,2}(?:\.[0-9]+)?\s*%", raw_next):
+                                continue
+                            if re.fullmatch(r"[0-9๐-๙,]+(?:\.[0-9]{1,2})?", raw_next):
+                                candidate = raw_next
+                                value_line = next_line
+                                source_text = "\n".join(
+                                    line.text for line in lines[label_index:label_index + offset + 1]
+                                )
+                                break
+                            # Stop at the next recognizable field label; do not
+                            # borrow an unrelated amount farther down the invoice.
+                            if re.search(
+                                r"(?:รวมเป็นเงิน|มูลค่า|จำนวนเงินรวม|รวมทั้งสิ้น|เลขที่|วันที่)",
+                                raw_next,
+                            ):
+                                break
+                    if candidate is None:
+                        continue
+                    normalized, issue = self._normalize_with_issue("vat_amount", candidate)
+                    if normalized and not issue:
+                        output.append(ExtractionField(
+                            "vat_amount", candidate, normalized,
+                            max(0.0, min(1.0, label_line.confidence, value_line.confidence)),
+                            source_text, value_line.location,
                             READER_VERSION, NORMALIZER_VERSION, None,
                         ))
                         break
