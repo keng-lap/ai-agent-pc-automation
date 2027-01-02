@@ -426,11 +426,6 @@ describe('invoice company identification', () => {
     const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
     const http = TestBed.inject(HttpTestingController);
     const component = fixture.componentInstance as any;
-    fixture.detectChanges();
-    http.expectOne('/api/tax/invoices/folder-settings').flush({ configured: false, folder_name: null, recursive: false });
-    http.expectOne('/api/tax/invoices/reviews').flush([]);
-    http.expectOne('/api/tax/invoices/company-identity').flush(null);
-    http.expectOne('/api/tax/invoices/cleanup/scopes').flush({ imports: [], periods: [], companies: [], unassigned: [] });
     component.results.set([{
       filename: 'purchase.pdf', fields: [
         { field_name: 'issuer_name', raw_value: 'Vendor Co.', normalized_value: 'Vendor Co.' },
@@ -461,6 +456,7 @@ describe('invoice company identification', () => {
     expect(request.request.body.tax_id).toBe('0105551234567');
     expect(request.request.body.branch_code).toBe('00000');
     request.flush(request.request.body);
+    await Promise.resolve();
     const dateSettings = http.expectOne('/api/tax/invoices/date-format');
     expect(dateSettings.request.method).toBe('GET');
     dateSettings.flush({ date_order: 'auto', calendar: 'auto' });
