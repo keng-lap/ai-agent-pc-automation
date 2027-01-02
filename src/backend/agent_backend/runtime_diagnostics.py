@@ -199,6 +199,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "document_index": int,
         "state": {"auto_checked", "needs_review", "sample_pending", "human_verified", "failed", "unsupported", "duplicate", "unknown", "skipped"},
         "review_status": {"AUTO_CHECKED", "NEEDS_REVIEW", "SAMPLE_PENDING", "HUMAN_VERIFIED", "DEFERRED", "REJECTED", None},
+        "reader_review_state": {"ready", "needs_review", "unsupported", None},
         "document_kind": {"full_tax_invoice", "simplified_tax_invoice", "debit_note", "credit_note", "unknown", None},
         "extraction_path": {"pdf_text", "ocr", "mixed", None},
         "issue_codes": str,
