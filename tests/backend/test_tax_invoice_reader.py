@@ -594,3 +594,14 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
         reset_tax_invoice_name_trace_context(trace_token)
         set_enabled(False)
 
+
+
+def test_name_extraction_keeps_searching_after_diagnostic_line_limit() -> None:
+    lines = tuple(["metadata"] * 205 + ["ชื่อผู้ประกอบการ: บริษัทตัวอย่าง จำกัด"])
+    result = InvoiceReader(ocr_provider=FakeOCR(lines)).read(
+        b"synthetic-long-document",
+        filename="invoice.png",
+        media_type="image/png",
+    )
+    assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่าง จำกัด"
+
