@@ -48,7 +48,6 @@
       </button>
       <span class="invoice-action-hint">{{ isThai() ? 'Manual Scan เท่านั้น · Auto Watch ปิดอยู่' : 'Manual scan only · Auto Watch is off.' }}</span>
     </div>
-    </div>
     @if (cleanupScopes().imports.length > 0 || cleanupScopes().periods.length > 0 || cleanupScopes().companies.length > 0) {
       <section class="invoice-cleanup-panel" aria-labelledby="cleanup-title">
         <div class="invoice-section-heading">
