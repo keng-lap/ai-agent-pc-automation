@@ -674,3 +674,35 @@ def test_name_extraction_keeps_inline_value_preferred_over_next_line() -> None:
     )
     assert result.field("issuer_name").normalized_value == "บริษัทอินไลน์ จำกัด"
 
+
+def test_sales_party_and_taxable_base_fields_extract_when_labels_and_values_are_split():
+    lines = (
+        "ใบกำกับภาษี",
+        "ชื่อผู้ประกอบการ: บริษัท ผู้ขาย จำกัด",
+        "เลขประจำตัวผู้เสียภาษี: 0105551234583",
+        "ชื่อผู้ซื้อ:",
+        "บริษัท ลูกค้า จำกัด",
+        "เลขประจำตัวผู้เสียภาษี:",
+        "0105551234567",
+        "สถานประกอบการ",
+        "สำนักงานใหญ่",
+        "มูลค่าสินค้าและบริการ",
+        "2,000.00",
+        "ภาษีมูลค่าเพิ่ม: 140.00",
+        "จำนวนเงินรวมทั้งสิ้น: 2,140.00",
+    )
+    result = InvoiceReader(ocr_provider=FakeOCR(lines)).read(
+        b"synthetic-sales-register-multiline",
+        filename="sales-multiline.png",
+        media_type="image/png",
+    )
+    assert result.field("issuer_tax_id").normalized_value == "0105551234583"
+    assert result.field("recipient_tax_id").normalized_value == "0105551234567"
+    assert result.field("recipient_branch").normalized_value == "00000"
+    assert result.field("taxable_base").normalized_value == "2000.00"
+    assert result.field("recipient_tax_id").source_text == (
+        "เลขประจำตัวผู้เสียภาษี:\\n0105551234567"
+    )
+    assert result.field("taxable_base").source_text == (
+        "มูลค่าสินค้าและบริการ\\n2,000.00"
+    )
