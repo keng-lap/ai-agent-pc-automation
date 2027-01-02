@@ -549,12 +549,10 @@ def test_scoped_cleanup_period_is_owner_scoped_and_validated(tmp_path):
     attempt = ledger.begin_attempt(
         owner_id="synthetic-owner", source_id=source["source_id"], import_id=import_id,
     )
-    ledger.set_attempt_scope(
-        owner_id="synthetic-owner", attempt_id=attempt, period_id="2026-12",
-    )
     company_id = "c" * 32
     ledger.set_attempt_scope(
-        owner_id="synthetic-owner", attempt_id=attempt, company_id=company_id,
+        owner_id="synthetic-owner", attempt_id=attempt,
+        period_id="2026-12", company_id=company_id,
     )
     assert ledger.resolve_cleanup_attempts(
         owner_id="synthetic-owner", scope_type="period", scope_id="2026-12",
