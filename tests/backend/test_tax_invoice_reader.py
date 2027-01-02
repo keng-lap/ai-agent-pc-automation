@@ -123,10 +123,10 @@ def test_tax_ids_are_extracted_when_values_are_on_the_following_line() -> None:
     )
     assert result.field("issuer_name").normalized_value == "บริษัท ตัวอย่างเทคโนโลยี จำกัด (สำนักงานใหญ่)"
     assert result.field("issuer_tax_id").normalized_value == seller_tax_id
-    assert result.field("issuer_tax_id").source_text == f"เลขประจำตัวผู้เสียภาษี:\\n{seller_tax_id}"
+    assert result.field("issuer_tax_id").source_text == "เลขประจำตัวผู้เสียภาษี:" + "\n" + seller_tax_id
     assert result.field("recipient_name").normalized_value == "บริษัท ดีเอ็นเตอร์ไพรส์ จำกัด"
     assert result.field("recipient_tax_id").normalized_value == buyer_tax_id
-    assert result.field("recipient_tax_id").source_text == f"เลขประจำตัวผู้เสียภาษีผู้ซื้อ:\\n{buyer_tax_id}"
+    assert result.field("recipient_tax_id").source_text == "เลขประจำตัวผู้เสียภาษีผู้ซื้อ:" + "\n" + buyer_tax_id
 
 
 def test_name_normalizer_removes_leaked_customer_label_prefix() -> None:
