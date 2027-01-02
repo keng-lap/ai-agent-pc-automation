@@ -464,10 +464,12 @@ describe('invoice company identification', () => {
     }
     const selected = candidates.find((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000');
     component.selectCompanyCandidate(selected.key);
+    component.setCompanyNameDraft(selected.key, 'บริษัทที่แก้ไขจากเอกสารจริง จำกัด');
     const confirming = component.confirmCompanyIdentity();
     const request = http.expectOne('/api/tax/invoices/company-identity');
     expect(request.request.method).toBe('PUT');
     expect(request.request.body.tax_id).toBe('0105551234567');
+    expect(request.request.body.company_name).toBe('บริษัทที่แก้ไขจากเอกสารจริง จำกัด');
     expect(request.request.body.branch_code).toBe('00000');
     request.flush(request.request.body);
     await Promise.resolve();
