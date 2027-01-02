@@ -502,7 +502,7 @@ def _execute_invoice_folder_scan(
         normalized_folder = os.path.normcase(str(saved.folder.resolve(strict=True)))
         folder_key = hashlib.sha256(normalized_folder.encode("utf-8")).hexdigest()
         reader = _build_invoice_reader()
-        import_id = ledger.create_import_batch(owner_id=principal.owner_sub)
+        import_id: str | None = None
         saved_identity = _store(request).get_company_identity(owner_id=principal.owner_sub)
         company_id = (
             hashlib.sha256(f"{saved_identity.tax_id}:{saved_identity.branch_code}".encode("utf-8")).hexdigest()[:32]
@@ -663,6 +663,8 @@ def _execute_invoice_folder_scan(
                 continue
 
             try:
+                if import_id is None:
+                    import_id = ledger.create_import_batch(owner_id=principal.owner_sub)
                 attempt_id = ledger.begin_attempt(
                     owner_id=principal.owner_sub,
                     source_id=observation["source_id"],
