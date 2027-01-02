@@ -552,3 +552,39 @@ def test_tesseract_provider_converts_missing_executable_without_leaking_details(
     with pytest.raises(RuntimeError, match="could not be started") as error:
         TesseractOCRProvider("missing-tesseract").recognize(b"synthetic", page_number=1)
     assert "private executable path" not in str(error.value)
+
+def test_name_extraction_trace_identifies_split_label_without_logging_invoice_text(monkeypatch) -> None:
+    from agent_backend.tax_invoice_reader import reader as reader_module
+    from agent_backend.runtime_diagnostics import set_enabled
+
+    captured = []
+    monkeypatch.setattr(reader_module, "emit_event", lambda **kwargs: captured.append(kwargs))
+    set_enabled(True)
+    try:
+        lines = (
+            "ใบกำกับภาษี",
+            "ชื่อผู้ประกอบการ:",
+            "บริษัทตัวอย่างทดสอบ จำกัด",
+            "เลขประจำตัวผู้เสียภาษี: 0105551234567",
+        )
+        result = InvoiceReader(ocr_provider=FakeOCR(lines)).read(
+            b"synthetic-name-trace",
+            filename="invoice.png",
+            media_type="image/png",
+            diagnostic_correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+            diagnostic_document_index=7,
+        )
+        assert result.field("issuer_name") is None
+        event = next(
+            item for item in captured
+            if item["fields"].get("field_code") == "issuer_name"
+        )
+        assert event["fields"]["document_index"] == 7
+        assert event["fields"]["match_status"] == "LABEL_WITHOUT_VALUE"
+        assert event["fields"]["label_line_indexes"] == "1"
+        assert event["fields"]["name_candidate_line_indexes"] == "0,2"
+        assert "บริษัทตัวอย่างทดสอบ" not in str(event["fields"])
+        assert "0105551234567" not in str(event["fields"])
+    finally:
+        set_enabled(False)
+
