@@ -24,6 +24,7 @@ from .models import (
     SourceLocation,
 )
 from .ocr import OCRProvider, PdfRasterizer
+from ..runtime_diagnostics import emit_event, is_enabled as diagnostics_enabled
 
 READER_VERSION = "tax-invoice-reader-poc/0.3.0"
 
@@ -152,6 +153,8 @@ class InvoiceReader:
         filename: str,
         media_type: str,
         source_file_id: str | None = None,
+        diagnostic_correlation: str | None = None,
+        diagnostic_document_index: int = 0,
     ) -> InvoiceReadResult:
         if not content:
             raise ValueError("empty document")
@@ -168,7 +171,11 @@ class InvoiceReader:
         )
         text = "\n".join(page.text for page in pages)
         kind = self._classify(text)
-        fields = self._extract_fields(pages)
+        fields = self._extract_fields(
+            pages,
+            diagnostic_correlation=diagnostic_correlation,
+            diagnostic_document_index=diagnostic_document_index,
+        )
         issues = self._validate(fields, kind)
         if kind == DocumentKind.UNKNOWN:
             issues.append("unsupported_or_unrecognized_document_type")
@@ -290,8 +297,23 @@ class InvoiceReader:
             pattern,
         )
 
-    def _extract_fields(self, pages: tuple[PageContent, ...]) -> list[ExtractionField]:
+    def _extract_fields(
+        self,
+        pages: tuple[PageContent, ...],
+        *,
+        diagnostic_correlation: str | None = None,
+        diagnostic_document_index: int = 0,
+    ) -> list[ExtractionField]:
         output: list[ExtractionField] = []
+        trace_enabled = bool(diagnostic_correlation and diagnostics_enabled())
+        label_patterns = {
+            "issuer_name": re.compile(
+                r"(?:ชื่อผู้ประกอบการ|ชื่อผู้ขาย|ผู้ขาย|seller|supplier)", re.IGNORECASE
+            ),
+            "recipient_name": re.compile(
+                r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|ลูกค้า|customer|buyer)", re.IGNORECASE
+            ),
+        }
         for page in pages:
             lines = page.lines or tuple(
                 OCRLine(line, 1.0, SourceLocation(page.page_number))
@@ -301,15 +323,19 @@ class InvoiceReader:
             for name, patterns in FIELD_PATTERNS.items():
                 if any(item.field_name == name for item in output):
                     continue
-                for line in lines:
-                    match = None
-                    for pattern in patterns:
+                match = None
+                matched_line_index = -1
+                matched_pattern_index = 0
+                for line_index, line in enumerate(lines[:200]):
+                    for pattern_index, pattern in enumerate(patterns, start=1):
                         tolerant_pattern = self._pattern_allowing_thai_spacing(
                             _normalize_thai_ocr_text(pattern)
                         )
                         match_text = _normalize_thai_ocr_text(line.text)
                         match = re.search(tolerant_pattern, match_text, flags=re.IGNORECASE)
                         if match:
+                            matched_line_index = line_index
+                            matched_pattern_index = pattern_index
                             break
                     if match:
                         raw = match.group(1).strip()
@@ -328,6 +354,50 @@ class InvoiceReader:
                             )
                         )
                         break
+                if trace_enabled and name in label_patterns:
+                    label_indexes = [
+                        index for index, line in enumerate(lines[:200])
+                        if label_patterns[name].search(_normalize_thai_ocr_text(line.text))
+                    ]
+                    candidate_indexes = [
+                        index for index, line in enumerate(lines[:200])
+                        if 2 <= len(line.text.strip()) <= 120
+                        and bool(re.search(r"[\\u0E00-\\u0E7F]|[A-Za-z]", line.text))
+                    ]
+                    if matched_line_index >= 0:
+                        match_status = "MATCHED"
+                        confidence_milli = round(
+                            max(0.0, min(1.0, lines[matched_line_index].confidence)) * 1000
+                        )
+                    elif not label_indexes:
+                        match_status = "NO_LABEL"
+                        confidence_milli = 0
+                    elif any(index + 1 < len(lines) for index in label_indexes):
+                        match_status = "LABEL_WITHOUT_VALUE"
+                        confidence_milli = 0
+                    else:
+                        match_status = "NO_PATTERN_MATCH"
+                        confidence_milli = 0
+                    emit_event(
+                        event_code="TAX_INVOICE_NAME_MATCH_TRACE",
+                        component="tax_invoice_reader",
+                        stage="company_name_extraction",
+                        correlation=diagnostic_correlation or "",
+                        fields={
+                            "document_index": diagnostic_document_index,
+                            "field_code": name,
+                            "page_number": page.page_number,
+                            "line_count": min(len(lines), 200),
+                            "label_line_indexes": ",".join(str(i) for i in label_indexes[:20]),
+                            "name_candidate_line_indexes": ",".join(
+                                str(i) for i in candidate_indexes[:20]
+                            ),
+                            "matched_line_index": matched_line_index,
+                            "matched_pattern_index": matched_pattern_index,
+                            "match_status": match_status,
+                            "confidence_milli": confidence_milli,
+                        },
+                    )
         return output
 
     def _normalize_with_issue(self, name: str, raw: str) -> tuple[str | None, str | None]:
