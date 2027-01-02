@@ -1729,7 +1729,121 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
       }],
     }),
   }));
-  await page.route(/\\/api\\/tax\\/invoices\\/reviews\\/[^/]+\\/preview$/, (route) => route.fulfill({
+  await page.route(new RegExp('/api/tax/invoices/reviews/[^/]+/preview (route) => route.fulfill({
+    status: 200, contentType: 'application/pdf', body: '%PDF-1.4 synthetic preview',
+  }));
+  await page.route('**/api/tax/invoices/reviews/action', async (route) => {
+    const action = route.request().postDataJSON() as { action: string; field_name?: string; corrected_value?: string };
+    currentReview = {
+      ...currentReview,
+      status: action.action === 'accept' ? 'ACCEPTED' : currentReview.status,
+      events: [...currentReview.events, {
+        event_id: `ui-event-${currentReview.events.length + 1}`,
+        action: action.action,
+        field_name: action.field_name ?? null,
+        corrected_value: action.corrected_value ?? null,
+        reason_code: action.action === 'accept' ? 'verified_against_source' : 'ocr_transcription_error',
+        reviewer_id: 'ui-reviewer',
+        created_at: '2027-01-02T00:01:00Z',
+      }],
+    };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(currentReview) });
+  });
+  await page.route('**/api/tax/invoices/report.xlsx', async (route) => {
+    reportRequest = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      body: 'synthetic-xlsx',
+    });
+  });
+  await page.route('**/api/tax/invoices/cleanup/preview', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      scope_type: 'import', scope_id: 'ui-import-0001', documents: 1,
+      review: { snapshots: 1, review_events: 1 },
+      permanent: true, original_files_retained: true,
+    }),
+  }));
+  await page.route('**/api/tax/invoices/imported-data', async (route) => {
+    cleanupRequest = route.request().postDataJSON();
+    cleanupDeleted = true;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deleted: true }) });
+  });
+
+  page.on('dialog', (dialog) => { void dialog.accept(); });
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    cleanupDeleted = false;
+    currentReview = { ...review, events: [] };
+    reportRequest = undefined;
+    cleanupRequest = undefined;
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
+    await page.getByRole('button', { name: 'Invoice Reader' }).click();
+
+    const tabs = page.getByRole('navigation', { name: 'Invoice workspace sections' });
+    await page.getByRole('button', { name: 'สแกนโฟลเดอร์' }).click();
+    await expect(page.getByRole('heading', { name: 'ผลการสแกน' })).toBeVisible();
+    await expect(page.getByText('invoice-review-001.pdf')).toBeVisible();
+
+    await tabs.getByRole('button', { name: /คิวตรวจ/ }).click();
+    const reviewCard = page.locator('.invoice-review-list li').filter({ hasText: 'invoice-review-001.pdf' });
+    await expect(reviewCard).toBeVisible();
+    await expect(reviewCard).toContainText('invalid_issuer_tax_id');
+    await expect(reviewCard).toContainText('0105561012345');
+
+    const previewUrl = `/api/tax/invoices/reviews/${attemptId}/preview`;
+    const popupPromise = page.waitForEvent('popup');
+    const previewResponsePromise = page.waitForResponse(response => response.url().includes(previewUrl));
+    await reviewCard.getByRole('button', { name: 'ดูเอกสารต้นฉบับ' }).click();
+    const preview = await popupPromise;
+    const previewResponse = await previewResponsePromise;
+    expect(previewResponse.status()).toBe(200);
+    await expect.poll(() => preview.url()).toContain(previewUrl);
+
+    const correction = reviewCard.getByRole('textbox', { name: 'แก้ไขค่า issuer_tax_id' });
+    await correction.fill('0105561012346');
+    await reviewCard.getByRole('button', { name: 'บันทึกการแก้ไข' }).click();
+    await expect(reviewCard).toContainText('0105561012346');
+    await expect(page.locator('.invoice-feedback')).toContainText('บันทึกการตรวจพร้อมประวัติผู้ตรวจแล้ว');
+
+    await reviewCard.getByRole('button', { name: 'ยืนยันว่าตรวจแล้ว' }).click();
+    await page.getByRole('button', { name: 'ดูเอกสารทั้งหมด' }).click();
+    await expect(reviewCard.locator('.invoice-state')).toContainText('ACCEPTED');
+
+    await tabs.getByRole('button', { name: /รายงาน/ }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'ดาวน์โหลดรายงานภาษี (Excel)' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('tax-invoice-report-draft.xlsx');
+    expect(reportRequest).toEqual({ entries: [{ attempt_id: attemptId, content_sha256: contentSha }] });
+
+    await tabs.getByRole('button', { name: 'โฟลเดอร์และสแกน' }).click();
+    await expect(page.getByRole('heading', { name: 'จัดการข้อมูลที่ Import' })).toBeVisible();
+    await page.getByRole('button', { name: 'ตรวจสอบผลกระทบ' }).click();
+    await expect(page.getByText(/เอกสาร: 1/)).toBeVisible();
+    await page.getByRole('button', { name: 'ยืนยันลบถาวร' }).click();
+    await expect(page.getByText('ลบข้อมูลที่เลือกถาวรแล้ว ไฟล์ต้นฉบับยังอยู่ สามารถสแกนโฟลเดอร์เพื่ออ่านใหม่ได้')).toBeVisible();
+    expect(cleanupRequest).toMatchObject({
+      scope_type: 'import', scope_id: 'ui-import-0001',
+      expected_documents: 1, expected_snapshots: 1, expected_review_events: 1,
+    });
+    await expect(page.locator('.invoice-folder-copy')).toContainText('Invoices');
+
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+    await page.screenshot({
+      path: `${screenshotDirectory}/invoice-reader-review-cleanup-${viewport.width}x${viewport.height}.png`,
+      fullPage: true, animations: 'disabled',
+    });
+  }
+});
+), (route) => route.fulfill({
     status: 200, contentType: 'application/pdf', body: '%PDF-1.4 synthetic preview',
   }));
   await page.route('**/api/tax/invoices/reviews/action', async (route) => {
