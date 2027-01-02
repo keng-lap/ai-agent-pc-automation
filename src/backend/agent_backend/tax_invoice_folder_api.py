@@ -68,7 +68,11 @@ def _matches_company_tax_id(fields, tax_id: str) -> bool:
             name = getattr(field, "field_name", None)
             value = getattr(field, "normalized_value", None) or getattr(field, "raw_value", "")
             confidence = getattr(field, "confidence", 0)
-        if name not in {"issuer_tax_id", "recipient_tax_id"} or confidence < 0.90:
+        if (
+            name not in {"issuer_tax_id", "recipient_tax_id"}
+            or not isinstance(confidence, (int, float))
+            or confidence < 0.90
+        ):
             continue
         actual = re.sub(r"\\D", "", str(value).translate(thai_digits))
         if actual == expected:
