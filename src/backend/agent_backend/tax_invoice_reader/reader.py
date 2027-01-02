@@ -375,14 +375,18 @@ class InvoiceReader:
                             flags=re.IGNORECASE,
                         ):
                             continue
+                        # Only reject a candidate when it begins with another
+                        # field's label. A valid company name may contain words such
+                        # as "สำนักงานใหญ่", which also appear in branch patterns.
                         looks_like_other_field = any(
-                            re.search(
+                            (other_match := re.search(
                                 self._pattern_allowing_thai_spacing(
                                     _normalize_thai_ocr_text(other_pattern)
                                 ),
                                 raw,
                                 flags=re.IGNORECASE,
-                            )
+                            )) is not None
+                            and other_match.start() == 0
                             for other_name, other_patterns in FIELD_PATTERNS.items()
                             if other_name != name
                             for other_pattern in other_patterns
@@ -409,6 +413,48 @@ class InvoiceReader:
                                 None,
                             )
                         )
+                        break
+                if match is None and name in {"issuer_tax_id", "recipient_tax_id"}:
+                    # Tax IDs are frequently printed on the line after their label.
+                    # Keep seller and buyer labels distinct; never infer a party from
+                    # an unlabelled 13-digit value alone.
+                    for label_index, label_line in enumerate(lines[:-1]):
+                        label_text = _normalize_thai_ocr_text(label_line.text)
+                        if name == "recipient_tax_id":
+                            is_party_label = bool(re.search(
+                                r"(?:เลขประจำตัวผู้เสียภาษี.*ผู้ซื้อ|ผู้ซื้อ.*เลขประจำตัวผู้เสียภาษี|Buyer\s*Tax\s*ID)",
+                                label_text, flags=re.IGNORECASE,
+                            ))
+                        else:
+                            is_party_label = bool(re.search(
+                                r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)",
+                                label_text, flags=re.IGNORECASE,
+                            )) and not bool(re.search(
+                                r"(?:ผู้ซื้อ|ลูกค้า|buyer|customer)",
+                                label_text, flags=re.IGNORECASE,
+                            ))
+                        if not is_party_label:
+                            continue
+                        value_line = lines[label_index + 1]
+                        raw = value_line.text.strip()
+                        candidate = raw.translate(THAI_DIGITS)
+                        digits = re.sub(r"[^0-9]", "", candidate)
+                        if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\s-]+", raw):
+                            continue
+                        normalized, normalization_issue = self._normalize_with_issue(name, raw)
+                        if not normalized or normalization_issue:
+                            continue
+                        output.append(ExtractionField(
+                            name,
+                            raw,
+                            normalized,
+                            max(0.0, min(1.0, label_line.confidence, value_line.confidence)),
+                            f"{label_line.text}\n{value_line.text}",
+                            value_line.location,
+                            READER_VERSION,
+                            NORMALIZER_VERSION,
+                            None,
+                        ))
                         break
                 if trace_enabled and name in label_patterns:
                     label_indexes = [
@@ -534,6 +580,8 @@ class InvoiceReader:
             label_patterns = (
                 r"^\s*[/|:：\-–—]?\s*(?:ลูกค้า|ผู้ซื้อ|ชื่อผู้ซื้อ|ชื่อลูกค้า|customer|buyer)\s*[:：]\s*",
                 r"^\s*[/|:：\-–—]?\s*(?:ผู้ขาย|ชื่อผู้ขาย|ชื่อผู้ประกอบการ|seller|supplier)\s*[:：]\s*",
+                # Generic OCR label: strip only when followed by an explicit colon.
+                r"^\s*ชื่อ\s*[:：]\s*",
             )
             for pattern in label_patterns:
                 value = re.sub(pattern, "", value, count=1, flags=re.IGNORECASE)

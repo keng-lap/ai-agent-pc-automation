@@ -98,11 +98,49 @@ def test_native_pdf_extracts_fields_and_reconciles() -> None:
     assert result.field("total_amount").location.page_number == 1
 
 
+def test_tax_ids_are_extracted_when_values_are_on_the_following_line() -> None:
+    seller_tax_id = "0105559999996"
+    buyer_tax_id = "0105560000042"
+    text = """ใบกำกับภาษี
+เลขที่ใบกำกับภาษี: INV-P2027-0002
+วันที่ออกเอกสาร: 2027-03-02
+ชื่อผู้ประกอบการ:
+บริษัท ตัวอย่างเทคโนโลยี จำกัด (สำนักงานใหญ่)
+เลขประจำตัวผู้เสียภาษี:
+0105559999996
+สำนักงานใหญ่
+ชื่อผู้ซื้อ:
+บริษัท ดีเอ็นเตอร์ไพรส์ จำกัด
+เลขประจำตัวผู้เสียภาษีผู้ซื้อ:
+0105560000042
+มูลค่าสินค้าและบริการ: 1,000.00
+อัตราภาษี: 7%
+ภาษีมูลค่าเพิ่ม: 70.00
+จำนวนเงินรวมทั้งสิ้น: 1,070.00
+"""
+    result = InvoiceReader(ocr_provider=FakeOCR(tuple(text.splitlines()))).read(
+        b"synthetic-multiline-party-tax-ids", filename="invoice.png", media_type="image/png"
+    )
+    assert result.field("issuer_name").normalized_value == "บริษัท ตัวอย่างเทคโนโลยี จำกัด (สำนักงานใหญ่)"
+    assert result.field("issuer_tax_id").normalized_value == seller_tax_id
+    assert result.field("issuer_tax_id").source_text == "เลขประจำตัวผู้เสียภาษี:" + "\n" + seller_tax_id
+    assert result.field("recipient_name").normalized_value == "บริษัท ดีเอ็นเตอร์ไพรส์ จำกัด"
+    assert result.field("recipient_tax_id").normalized_value == buyer_tax_id
+    assert result.field("recipient_tax_id").source_text == "เลขประจำตัวผู้เสียภาษีผู้ซื้อ:" + "\n" + buyer_tax_id
+
+
 def test_name_normalizer_removes_leaked_customer_label_prefix() -> None:
     normalized, issue = InvoiceReader()._normalize_with_issue(
         "recipient_name", "/ ลูกค้า: นายสมชาย ใจดี"
     )
     assert normalized == "นายสมชาย ใจดี"
+    assert issue is None
+
+
+@pytest.mark.parametrize("raw", ["ชื่อ : นาย ก", "ชื่อ:นาย ก", "ชื่อ  :  นาย ก"])
+def test_name_normalizer_removes_generic_name_label_prefix(raw: str) -> None:
+    normalized, issue = InvoiceReader()._normalize_with_issue("recipient_name", raw)
+    assert normalized == "นาย ก"
     assert issue is None
 
 
