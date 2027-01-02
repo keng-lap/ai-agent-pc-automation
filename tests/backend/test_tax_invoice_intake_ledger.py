@@ -562,3 +562,33 @@ def test_scoped_cleanup_period_is_owner_scoped_and_validated(tmp_path):
         ledger.resolve_cleanup_attempts(
             owner_id="synthetic-owner", scope_type="period", scope_id="2026-13",
         )
+
+
+def test_v2_ledger_migrates_to_scoped_schema_without_losing_attempts(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source = observe(ledger, data=b"legacy v2 document")
+    attempt = ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
+    ledger.finish_attempt(
+        attempt, owner_id="synthetic-owner", state="NEEDS_REVIEW", result_code="review_required",
+    )
+    connection = sqlite3.connect(ledger.path)
+    try:
+        connection.execute("DROP INDEX IF EXISTS idx_tax_attempts_import")
+        connection.execute("ALTER TABLE tax_extraction_attempts DROP COLUMN import_id")
+        connection.execute("ALTER TABLE tax_extraction_attempts DROP COLUMN period_id")
+        connection.execute("ALTER TABLE tax_extraction_attempts DROP COLUMN company_id")
+        connection.execute("DROP TABLE tax_import_batches")
+        connection.execute("PRAGMA user_version = 2")
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = SQLiteTaxInvoiceIntakeLedger(
+        ledger.path, secure_storage=_TestSecureStorage(),
+    )
+    attempts = migrated.list_attempts(
+        owner_id="synthetic-owner", content_sha256=hashlib.sha256(b"legacy v2 document").hexdigest(),
+    )
+    assert [item["attempt_id"] for item in attempts] == [attempt]
+    scopes = migrated.list_cleanup_scopes(owner_id="synthetic-owner")
+    assert scopes["unassigned"] == [{"scope_id": "legacy", "documents": 1}]
