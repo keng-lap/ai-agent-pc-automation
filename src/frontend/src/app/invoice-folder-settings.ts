@@ -503,7 +503,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       this.searchTerm.set('');
       this.resultPage.set(0);
       this.cleanupPreview.set(null);
-      await Promise.all([this.loadCleanupScopes(), this.loadReviews()]);
+      await Promise.all([this.loadCleanupScopes(), this.loadReviews(), this.loadCompanyIdentity()]);
       this.setMessage('success', this.isThai()
         ? 'ลบข้อมูลที่เลือกถาวรแล้ว ไฟล์ต้นฉบับยังอยู่ สามารถสแกนโฟลเดอร์เพื่ออ่านใหม่ได้'
         : 'Selected data was permanently deleted. Original files remain; scan the folder to re-import.');
