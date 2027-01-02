@@ -582,7 +582,7 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
         assert event["fields"]["document_index"] == 7
         assert event["fields"]["match_status"] == "LABEL_WITHOUT_VALUE"
         assert event["fields"]["label_line_indexes"] == "1"
-        assert event["fields"]["name_candidate_line_indexes"] == "0,2,3"
+        assert event["fields"]["name_candidate_line_indexes"] == "0,1,2,3"
         assert "บริษัทตัวอย่างทดสอบ" not in str(event["fields"])
         assert "0105551234567" not in str(event["fields"])
     finally:
