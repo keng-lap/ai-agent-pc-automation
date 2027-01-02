@@ -942,3 +942,50 @@ def test_name_trace_exporter_revalidates_trace_values():
     assert "tax_id" not in sanitized["fields"]
     assert "label_line_indexes_raw" not in sanitized["fields"]
 
+
+
+def test_export_sanitizer_preserves_bounded_tax_invoice_diagnostic_fields():
+    import runpy
+    from pathlib import Path
+
+    exporter = Path(__file__).resolve().parents[2] / "scripts" / "export-runtime-diagnostics.py"
+    sanitize_event = runpy.run_path(str(exporter))["sanitize_event"]
+    company = sanitize_event({
+        "event_code": "TAX_INVOICE_COMPANY_DIAG",
+        "fields": {
+            "document_index": 1,
+            "issuer_name_present": False,
+            "recipient_name_present": True,
+            "issuer_tax_id_present": True,
+            "recipient_tax_id_present": False,
+            "company_name_present": True,
+            "tax_id_present": True,
+            "field_count": 4,
+            "field_name_codes": "issuer_name;issuer_tax_id",
+            "raw_invoice_text": "must-not-export",
+        },
+    })
+    scan = sanitize_event({
+        "event_code": "TAX_INVOICE_SCAN_DIAG",
+        "fields": {
+            "files_seen": 500,
+            "result_count": 500,
+            "review_count": 500,
+            "state_counts": "needs_review=500",
+            "reason_counts": "missing_core_field:issue_date=500",
+            "identity_field_counts": "issuer_name=0;issuer_tax_id=0",
+            "documents_with_any_company_name": 0,
+            "documents_with_any_tax_id": 0,
+            "documents_without_company_identity_fields": 500,
+            "limit_reached": False,
+            "raw_invoice_text": "must-not-export",
+        },
+    })
+    assert company["fields"]["issuer_name_present"] is False
+    assert company["fields"]["field_name_codes"] == "issuer_name;issuer_tax_id"
+    assert "raw_invoice_text" not in company["fields"]
+    assert scan["fields"]["files_seen"] == 500
+    assert scan["fields"]["reason_counts"] == "missing_core_field:issue_date=500"
+    assert scan["fields"]["limit_reached"] is False
+    assert "raw_invoice_text" not in scan["fields"]
+

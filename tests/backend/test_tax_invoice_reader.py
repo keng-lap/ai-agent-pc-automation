@@ -579,15 +579,15 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
             filename="invoice.png",
             media_type="image/png",
         )
-        assert result.field("issuer_name") is None
         event = next(
             item for item in captured
             if item["fields"].get("field_code") == "issuer_name"
         )
+        assert event["fields"]["match_status"] == "MATCHED_NEXT_LINE"
+        assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่างทดสอบ จำกัด"
         assert event["fields"]["document_index"] == 7
-        assert event["fields"]["match_status"] == "LABEL_WITHOUT_VALUE"
         assert event["fields"]["label_line_indexes"] == "1"
-        assert event["fields"]["name_candidate_line_indexes"] == "0,1,2,3"
+        assert event["fields"]["name_candidate_line_indexes"] == "2"
         assert "บริษัทตัวอย่างทดสอบ" not in str(event["fields"])
         assert "0105551234567" not in str(event["fields"])
     finally:
@@ -604,4 +604,35 @@ def test_name_extraction_keeps_searching_after_diagnostic_line_limit() -> None:
         media_type="image/png",
     )
     assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่าง จำกัด"
+
+
+
+def test_name_extraction_does_not_treat_next_field_label_as_company_name() -> None:
+    lines = (
+        "ชื่อผู้ประกอบการ:",
+        "เลขประจำตัวผู้เสียภาษี: 0105551234567",
+        "สำนักงานใหญ่",
+        "ชื่อผู้ซื้อ:",
+        "เลขที่เอกสาร: INV-001",
+    )
+    result = InvoiceReader(ocr_provider=FakeOCR(lines)).read(
+        b"synthetic-label-only",
+        filename="invoice.png",
+        media_type="image/png",
+    )
+    assert result.field("issuer_name") is None
+    assert result.field("recipient_name") is None
+
+
+def test_name_extraction_keeps_inline_value_preferred_over_next_line() -> None:
+    lines = (
+        "ชื่อผู้ประกอบการ: บริษัทอินไลน์ จำกัด",
+        "บริษัทชื่ออื่น จำกัด",
+    )
+    result = InvoiceReader(ocr_provider=FakeOCR(lines)).read(
+        b"synthetic-inline-name",
+        filename="invoice.png",
+        media_type="image/png",
+    )
+    assert result.field("issuer_name").normalized_value == "บริษัทอินไลน์ จำกัด"
 

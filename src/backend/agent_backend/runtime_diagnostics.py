@@ -222,7 +222,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "name_candidate_line_indexes": str,
         "matched_line_index": int,
         "matched_pattern_index": int,
-        "match_status": {"MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"},
+        "match_status": {"MATCHED", "MATCHED_NEXT_LINE", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"},
         "confidence_milli": int,
     },
     "TAX_INVOICE_COMPANY_DIAG": {
