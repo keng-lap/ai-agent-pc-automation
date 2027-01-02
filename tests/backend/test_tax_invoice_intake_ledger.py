@@ -599,3 +599,29 @@ def test_v2_ledger_migrates_to_scoped_schema_without_losing_attempts(tmp_path):
     assert [item["attempt_id"] for item in attempts] == [attempt]
     scopes = migrated.list_cleanup_scopes(owner_id="synthetic-owner")
     assert scopes["unassigned"] == [{"scope_id": "legacy", "documents": 1}]
+
+
+def test_company_assignment_only_updates_explicit_matching_attempts(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source_one = observe(ledger, data=b"matching company document", path="matching.pdf")
+    source_two = observe(ledger, data=b"unrelated company document", path="unrelated.pdf")
+    import_id = ledger.create_import_batch(owner_id="synthetic-owner")
+    matching = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=source_one["source_id"], import_id=import_id,
+    )
+    unrelated = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=source_two["source_id"], import_id=import_id,
+    )
+    company_id = "d" * 32
+
+    assigned = ledger.assign_company_to_unassigned(
+        owner_id="synthetic-owner", company_id=company_id, attempt_ids=[matching],
+    )
+
+    assert assigned == 1
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="company", scope_id=company_id,
+    ) == [matching]
+    assert unrelated not in ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="company", scope_id=company_id,
+    )
