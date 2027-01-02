@@ -101,6 +101,35 @@ ALLOWED_FIELDS = {
     "matched_pattern_index",
     "match_status",
     "confidence_milli",
+    "issuer_name_present",
+    "recipient_name_present",
+    "issuer_tax_id_present",
+    "recipient_tax_id_present",
+    "company_name_present",
+    "tax_id_present",
+    "field_count",
+    "field_name_codes",
+    "files_seen",
+    "result_count",
+    "review_count",
+    "review_without_issue_count",
+    "review_without_reason_count",
+    "state_counts",
+    "reason_counts",
+    "identity_field_counts",
+    "documents_with_any_company_name",
+    "documents_with_any_tax_id",
+    "documents_without_company_identity_fields",
+    "limit_reached",
+    "review_status",
+    "reader_review_state",
+    "document_kind",
+    "extraction_path",
+    "issue_codes",
+    "review_reason_codes",
+    "low_confidence_field_count",
+    "missing_core_field_count",
+    "ocr_used",
     "stack",
 }
 
@@ -132,13 +161,64 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
         for key, value in fields.items():
             if key not in ALLOWED_FIELDS:
                 continue
+            if event.get("event_code") == "TAX_INVOICE_COMPANY_DIAG":
+                if key in {
+                    "issuer_name_present", "recipient_name_present",
+                    "issuer_tax_id_present", "recipient_tax_id_present",
+                    "company_name_present", "tax_id_present",
+                } and type(value) is not bool:
+                    continue
+                if key == "field_count" and (
+                    type(value) is not int or not 0 <= value <= 100
+                ):
+                    continue
+                if key == "field_name_codes" and (
+                    not isinstance(value, str) or len(value) > 256
+                    or not re.fullmatch(r"(?:[a-z][a-z0-9_]{0,63}(?:;[a-z][a-z0-9_]{0,63}){0,29})?", value)
+                ):
+                    continue
+            if event.get("event_code") == "TAX_INVOICE_SCAN_DIAG":
+                count_fields = {
+                    "files_seen", "result_count", "review_count",
+                    "review_without_issue_count", "review_without_reason_count",
+                    "documents_with_any_company_name", "documents_with_any_tax_id",
+                    "documents_without_company_identity_fields",
+                }
+                if key in count_fields and (
+                    type(value) is not int or not 0 <= value <= 5000
+                ):
+                    continue
+                if key == "limit_reached" and type(value) is not bool:
+                    continue
+                if key in {"state_counts", "identity_field_counts"} and (
+                    not isinstance(value, str) or len(value) > 256
+                    or not re.fullmatch(r"(?:[a-z][a-z0-9_]{0,63}=[0-9]{1,5}(?:;[a-z][a-z0-9_]{0,63}=[0-9]{1,5}){0,29})?", value)
+                ):
+                    continue
+                if key == "reason_counts" and (
+                    not isinstance(value, str) or len(value) > 2048
+                    or not re.fullmatch(r"(?:[a-z][a-z0-9_,:]{0,159}=[0-9]{1,5}(?:;[a-z][a-z0-9_,:]{0,159}=[0-9]{1,5}){0,19})?", value)
+                ):
+                    continue
+            if event.get("event_code") == "TAX_INVOICE_DOCUMENT_DIAG":
+                if key in {"field_count", "low_confidence_field_count", "missing_core_field_count"} and (
+                    type(value) is not int or not 0 <= value <= 100
+                ):
+                    continue
+                if key == "ocr_used" and type(value) is not bool:
+                    continue
+                if key in {"issue_codes", "review_reason_codes"} and (
+                    not isinstance(value, str) or len(value) > 2048
+                    or not re.fullmatch(r"(?:[a-z][a-z0-9_,:]{0,159}(?:;[a-z][a-z0-9_,:]{0,159}){0,29})?", value)
+                ):
+                    continue
             if event.get("event_code") == "TAX_INVOICE_NAME_MATCH_TRACE":
                 if key == "field_code" and (
                     not isinstance(value, str) or value not in {"issuer_name", "recipient_name"}
                 ):
                     continue
                 if key == "match_status" and (not isinstance(value, str) or value not in {
-                    "MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"
+                    "MATCHED", "MATCHED_NEXT_LINE", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"
                 }):
                     continue
                 if key == "lines_truncated" and type(value) is not bool:
