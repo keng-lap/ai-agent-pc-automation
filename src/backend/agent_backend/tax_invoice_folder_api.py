@@ -976,10 +976,8 @@ def _execute_invoice_folder_scan(
             field.field_name for field in item.fields if field.confidence < 0.85
         )
         reasons = list(item.issues)
-        if missing_core:
-            reasons.append("missing_core_fields:" + ",".join(missing_core))
-        if low_confidence:
-            reasons.append("low_confidence_fields:" + ",".join(low_confidence))
+        reasons.extend(f"missing_core_field:{name}" for name in missing_core)
+        reasons.extend(f"low_confidence_field:{name}" for name in low_confidence)
         if item.extraction_path in {"ocr", "mixed"}:
             reasons.append("ocr_requires_human_review")
         if not reasons:
@@ -1027,7 +1025,8 @@ def _execute_invoice_folder_scan(
                 f"{key}={counts[key]}" for key in sorted(counts)
             ),
             "reason_counts": ";".join(
-                f"{key}={reason_counts[key]}" for key in sorted(reason_counts)
+                f"{key}={reason_counts[key]}"
+                for key in sorted(reason_counts, key=lambda reason: (-reason_counts[reason], reason))[:20]
             ),
             "limit_reached": scan.limit_reached,
         },
