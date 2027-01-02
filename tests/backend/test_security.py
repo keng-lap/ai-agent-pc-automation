@@ -288,6 +288,7 @@ def test_openapi_read_routes_and_methods_match_allow_list():
         "/api/software/uninstall/proposals/{plan_id}/job",
         "/api/system/storage",
         "/api/tax/invoices/folder-settings",
+        "/api/tax/invoices/cleanup/scopes",
         "/api/tax/invoices/company-identity",
         "/api/tax/invoices/folder-scan-jobs/{job_id}",
         "/api/tax/invoices/reviews",
