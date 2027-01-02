@@ -510,6 +510,106 @@ class InvoiceReader:
                             "confidence_milli": confidence_milli,
                         },
                     )
+            # Recover buyer-side fields when OCR separates labels and values,
+            # or emits generic tax/branch labels inside the buyer block.
+            buyer_anchor_indexes = [
+                index for index, line in enumerate(lines)
+                if re.search(
+                    self._pattern_allowing_thai_spacing(
+                        r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|ลูกค้า|customer|buyer)"
+                    ),
+                    _normalize_thai_ocr_text(line.text),
+                    flags=re.IGNORECASE,
+                )
+            ]
+            buyer_anchor = max(buyer_anchor_indexes, default=-1)
+
+            if not any(item.field_name == "recipient_tax_id" for item in output) and buyer_anchor >= 0:
+                for label_index in range(buyer_anchor + 1, len(lines) - 1):
+                    label_text = _normalize_thai_ocr_text(lines[label_index].text)
+                    if not re.search(
+                        self._pattern_allowing_thai_spacing(
+                            r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)"
+                        ),
+                        label_text,
+                        flags=re.IGNORECASE,
+                    ):
+                        continue
+                    inline_value = re.search(r"([0-9๐-๙][0-9๐-๙\s-]{11,19})", label_text)
+                    value_line = lines[label_index] if inline_value else lines[label_index + 1]
+                    raw = inline_value.group(1).strip() if inline_value else value_line.text.strip()
+                    digits = re.sub(r"[^0-9]", "", raw.translate(THAI_DIGITS))
+                    if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\s-]+", raw):
+                        continue
+                    normalized, issue = self._normalize_with_issue("recipient_tax_id", raw)
+                    if normalized and not issue:
+                        source_text = (
+                            lines[label_index].text if inline_value
+                            else f"{lines[label_index].text}\n{value_line.text}"
+                        )
+                        output.append(ExtractionField(
+                            "recipient_tax_id", raw, normalized,
+                            max(0.0, min(1.0, lines[label_index].confidence, value_line.confidence)),
+                            source_text, value_line.location, READER_VERSION, NORMALIZER_VERSION, None,
+                        ))
+                        break
+
+            if not any(item.field_name == "recipient_branch" for item in output) and buyer_anchor >= 0:
+                for branch_index in range(buyer_anchor + 1, len(lines)):
+                    branch_text = _normalize_thai_ocr_text(lines[branch_index].text).strip()
+                    branch_match = re.search(
+                        r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+                        branch_text,
+                        flags=re.IGNORECASE,
+                    )
+                    if not branch_match and re.search(
+                        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)",
+                        branch_text,
+                        flags=re.IGNORECASE,
+                    ) and branch_index + 1 < len(lines):
+                        branch_index += 1
+                        branch_text = _normalize_thai_ocr_text(lines[branch_index].text).strip()
+                        branch_match = re.search(
+                            r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
+                            branch_text,
+                            flags=re.IGNORECASE,
+                        )
+                    if not branch_match:
+                        continue
+                    raw = branch_match.group(1)
+                    normalized, issue = self._normalize_with_issue("recipient_branch", raw)
+                    if normalized and not issue:
+                        output.append(ExtractionField(
+                            "recipient_branch", raw, normalized,
+                            max(0.0, min(1.0, lines[branch_index].confidence)),
+                            lines[branch_index].text, lines[branch_index].location,
+                            READER_VERSION, NORMALIZER_VERSION, None,
+                        ))
+                        break
+
+            if not any(item.field_name == "taxable_base" for item in output):
+                for label_index, label_line in enumerate(lines[:-1]):
+                    if not re.search(
+                        self._pattern_allowing_thai_spacing(
+                            r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|Taxable\s*(?:Amount|Base))"
+                        ),
+                        _normalize_thai_ocr_text(label_line.text),
+                        flags=re.IGNORECASE,
+                    ):
+                        continue
+                    value_line = lines[label_index + 1]
+                    raw = value_line.text.strip()
+                    if not re.fullmatch(r"[0-9๐-๙,]+(?:\.[0-9]{1,2})?", raw):
+                        continue
+                    normalized, issue = self._normalize_with_issue("taxable_base", raw)
+                    if normalized and not issue:
+                        output.append(ExtractionField(
+                            "taxable_base", raw, normalized,
+                            max(0.0, min(1.0, label_line.confidence, value_line.confidence)),
+                            f"{label_line.text}\n{value_line.text}",
+                            value_line.location, READER_VERSION, NORMALIZER_VERSION, None,
+                        ))
+                        break
         return output
 
     def _normalize_with_issue(self, name: str, raw: str) -> tuple[str | None, str | None]:
