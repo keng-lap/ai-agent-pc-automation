@@ -958,9 +958,49 @@ def _execute_invoice_folder_scan(
     reason_counts: dict[str, int] = {}
     review_without_issue_count = 0
     review_without_reason_count = 0
+    identity_counts = {
+        "issuer_name": 0, "recipient_name": 0,
+        "issuer_tax_id": 0, "recipient_tax_id": 0,
+        "documents_with_any_name": 0, "documents_with_any_tax_id": 0,
+        "documents_without_identity_fields": 0,
+    }
     scan_correlation = correlation_id()
     for index, item in enumerate(results, start=1):
         counts[item.state] = counts.get(item.state, 0) + 1
+        populated_fields = {
+            field.field_name
+            for field in item.fields
+            if (field.normalized_value or field.raw_value or "").strip()
+        }
+        identity_present = {
+            name: name in populated_fields
+            for name in ("issuer_name", "recipient_name", "issuer_tax_id", "recipient_tax_id")
+        }
+        for name, present in identity_present.items():
+            if present:
+                identity_counts[name] += 1
+        has_name = identity_present["issuer_name"] or identity_present["recipient_name"]
+        has_tax_id = identity_present["issuer_tax_id"] or identity_present["recipient_tax_id"]
+        identity_counts["documents_with_any_name"] += int(has_name)
+        identity_counts["documents_with_any_tax_id"] += int(has_tax_id)
+        identity_counts["documents_without_identity_fields"] += int(not (has_name or has_tax_id))
+        emit_event(
+            event_code="TAX_INVOICE_COMPANY_DIAG",
+            component="tax_invoice",
+            stage="company_identity_discovery",
+            correlation=scan_correlation,
+            severity="WARNING" if not (has_name or has_tax_id) else "INFO",
+            fields={
+                "document_index": index,
+                "issuer_name_present": identity_present["issuer_name"],
+                "recipient_name_present": identity_present["recipient_name"],
+                "issuer_tax_id_present": identity_present["issuer_tax_id"],
+                "recipient_tax_id_present": identity_present["recipient_tax_id"],
+                "company_name_present": has_name,
+                "tax_id_present": has_tax_id,
+                "field_count": len(item.fields),
+            },
+        )
         if item.state != "needs_review":
             continue
         if not item.issues:
@@ -1030,6 +1070,12 @@ def _execute_invoice_folder_scan(
                 f"{key}={reason_counts[key]}"
                 for key in sorted(reason_counts, key=lambda reason: (-reason_counts[reason], reason))[:20]
             ),
+            "identity_field_counts": ";".join(
+                f"{key}={identity_counts[key]}" for key in sorted(identity_counts)
+            ),
+            "documents_with_any_company_name": identity_counts["documents_with_any_name"],
+            "documents_with_any_tax_id": identity_counts["documents_with_any_tax_id"],
+            "documents_without_company_identity_fields": identity_counts["documents_without_identity_fields"],
             "limit_reached": scan.limit_reached,
         },
     )
