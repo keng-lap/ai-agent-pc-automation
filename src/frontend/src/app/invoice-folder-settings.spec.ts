@@ -482,6 +482,29 @@ describe('invoice company identification', () => {
     fixture.destroy();
   });
 
+  it('uses raw OCR company values when normalized values are blank', () => {
+    const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'raw-company-values.pdf',
+      attempt_id: '9'.repeat(32),
+      fields: [
+        { field_name: 'issuer_name', raw_value: 'บริษัท ตัวอย่าง จำกัด', normalized_value: '' },
+        { field_name: 'issuer_tax_id', raw_value: '0105551234567', normalized_value: '' },
+      ],
+    }]);
+
+    const candidate = component.companyCandidates()[0];
+    expect(candidate.company_name).toBe('บริษัท ตัวอย่าง จำกัด');
+    expect(candidate.tax_id).toBe('0105551234567');
+    expect(component.companyExtractionSummary()).toEqual({
+      nameDocuments: 1,
+      taxIdDocuments: 1,
+      total: 1,
+    });
+    fixture.destroy();
+  });
+
   it('shows identity extraction coverage and offers a preview when no company fields were read', () => {
     const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
     const component = fixture.componentInstance as any;
