@@ -39,6 +39,7 @@ from .tax_invoice_reader.models import ReviewState
 from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
 from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.runtime import find_tesseract_executable
+from .runtime_diagnostics import correlation_id, emit_event
 from .tax_invoice_report import build_invoice_report_xlsx
 from .tax_invoice_review_store import (
     SQLiteTaxInvoiceReviewStore,
@@ -953,8 +954,84 @@ def _execute_invoice_folder_scan(
         ) from None
 
     counts: dict[str, int] = {}
-    for item in results:
+    reason_counts: dict[str, int] = {}
+    review_without_issue_count = 0
+    review_without_reason_count = 0
+    scan_correlation = correlation_id()
+    for index, item in enumerate(results, start=1):
         counts[item.state] = counts.get(item.state, 0) + 1
+        if item.state != "needs_review":
+            continue
+        if not item.issues:
+            review_without_issue_count += 1
+        field_names = {
+            field.field_name
+            for field in item.fields
+            if field.normalized_value not in (None, "")
+        }
+        missing_core = sorted(
+            {"document_number", "issue_date", "total_amount"} - field_names
+        )
+        low_confidence = sorted(
+            field.field_name for field in item.fields if field.confidence < 0.85
+        )
+        reasons = list(item.issues)
+        if missing_core:
+            reasons.append("missing_core_fields:" + ",".join(missing_core))
+        if low_confidence:
+            reasons.append("low_confidence_fields:" + ",".join(low_confidence))
+        if item.extraction_path in {"ocr", "mixed"}:
+            reasons.append("ocr_requires_human_review")
+        if not reasons:
+            reasons.append("review_state_without_reason")
+            review_without_reason_count += 1
+        safe_reasons = [
+            reason for reason in reasons
+            if re.fullmatch(r"[a-z][a-z0-9_,:]{0,159}", reason)
+        ]
+        for reason in safe_reasons:
+            reason_counts[reason] = reason_counts.get(reason, 0) + 1
+        emit_event(
+            event_code="TAX_INVOICE_DOCUMENT_DIAG",
+            component="tax_invoice",
+            stage="document_review",
+            correlation=scan_correlation,
+            severity="WARNING" if safe_reasons else "INFO",
+            fields={
+                "document_index": index,
+                "state": item.state,
+                "review_status": item.review_status,
+                "document_kind": item.document_kind,
+                "extraction_path": item.extraction_path,
+                "issue_codes": ";".join(item.issues),
+                "review_reason_codes": ";".join(safe_reasons),
+                "field_count": len(item.fields),
+                "low_confidence_field_count": len(low_confidence),
+                "missing_core_field_count": len(missing_core),
+                "ocr_used": item.extraction_path in {"ocr", "mixed"},
+            },
+        )
+    emit_event(
+        event_code="TAX_INVOICE_SCAN_DIAG",
+        component="tax_invoice",
+        stage="scan_completed",
+        correlation=scan_correlation,
+        severity="WARNING" if review_without_reason_count else "INFO",
+        fields={
+            "files_seen": scan.files_seen,
+            "result_count": len(results),
+            "review_count": counts.get("needs_review", 0),
+            "review_without_issue_count": review_without_issue_count,
+            "review_without_reason_count": review_without_reason_count,
+            "state_counts": ";".join(
+                f"{key}={counts[key]}" for key in sorted(counts)
+            ),
+            "reason_counts": ";".join(
+                f"{key}={reason_counts[key]}" for key in sorted(reason_counts)
+            ),
+            "limit_reached": scan.limit_reached,
+        },
+    )
     return InvoiceFolderScanResponse(
         entries=results,
         files_seen=scan.files_seen,
