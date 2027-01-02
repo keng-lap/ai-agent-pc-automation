@@ -563,7 +563,7 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
     try:
         lines = (
             "ใบกำกับภาษี",
-            "ชื่อผู้ประกอบการ:",
+            "ชื่อ ผู้ ประกอบ การ:",
             "บริษัทตัวอย่างทดสอบ จำกัด",
             "เลขประจำตัวผู้เสียภาษี: 0105551234567",
         )
