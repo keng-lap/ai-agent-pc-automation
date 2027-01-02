@@ -217,6 +217,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "field_code": {"issuer_name", "recipient_name"},
         "page_number": int,
         "line_count": int,
+        "lines_truncated": bool,
         "label_line_indexes": str,
         "name_candidate_line_indexes": str,
         "matched_line_index": int,
