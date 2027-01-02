@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -192,7 +194,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
 
     from agent_backend import runtime_diagnostics
 
-    caplog.set_level(__import__("logging").INFO, logger="agent_backend.runtime_diagnostics")
+    caplog.set_level(logging.INFO, logger="agent_backend.runtime_diagnostics")
     runtime_diagnostics.set_enabled(True)
     try:
         response = client.post("/api/tax/invoices/folder-scan", json={})
@@ -201,7 +203,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
 
     assert response.status_code == 200
     diagnostic_payloads = [
-        __import__("json").loads(record.message)
+        json.loads(record.message)
         for record in caplog.records
         if record.name == "agent_backend.runtime_diagnostics"
     ]
