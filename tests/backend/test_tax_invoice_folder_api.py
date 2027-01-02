@@ -729,7 +729,7 @@ def test_company_identity_is_persisted_and_owner_scoped(tmp_path: Path):
     client = build_client(tmp_path=tmp_path)
     payload = {
         "company_name": "บริษัท เอไอ เอเจนท์ ออโตเมชั่น จำกัด",
-        "tax_id": "0105567000001",
+        "tax_id": "0105567000005",
         "branch_code": "00000",
         "branch_name": "สำนักงานใหญ่",
     }
