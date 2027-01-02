@@ -209,6 +209,16 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "missing_core_field_count": int,
         "ocr_used": bool,
     },
+    "TAX_INVOICE_COMPANY_DIAG": {
+        "document_index": int,
+        "issuer_name_present": bool,
+        "recipient_name_present": bool,
+        "issuer_tax_id_present": bool,
+        "recipient_tax_id_present": bool,
+        "company_name_present": bool,
+        "tax_id_present": bool,
+        "field_count": int,
+    },
     "TAX_INVOICE_SCAN_DIAG": {
         "files_seen": int,
         "result_count": int,
@@ -217,6 +227,10 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "review_without_reason_count": int,
         "state_counts": str,
         "reason_counts": str,
+        "identity_field_counts": str,
+        "documents_with_any_company_name": int,
+        "documents_with_any_tax_id": int,
+        "documents_without_company_identity_fields": int,
         "limit_reached": bool,
     },
     "MANIFEST_CANDIDATE": {
