@@ -176,6 +176,12 @@ class InvoiceReportRequest(BaseModel):
     entries: list[InvoiceReportEntryReference] = Field(max_length=5000)
 
 
+class CleanupScopeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scope_type: str
+    scope_id: str
+
+
 class InvoiceReviewActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     attempt_id: str = Field(min_length=32, max_length=32)
@@ -484,6 +490,12 @@ def _execute_invoice_folder_scan(
         normalized_folder = os.path.normcase(str(saved.folder.resolve(strict=True)))
         folder_key = hashlib.sha256(normalized_folder.encode("utf-8")).hexdigest()
         reader = _build_invoice_reader()
+        import_id = ledger.create_import_batch(owner_id=principal.owner_sub)
+        saved_identity = _store(request).get_company_identity(owner_id=principal.owner_sub)
+        company_id = (
+            hashlib.sha256(f"{saved_identity.tax_id}:{saved_identity.branch_code}".encode("utf-8")).hexdigest()[:32]
+            if saved_identity is not None else None
+        )
         results: list[InvoiceScanEntryResponse] = []
         triage_candidates: list[dict] = []
         pending_duplicate_events: list[dict[str, str]] = []
@@ -645,6 +657,7 @@ def _execute_invoice_folder_scan(
                     folder_key=folder_key,
                     relative_path=entry.relative_path,
                     force_reread=force_reread,
+                    import_id=import_id,
                 )
             except TaxInvoiceIntakeLedgerConflict:
                 results.append(InvoiceScanEntryResponse(
@@ -751,6 +764,21 @@ def _execute_invoice_folder_scan(
                 processed_at=getattr(result, "processed_at", None),
                 attempt_id=attempt_id,
                 review_status="AUTO_CHECKED" if is_passing else "NEEDS_REVIEW",
+            )
+            issue_date = next(
+                (item for item in response_entry.fields
+                 if item.field_name == "issue_date" and item.confidence >= 0.90
+                 and item.normalized_value is not None),
+                None,
+            )
+            period_id = None
+            if issue_date is not None:
+                import re
+                if re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", issue_date.normalized_value):
+                    period_id = issue_date.normalized_value[:7]
+            ledger.set_attempt_scope(
+                owner_id=principal.owner_sub, attempt_id=attempt_id,
+                period_id=period_id, company_id=company_id,
             )
             triage_candidates.append({
                 "response": response_entry,
@@ -917,12 +945,48 @@ def get_invoice_folder_scan_job(
 
 
 
-@router.delete("/api/tax/invoices/imported-data")
-def clear_imported_invoice_data(
+@router.get("/api/tax/invoices/cleanup/scopes")
+def list_invoice_cleanup_scopes(
     request: Request,
     principal: Annotated[SessionPrincipal, Depends(_principal)],
 ) -> dict:
-    """Clear owner-scoped imported invoice data while retaining the source folder."""
+    try:
+        return _ledger(request).list_cleanup_scopes(owner_id=principal.owner_sub)
+    except TaxInvoiceIntakeLedgerUnavailable:
+        raise HTTPException(status_code=503, detail="Invoice cleanup scopes are unavailable.") from None
+
+
+@router.post("/api/tax/invoices/cleanup/preview")
+def preview_invoice_cleanup(
+    payload: CleanupScopeRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> dict:
+    try:
+        attempt_ids = _ledger(request).resolve_cleanup_attempts(
+            owner_id=principal.owner_sub, scope_type=payload.scope_type, scope_id=payload.scope_id,
+        )
+        review = _review_store(request).count_attempt_history(
+            owner_id=principal.owner_sub, attempt_ids=attempt_ids,
+        )
+        return {
+            "scope_type": payload.scope_type, "scope_id": payload.scope_id,
+            "documents": len(attempt_ids), "review": review,
+            "permanent": True, "original_files_retained": True,
+        }
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Cleanup scope is invalid.") from None
+    except (TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceReviewUnavailable):
+        raise HTTPException(status_code=503, detail="Cleanup impact could not be calculated.") from None
+
+
+@router.delete("/api/tax/invoices/imported-data")
+def clear_imported_invoice_data(
+    payload: CleanupScopeRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> dict:
+    """Permanently delete only the selected import, month, or company records."""
     jobs, jobs_lock = _scan_job_registry(request)
     with jobs_lock:
         if any(value.get("owner_id") == principal.owner_sub and value.get("status") == "running" for value in jobs.values()):
@@ -933,17 +997,31 @@ def clear_imported_invoice_data(
         clearing.add(principal.owner_sub)
         request.app.state.tax_invoice_clear_in_progress = clearing
     try:
-        review_counts = _review_store(request).clear_owner_history(owner_id=principal.owner_sub)
-        intake_counts = _ledger(request).clear_owner_data(owner_id=principal.owner_sub)
-        _store(request).clear_company_identity(owner_id=principal.owner_sub)
-        return {"cleared": True, "review": review_counts, "intake": intake_counts,
-                "company_identity": "cleared", "source_folder": "retained"}
-    except (TaxInvoiceReviewUnavailable, TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceFolderStoreError):
-        raise HTTPException(status_code=503, detail="Imported invoice data cleanup did not complete. Retry cleanup before importing again.") from None
+        ledger = _ledger(request)
+        attempt_ids = ledger.resolve_cleanup_attempts(
+            owner_id=principal.owner_sub, scope_type=payload.scope_type, scope_id=payload.scope_id,
+        )
+        # Review records are purged first. Retrying after a later-store failure is safe.
+        review_counts = _review_store(request).delete_attempt_history(
+            owner_id=principal.owner_sub, attempt_ids=attempt_ids,
+        )
+        intake_counts = ledger.delete_scoped_attempts(
+            owner_id=principal.owner_sub, attempt_ids=attempt_ids,
+        )
+        return {
+            "cleared": True, "scope_type": payload.scope_type, "scope_id": payload.scope_id,
+            "review": review_counts, "intake": intake_counts,
+            "original_files": "retained", "folder_settings": "retained",
+        }
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Cleanup scope is invalid.") from None
+    except (TaxInvoiceReviewUnavailable, TaxInvoiceIntakeLedgerUnavailable):
+        raise HTTPException(status_code=503, detail="Permanent deletion did not complete. Retry the same cleanup scope before importing.") from None
     finally:
         with jobs_lock:
             clearing = getattr(request.app.state, "tax_invoice_clear_in_progress", set())
             clearing.discard(principal.owner_sub)
+
 
 @router.get("/api/tax/invoices/reviews")
 def list_invoice_reviews(
