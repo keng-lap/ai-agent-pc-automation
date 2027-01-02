@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -142,7 +144,7 @@ def test_recursive_preference_can_be_updated_without_resending_a_path(tmp_path: 
     assert updated.json()["recursive"] is True
 
 
-def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch):
+def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch, caplog):
     from agent_backend import tax_invoice_folder_api
 
     selected = tmp_path / "Invoices"
@@ -190,9 +192,52 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     )
     assert saved.status_code == 200
 
-    response = client.post("/api/tax/invoices/folder-scan", json={})
+    from agent_backend import runtime_diagnostics
+
+    caplog.set_level(logging.INFO, logger="agent_backend.runtime_diagnostics")
+    runtime_diagnostics.set_enabled(True)
+    try:
+        response = client.post("/api/tax/invoices/folder-scan", json={})
+    finally:
+        runtime_diagnostics.set_enabled(False)
 
     assert response.status_code == 200
+    diagnostic_payloads = [
+        json.loads(record.message)
+        for record in caplog.records
+        if record.name == "agent_backend.runtime_diagnostics"
+    ]
+    document_events = [
+        event for event in diagnostic_payloads
+        if event["event_code"] == "TAX_INVOICE_DOCUMENT_DIAG"
+    ]
+    company_events = [
+        event for event in diagnostic_payloads
+        if event["event_code"] == "TAX_INVOICE_COMPANY_DIAG"
+    ]
+    scan_events = [
+        event for event in diagnostic_payloads
+        if event["event_code"] == "TAX_INVOICE_SCAN_DIAG"
+    ]
+    assert len(document_events) == 1
+    assert document_events[0]["fields"]["reader_review_state"] == "needs_review"
+    assert document_events[0]["fields"]["issue_codes"] == "missing_issue_date"
+    assert document_events[0]["fields"]["review_reason_codes"] == (
+        "missing_issue_date;missing_core_field:issue_date;missing_core_field:total_amount"
+    )
+    assert len(company_events) == 1
+    assert company_events[0]["fields"]["issuer_name_present"] is False
+    assert company_events[0]["fields"]["recipient_name_present"] is False
+    assert company_events[0]["fields"]["issuer_tax_id_present"] is False
+    assert company_events[0]["fields"]["company_name_present"] is False
+    assert company_events[0]["fields"]["field_name_codes"] == "document_number"
+    assert len(scan_events) == 1
+    assert scan_events[0]["fields"]["review_count"] == 1
+    assert scan_events[0]["fields"]["documents_with_any_company_name"] == 0
+    assert scan_events[0]["fields"]["documents_without_company_identity_fields"] == 1
+    assert "identity_field_counts" in scan_events[0]["fields"]
+    assert str(selected) not in caplog.text
+    assert "INV-SYN-001" not in caplog.text
     body = response.json()
     assert body["files_seen"] == 1
     assert body["entries"][0]["filename"] == "invoice.pdf"

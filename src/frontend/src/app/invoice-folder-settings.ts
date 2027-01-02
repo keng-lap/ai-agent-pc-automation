@@ -24,6 +24,7 @@ type CompanyCandidate = CompanyIdentity & {
   document_count: number;
   buyer_count: number;
   seller_count: number;
+  preview_attempt_id: string | null;
 };
 type ScanEntry = {
   filename: string;
@@ -185,7 +186,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       return { code: '', name: 'ไม่ระบุสาขา' };
     };
     for (const entry of this.results()) {
-      const values = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
+      const values = new Map(entry.fields.map(field => [
+        field.field_name,
+        (field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim(),
+      ]));
       for (const side of [
         { name: values.get('issuer_name'), tax: values.get('issuer_tax_id'), branch: values.get('issuer_branch'), role: 'seller' as const },
         { name: values.get('recipient_name'), tax: values.get('recipient_tax_id'), branch: values.get('recipient_branch'), role: 'buyer' as const },
@@ -201,12 +205,13 @@ export class InvoiceFolderSettingsComponent implements OnInit {
             key, company_name: companyName || 'ไม่พบชื่อบริษัท',
             tax_id: taxId ?? '', branch_code: branchValue.code,
             branch_name: branchValue.name, document_count: 0,
-            buyer_count: 0, seller_count: 0, files: new Set<string>(),
+            buyer_count: 0, seller_count: 0, preview_attempt_id: entry.attempt_id, files: new Set<string>(),
           };
           candidates.set(key, candidate);
         }
         if (companyName && candidate.company_name === 'ไม่พบชื่อบริษัท') candidate.company_name = companyName;
         candidate.files.add(entry.filename);
+        if (!candidate.preview_attempt_id && entry.attempt_id) candidate.preview_attempt_id = entry.attempt_id;
         if (side.role === 'buyer') candidate.buyer_count += 1;
         else candidate.seller_count += 1;
       }
@@ -214,6 +219,34 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     return [...candidates.values()]
       .map(({ files, ...candidate }) => ({ ...candidate, document_count: files.size }))
       .sort((a, b) => b.document_count - a.document_count || a.company_name.localeCompare(b.company_name));
+  }
+
+  protected companyExtractionSummary(): { nameDocuments: number; taxIdDocuments: number; total: number } {
+    const entries = this.results();
+    return {
+      total: entries.length,
+      nameDocuments: entries.filter(entry => entry.fields.some(field =>
+        ['issuer_name', 'recipient_name'].includes(field.field_name)
+        && Boolean((field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim()),
+      )).length,
+      taxIdDocuments: entries.filter(entry => entry.fields.some(field =>
+        ['issuer_tax_id', 'recipient_tax_id'].includes(field.field_name)
+        && Boolean((field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim()),
+      )).length,
+    };
+  }
+
+  protected companyPreviewEntries(): ScanEntry[] {
+    return this.results().filter(entry => Boolean(entry.attempt_id)).slice(0, 5);
+  }
+
+  protected openSourcePreview(attemptId: string | null): void {
+    if (!attemptId || typeof window === 'undefined') return;
+    window.open(
+      `/api/tax/invoices/reviews/${encodeURIComponent(attemptId)}/preview`,
+      '_blank',
+      'noopener,noreferrer',
+    );
   }
 
   protected isValidThaiTaxId(value: string): boolean {
@@ -285,7 +318,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
       return (value ?? '').replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit))).replace(/\D/g, '');
     };
-    const fields = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
+    const fields = new Map(entry.fields.map(field => [
+      field.field_name,
+      (field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim(),
+    ]));
     const seller = taxId(fields.get('issuer_tax_id'));
     const buyer = taxId(fields.get('recipient_tax_id'));
     if (!seller && !buyer) return 'needs_review';

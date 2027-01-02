@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .auth_api import require_session
 from .oidc import SessionPrincipal
+from .runtime_diagnostics import correlation_id, emit_event
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
@@ -605,6 +606,7 @@ def _execute_invoice_folder_scan(
         )
         results: list[InvoiceScanEntryResponse] = []
         triage_candidates: list[dict] = []
+        reader_states: dict[str, str] = {}
         pending_duplicate_events: list[dict[str, str]] = []
         if progress_callback is not None:
             progress_callback("processing", 0, len(scan.entries))
@@ -827,6 +829,7 @@ def _execute_invoice_folder_scan(
                 ))
                 continue
 
+            reader_states[attempt_id] = result.review_state.value
             # The reader's deterministic validation is authoritative for triage.
             # READY means extraction checks passed; it never means human/tax approval.
             is_passing = result.review_state == ReviewState.READY
@@ -881,10 +884,10 @@ def _execute_invoice_folder_scan(
                 None,
             )
             period_id = None
-            if issue_date is not None:
-                import re
-                if re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", issue_date.normalized_value):
-                    period_id = issue_date.normalized_value[:7]
+            if issue_date is not None and re.fullmatch(
+                r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", issue_date.normalized_value
+            ):
+                period_id = issue_date.normalized_value[:7]
             ledger.set_attempt_scope(
                 owner_id=principal.owner_sub, attempt_id=attempt_id,
                 period_id=period_id,
@@ -953,8 +956,134 @@ def _execute_invoice_folder_scan(
         ) from None
 
     counts: dict[str, int] = {}
-    for item in results:
+    reason_counts: dict[str, int] = {}
+    review_without_issue_count = 0
+    review_without_reason_count = 0
+    identity_counts = {
+        "issuer_name": 0, "recipient_name": 0,
+        "issuer_tax_id": 0, "recipient_tax_id": 0,
+        "documents_with_any_name": 0, "documents_with_any_tax_id": 0,
+        "documents_without_identity_fields": 0,
+    }
+    scan_correlation = correlation_id()
+    for index, item in enumerate(results, start=1):
         counts[item.state] = counts.get(item.state, 0) + 1
+        populated_fields = {
+            field.field_name
+            for field in item.fields
+            if (field.normalized_value or field.raw_value or "").strip()
+        }
+        identity_present = {
+            name: name in populated_fields
+            for name in ("issuer_name", "recipient_name", "issuer_tax_id", "recipient_tax_id")
+        }
+        for name, present in identity_present.items():
+            if present:
+                identity_counts[name] += 1
+        has_name = identity_present["issuer_name"] or identity_present["recipient_name"]
+        has_tax_id = identity_present["issuer_tax_id"] or identity_present["recipient_tax_id"]
+        identity_counts["documents_with_any_name"] += int(has_name)
+        identity_counts["documents_with_any_tax_id"] += int(has_tax_id)
+        identity_counts["documents_without_identity_fields"] += int(not (has_name or has_tax_id))
+        emit_event(
+            event_code="TAX_INVOICE_COMPANY_DIAG",
+            component="tax_invoice",
+            stage="company_identity_discovery",
+            correlation=scan_correlation,
+            severity="WARNING" if not (has_name or has_tax_id) else "INFO",
+            fields={
+                "document_index": index,
+                "issuer_name_present": identity_present["issuer_name"],
+                "recipient_name_present": identity_present["recipient_name"],
+                "issuer_tax_id_present": identity_present["issuer_tax_id"],
+                "recipient_tax_id_present": identity_present["recipient_tax_id"],
+                "company_name_present": has_name,
+                "tax_id_present": has_tax_id,
+                "field_count": len(item.fields),
+                "field_name_codes": ";".join(sorted({
+                    field.field_name for field in item.fields
+                    if re.fullmatch(r"[a-z][a-z0-9_]{0,63}", field.field_name)
+                })[:30]),
+            },
+        )
+        if item.state != "needs_review":
+            continue
+        if not item.issues:
+            review_without_issue_count += 1
+        field_names = {
+            field.field_name
+            for field in item.fields
+            if field.normalized_value not in (None, "")
+        }
+        missing_core = sorted(
+            {"document_number", "issue_date", "total_amount"} - field_names
+        )
+        low_confidence = sorted(
+            field.field_name for field in item.fields if field.confidence < 0.85
+        )
+        reasons = list(item.issues)
+        reasons.extend(f"missing_core_field:{name}" for name in missing_core)
+        reasons.extend(f"low_confidence_field:{name}" for name in low_confidence)
+        if item.extraction_path in {"ocr", "mixed"}:
+            reasons.append("ocr_requires_human_review")
+        if not reasons:
+            reasons.append("review_state_without_reason")
+            review_without_reason_count += 1
+        safe_reasons = [
+            reason for reason in reasons
+            if re.fullmatch(r"[a-z][a-z0-9_,:]{0,159}", reason)
+        ]
+        for reason in safe_reasons:
+            reason_counts[reason] = reason_counts.get(reason, 0) + 1
+        emit_event(
+            event_code="TAX_INVOICE_DOCUMENT_DIAG",
+            component="tax_invoice",
+            stage="document_review",
+            correlation=scan_correlation,
+            severity="WARNING" if safe_reasons else "INFO",
+            fields={
+                "document_index": index,
+                "state": item.state,
+                "review_status": item.review_status,
+                "reader_review_state": reader_states.get(item.attempt_id),
+                "document_kind": item.document_kind,
+                "extraction_path": item.extraction_path,
+                "issue_codes": ";".join(item.issues),
+                "review_reason_codes": ";".join(safe_reasons),
+                "field_count": len(item.fields),
+                "low_confidence_field_count": len(low_confidence),
+                "missing_core_field_count": len(missing_core),
+                "ocr_used": item.extraction_path in {"ocr", "mixed"},
+            },
+        )
+    emit_event(
+        event_code="TAX_INVOICE_SCAN_DIAG",
+        component="tax_invoice",
+        stage="scan_completed",
+        correlation=scan_correlation,
+        severity="WARNING" if review_without_reason_count else "INFO",
+        fields={
+            "files_seen": scan.files_seen,
+            "result_count": len(results),
+            "review_count": counts.get("needs_review", 0),
+            "review_without_issue_count": review_without_issue_count,
+            "review_without_reason_count": review_without_reason_count,
+            "state_counts": ";".join(
+                f"{key}={counts[key]}" for key in sorted(counts)
+            ),
+            "reason_counts": ";".join(
+                f"{key}={reason_counts[key]}"
+                for key in sorted(reason_counts, key=lambda reason: (-reason_counts[reason], reason))[:20]
+            ),
+            "identity_field_counts": ";".join(
+                f"{key}={identity_counts[key]}" for key in sorted(identity_counts)
+            ),
+            "documents_with_any_company_name": identity_counts["documents_with_any_name"],
+            "documents_with_any_tax_id": identity_counts["documents_with_any_tax_id"],
+            "documents_without_company_identity_fields": identity_counts["documents_without_identity_fields"],
+            "limit_reached": scan.limit_reached,
+        },
+    )
     return InvoiceFolderScanResponse(
         entries=results,
         files_seen=scan.files_seen,

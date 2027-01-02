@@ -820,3 +820,43 @@ def test_runtime_diagnostics_accepts_only_the_fixed_winget_error_mapping(caplog)
         assert "winget_error_name" not in invalid["fields"]
     finally:
         diagnostics.set_enabled(False)
+
+
+
+def test_tax_invoice_diagnostics_accept_only_aggregate_and_reason_fields(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="TAX_INVOICE_SCAN_DIAG",
+                component="tax_invoice",
+                stage="scan_completed",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "files_seen": 500,
+                    "result_count": 500,
+                    "review_count": 500,
+                    "review_without_issue_count": 500,
+                    "review_without_reason_count": 0,
+                    "state_counts": "needs_review=500",
+                    "reason_counts": "missing_core_fields:issue_date=500",
+                    "limit_reached": False,
+                    "filename": "private-invoice.pdf",
+                    "tax_id": "0105561000038",
+                },
+            )
+        payload = json.loads(caplog.records[-1].message)
+        assert payload["fields"] == {
+            "files_seen": 500,
+            "result_count": 500,
+            "review_count": 500,
+            "review_without_issue_count": 500,
+            "review_without_reason_count": 0,
+            "state_counts": "needs_review=500",
+            "reason_counts": "missing_core_fields:issue_date=500",
+            "limit_reached": False,
+        }
+        assert "private-invoice.pdf" not in caplog.text
+        assert "0105561000038" not in caplog.text
+    finally:
+        diagnostics.set_enabled(False)

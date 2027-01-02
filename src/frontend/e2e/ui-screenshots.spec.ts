@@ -1536,6 +1536,7 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
       error_code: null,
       entries: [{
         filename: 'invoice-001.pdf',
+        attempt_id: 'a'.repeat(32),
         state: 'needs_review',
         content_sha256: 'a'.repeat(64),
         document_kind: 'full_tax_invoice',
@@ -1613,6 +1614,19 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     expect(tabLayout.scrollWidth).toBeGreaterThanOrEqual(tabLayout.clientWidth);
 
     await expect(page.locator('.invoice-company-choice').filter({ hasText: 'My Company Co., Ltd.' })).toBeVisible();
+    await expect(page.getByText('อ่านชื่อกิจการได้จาก 1/1')).toBeVisible();
+    await page.evaluate(() => {
+      const previewWindow = window as unknown as { __invoicePreviewUrl?: string; open: Window['open'] };
+      previewWindow.__invoicePreviewUrl = '';
+      previewWindow.open = ((url?: string | URL) => {
+        previewWindow.__invoicePreviewUrl = String(url ?? '');
+        return null;
+      }) as Window['open'];
+    });
+    await page.getByRole('button', { name: 'ดูตัวอย่างเอกสาร' }).first().click();
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as { __invoicePreviewUrl?: string }).__invoicePreviewUrl ?? '',
+    )).toContain('/api/tax/invoices/reviews/');
     await page.screenshot({
       path: `${screenshotDirectory}/invoice-reader-local-folder-${viewport.width}x${viewport.height}.png`,
       fullPage: true,
