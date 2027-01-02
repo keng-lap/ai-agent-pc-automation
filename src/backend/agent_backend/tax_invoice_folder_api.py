@@ -1018,17 +1018,6 @@ def clear_imported_invoice_data(
         review_counts = review_store.count_attempt_history(
             owner_id=principal.owner_sub, attempt_ids=attempt_ids,
         )
-        if payload.scope_type == "company":
-            try:
-                current = _store(request).get_company_identity(owner_id=principal.owner_sub)
-                if current is not None:
-                    current_id = hashlib.sha256(
-                        f"{current.tax_id}:{current.branch_code}".encode("utf-8")
-                    ).hexdigest()[:32]
-                    if current_id == payload.scope_id:
-                        _store(request).clear_company_identity(owner_id=principal.owner_sub)
-            except TaxInvoiceFolderStoreError:
-                raise HTTPException(status_code=503, detail="Company data deletion did not complete; retry the same cleanup scope.") from None
         if (
             payload.expected_documents is not None
             and payload.expected_documents != len(attempt_ids)
@@ -1040,6 +1029,17 @@ def clear_imported_invoice_data(
             and payload.expected_review_events != review_counts["review_events"]
         ):
             raise HTTPException(status_code=409, detail="Cleanup preview is stale. Refresh the impact preview before deleting.")
+        if payload.scope_type == "company":
+            try:
+                current = _store(request).get_company_identity(owner_id=principal.owner_sub)
+                if current is not None:
+                    current_id = hashlib.sha256(
+                        f"{current.tax_id}:{current.branch_code}".encode("utf-8")
+                    ).hexdigest()[:32]
+                    if current_id == payload.scope_id:
+                        _store(request).clear_company_identity(owner_id=principal.owner_sub)
+            except TaxInvoiceFolderStoreError:
+                raise HTTPException(status_code=503, detail="Company data deletion did not complete; retry the same cleanup scope.") from None
         review_counts = review_store.delete_attempt_history(
             owner_id=principal.owner_sub, attempt_ids=attempt_ids,
         )
