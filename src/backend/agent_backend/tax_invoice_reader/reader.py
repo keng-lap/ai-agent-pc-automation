@@ -12,6 +12,11 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from typing import Protocol
 
+from ..runtime_diagnostics import (
+    current_tax_invoice_name_trace_context,
+    emit_event,
+)
+from ..runtime_diagnostics import is_enabled as diagnostics_enabled
 from .models import (
     NORMALIZER_VERSION,
     DocumentKind,
@@ -24,11 +29,6 @@ from .models import (
     SourceLocation,
 )
 from .ocr import OCRProvider, PdfRasterizer
-from ..runtime_diagnostics import (
-    current_tax_invoice_name_trace_context,
-    emit_event,
-    is_enabled as diagnostics_enabled,
-)
 
 READER_VERSION = "tax-invoice-reader-poc/0.3.0"
 
