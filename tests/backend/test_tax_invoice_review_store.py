@@ -276,8 +276,12 @@ def test_delete_attempt_history_permanently_removes_only_selected_snapshot_and_e
     assert store.get_snapshot(owner_id=OWNER, attempt_id=selected) is None
     assert store.get_snapshot(owner_id=OWNER, attempt_id=retained) is not None
     # Immutability triggers are restored for normal operations after explicit purge.
-    with pytest.raises(TaxInvoiceReviewConflict):
-        store.append_action(
-            owner_id=OWNER, reviewer_id=OWNER, attempt_id=selected,
-            action="accept", reason_code="verified_against_source",
-        )
+    connection = sqlite3.connect(store.path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            connection.execute(
+                "UPDATE review_snapshots SET payload_json='{}' WHERE owner_id=? AND attempt_id=?",
+                (OWNER, retained),
+            )
+    finally:
+        connection.close()
