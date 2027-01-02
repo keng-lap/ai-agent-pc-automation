@@ -999,6 +999,10 @@ def _execute_invoice_folder_scan(
                 "company_name_present": has_name,
                 "tax_id_present": has_tax_id,
                 "field_count": len(item.fields),
+                "field_name_codes": ";".join(sorted({
+                    field.field_name for field in item.fields
+                    if re.fullmatch(r"[a-z][a-z0-9_]{0,63}", field.field_name)
+                })[:30]),
             },
         )
         if item.state != "needs_review":
