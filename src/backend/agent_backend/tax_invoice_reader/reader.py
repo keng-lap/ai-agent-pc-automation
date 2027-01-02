@@ -24,7 +24,11 @@ from .models import (
     SourceLocation,
 )
 from .ocr import OCRProvider, PdfRasterizer
-from ..runtime_diagnostics import emit_event, is_enabled as diagnostics_enabled
+from ..runtime_diagnostics import (
+    current_tax_invoice_name_trace_context,
+    emit_event,
+    is_enabled as diagnostics_enabled,
+)
 
 READER_VERSION = "tax-invoice-reader-poc/0.3.0"
 
@@ -153,8 +157,6 @@ class InvoiceReader:
         filename: str,
         media_type: str,
         source_file_id: str | None = None,
-        diagnostic_correlation: str | None = None,
-        diagnostic_document_index: int = 0,
     ) -> InvoiceReadResult:
         if not content:
             raise ValueError("empty document")
@@ -171,11 +173,7 @@ class InvoiceReader:
         )
         text = "\n".join(page.text for page in pages)
         kind = self._classify(text)
-        fields = self._extract_fields(
-            pages,
-            diagnostic_correlation=diagnostic_correlation,
-            diagnostic_document_index=diagnostic_document_index,
-        )
+        fields = self._extract_fields(pages)
         issues = self._validate(fields, kind)
         if kind == DocumentKind.UNKNOWN:
             issues.append("unsupported_or_unrecognized_document_type")
@@ -300,11 +298,10 @@ class InvoiceReader:
     def _extract_fields(
         self,
         pages: tuple[PageContent, ...],
-        *,
-        diagnostic_correlation: str | None = None,
-        diagnostic_document_index: int = 0,
     ) -> list[ExtractionField]:
         output: list[ExtractionField] = []
+        trace_context = current_tax_invoice_name_trace_context()
+        diagnostic_correlation, diagnostic_document_index = trace_context or (None, 0)
         trace_enabled = bool(diagnostic_correlation and diagnostics_enabled())
         label_patterns = {
             "issuer_name": re.compile(
