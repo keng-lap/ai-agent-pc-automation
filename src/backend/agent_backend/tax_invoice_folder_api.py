@@ -606,6 +606,7 @@ def _execute_invoice_folder_scan(
         )
         results: list[InvoiceScanEntryResponse] = []
         triage_candidates: list[dict] = []
+        reader_states: dict[str, str] = {}
         pending_duplicate_events: list[dict[str, str]] = []
         if progress_callback is not None:
             progress_callback("processing", 0, len(scan.entries))
@@ -828,6 +829,7 @@ def _execute_invoice_folder_scan(
                 ))
                 continue
 
+            reader_states[attempt_id] = result.review_state.value
             # The reader's deterministic validation is authoritative for triage.
             # READY means extraction checks passed; it never means human/tax approval.
             is_passing = result.review_state == ReviewState.READY
@@ -999,6 +1001,7 @@ def _execute_invoice_folder_scan(
                 "document_index": index,
                 "state": item.state,
                 "review_status": item.review_status,
+                "reader_review_state": reader_states.get(item.attempt_id),
                 "document_kind": item.document_kind,
                 "extraction_path": item.extraction_path,
                 "issue_codes": ";".join(item.issues),
