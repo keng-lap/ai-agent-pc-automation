@@ -375,14 +375,18 @@ class InvoiceReader:
                             flags=re.IGNORECASE,
                         ):
                             continue
+                        # Only reject a candidate when it begins with another
+                        # field's label. A valid company name may contain words such
+                        # as "สำนักงานใหญ่", which also appear in branch patterns.
                         looks_like_other_field = any(
-                            re.search(
+                            (other_match := re.search(
                                 self._pattern_allowing_thai_spacing(
                                     _normalize_thai_ocr_text(other_pattern)
                                 ),
                                 raw,
                                 flags=re.IGNORECASE,
-                            )
+                            )) is not None
+                            and other_match.start() == 0
                             for other_name, other_patterns in FIELD_PATTERNS.items()
                             if other_name != name
                             for other_pattern in other_patterns
