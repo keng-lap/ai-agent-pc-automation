@@ -18,7 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .auth_api import require_session
 from .oidc import SessionPrincipal
-from .runtime_diagnostics import correlation_id, emit_event
+from .runtime_diagnostics import (
+    correlation_id,
+    emit_event,
+    reset_tax_invoice_name_trace_context,
+    set_tax_invoice_name_trace_context,
+)
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
@@ -573,6 +578,7 @@ def _execute_invoice_folder_scan(
     if saved is None:
         raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
     force_reread = payload.force_reread if payload is not None else False
+    scan_correlation = correlation_id()
 
     try:
         scan = FolderScanner().scan(
@@ -793,31 +799,37 @@ def _execute_invoice_folder_scan(
                 except TaxInvoiceIntakeLedgerConflict:
                     return False
 
+            trace_context_token = set_tax_invoice_name_trace_context(
+                scan_correlation, len(results) + 1
+            )
             try:
-                result = reader.read(
-                    entry.document.content,
-                    filename=entry.document.filename,
-                    media_type=entry.document.media_type,
-                    source_file_id=observation["source_id"],
-                )
-            except RuntimeError:
-                committed = finish_attempt("FAILED", "local_ocr_unavailable")
-                results.append(InvoiceScanEntryResponse(
-                    filename=entry.relative_path,
-                    state="failed" if committed else "unknown",
-                    content_sha256=entry.content_sha256,
-                    error_code="local_ocr_unavailable" if committed else "attempt_superseded",
-                ))
-                continue
-            except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
-                committed = finish_attempt("FAILED", "document_read_failed")
-                results.append(InvoiceScanEntryResponse(
-                    filename=entry.relative_path,
-                    state="failed" if committed else "unknown",
-                    content_sha256=entry.content_sha256,
-                    error_code="document_read_failed" if committed else "attempt_superseded",
-                ))
-                continue
+                try:
+                    result = reader.read(
+                        entry.document.content,
+                        filename=entry.document.filename,
+                        media_type=entry.document.media_type,
+                        source_file_id=observation["source_id"],
+                    )
+                except RuntimeError:
+                    committed = finish_attempt("FAILED", "local_ocr_unavailable")
+                    results.append(InvoiceScanEntryResponse(
+                        filename=entry.relative_path,
+                        state="failed" if committed else "unknown",
+                        content_sha256=entry.content_sha256,
+                        error_code="local_ocr_unavailable" if committed else "attempt_superseded",
+                    ))
+                    continue
+                except Exception:  # noqa: BLE001 - isolate one malformed document without exposing parser details.
+                    committed = finish_attempt("FAILED", "document_read_failed")
+                    results.append(InvoiceScanEntryResponse(
+                        filename=entry.relative_path,
+                        state="failed" if committed else "unknown",
+                        content_sha256=entry.content_sha256,
+                        error_code="document_read_failed" if committed else "attempt_superseded",
+                    ))
+                    continue
+            finally:
+                reset_tax_invoice_name_trace_context(trace_context_token)
 
             if result.content_sha256 != entry.content_sha256:
                 committed = finish_attempt("FAILED", "content_digest_mismatch")
@@ -965,7 +977,6 @@ def _execute_invoice_folder_scan(
         "documents_with_any_name": 0, "documents_with_any_tax_id": 0,
         "documents_without_identity_fields": 0,
     }
-    scan_correlation = correlation_id()
     for index, item in enumerate(results, start=1):
         counts[item.state] = counts.get(item.state, 0) + 1
         populated_fields = {

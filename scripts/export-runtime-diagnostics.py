@@ -90,6 +90,17 @@ ALLOWED_FIELDS = {
     "execution_outcome",
     "verification_attempts",
     "verification_result",
+    "document_index",
+    "field_code",
+    "page_number",
+    "line_count",
+    "lines_truncated",
+    "label_line_indexes",
+    "name_candidate_line_indexes",
+    "matched_line_index",
+    "matched_pattern_index",
+    "match_status",
+    "confidence_milli",
     "stack",
 }
 
@@ -121,6 +132,31 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
         for key, value in fields.items():
             if key not in ALLOWED_FIELDS:
                 continue
+            if event.get("event_code") == "TAX_INVOICE_NAME_MATCH_TRACE":
+                if key == "field_code" and (
+                    not isinstance(value, str) or value not in {"issuer_name", "recipient_name"}
+                ):
+                    continue
+                if key == "match_status" and (not isinstance(value, str) or value not in {
+                    "MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"
+                }):
+                    continue
+                if key == "lines_truncated" and type(value) is not bool:
+                    continue
+                if key in {"document_index", "page_number", "line_count", "matched_line_index", "matched_pattern_index", "confidence_milli"}:
+                    bounds = {
+                        "document_index": (1, 5000), "page_number": (1, 30),
+                        "line_count": (0, 200), "matched_line_index": (-1, 199),
+                        "matched_pattern_index": (0, 2), "confidence_milli": (0, 1000),
+                    }
+                    low, high = bounds[key]
+                    if type(value) is not int or not low <= value <= high:
+                        continue
+                if key in {"label_line_indexes", "name_candidate_line_indexes"} and (
+                    not isinstance(value, str) or len(value) > 80
+                    or not re.fullmatch(r"(?:[0-9]{1,3}(?:,[0-9]{1,3}){0,19})?", value)
+                ):
+                    continue
             if isinstance(value, (str, int, float, bool)) or (
                 key in {"available_versions", "official_versions", "manifest_versions", "selectable_versions"}
                 and isinstance(value, list)

@@ -27,6 +27,9 @@ _store: RuntimeDiagnosticsStore | None = None
 _workflow_context: ContextVar[str] = ContextVar(
     "runtime_diagnostics_workflow_id", default="unknown"
 )
+_tax_invoice_name_trace_context: ContextVar[tuple[str, int] | None] = ContextVar(
+    "tax_invoice_name_trace_context", default=None
+)
 _PUBLISHER_REASON_CODES = {
     "publisher_url_missing",
     "publisher_url_unsupported",
@@ -208,6 +211,19 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "low_confidence_field_count": int,
         "missing_core_field_count": int,
         "ocr_used": bool,
+    },
+    "TAX_INVOICE_NAME_MATCH_TRACE": {
+        "document_index": int,
+        "field_code": {"issuer_name", "recipient_name"},
+        "page_number": int,
+        "line_count": int,
+        "lines_truncated": bool,
+        "label_line_indexes": str,
+        "name_candidate_line_indexes": str,
+        "matched_line_index": int,
+        "matched_pattern_index": int,
+        "match_status": {"MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"},
+        "confidence_milli": int,
     },
     "TAX_INVOICE_COMPANY_DIAG": {
         "document_index": int,
@@ -433,6 +449,22 @@ def current_capture_session_id() -> str | None:
         return _capture_session_id
 
 
+def set_tax_invoice_name_trace_context(
+    correlation: str, document_index: int
+) -> Token[tuple[str, int] | None]:
+    return _tax_invoice_name_trace_context.set((correlation[:36], document_index))
+
+
+def reset_tax_invoice_name_trace_context(
+    token: Token[tuple[str, int] | None],
+) -> None:
+    _tax_invoice_name_trace_context.reset(token)
+
+
+def current_tax_invoice_name_trace_context() -> tuple[str, int] | None:
+    return _tax_invoice_name_trace_context.get()
+
+
 def correlation_id(candidate: str | None = None) -> str:
     """Accept only UUID correlation IDs; otherwise create a server-owned ID."""
     if candidate:
@@ -481,14 +513,38 @@ def emit_event(
             if value is None:
                 continue
         elif (
-            key == "exit_code"
-            and (type(value) is not int or value < 0 or value > 0xFFFFFFFF)
-        ) or (
-            key == "verification_attempts"
-            and (type(value) is not int or value < 1 or value > 10)
-        ) or (
-            key in {"candidate_count", "duration_ms", "installer_matching_count"}
-            and (type(value) is not int or value < 0 or value > 600_000)
+            (
+                key in {"document_index", "page_number", "line_count", "matched_line_index", "matched_pattern_index", "confidence_milli"}
+                and (
+                    type(value) is not int
+                    or (key == "document_index" and not 1 <= value <= 5000)
+                    or (key == "page_number" and not 1 <= value <= 30)
+                    or (key == "line_count" and not 0 <= value <= 200)
+                    or (key == "matched_line_index" and not -1 <= value <= 199)
+                    or (key == "matched_pattern_index" and not 0 <= value <= 2)
+                    or (key == "confidence_milli" and not 0 <= value <= 1000)
+                )
+            )
+            or (
+                key in {"label_line_indexes", "name_candidate_line_indexes"}
+                and (
+                    not isinstance(value, str)
+                    or len(value) > 80
+                    or not re.fullmatch(r"(?:[0-9]{1,3}(?:,[0-9]{1,3}){0,19})?", value)
+                )
+            )
+            or (
+                key == "exit_code"
+                and (type(value) is not int or value < 0 or value > 0xFFFFFFFF)
+            )
+            or (
+                key == "verification_attempts"
+                and (type(value) is not int or value < 1 or value > 10)
+            )
+            or (
+                key in {"candidate_count", "duration_ms", "installer_matching_count"}
+                and (type(value) is not int or value < 0 or value > 600_000)
+            )
         ):
             continue
         normalized_key = key.casefold().replace("-", "_")
