@@ -367,10 +367,10 @@ class InvoiceReader:
                         raw = value_line.text.strip()
                         if not 2 <= len(raw) <= 120:
                             continue
-                        if not re.search(r"[\\u0E00-\\u0E7F]|[A-Za-z]", raw):
+                        if not re.search(r"[\u0E00-\u0E7F]|[A-Za-z]", raw):
                             continue
                         if re.match(
-                            r"^(?:สำนักงานใหญ่|สาขา|head\\s*office|branch)\\b",
+                            r"^(?:สำนักงานใหญ่|สาขา|head\s*office|branch)\b",
                             raw,
                             flags=re.IGNORECASE,
                         ):
