@@ -215,7 +215,7 @@ def test_taxable_base_extracts_common_thai_label_on_same_or_following_line(
 ) -> None:
     lines = FULL.replace("มูลค่าสินค้าและบริการ: 1,000.00", label_line)
     if value_line is not None:
-        lines = lines.replace(label_line, f"{label_line}\\n{value_line}")
+        lines = lines.replace(label_line, f"{label_line}\n{value_line}")
     result = InvoiceReader(ocr_provider=FakeOCR(tuple(lines.splitlines()))).read(
         b"synthetic-taxable-base-label",
         filename="invoice.png",
