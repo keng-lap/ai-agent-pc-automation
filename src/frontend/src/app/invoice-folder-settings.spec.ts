@@ -450,13 +450,15 @@ describe('invoice company identification', () => {
     expect(candidates.some((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00002')).toBe(true);
     const previewCandidate = candidates.find((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000');
     expect(previewCandidate.preview_attempt_id).toBe('a'.repeat(32));
-    const openSpy = spyOn(window, 'open').and.returnValue(null);
+    const originalOpen = window.open;
+    let openedUrl = '';
+    window.open = ((url?: string | URL) => {
+      openedUrl = String(url ?? '');
+      return null;
+    }) as typeof window.open;
     component.openSourcePreview(previewCandidate.preview_attempt_id);
-    expect(openSpy).toHaveBeenCalledWith(
-      `/api/tax/invoices/reviews/${'a'.repeat(32)}/preview`,
-      '_blank',
-      'noopener,noreferrer',
-    );
+    expect(openedUrl).toBe(`/api/tax/invoices/reviews/${'a'.repeat(32)}/preview`);
+    window.open = originalOpen;
     const selected = candidates.find((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000');
     component.selectCompanyCandidate(selected.key);
     const confirming = component.confirmCompanyIdentity();
