@@ -535,18 +535,22 @@ class InvoiceReader:
                         flags=re.IGNORECASE,
                     ):
                         continue
-                    value_line = lines[label_index + 1]
-                    raw = value_line.text.strip()
+                    inline_value = re.search(r"([0-9๐-๙][0-9๐-๙\\s-]{11,19})", label_text)
+                    value_line = lines[label_index] if inline_value else lines[label_index + 1]
+                    raw = inline_value.group(1).strip() if inline_value else value_line.text.strip()
                     digits = re.sub(r"[^0-9]", "", raw.translate(THAI_DIGITS))
                     if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\\s-]+", raw):
                         continue
                     normalized, issue = self._normalize_with_issue("recipient_tax_id", raw)
                     if normalized and not issue:
+                        source_text = (
+                            lines[label_index].text if inline_value
+                            else f"{lines[label_index].text}\\n{value_line.text}"
+                        )
                         output.append(ExtractionField(
                             "recipient_tax_id", raw, normalized,
                             max(0.0, min(1.0, lines[label_index].confidence, value_line.confidence)),
-                            f"{lines[label_index].text}\\n{value_line.text}",
-                            value_line.location, READER_VERSION, NORMALIZER_VERSION, None,
+                            source_text, value_line.location, READER_VERSION, NORMALIZER_VERSION, None,
                         ))
                         break
 
