@@ -775,11 +775,13 @@ def test_company_identity_can_preserve_unknown_branch_without_assuming_head_offi
 
 def test_company_scope_requires_exact_issuer_or_recipient_tax_id_match():
     fields = [
-        {"field_name": "issuer_tax_id", "raw_value": "010-000-000-0002", "normalized_value": "0100000000002"},
-        {"field_name": "recipient_tax_id", "raw_value": "๐๑๐๐๐๐๐๐๐๐๐๐๑", "normalized_value": "๐๑๐๐๐๐๐๐๐๐๐๐๑"},
+        {"field_name": "issuer_tax_id", "raw_value": "010-000-000-0002", "normalized_value": "0100000000002", "confidence": 0.99},
+        {"field_name": "recipient_tax_id", "raw_value": "๐๑๐๐๐๐๐๐๐๐๐๐๑", "normalized_value": "๐๑๐๐๐๐๐๐๐๐๐๐๑", "confidence": 0.99},
     ]
 
     assert _matches_company_tax_id(fields, "0100000000001") is True
     assert _matches_company_tax_id(fields, "0100000000002") is True
     assert _matches_company_tax_id(fields, "0100000000003") is False
+    low_confidence = [{"field_name": "issuer_tax_id", "normalized_value": "0100000000001", "confidence": 0.89}]
+    assert _matches_company_tax_id(low_confidence, "0100000000001") is False
     assert _matches_company_tax_id([], "0100000000001") is False
