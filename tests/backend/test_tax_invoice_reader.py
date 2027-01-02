@@ -84,6 +84,22 @@ def test_native_pdf_extracts_fields_and_reconciles() -> None:
     assert result.field("total_amount").location.page_number == 1
 
 
+def test_name_normalizer_removes_leaked_customer_label_prefix() -> None:
+    normalized, issue = InvoiceReader._normalize_with_issue(
+        "recipient_name", "/ ลูกค้า: นายสมชาย ใจดี"
+    )
+    assert normalized == "นายสมชาย ใจดี"
+    assert issue is None
+
+
+def test_name_normalizer_preserves_label_word_inside_company_name() -> None:
+    normalized, issue = InvoiceReader._normalize_with_issue(
+        "recipient_name", "บริษัท ลูกค้าไทย จำกัด"
+    )
+    assert normalized == "บริษัท ลูกค้าไทย จำกัด"
+    assert issue is None
+
+
 def test_buyer_customer_label_preserves_company_name() -> None:
     company = "บริษัท เอไอ เอเจนท์ ออโตเมชั่น จำกัด"
     text = FULL.replace(

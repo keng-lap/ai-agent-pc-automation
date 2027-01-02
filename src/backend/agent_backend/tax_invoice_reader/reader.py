@@ -362,6 +362,14 @@ class InvoiceReader:
             match = re.search(r"(?:สาขา\s*|branch\s*)([0-9]{1,5})", value, flags=re.IGNORECASE)
             return (match.group(1).zfill(5), None) if match else (None, "invalid_branch_code")
         if name in {"issuer_name", "recipient_name"}:
+            # OCR may leak the tail of a field label into the captured value,
+            # e.g. "/ ลูกค้า: นายสมชาย ใจดี". Strip only a known leading label.
+            label_patterns = (
+                r"^\s*[/|:：\-–—]?\s*(?:ลูกค้า|ผู้ซื้อ|ชื่อผู้ซื้อ|ชื่อลูกค้า|customer|buyer)\s*[:：]\s*",
+                r"^\s*[/|:：\-–—]?\s*(?:ผู้ขาย|ชื่อผู้ขาย|ชื่อผู้ประกอบการ|seller|supplier)\s*[:：]\s*",
+            )
+            for pattern in label_patterns:
+                value = re.sub(pattern, "", value, count=1, flags=re.IGNORECASE)
             return re.sub(r"\s+", " ", value).strip(), None
         if name == "tax_rate":
             candidate = value.replace("%", "").strip()
