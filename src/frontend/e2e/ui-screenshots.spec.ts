@@ -1618,7 +1618,7 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
 
     await expect(page.locator('.invoice-company-choice').filter({ hasText: 'My Company Co., Ltd.' })).toBeVisible();
     await expect(page.getByText('อ่านชื่อกิจการได้จาก 1/1')).toBeVisible();
-    const companyPreviewPromise = page.waitForEvent('popup');
+    const companyPreviewPromise = page.context().waitForEvent('page');
     await page.getByRole('button', { name: 'ดูตัวอย่างเอกสาร' }).first().click();
     const companyPreview = await companyPreviewPromise;
     await expect.poll(() => companyPreview.url()).toContain('/api/tax/invoices/reviews/');
