@@ -1729,7 +1729,7 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
       }],
     }),
   }));
-  await page.route('**/api/tax/invoices/reviews/*/preview', (route) => route.fulfill({
+  await page.route(/\\/api\\/tax\\/invoices\\/reviews\\/[^/]+\\/preview$/, (route) => route.fulfill({
     status: 200, contentType: 'application/pdf', body: '%PDF-1.4 synthetic preview',
   }));
   await page.route('**/api/tax/invoices/reviews/action', async (route) => {
@@ -1794,10 +1794,14 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
     await expect(reviewCard).toContainText('invalid_issuer_tax_id');
     await expect(reviewCard).toContainText('0105561012345');
 
+    const previewUrl = `/api/tax/invoices/reviews/${attemptId}/preview`;
     const popupPromise = page.waitForEvent('popup');
+    const previewResponsePromise = page.waitForResponse(response => response.url().includes(previewUrl));
     await reviewCard.getByRole('button', { name: 'ดูเอกสารต้นฉบับ' }).click();
     const preview = await popupPromise;
-    await expect.poll(() => preview.url()).toContain('blob:');
+    const previewResponse = await previewResponsePromise;
+    expect(previewResponse.status()).toBe(200);
+    await expect.poll(() => preview.url()).toContain(previewUrl);
 
     const correction = reviewCard.getByRole('textbox', { name: 'แก้ไขค่า issuer_tax_id' });
     await correction.fill('0105561012346');
