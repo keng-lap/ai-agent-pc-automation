@@ -410,6 +410,29 @@ class SQLiteTaxInvoiceReviewStore:
         except (sqlite3.Error, OSError):
             raise TaxInvoiceReviewUnavailable("Selected review history could not be deleted safely.") from None
 
+
+    def count_attempt_history(self, *, owner_id: str, attempt_ids: list[str]) -> dict[str, int]:
+        owner = _owner(owner_id)
+        ids = list(dict.fromkeys(attempt_ids))
+        if any(not _ID.fullmatch(item or "") for item in ids):
+            raise ValueError("review attempt identity is invalid")
+        if not ids:
+            return {"snapshots": 0, "review_events": 0}
+        marks = ",".join("?" for _ in ids)
+        try:
+            with self._connection() as db:
+                snapshots = int(db.execute(
+                    f"SELECT COUNT(*) FROM review_snapshots WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                ).fetchone()[0])
+                events = int(db.execute(
+                    f"SELECT COUNT(*) FROM review_events WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                ).fetchone()[0])
+            return {"snapshots": snapshots, "review_events": events}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceReviewUnavailable("Selected review history could not be counted.") from None
+
     def clear_owner_history(self, *, owner_id: str) -> dict[str, int]:
         """Explicit owner-scoped purge; ordinary review operations remain append-only."""
         owner = _owner(owner_id)
