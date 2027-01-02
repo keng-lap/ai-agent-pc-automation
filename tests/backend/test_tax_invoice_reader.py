@@ -137,6 +137,13 @@ def test_name_normalizer_removes_leaked_customer_label_prefix() -> None:
     assert issue is None
 
 
+@pytest.mark.parametrize("raw", ["ชื่อ : นาย ก", "ชื่อ:นาย ก", "ชื่อ  :  นาย ก"])
+def test_name_normalizer_removes_generic_name_label_prefix(raw: str) -> None:
+    normalized, issue = InvoiceReader()._normalize_with_issue("recipient_name", raw)
+    assert normalized == "นาย ก"
+    assert issue is None
+
+
 def test_name_normalizer_preserves_label_word_inside_company_name() -> None:
     normalized, issue = InvoiceReader()._normalize_with_issue(
         "recipient_name", "บริษัท ลูกค้าไทย จำกัด"
