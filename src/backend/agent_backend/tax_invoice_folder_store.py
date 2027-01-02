@@ -19,6 +19,12 @@ class TaxInvoiceFolderSettings:
 
 
 @dataclass(frozen=True)
+class TaxInvoiceDateFormatSettings:
+    date_order: str = "auto"
+    calendar: str = "auto"
+
+
+@dataclass(frozen=True)
 class TaxInvoiceCompanyIdentity:
     company_name: str
     tax_id: str
@@ -42,6 +48,19 @@ class SQLiteTaxInvoiceFolderStore:
                         folder TEXT NOT NULL,
                         recursive INTEGER NOT NULL DEFAULT 0,
                         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tax_invoice_date_format_settings (
+                        owner_id TEXT NOT NULL,
+                        tax_id TEXT NOT NULL,
+                        branch_code TEXT NOT NULL,
+                        date_order TEXT NOT NULL DEFAULT 'auto',
+                        calendar TEXT NOT NULL DEFAULT 'auto',
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (owner_id, tax_id, branch_code)
                     )
                     """
                 )
@@ -179,6 +198,54 @@ class SQLiteTaxInvoiceFolderStore:
             return identity
         except (sqlite3.Error, OSError):
             raise TaxInvoiceFolderStoreError("Invoice company identity could not be saved.") from None
+
+
+    def get_date_format_settings(
+        self, *, owner_id: str, tax_id: str, branch_code: str
+    ) -> TaxInvoiceDateFormatSettings:
+        owner_id = self._owner(owner_id)
+        if not tax_id.isdigit() or len(tax_id) != 13 or (branch_code and (len(branch_code) != 5 or not branch_code.isdigit())):
+            raise ValueError("invalid company scope")
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    """SELECT date_order, calendar FROM tax_invoice_date_format_settings
+                    WHERE owner_id=? AND tax_id=? AND branch_code=?""",
+                    (owner_id, tax_id, branch_code),
+                ).fetchone()
+            return TaxInvoiceDateFormatSettings(
+                date_order=row["date_order"] if row else "auto",
+                calendar=row["calendar"] if row else "auto",
+            )
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceFolderStoreError("Invoice date settings are unavailable.") from None
+
+    def save_date_format_settings(
+        self, *, owner_id: str, tax_id: str, branch_code: str,
+        date_order: str, calendar: str,
+    ) -> TaxInvoiceDateFormatSettings:
+        owner_id = self._owner(owner_id)
+        if not tax_id.isdigit() or len(tax_id) != 13 or (branch_code and (len(branch_code) != 5 or not branch_code.isdigit())):
+            raise ValueError("invalid company scope")
+        if date_order not in {"auto", "dmy", "mdy", "ymd"}:
+            raise ValueError("invalid date order")
+        if calendar not in {"auto", "be", "ce"}:
+            raise ValueError("invalid calendar")
+        value = TaxInvoiceDateFormatSettings(date_order, calendar)
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    """INSERT INTO tax_invoice_date_format_settings
+                    (owner_id, tax_id, branch_code, date_order, calendar, updated_at)
+                    VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(owner_id, tax_id, branch_code) DO UPDATE SET
+                    date_order=excluded.date_order, calendar=excluded.calendar,
+                    updated_at=CURRENT_TIMESTAMP""",
+                    (owner_id, tax_id, branch_code, date_order, calendar),
+                )
+            return value
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceFolderStoreError("Invoice date settings could not be saved.") from None
 
     def clear(self, *, owner_id: str) -> None:
         owner_id = self._owner(owner_id)
