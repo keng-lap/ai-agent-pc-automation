@@ -117,6 +117,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly results = signal<ScanEntry[]>([]);
   protected readonly companyIdentity = signal<CompanyIdentity | null>(null);
   protected readonly selectedCompanyKey = signal('');
+  protected readonly companyNameDrafts = signal<Record<string, string>>({});
   protected readonly savingCompanyIdentity = signal(false);
   protected readonly reviews = signal<ReviewSnapshot[]>([]);
   protected readonly batchCounts = signal<Record<string, number>>({});
@@ -260,10 +261,20 @@ export class InvoiceFolderSettingsComponent implements OnInit {
 
   protected canConfirmCompanyIdentity(): boolean {
     return !this.savingCompanyIdentity()
-      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && this.isValidThaiTaxId(item.tax_id));
+      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && this.isValidThaiTaxId(item.tax_id) && this.companyNameForCandidate(item).trim().length > 0);
   }
 
   protected selectCompanyCandidate(key: string): void { this.selectedCompanyKey.set(key); }
+
+  protected companyNameForCandidate(candidate: CompanyCandidate): string {
+    return this.companyNameDrafts()[candidate.key] ?? (
+      candidate.company_name === 'ไม่พบชื่อบริษัท' ? '' : candidate.company_name
+    );
+  }
+
+  protected setCompanyNameDraft(key: string, value: string): void {
+    this.companyNameDrafts.update(current => ({ ...current, [key]: value }));
+  }
 
   protected async loadCompanyIdentity(): Promise<void> {
     try {
@@ -290,7 +301,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       const saved = await firstValueFrom(this.http.put<CompanyIdentity>(
         '/api/tax/invoices/company-identity',
         {
-          company_name: candidate.company_name,
+          company_name: this.companyNameForCandidate(candidate).trim(),
           tax_id: candidate.tax_id,
           branch_code: candidate.branch_code,
           branch_name: candidate.branch_name,

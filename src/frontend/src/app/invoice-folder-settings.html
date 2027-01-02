@@ -205,6 +205,17 @@
                   <small>{{ isThai() ? 'พบในฐานะผู้ซื้อ' : 'Seen as buyer' }} {{ candidate.buyer_count }} {{ isThai() ? 'ครั้ง · ผู้ขาย' : 'times · seller' }} {{ candidate.seller_count }} {{ isThai() ? 'ครั้ง' : 'times' }}</small>
                 </span>
               </button>
+              <label class="invoice-company-name-edit">
+                <span>{{ isThai() ? 'ชื่อกิจการที่ยืนยัน (แก้ไขได้หลังตรวจเอกสารต้นฉบับ)' : 'Confirmed company name (editable after checking the original)' }}</span>
+                <input
+                  type="text"
+                  maxlength="200"
+                  [attr.aria-label]="isThai() ? 'ชื่อบริษัทที่ต้องการยืนยัน' : 'Company name to confirm'"
+                  [value]="companyNameForCandidate(candidate)"
+                  (input)="setCompanyNameDraft(candidate.key, $any($event.target).value)"
+                  [placeholder]="isThai() ? 'กรอกชื่อบริษัทตามเอกสารต้นฉบับ' : 'Enter the name exactly as shown on the source document'"
+                />
+              </label>
               <button type="button" class="invoice-secondary-button" [disabled]="!candidate.preview_attempt_id" (click)="openSourcePreview(candidate.preview_attempt_id)">
                 {{ isThai() ? 'ดูตัวอย่างเอกสาร' : 'Preview document' }}
               </button>
