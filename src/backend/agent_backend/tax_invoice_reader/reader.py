@@ -416,9 +416,16 @@ class InvoiceReader:
                         if label_patterns[name].search(_normalize_thai_ocr_text(line.text))
                     ]
                     candidate_indexes = [
-                        index for index, line in enumerate(lines[:200])
-                        if 2 <= len(line.text.strip()) <= 120
-                        and bool(re.search(r"[\u0E00-\u0E7F]|[A-Za-z]", line.text))
+                        index + 1
+                        for index in label_indexes
+                        if index + 1 < len(lines)
+                        and 2 <= len(lines[index + 1].text.strip()) <= 120
+                        and bool(
+                            re.search(
+                                r"[\\u0E00-\\u0E7F]|[A-Za-z]",
+                                lines[index + 1].text,
+                            )
+                        )
                     ]
                     if matched_line_index >= 0:
                         match_status = (
