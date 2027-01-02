@@ -1770,6 +1770,10 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
   page.on('dialog', (dialog) => { void dialog.accept(); });
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    cleanupDeleted = false;
+    currentReview = { ...review, events: [] };
+    reportRequest = undefined;
+    cleanupRequest = undefined;
     await page.setViewportSize(viewport);
     await page.goto('/');
     if (viewport.width < 821) await page.locator('.mobile-nav-toggle').click();
@@ -1798,6 +1802,7 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
     await expect(reviewCard).toContainText('บันทึกการตรวจพร้อมประวัติผู้ตรวจแล้ว');
 
     await reviewCard.getByRole('button', { name: 'ยืนยันว่าตรวจแล้ว' }).click();
+    await tabs.getByRole('button', { name: /ดูเอกสารทั้งหมด/ }).click();
     await expect(reviewCard.locator('.invoice-state')).toContainText('ACCEPTED');
 
     await tabs.getByRole('button', { name: /รายงาน/ }).click();
