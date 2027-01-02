@@ -22,7 +22,7 @@ Add durable import-batch identity and per-attempt scope metadata:
 
 - `import_id`: unique ID for one explicit scan/import run.
 - `period_id`: `YYYY-MM` only when the invoice issue date is confidently and unambiguously normalized; otherwise NULL (unassigned).
-- `company_id`: stable opaque identifier derived from the user-confirmed taxpayer ID (not branch code), so company-wide cleanup includes every branch; NULL until a user confirms the company for that import.
+- `company_id`: stable opaque identifier derived from the user-confirmed taxpayer ID (not branch code), so company-wide cleanup includes every branch. Assign it only to attempts whose OCR issuer or recipient taxpayer ID exactly matches the confirmed ID; unrelated or unreadable documents remain unassigned.
 
 The import-to-attempt association must be per attempt, not per source hash, because the same source file can be imported again in a later batch. Review snapshots and events are selected through the associated attempt IDs.
 
