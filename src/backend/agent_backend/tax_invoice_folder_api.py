@@ -827,6 +827,9 @@ def scan_invoice_folder(
     principal: Annotated[SessionPrincipal, Depends(_principal)],
     payload: InvoiceFolderScanRequest | None = None,
 ) -> InvoiceFolderScanResponse:
+    clearing = getattr(request.app.state, "tax_invoice_clear_in_progress", set())
+    if principal.owner_sub in clearing:
+        raise HTTPException(status_code=409, detail="Invoice data cleanup is running.")
     return _execute_invoice_folder_scan(request, principal, payload)
 
 
@@ -846,6 +849,9 @@ def start_invoice_folder_scan_job(
     jobs, lock = _scan_job_registry(request)
     now = time.monotonic()
     with lock:
+        clearing = getattr(request.app.state, "tax_invoice_clear_in_progress", set())
+        if principal.owner_sub in clearing:
+            raise HTTPException(status_code=409, detail="Invoice data cleanup is running.")
         expired = [key for key, value in jobs.items() if now - value.get("created", now) > 7200]
         for key in expired:
             jobs.pop(key, None)
