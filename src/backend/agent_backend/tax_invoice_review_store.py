@@ -367,3 +367,29 @@ class SQLiteTaxInvoiceReviewStore:
             )
             db.commit()
             return self._read_one(db, owner, attempt_id)
+
+
+    def clear_owner_history(self, *, owner_id: str) -> dict[str, int]:
+        """Explicit owner-scoped purge; ordinary review operations remain append-only."""
+        owner = _owner(owner_id)
+        trigger_sql = {
+            "review_events_no_update": "CREATE TRIGGER review_events_no_update BEFORE UPDATE ON review_events BEGIN SELECT RAISE(ABORT, 'review events are append-only'); END",
+            "review_events_no_delete": "CREATE TRIGGER review_events_no_delete BEFORE DELETE ON review_events BEGIN SELECT RAISE(ABORT, 'review events are append-only'); END",
+            "review_snapshots_no_update": "CREATE TRIGGER review_snapshots_no_update BEFORE UPDATE ON review_snapshots BEGIN SELECT RAISE(ABORT, 'review snapshots are immutable'); END",
+            "review_snapshots_no_delete": "CREATE TRIGGER review_snapshots_no_delete BEFORE DELETE ON review_snapshots BEGIN SELECT RAISE(ABORT, 'review snapshots are immutable'); END",
+        }
+        try:
+            with self._lock, self._connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                snapshots = int(db.execute("SELECT COUNT(*) FROM review_snapshots WHERE owner_id=?", (owner,)).fetchone()[0])
+                events = int(db.execute("SELECT COUNT(*) FROM review_events WHERE owner_id=?", (owner,)).fetchone()[0])
+                for name in trigger_sql:
+                    db.execute(f"DROP TRIGGER {name}")
+                db.execute("DELETE FROM review_events WHERE owner_id=?", (owner,))
+                db.execute("DELETE FROM review_snapshots WHERE owner_id=?", (owner,))
+                for statement in trigger_sql.values():
+                    db.execute(statement)
+                db.commit()
+                return {"snapshots": snapshots, "review_events": events}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceReviewUnavailable("Imported review history could not be cleared safely.") from None

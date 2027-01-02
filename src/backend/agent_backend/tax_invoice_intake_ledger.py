@@ -790,3 +790,39 @@ class SQLiteTaxInvoiceIntakeLedger:
             raise TaxInvoiceIntakeLedgerUnavailable(
                 "Extraction attempt history could not be read."
             ) from None
+
+
+    def clear_owner_data(self, *, owner_id: str) -> dict[str, int]:
+        """Remove all imported source identities, observations, attempts and checkpoints for one owner."""
+        owner = _validate_owner(owner_id)
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                source_ids = [str(row["source_id"]) for row in connection.execute(
+                    "SELECT source_id FROM tax_source_documents WHERE owner_id=?", (owner,)
+                ).fetchall()]
+                if source_ids:
+                    placeholders = ",".join("?" for _ in source_ids)
+                    attempts = connection.execute(
+                        f"SELECT COUNT(*) AS n FROM tax_extraction_attempts WHERE source_id IN ({placeholders})",
+                        source_ids,
+                    ).fetchone()["n"]
+                    observations = connection.execute(
+                        f"SELECT COUNT(*) AS n FROM tax_source_observations WHERE source_id IN ({placeholders})",
+                        source_ids,
+                    ).fetchone()["n"]
+                    connection.execute("DELETE FROM tax_folder_checkpoints WHERE owner_id=?", (owner,))
+                    connection.execute(
+                        f"DELETE FROM tax_extraction_attempts WHERE source_id IN ({placeholders})", source_ids
+                    )
+                    connection.execute(
+                        f"DELETE FROM tax_source_observations WHERE source_id IN ({placeholders})", source_ids
+                    )
+                    connection.execute("DELETE FROM tax_source_documents WHERE owner_id=?", (owner,))
+                else:
+                    attempts = observations = 0
+                    connection.execute("DELETE FROM tax_folder_checkpoints WHERE owner_id=?", (owner,))
+                connection.commit()
+                return {"sources": len(source_ids), "attempts": int(attempts), "observations": int(observations)}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Imported intake data could not be cleared safely.") from None

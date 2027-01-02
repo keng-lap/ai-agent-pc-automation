@@ -405,13 +405,30 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     if (!this.configured() || this.saving() || this.scanning() || this.pendingSelectionId()) return;
     const confirmed = typeof window !== 'undefined' && window.confirm(
       this.isThai()
-        ? 'ล้างผลสแกนที่แสดงอยู่และอ่านไฟล์ทั้งหมดในโฟลเดอร์นี้ใหม่หรือไม่? ระบบจะเก็บไฟล์ต้นฉบับ บริษัทที่ยืนยัน และประวัติการตรวจเดิมไว้ ไม่ลบข้อมูลตรวจสอบย้อนหลัง'
-        : 'Clear the displayed scan results and read every file in this folder again? Original files, the saved company identity, and immutable review history will be retained.',
+        ? 'ยืนยัน Full Clean หรือไม่? ระบบจะลบข้อมูล OCR/Import, ประวัติการตรวจและการแก้ไข, ผลสแกน และข้อมูลยืนยันบริษัท/สาขาทั้งหมด แล้วอ่านไฟล์ต้นฉบับในโฟลเดอร์นี้ใหม่ ไฟล์ต้นฉบับและการตั้งค่าโฟลเดอร์จะไม่ถูกลบ'
+        : 'Perform a full clean? All imported OCR data, scan history, review/correction history, and saved company/branch identity will be deleted, then every source file will be read again. Original files and folder settings will be retained.',
     );
     if (!confirmed) return;
-    this.correctionDrafts.set({});
-    this.searchTerm.set('');
-    await this.scanFolder(true);
+    this.scanning.set(true);
+    this.setMessage('info', this.isThai() ? 'กำลังล้างข้อมูล Import เดิม...' : 'Clearing previously imported data...');
+    try {
+      await firstValueFrom(this.http.delete('/api/tax/invoices/imported-data'));
+      this.results.set([]);
+      this.reviews.set([]);
+      this.companyIdentity.set(null);
+      this.batchCounts.set({});
+      this.correctionDrafts.set({});
+      this.searchTerm.set('');
+      this.resultPage.set(0);
+      this.activeTab.set('source');
+      this.scanning.set(false);
+      await this.scanFolder(true);
+    } catch {
+      this.scanning.set(false);
+      this.setMessage('error', this.isThai()
+        ? 'ล้างข้อมูลไม่สำเร็จ ระบบหยุดไว้ก่อน กรุณาลอง Clean อีกครั้งก่อน Import'
+        : 'Cleanup failed. Import was stopped. Retry the clean operation before importing.');
+    }
   }
 
   protected async scanFolder(forceReread = false): Promise<void> {

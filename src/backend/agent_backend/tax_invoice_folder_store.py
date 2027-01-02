@@ -187,3 +187,13 @@ class SQLiteTaxInvoiceFolderStore:
                 )
         except (sqlite3.Error, OSError):
             raise TaxInvoiceFolderStoreError("Invoice folder settings could not be cleared.") from None
+
+
+    def clear_company_identity(self, *, owner_id: str) -> None:
+        """Forget the saved company/branch selection while preserving source-folder settings."""
+        owner_id = self._owner(owner_id)
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute("DELETE FROM tax_invoice_company_identity WHERE owner_id=?", (owner_id,))
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceFolderStoreError("Saved company identity could not be cleared.") from None
