@@ -105,9 +105,9 @@
   gap: 1rem;
   margin-top: 1.25rem;
   padding: 1.1rem;
-  border: 1px solid var(--border-color, #d8dde5);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  background: var(--surface-secondary, #f8fafc);
+  background: var(--bg-surface-elevated);
 }
 .invoice-cleanup-panel .invoice-action-row {
   align-items: end;
@@ -124,10 +124,11 @@
   width: 100%;
   min-height: 2.5rem;
   padding: .45rem .65rem;
-  border: 1px solid var(--border-color, #cbd5e1);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: var(--surface-primary, #fff);
-  color: inherit;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  color-scheme: inherit;
 }
 .invoice-danger-button {
   min-height: 2.5rem;
