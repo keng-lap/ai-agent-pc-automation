@@ -367,3 +367,93 @@ class SQLiteTaxInvoiceReviewStore:
             )
             db.commit()
             return self._read_one(db, owner, attempt_id)
+
+
+
+    def delete_attempt_history(self, *, owner_id: str, attempt_ids: list[str]) -> dict[str, int]:
+        owner = _owner(owner_id)
+        ids = list(dict.fromkeys(attempt_ids))
+        if any(not _ID.fullmatch(item or "") for item in ids):
+            raise ValueError("review attempt identity is invalid")
+        if not ids:
+            return {"snapshots": 0, "review_events": 0}
+        marks = ",".join("?" for _ in ids)
+        trigger_sql = {
+            "review_events_no_delete": "CREATE TRIGGER review_events_no_delete BEFORE DELETE ON review_events BEGIN SELECT RAISE(ABORT, 'review events are append-only'); END",
+            "review_snapshots_no_delete": "CREATE TRIGGER review_snapshots_no_delete BEFORE DELETE ON review_snapshots BEGIN SELECT RAISE(ABORT, 'review snapshots are immutable'); END",
+        }
+        try:
+            with self._lock, self._connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                snapshots = int(db.execute(
+                    f"SELECT COUNT(*) FROM review_snapshots WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                ).fetchone()[0])
+                events = int(db.execute(
+                    f"SELECT COUNT(*) FROM review_events WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                ).fetchone()[0])
+                for name in trigger_sql:
+                    db.execute(f"DROP TRIGGER {name}")
+                db.execute(
+                    f"DELETE FROM review_events WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                )
+                db.execute(
+                    f"DELETE FROM review_snapshots WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                )
+                for statement in trigger_sql.values():
+                    db.execute(statement)
+                db.commit()
+                return {"snapshots": snapshots, "review_events": events}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceReviewUnavailable("Selected review history could not be deleted safely.") from None
+
+
+    def count_attempt_history(self, *, owner_id: str, attempt_ids: list[str]) -> dict[str, int]:
+        owner = _owner(owner_id)
+        ids = list(dict.fromkeys(attempt_ids))
+        if any(not _ID.fullmatch(item or "") for item in ids):
+            raise ValueError("review attempt identity is invalid")
+        if not ids:
+            return {"snapshots": 0, "review_events": 0}
+        marks = ",".join("?" for _ in ids)
+        try:
+            with self._connection() as db:
+                snapshots = int(db.execute(
+                    f"SELECT COUNT(*) FROM review_snapshots WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                ).fetchone()[0])
+                events = int(db.execute(
+                    f"SELECT COUNT(*) FROM review_events WHERE owner_id=? AND attempt_id IN ({marks})",
+                    [owner, *ids],
+                ).fetchone()[0])
+            return {"snapshots": snapshots, "review_events": events}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceReviewUnavailable("Selected review history could not be counted.") from None
+
+    def clear_owner_history(self, *, owner_id: str) -> dict[str, int]:
+        """Explicit owner-scoped purge; ordinary review operations remain append-only."""
+        owner = _owner(owner_id)
+        trigger_sql = {
+            "review_events_no_update": "CREATE TRIGGER review_events_no_update BEFORE UPDATE ON review_events BEGIN SELECT RAISE(ABORT, 'review events are append-only'); END",
+            "review_events_no_delete": "CREATE TRIGGER review_events_no_delete BEFORE DELETE ON review_events BEGIN SELECT RAISE(ABORT, 'review events are append-only'); END",
+            "review_snapshots_no_update": "CREATE TRIGGER review_snapshots_no_update BEFORE UPDATE ON review_snapshots BEGIN SELECT RAISE(ABORT, 'review snapshots are immutable'); END",
+            "review_snapshots_no_delete": "CREATE TRIGGER review_snapshots_no_delete BEFORE DELETE ON review_snapshots BEGIN SELECT RAISE(ABORT, 'review snapshots are immutable'); END",
+        }
+        try:
+            with self._lock, self._connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                snapshots = int(db.execute("SELECT COUNT(*) FROM review_snapshots WHERE owner_id=?", (owner,)).fetchone()[0])
+                events = int(db.execute("SELECT COUNT(*) FROM review_events WHERE owner_id=?", (owner,)).fetchone()[0])
+                for name in trigger_sql:
+                    db.execute(f"DROP TRIGGER {name}")
+                db.execute("DELETE FROM review_events WHERE owner_id=?", (owner,))
+                db.execute("DELETE FROM review_snapshots WHERE owner_id=?", (owner,))
+                for statement in trigger_sql.values():
+                    db.execute(statement)
+                db.commit()
+                return {"snapshots": snapshots, "review_events": events}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceReviewUnavailable("Imported review history could not be cleared safely.") from None

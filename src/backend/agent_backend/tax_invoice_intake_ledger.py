@@ -17,7 +17,7 @@ from typing import Any
 
 from .platform_storage import PlatformStorageUnavailable, create_platform_secure_storage
 
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
 _ZERO_FOLDER_KEY = "0" * 64
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _SAFE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -146,11 +146,11 @@ class SQLiteTaxInvoiceIntakeLedger:
                         "Intake ledger integrity check failed."
                     )
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-                if version not in (0, 1, _SCHEMA_VERSION):
+                if version not in (0, 1, 2, _SCHEMA_VERSION):
                     raise TaxInvoiceIntakeLedgerUnavailable(
                         "Intake ledger schema version is unsupported."
                     )
-                if version == _SCHEMA_VERSION:
+                if version in (2, _SCHEMA_VERSION):
                     required_columns = {
                         "tax_source_documents": {
                             "source_id", "owner_id", "content_sha256", "created_at",
@@ -171,6 +171,13 @@ class SQLiteTaxInvoiceIntakeLedger:
                             "state", "last_attempt_id", "updated_at",
                         },
                     }
+                    if version == _SCHEMA_VERSION:
+                        required_columns["tax_extraction_attempts"].update({
+                            "import_id", "period_id", "company_id",
+                        })
+                        required_columns["tax_import_batches"] = {
+                            "import_id", "owner_id", "created_at", "status",
+                        }
                     for table_name, expected in required_columns.items():
                         actual = {
                             str(row["name"])
@@ -239,6 +246,28 @@ class SQLiteTaxInvoiceIntakeLedger:
                     connection.execute(
                         "ALTER TABLE tax_extraction_attempts ADD COLUMN relative_path TEXT"
                     )
+                attempt_columns = {
+                    str(row["name"])
+                    for row in connection.execute("PRAGMA table_info(tax_extraction_attempts)")
+                }
+                for column in ("import_id", "period_id", "company_id"):
+                    if column not in attempt_columns:
+                        connection.execute(
+                            f"ALTER TABLE tax_extraction_attempts ADD COLUMN {column} TEXT"
+                        )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tax_import_batches (
+                        import_id TEXT PRIMARY KEY,
+                        owner_id TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'RUNNING'
+                    )
+                    """
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_tax_attempts_import ON tax_extraction_attempts(import_id)"
+                )
                 connection.execute(
                     """
                     CREATE TABLE IF NOT EXISTS tax_folder_checkpoints (
@@ -575,8 +604,11 @@ class SQLiteTaxInvoiceIntakeLedger:
         folder_key: str | None = None,
         relative_path: str | None = None,
         force_reread: bool = False,
+        import_id: str | None = None,
     ) -> str:
         owner = _validate_owner(owner_id)
+        if import_id is not None and not re.fullmatch(r"[0-9a-f]{32}", import_id):
+            raise ValueError("import identity is invalid")
         if not isinstance(source_id, str) or not re.fullmatch(r"[0-9a-f]{32}", source_id):
             raise ValueError("source identity is invalid")
         if (folder_key is None) != (relative_path is None):
@@ -636,10 +668,10 @@ class SQLiteTaxInvoiceIntakeLedger:
                     """
                     INSERT INTO tax_extraction_attempts
                         (attempt_id, source_id, attempt_number, state, started_at,
-                         folder_key, relative_path)
-                    VALUES (?, ?, ?, 'RUNNING', ?, ?, ?)
+                         folder_key, relative_path, import_id)
+                    VALUES (?, ?, ?, 'RUNNING', ?, ?, ?, ?)
                     """,
-                    (attempt_id, source_id, number, timestamp, folder, relative),
+                    (attempt_id, source_id, number, timestamp, folder, relative, import_id),
                 )
                 connection.execute(
                     """
@@ -790,3 +822,229 @@ class SQLiteTaxInvoiceIntakeLedger:
             raise TaxInvoiceIntakeLedgerUnavailable(
                 "Extraction attempt history could not be read."
             ) from None
+
+
+
+    def create_import_batch(self, *, owner_id: str) -> str:
+        owner = _validate_owner(owner_id)
+        import_id = uuid.uuid4().hex
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute(
+                    "INSERT INTO tax_import_batches(import_id, owner_id, created_at, status) VALUES (?, ?, ?, 'RUNNING')",
+                    (import_id, owner, _utc_text(self._clock())),
+                )
+            return import_id
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Import batch could not be created.") from None
+
+    def set_attempt_scope(self, *, owner_id: str, attempt_id: str,
+                          period_id: str | None = None, company_id: str | None = None) -> None:
+        owner = _validate_owner(owner_id)
+        if period_id is not None and not re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])", period_id):
+            raise ValueError("tax period is invalid")
+        if company_id is not None and not re.fullmatch(r"[0-9a-f]{32}", company_id):
+            raise ValueError("company identity is invalid")
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute(
+                    """UPDATE tax_extraction_attempts SET period_id=?, company_id=?
+                       WHERE attempt_id=? AND source_id IN
+                       (SELECT source_id FROM tax_source_documents WHERE owner_id=?)""",
+                    (period_id, company_id, attempt_id, owner),
+                )
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Import scope could not be saved.") from None
+
+
+    def assign_company_to_unassigned(
+        self, *, owner_id: str, company_id: str, attempt_ids: list[str],
+    ) -> int:
+        owner = _validate_owner(owner_id)
+        if not re.fullmatch(r"[0-9a-f]{32}", company_id or ""):
+            raise ValueError("company identity is invalid")
+        ids = list(dict.fromkeys(attempt_ids))
+        if any(not re.fullmatch(r"[0-9a-f]{32}", item) for item in ids):
+            raise ValueError("attempt identity is invalid")
+        if not ids:
+            return 0
+        marks = ",".join("?" for _ in ids)
+        try:
+            with self._lock, self._connection() as connection:
+                result = connection.execute(
+                    f"""UPDATE tax_extraction_attempts SET company_id=?
+                       WHERE attempt_id IN ({marks}) AND source_id IN
+                       (SELECT source_id FROM tax_source_documents WHERE owner_id=?)""",
+                    [company_id, *ids, owner],
+                )
+                return int(result.rowcount)
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Company scope could not be assigned.") from None
+
+    def list_cleanup_scopes(self, *, owner_id: str) -> dict[str, list[dict[str, Any]]]:
+        owner = _validate_owner(owner_id)
+        try:
+            with self._connection() as connection:
+                imports = connection.execute(
+                    """SELECT b.import_id, b.created_at, COUNT(a.attempt_id) AS documents
+                       FROM tax_import_batches b LEFT JOIN tax_extraction_attempts a ON a.import_id=b.import_id
+                       WHERE b.owner_id=? GROUP BY b.import_id ORDER BY b.created_at DESC""", (owner,)
+                ).fetchall()
+                periods = connection.execute(
+                    """SELECT period_id, COUNT(*) AS documents FROM tax_extraction_attempts a
+                       JOIN tax_source_documents d ON d.source_id=a.source_id
+                       WHERE d.owner_id=? AND period_id IS NOT NULL GROUP BY period_id ORDER BY period_id DESC""",
+                    (owner,),
+                ).fetchall()
+                companies = connection.execute(
+                    """SELECT company_id, COUNT(*) AS documents FROM tax_extraction_attempts a
+                       JOIN tax_source_documents d ON d.source_id=a.source_id
+                       WHERE d.owner_id=? AND company_id IS NOT NULL GROUP BY company_id""", (owner,)
+                ).fetchall()
+                unassigned = connection.execute(
+                    """SELECT COUNT(*) AS documents FROM tax_extraction_attempts a
+                       JOIN tax_source_documents d ON d.source_id=a.source_id
+                       WHERE d.owner_id=? AND a.import_id IS NULL""",
+                    (owner,),
+                ).fetchone()
+            return {"imports": [dict(row) for row in imports],
+                    "periods": [dict(row) for row in periods],
+                    "companies": [dict(row) for row in companies],
+                    "unassigned": [{"scope_id": "legacy", "documents": int(unassigned["documents"])}]
+                    if int(unassigned["documents"]) else []}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Cleanup scopes could not be listed.") from None
+
+    def resolve_cleanup_attempts(self, *, owner_id: str, scope_type: str, scope_id: str) -> list[str]:
+        owner = _validate_owner(owner_id)
+        columns = {"import": "a.import_id", "period": "a.period_id", "company": "a.company_id"}
+        if scope_type == "unassigned":
+            if scope_id != "legacy":
+                raise ValueError("cleanup scope is invalid")
+        elif scope_type not in columns or not isinstance(scope_id, str) or not scope_id:
+            raise ValueError("cleanup scope is invalid")
+        if scope_type == "import" and not re.fullmatch(r"[0-9a-f]{32}", scope_id):
+            raise ValueError("import identity is invalid")
+        if scope_type == "period" and not re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])", scope_id):
+            raise ValueError("tax period is invalid")
+        if scope_type == "company" and not re.fullmatch(r"[0-9a-f]{32}", scope_id):
+            raise ValueError("company identity is invalid")
+        try:
+            with self._connection() as connection:
+                if scope_type == "unassigned":
+                    rows = connection.execute(
+                        """SELECT a.attempt_id FROM tax_extraction_attempts a
+                           JOIN tax_source_documents d ON d.source_id=a.source_id
+                           WHERE d.owner_id=? AND a.import_id IS NULL""",
+                        (owner,),
+                    ).fetchall()
+                else:
+                    rows = connection.execute(
+                        f"""SELECT a.attempt_id FROM tax_extraction_attempts a
+                            JOIN tax_source_documents d ON d.source_id=a.source_id
+                            WHERE d.owner_id=? AND {columns[scope_type]}=?""", (owner, scope_id)
+                    ).fetchall()
+            return [str(row["attempt_id"]) for row in rows]
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Cleanup scope could not be resolved.") from None
+
+    def delete_scoped_attempts(self, *, owner_id: str, attempt_ids: list[str]) -> dict[str, int]:
+        owner = _validate_owner(owner_id)
+        ids = list(dict.fromkeys(attempt_ids))
+        if any(not re.fullmatch(r"[0-9a-f]{32}", item) for item in ids):
+            raise ValueError("attempt identity is invalid")
+        if not ids:
+            return {"attempts": 0, "sources": 0, "observations": 0}
+        marks = ",".join("?" for _ in ids)
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                owned = connection.execute(
+                    f"""SELECT a.attempt_id, a.source_id FROM tax_extraction_attempts a
+                        JOIN tax_source_documents d ON d.source_id=a.source_id
+                        WHERE d.owner_id=? AND a.attempt_id IN ({marks})""", [owner, *ids]
+                ).fetchall()
+                valid_ids = [str(row["attempt_id"]) for row in owned]
+                source_ids = list({str(row["source_id"]) for row in owned})
+                if valid_ids:
+                    valid_marks = ",".join("?" for _ in valid_ids)
+                    connection.execute(
+                        f"DELETE FROM tax_extraction_attempts WHERE attempt_id IN ({valid_marks})", valid_ids
+                    )
+                    connection.execute(
+                        f"DELETE FROM tax_folder_checkpoints WHERE owner_id=? AND last_attempt_id IN ({valid_marks})",
+                        [owner, *valid_ids],
+                    )
+                removed_sources = removed_observations = 0
+                for source_id in source_ids:
+                    remaining = connection.execute(
+                        "SELECT COUNT(*) FROM tax_extraction_attempts WHERE source_id=?", (source_id,)
+                    ).fetchone()[0]
+                    if not remaining:
+                        connection.execute(
+                            "DELETE FROM tax_folder_checkpoints WHERE owner_id=? AND source_id=?",
+                            (owner, source_id),
+                        )
+                        removed_observations += connection.execute(
+                            "DELETE FROM tax_source_observations WHERE source_id=?", (source_id,)
+                        ).rowcount
+                        removed_sources += connection.execute(
+                            "DELETE FROM tax_source_documents WHERE source_id=? AND owner_id=?", (source_id, owner)
+                        ).rowcount
+                    else:
+                        latest = connection.execute(
+                            "SELECT attempt_id FROM tax_extraction_attempts WHERE source_id=? ORDER BY attempt_number DESC LIMIT 1",
+                            (source_id,),
+                        ).fetchone()
+                        connection.execute(
+                            "UPDATE tax_source_documents SET latest_attempt_id=? WHERE source_id=? AND owner_id=?",
+                            (latest["attempt_id"] if latest else None, source_id, owner),
+                        )
+                connection.execute(
+                    """DELETE FROM tax_import_batches WHERE owner_id=?
+                       AND import_id NOT IN (
+                           SELECT DISTINCT import_id FROM tax_extraction_attempts
+                           WHERE import_id IS NOT NULL
+                       )""",
+                    (owner,),
+                )
+                connection.commit()
+                return {"attempts": len(valid_ids), "sources": removed_sources,
+                        "observations": removed_observations}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Scoped imported data could not be deleted safely.") from None
+
+    def clear_owner_data(self, *, owner_id: str) -> dict[str, int]:
+        """Remove all imported source identities, observations, attempts and checkpoints for one owner."""
+        owner = _validate_owner(owner_id)
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                source_ids = [str(row["source_id"]) for row in connection.execute(
+                    "SELECT source_id FROM tax_source_documents WHERE owner_id=?", (owner,)
+                ).fetchall()]
+                if source_ids:
+                    placeholders = ",".join("?" for _ in source_ids)
+                    attempts = connection.execute(
+                        f"SELECT COUNT(*) AS n FROM tax_extraction_attempts WHERE source_id IN ({placeholders})",
+                        source_ids,
+                    ).fetchone()["n"]
+                    observations = connection.execute(
+                        f"SELECT COUNT(*) AS n FROM tax_source_observations WHERE source_id IN ({placeholders})",
+                        source_ids,
+                    ).fetchone()["n"]
+                    connection.execute("DELETE FROM tax_folder_checkpoints WHERE owner_id=?", (owner,))
+                    connection.execute(
+                        f"DELETE FROM tax_extraction_attempts WHERE source_id IN ({placeholders})", source_ids
+                    )
+                    connection.execute(
+                        f"DELETE FROM tax_source_observations WHERE source_id IN ({placeholders})", source_ids
+                    )
+                    connection.execute("DELETE FROM tax_source_documents WHERE owner_id=?", (owner,))
+                else:
+                    attempts = observations = 0
+                    connection.execute("DELETE FROM tax_folder_checkpoints WHERE owner_id=?", (owner,))
+                connection.commit()
+                return {"sources": len(source_ids), "attempts": int(attempts), "observations": int(observations)}
+        except (sqlite3.Error, OSError):
+            raise TaxInvoiceIntakeLedgerUnavailable("Imported intake data could not be cleared safely.") from None

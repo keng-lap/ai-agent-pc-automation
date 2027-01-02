@@ -25,6 +25,9 @@ describe('InvoiceFolderSettingsComponent', () => {
       folder_name: null,
       recursive: false,
     }));
+    http.match('/api/tax/invoices/cleanup/scopes').forEach((request) => request.flush({
+      imports: [], periods: [], companies: [], unassigned: [],
+    }));
     http.verify();
   });
 
@@ -83,32 +86,53 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect((fixture.componentInstance as any).recursive()).toBe(true);
   });
 
-  it('requires confirmation before clearing displayed results and requesting a full reread', async () => {
+  it('previews a selected import scope and permanently deletes only after confirmation', async () => {
     const component = fixture.componentInstance as any;
-    component.applySettings({ configured: true, folder_name: 'Invoices', recursive: false });
-    component.results.set([{ filename: 'old-invoice.pdf' }]);
+    component.cleanupScopeType.set('import');
+    component.cleanupScopeId.set('a'.repeat(32));
+    const previewing = component.previewCleanup() as Promise<void>;
+    const preview = http.expectOne('/api/tax/invoices/cleanup/preview');
+    expect(preview.request.method).toBe('POST');
+    expect(preview.request.body).toEqual({ scope_type: 'import', scope_id: 'a'.repeat(32) });
+    preview.flush({
+      scope_type: 'import', scope_id: 'a'.repeat(32), documents: 3,
+      review: { snapshots: 3, review_events: 2 }, permanent: true, original_files_retained: true,
+    });
+    await previewing;
+    expect(component.cleanupPreview().documents).toBe(3);
+
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const scan = vi.spyOn(component, 'scanFolder').mockResolvedValue(undefined);
-
-    await component.clearAndImportAgain();
-
+    const deleting = component.deleteSelectedScope() as Promise<void>;
+    const remove = http.expectOne('/api/tax/invoices/imported-data');
+    expect(remove.request.method).toBe('DELETE');
+    expect(remove.request.body).toEqual({
+      scope_type: 'import', scope_id: 'a'.repeat(32),
+      expected_documents: 3, expected_snapshots: 3, expected_review_events: 2,
+    });
+    remove.flush({ cleared: true });
+    await Promise.resolve();
+    const scopes = http.expectOne('/api/tax/invoices/cleanup/scopes');
+    scopes.flush({ imports: [], periods: [], companies: [] });
+    const reviews = http.expectOne('/api/tax/invoices/reviews');
+    reviews.flush([]);
+    const identity = http.expectOne('/api/tax/invoices/company-identity');
+    identity.flush(null);
+    await deleting;
     expect(confirm).toHaveBeenCalledOnce();
-    expect(confirm.mock.calls[0][0]).toContain('ประวัติการตรวจเดิม');
-    expect(scan).toHaveBeenCalledWith(true);
-    expect(component.searchTerm()).toBe('');
+    expect(confirm.mock.calls[0][0]).toContain('3');
+    expect(component.cleanupPreview()).toBeNull();
   });
 
-  it('does not clear or re-import when the confirmation is cancelled', async () => {
+  it('does not delete when permanent-deletion confirmation is cancelled', async () => {
     const component = fixture.componentInstance as any;
-    component.applySettings({ configured: true, folder_name: 'Invoices', recursive: false });
-    component.results.set([{ filename: 'keep-this-result.pdf' }]);
+    component.cleanupPreview.set({
+      scope_type: 'period', scope_id: '2026-12', documents: 4,
+      review: { snapshots: 4, review_events: 5 }, permanent: true, original_files_retained: true,
+    });
     vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const scan = vi.spyOn(component, 'scanFolder').mockResolvedValue(undefined);
-
-    await component.clearAndImportAgain();
-
-    expect(scan).not.toHaveBeenCalled();
-    expect(component.results()[0].filename).toBe('keep-this-result.pdf');
+    await component.deleteSelectedScope();
+    http.expectNone('/api/tax/invoices/imported-data');
+    expect(component.cleanupPreview()).not.toBeNull();
   });
 
   it('shows backend scan results and does not enumerate browser files', async () => {

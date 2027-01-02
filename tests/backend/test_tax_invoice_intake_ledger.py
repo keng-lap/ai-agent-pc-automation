@@ -186,6 +186,7 @@ def test_ledger_does_not_store_invoice_bytes_or_extracted_text(tmp_path):
             "tax_source_observations",
             "tax_extraction_attempts",
             "tax_folder_checkpoints",
+            "tax_import_batches",
         }
         stored = " ".join(
             str(value)
@@ -456,11 +457,14 @@ def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_pat
     finally:
         connection.close()
 
-    assert version == 2
+    assert version == 3
     assert {"folder_key", "relative_path"}.issubset(columns)
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
     assert observation["new_path"] is False
+    assert migrated.list_cleanup_scopes(owner_id="synthetic-owner")["unassigned"] == [
+        {"scope_id": "legacy", "documents": 1}
+    ]
 
 
 def test_v2_ledger_with_missing_tables_fails_closed(tmp_path):
@@ -472,3 +476,172 @@ def test_v2_ledger_with_missing_tables_fails_closed(tmp_path):
 
     with pytest.raises(TaxInvoiceIntakeLedgerUnavailable, match="schema is incomplete"):
         SQLiteTaxInvoiceIntakeLedger(path, secure_storage=_TestSecureStorage())
+
+
+def test_clear_owner_data_removes_import_history_and_allows_clean_reimport(tmp_path):
+    ledger = make_ledger(tmp_path)
+    first = observe(ledger)
+    folder_key = "0" * 64
+    attempt_id = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=first["source_id"],
+        folder_key=folder_key,
+        relative_path="2026/invoice.pdf",
+    )
+    ledger.finish_attempt(
+        attempt_id,
+        owner_id="synthetic-owner",
+        state="NEEDS_REVIEW",
+        result_code="review_required",
+    )
+
+    counts = ledger.clear_owner_data(owner_id="synthetic-owner")
+
+    assert counts == {"sources": 1, "attempts": 1, "observations": 1}
+    assert ledger.list_attempts(
+        owner_id="synthetic-owner",
+        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+    ) == []
+    second = observe(ledger)
+    assert second["source_id"] != first["source_id"]
+    assert second["duplicate_content"] is False
+
+
+def test_scoped_cleanup_preserves_shared_source_and_other_imports(tmp_path):
+    ledger = make_ledger(tmp_path)
+    first = observe(ledger, data=b"shared invoice", path="jan/invoice.pdf")
+    import_one = ledger.create_import_batch(owner_id="synthetic-owner")
+    attempt_one = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=first["source_id"], import_id=import_one,
+    )
+    ledger.finish_attempt(
+        attempt_one, owner_id="synthetic-owner", state="NEEDS_REVIEW", result_code="review_required",
+    )
+    second = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=first["source_id"], import_id=ledger.create_import_batch(owner_id="synthetic-owner"),
+        force_reread=True,
+    )
+    ledger.finish_attempt(
+        second, owner_id="synthetic-owner", state="SUCCEEDED", result_code="auto_checks_passed",
+    )
+
+    selected = ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="import", scope_id=import_one,
+    )
+    assert selected == [attempt_one]
+    counts = ledger.delete_scoped_attempts(owner_id="synthetic-owner", attempt_ids=selected)
+
+    assert counts["attempts"] == 1
+    assert counts["sources"] == 0
+    remaining = ledger.list_attempts(
+        owner_id="synthetic-owner", content_sha256=hashlib.sha256(b"shared invoice").hexdigest(),
+    )
+    assert [item["attempt_id"] for item in remaining] == [second]
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="import", scope_id=import_one,
+    ) == []
+
+
+def test_scoped_cleanup_period_is_owner_scoped_and_validated(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source = observe(ledger)
+    import_id = ledger.create_import_batch(owner_id="synthetic-owner")
+    attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=source["source_id"], import_id=import_id,
+    )
+    company_id = "c" * 32
+    ledger.set_attempt_scope(
+        owner_id="synthetic-owner", attempt_id=attempt,
+        period_id="2026-12", company_id=company_id,
+    )
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="period", scope_id="2026-12",
+    ) == [attempt]
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="company", scope_id=company_id,
+    ) == [attempt]
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="different-owner", scope_type="period", scope_id="2026-12",
+    ) == []
+    with pytest.raises(ValueError):
+        ledger.resolve_cleanup_attempts(
+            owner_id="synthetic-owner", scope_type="period", scope_id="2026-13",
+        )
+
+
+def test_v2_ledger_migrates_to_scoped_schema_without_losing_attempts(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source = observe(ledger, data=b"legacy v2 document")
+    attempt = ledger.begin_attempt(owner_id="synthetic-owner", source_id=source["source_id"])
+    ledger.finish_attempt(
+        attempt, owner_id="synthetic-owner", state="NEEDS_REVIEW", result_code="review_required",
+    )
+    connection = sqlite3.connect(ledger.path)
+    try:
+        connection.execute("DROP INDEX IF EXISTS idx_tax_attempts_import")
+        connection.execute("ALTER TABLE tax_extraction_attempts DROP COLUMN import_id")
+        connection.execute("ALTER TABLE tax_extraction_attempts DROP COLUMN period_id")
+        connection.execute("ALTER TABLE tax_extraction_attempts DROP COLUMN company_id")
+        connection.execute("DROP TABLE tax_import_batches")
+        connection.execute("PRAGMA user_version = 2")
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = SQLiteTaxInvoiceIntakeLedger(
+        ledger.path, secure_storage=_TestSecureStorage(),
+    )
+    attempts = migrated.list_attempts(
+        owner_id="synthetic-owner", content_sha256=hashlib.sha256(b"legacy v2 document").hexdigest(),
+    )
+    assert [item["attempt_id"] for item in attempts] == [attempt]
+    scopes = migrated.list_cleanup_scopes(owner_id="synthetic-owner")
+    assert scopes["unassigned"] == [{"scope_id": "legacy", "documents": 1}]
+
+
+def test_company_assignment_only_updates_explicit_matching_attempts(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source_one = observe(ledger, data=b"matching company document", path="matching.pdf")
+    source_two = observe(ledger, data=b"unrelated company document", path="unrelated.pdf")
+    import_id = ledger.create_import_batch(owner_id="synthetic-owner")
+    matching = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=source_one["source_id"], import_id=import_id,
+    )
+    unrelated = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=source_two["source_id"], import_id=import_id,
+    )
+    company_id = "d" * 32
+
+    assigned = ledger.assign_company_to_unassigned(
+        owner_id="synthetic-owner", company_id=company_id, attempt_ids=[matching],
+    )
+
+    assert assigned == 1
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="company", scope_id=company_id,
+    ) == [matching]
+    assert unrelated not in ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="company", scope_id=company_id,
+    )
+
+
+def test_scoped_cleanup_removes_all_orphaned_checkpoints_for_unreferenced_source(tmp_path):
+    ledger = make_ledger(tmp_path)
+    first = observe(ledger, data=b"same source bytes", path="one/invoice.pdf")
+    ledger.observe(
+        owner_id="synthetic-owner", relative_path="two/invoice-copy.pdf",
+        content_sha256=hashlib.sha256(b"same source bytes").hexdigest(),
+    )
+    import_id = ledger.create_import_batch(owner_id="synthetic-owner")
+    attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=first["source_id"], import_id=import_id,
+    )
+
+    counts = ledger.delete_scoped_attempts(owner_id="synthetic-owner", attempt_ids=[attempt])
+
+    assert counts["sources"] == 1
+    with ledger._connection() as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tax_folder_checkpoints WHERE source_id=?",
+            (first["source_id"],),
+        ).fetchone()[0] == 0
