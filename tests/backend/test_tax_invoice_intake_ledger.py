@@ -472,3 +472,32 @@ def test_v2_ledger_with_missing_tables_fails_closed(tmp_path):
 
     with pytest.raises(TaxInvoiceIntakeLedgerUnavailable, match="schema is incomplete"):
         SQLiteTaxInvoiceIntakeLedger(path, secure_storage=_TestSecureStorage())
+
+
+def test_clear_owner_data_removes_import_history_and_allows_clean_reimport(tmp_path):
+    ledger = make_ledger(tmp_path)
+    first = observe(ledger)
+    folder_key = "0" * 64
+    attempt_id = ledger.begin_attempt(
+        owner_id="synthetic-owner",
+        source_id=first["source_id"],
+        folder_key=folder_key,
+        relative_path="2026/invoice.pdf",
+    )
+    ledger.finish_attempt(
+        attempt_id,
+        owner_id="synthetic-owner",
+        state="NEEDS_REVIEW",
+        result_code="review_required",
+    )
+
+    counts = ledger.clear_owner_data(owner_id="synthetic-owner")
+
+    assert counts == {"sources": 1, "attempts": 1, "observations": 1}
+    assert ledger.list_attempts(
+        owner_id="synthetic-owner",
+        content_sha256=hashlib.sha256(b"synthetic invoice").hexdigest(),
+    ) == []
+    second = observe(ledger)
+    assert second["source_id"] != first["source_id"]
+    assert second["duplicate_content"] is False

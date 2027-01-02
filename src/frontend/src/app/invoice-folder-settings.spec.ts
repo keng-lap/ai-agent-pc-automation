@@ -83,18 +83,26 @@ describe('InvoiceFolderSettingsComponent', () => {
     expect((fixture.componentInstance as any).recursive()).toBe(true);
   });
 
-  it('requires confirmation before clearing displayed results and requesting a full reread', async () => {
+  it('requires confirmation, performs backend full clean, then requests a full reread', async () => {
     const component = fixture.componentInstance as any;
     component.applySettings({ configured: true, folder_name: 'Invoices', recursive: false });
     component.results.set([{ filename: 'old-invoice.pdf' }]);
+    component.reviews.set([{ attempt_id: 'old-review' }]);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const scan = vi.spyOn(component, 'scanFolder').mockResolvedValue(undefined);
 
-    await component.clearAndImportAgain();
+    const cleaning = component.clearAndImportAgain() as Promise<void>;
+    const clear = http.expectOne('/api/tax/invoices/imported-data');
+    expect(clear.request.method).toBe('DELETE');
+    clear.flush({ cleared: true, source_folder: 'retained' });
+    await cleaning;
 
     expect(confirm).toHaveBeenCalledOnce();
-    expect(confirm.mock.calls[0][0]).toContain('ประวัติการตรวจเดิม');
+    expect(confirm.mock.calls[0][0]).toContain('ประวัติการตรวจและการแก้ไข');
     expect(scan).toHaveBeenCalledWith(true);
+    expect(component.results()).toEqual([]);
+    expect(component.reviews()).toEqual([]);
+    expect(component.companyIdentity()).toBeNull();
     expect(component.searchTerm()).toBe('');
   });
 

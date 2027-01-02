@@ -900,44 +900,6 @@ def get_invoice_folder_scan_job(
     return ScanJobStatusResponse(job_id=job_id, **snapshot)
 
 
-
-@router.delete("/api/tax/invoices/imported-data")
-def clear_imported_invoice_data(
-    request: Request,
-    principal: Annotated[SessionPrincipal, Depends(_principal)],
-) -> dict:
-    """Clear all owner-scoped imported invoice data while retaining the source folder."""
-    jobs, jobs_lock = _scan_job_registry(request)
-    with jobs_lock:
-        if any(
-            value.get("owner_id") == principal.owner_sub
-            and value.get("status") == "running"
-            for value in jobs.values()
-        ):
-            raise HTTPException(status_code=409, detail="An invoice scan is running; clear was not started.")
-        # Reserve this owner's cleanup operation so a background scan cannot start
-        # between the running-job check and the database purge.
-        if getattr(request.app.state, "tax_invoice_clear_in_progress", set()) and principal.owner_sub in request.app.state.tax_invoice_clear_in_progress:
-            raise HTTPException(status_code=409, detail="Invoice data cleanup is already running.")
-        clearing = getattr(request.app.state, "tax_invoice_clear_in_progress", set())
-        clearing.add(principal.owner_sub)
-        request.app.state.tax_invoice_clear_in_progress = clearing
-    try:
-        review_counts = _review_store(request).clear_owner_history(owner_id=principal.owner_sub)
-        intake_counts = _ledger(request).clear_owner_data(owner_id=principal.owner_sub)
-        _store(request).clear_company_identity(owner_id=principal.owner_sub)
-        return {"cleared": True, "review": review_counts, "intake": intake_counts,
-                "company_identity": "cleared", "source_folder": "retained"}
-    except (TaxInvoiceReviewUnavailable, TaxInvoiceIntakeLedgerUnavailable, TaxInvoiceFolderStoreError):
-        raise HTTPException(
-            status_code=503,
-            detail="Imported invoice data cleanup did not complete. Retry cleanup before importing again.",
-        ) from None
-    finally:
-        with jobs_lock:
-            clearing = getattr(request.app.state, "tax_invoice_clear_in_progress", set())
-            clearing.discard(principal.owner_sub)
-
 @router.get("/api/tax/invoices/reviews")
 def list_invoice_reviews(
     request: Request,

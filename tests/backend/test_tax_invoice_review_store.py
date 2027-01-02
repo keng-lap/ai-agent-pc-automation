@@ -224,3 +224,26 @@ def test_triage_status_survives_reopen_and_exception_queue_is_prioritized(tmp_pa
     assert [item["status"] for item in reopened.list_snapshots(owner_id=OWNER)] == [
         "SAMPLE_PENDING", "AUTO_CHECKED",
     ]
+
+
+def test_explicit_full_clean_removes_owner_history_and_restores_immutability(tmp_path: Path):
+    store = make_store(tmp_path)
+    save(store)
+    store.append_action(
+        owner_id=OWNER, reviewer_id=OWNER, attempt_id=ATTEMPT,
+        action="defer", reason_code="need_more_evidence",
+    )
+
+    counts = store.clear_owner_history(owner_id=OWNER)
+
+    assert counts == {"snapshots": 1, "review_events": 1}
+    assert store.list_snapshots(owner_id=OWNER) == []
+    assert store.get_snapshot(owner_id=OWNER, attempt_id=ATTEMPT) is None
+    save(store)
+    store.append_action(
+        owner_id=OWNER, reviewer_id=OWNER, attempt_id=ATTEMPT,
+        action="defer", reason_code="need_more_evidence",
+    )
+    with store._connection() as db:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("DELETE FROM review_events")
