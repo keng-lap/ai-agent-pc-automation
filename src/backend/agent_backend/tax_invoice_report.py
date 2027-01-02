@@ -131,7 +131,7 @@ def build_invoice_report_xlsx(
                 values.get("issuer_tax_id", ""), values.get("issuer_name", ""),
                 values.get("issuer_branch", ""), values.get("document_number", ""),
                 values.get("issue_date", ""), values.get("receipt_date", ""),
-                values.get("taxable_base", values.get("taxable_base", values.get("taxable_amount", values.get("subtotal", "")))),
+                values.get("taxable_base", values.get("taxable_amount", values.get("subtotal", "")),
                 values.get("vat_amount", ""), values.get("total_amount", ""),
                 review, "",
             ])
@@ -141,7 +141,7 @@ def build_invoice_report_xlsx(
                 values.get("recipient_tax_id", ""), values.get("recipient_name", ""),
                 values.get("recipient_branch", ""), values.get("document_number", ""),
                 values.get("issue_date", ""),
-                values.get("taxable_base", values.get("taxable_base", values.get("taxable_amount", values.get("subtotal", "")))),
+                values.get("taxable_base", values.get("taxable_amount", values.get("subtotal", "")),
                 values.get("vat_amount", ""), values.get("total_amount", ""),
                 review, "",
             ])
