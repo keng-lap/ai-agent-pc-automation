@@ -82,7 +82,7 @@ type ReviewSnapshot = {
   events: ReviewEvent[];
 };
 type CleanupScope = { import_id?: string; period_id?: string; company_id?: string; created_at?: string; documents: number };
-type CleanupScopes = { imports: CleanupScope[]; periods: CleanupScope[]; companies: CleanupScope[] };
+type CleanupScopes = { imports: CleanupScope[]; periods: CleanupScope[]; companies: CleanupScope[]; unassigned: CleanupScope[] };
 type CleanupPreview = { scope_type: string; scope_id: string; documents: number; review: { snapshots: number; review_events: number }; permanent: boolean; original_files_retained: boolean };
 type ScanJobStart = { job_id: string };
 type ScanJobStatus = {
@@ -124,8 +124,8 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly reviewPage = signal(0);
   protected readonly pageSize = 20;
   protected readonly searchTerm = signal('');
-  protected readonly cleanupScopes = signal<CleanupScopes>({ imports: [], periods: [], companies: [] });
-  protected readonly cleanupScopeType = signal<'import' | 'period' | 'company'>('import');
+  protected readonly cleanupScopes = signal<CleanupScopes>({ imports: [], periods: [], companies: [], unassigned: [] });
+  protected readonly cleanupScopeType = signal<'import' | 'period' | 'company' | 'unassigned'>('import');
   protected readonly cleanupScopeId = signal('');
   protected readonly cleanupPreview = signal<CleanupPreview | null>(null);
   protected readonly cleanupBusy = signal(false);
@@ -419,12 +419,15 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         this.cleanupScopeId.set(options[0]?.id ?? '');
       }
     } catch {
-      this.cleanupScopes.set({ imports: [], periods: [], companies: [] });
+      this.cleanupScopes.set({ imports: [], periods: [], companies: [], unassigned: [] });
     }
   }
 
   protected currentCleanupOptions(): Array<{ id: string; label: string; documents: number }> {
     const type = this.cleanupScopeType();
+    if (type === 'unassigned') return this.cleanupScopes().unassigned.map(item => ({
+      id: 'legacy', label: this.isThai() ? 'ข้อมูลเดิมที่ยังไม่จัดกลุ่ม' : 'Legacy unassigned data', documents: item.documents,
+    }));
     if (type === 'import') return this.cleanupScopes().imports.map(item => ({
       id: item.import_id!, label: new Date(item.created_at ?? '').toLocaleString(), documents: item.documents,
     }));
@@ -439,14 +442,16 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     }));
   }
 
-  protected setCleanupScopeType(type: 'import' | 'period' | 'company'): void {
+  protected setCleanupScopeType(type: 'import' | 'period' | 'company' | 'unassigned'): void {
     this.cleanupScopeType.set(type);
     this.cleanupPreview.set(null);
     const options = type === 'import' ? this.cleanupScopes().imports
-      : type === 'period' ? this.cleanupScopes().periods : this.cleanupScopes().companies;
+      : type === 'period' ? this.cleanupScopes().periods
+        : type === 'company' ? this.cleanupScopes().companies : this.cleanupScopes().unassigned;
     const first = options[0];
     this.cleanupScopeId.set(type === 'import' ? (first?.import_id ?? '')
-      : type === 'period' ? (first?.period_id ?? '') : (first?.company_id ?? ''));
+      : type === 'period' ? (first?.period_id ?? '')
+        : type === 'company' ? (first?.company_id ?? '') : (first ? 'legacy' : ''));
   }
 
   protected setCleanupScopeId(id: string): void {
