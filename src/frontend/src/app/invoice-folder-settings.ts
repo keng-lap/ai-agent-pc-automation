@@ -481,7 +481,12 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     this.cleanupBusy.set(true);
     try {
       await firstValueFrom(this.http.delete('/api/tax/invoices/imported-data', {
-        body: { scope_type: preview.scope_type, scope_id: preview.scope_id },
+        body: {
+          scope_type: preview.scope_type, scope_id: preview.scope_id,
+          expected_documents: preview.documents,
+          expected_snapshots: preview.review.snapshots,
+          expected_review_events: preview.review.review_events,
+        },
       }));
       this.results.set([]);
       this.reviews.set([]);
