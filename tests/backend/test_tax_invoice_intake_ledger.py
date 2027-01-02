@@ -462,6 +462,9 @@ def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_pat
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
     assert observation["new_path"] is False
+    assert migrated.list_cleanup_scopes(owner_id="synthetic-owner")["unassigned"] == [
+        {"scope_id": "legacy", "documents": 1}
+    ]
 
 
 def test_v2_ledger_with_missing_tables_fails_closed(tmp_path):
