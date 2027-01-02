@@ -34,6 +34,42 @@
       <input type="checkbox" [checked]="recursive()" (change)="setRecursive($any($event.target).checked)" />
       <span><strong>{{ isThai() ? 'รวมโฟลเดอร์ย่อย' : 'Include subfolders' }}</strong><small>{{ isThai() ? 'ปิดไว้เป็นค่าเริ่มต้น' : 'Off by default.' }}</small></span>
     </label>
+
+    <section class="invoice-cleanup-panel invoice-date-settings" aria-labelledby="date-format-title">
+      <div class="invoice-section-heading">
+        <div><span class="invoice-step">03</span><div>
+          <h3 id="date-format-title">{{ isThai() ? 'รูปแบบวันที่ของกิจการ' : 'Company date format' }}</h3>
+          <p>{{ isThai() ? 'กำหนดวิธีอ่านวันที่จากใบกำกับภาษี ระบบจะบันทึกแยกตามเลขผู้เสียภาษีและสาขา' : 'Configure invoice date parsing, saved separately for this company and branch.' }}</p>
+        </div></div>
+      </div>
+      @if (companyIdentity()) {
+        <div class="invoice-action-row">
+          <label>
+            <span>{{ isThai() ? 'ลำดับวัน / เดือน / ปี' : 'Date order' }}</span>
+            <select [value]="dateOrder()" (change)="setDateOrder($any($event.target).value)">
+              <option value="auto">{{ isThai() ? 'อัตโนมัติ · วันที่กำกวมจะส่งตรวจ' : 'Automatic · ambiguous dates go to review' }}</option>
+              <option value="dmy">DD/MM/YYYY · 02/01/2027</option>
+              <option value="mdy">MM/DD/YYYY · 01/02/2027</option>
+              <option value="ymd">YYYY-MM-DD · 2027-01-02</option>
+            </select>
+          </label>
+          <label>
+            <span>{{ isThai() ? 'ระบบปฏิทิน' : 'Calendar' }}</span>
+            <select [value]="dateCalendar()" (change)="setDateCalendar($any($event.target).value)">
+              <option value="auto">{{ isThai() ? 'ตรวจจับ พ.ศ. / ค.ศ. อัตโนมัติ' : 'Detect B.E. / C.E. automatically' }}</option>
+              <option value="be">{{ isThai() ? 'พุทธศักราช (พ.ศ.)' : 'Buddhist Era (B.E.)' }}</option>
+              <option value="ce">{{ isThai() ? 'คริสต์ศักราช (ค.ศ.)' : 'Common Era (C.E.)' }}</option>
+            </select>
+          </label>
+          <button type="button" class="invoice-secondary-button" [disabled]="dateSettingsSaving() || scanning()" (click)="saveDateFormatSettings()">
+            {{ dateSettingsSaving() ? (isThai() ? 'กำลังบันทึก…' : 'Saving…') : (isThai() ? 'บันทึกรูปแบบวันที่' : 'Save date format') }}
+          </button>
+        </div>
+        <p class="invoice-action-hint">{{ isThai() ? 'วันที่ที่อ่านได้จะถูกเก็บเป็น YYYY-MM-DD (ค.ศ.) ภายในระบบ โดยยังเก็บค่าดิบจาก OCR ไว้ตรวจสอบย้อนหลัง' : 'Parsed dates are stored internally as YYYY-MM-DD (C.E.); the original OCR value is retained for audit.' }}</p>
+      } @else {
+        <p class="invoice-ocr-note">{{ isThai() ? 'กรุณายืนยันบริษัทและสาขาก่อน จึงจะตั้งค่ารูปแบบวันที่แยกตามกิจการได้' : 'Confirm your company and branch before configuring date preferences.' }}</p>
+      }
+    </section>
     <div class="invoice-safety-note">
       <strong>{{ isThai() ? 'ขอบเขตความปลอดภัย' : 'Data boundary' }}</strong>
       <p>{{ isThai() ? 'Backend ในเครื่องเป็นผู้สแกนและตรวจสอบ Symlink/Junction ก่อนอ่านไฟล์ ต้นฉบับจะไม่ถูกย้าย เปลี่ยนชื่อ ลบ หรือแก้ไข และไม่มีการส่งไฟล์หรือที่อยู่โฟลเดอร์ไป Cloud' : 'The local backend scans files and validates symlinks/junctions before reading. Source files are never modified, and neither files nor folder paths are sent to cloud services.' }}</p>
