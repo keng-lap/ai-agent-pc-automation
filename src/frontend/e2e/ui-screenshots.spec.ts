@@ -1520,9 +1520,6 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
     contentType: 'application/json',
     body: JSON.stringify({ job_id: 'synthetic-invoice-scan-job-0000000000000001' }),
   }));
-  await page.context().route('**/api/tax/invoices/reviews/*/preview', (route) => route.fulfill({
-    status: 200, contentType: 'application/pdf', body: '%PDF-1.4 synthetic company preview',
-  }));
   await page.route('**/api/tax/invoices/folder-scan-jobs/synthetic-invoice-scan-job-0000000000000001', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -1618,11 +1615,18 @@ test('captures the persistent local Invoice Reader folder settings and scan resu
 
     await expect(page.locator('.invoice-company-choice').filter({ hasText: 'My Company Co., Ltd.' })).toBeVisible();
     await expect(page.getByText('อ่านชื่อกิจการได้จาก 1/1')).toBeVisible();
-    const companyPreviewPromise = page.context().waitForEvent('page');
+    await page.evaluate(() => {
+      const previewWindow = window as unknown as { __invoicePreviewUrl?: string; open: Window['open'] };
+      previewWindow.__invoicePreviewUrl = '';
+      previewWindow.open = ((url?: string | URL) => {
+        previewWindow.__invoicePreviewUrl = String(url ?? '');
+        return null;
+      }) as Window['open'];
+    });
     await page.getByRole('button', { name: 'ดูตัวอย่างเอกสาร' }).first().click();
-    const companyPreview = await companyPreviewPromise;
-    await expect.poll(() => companyPreview.url()).toContain('/api/tax/invoices/reviews/');
-    await companyPreview.close();
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as { __invoicePreviewUrl?: string }).__invoicePreviewUrl ?? '',
+    )).toContain('/api/tax/invoices/reviews/');
     await page.screenshot({
       path: `${screenshotDirectory}/invoice-reader-local-folder-${viewport.width}x${viewport.height}.png`,
       fullPage: true,
