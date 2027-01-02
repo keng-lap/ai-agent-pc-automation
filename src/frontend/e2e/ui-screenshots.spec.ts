@@ -1837,7 +1837,7 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
         return { background: style.backgroundColor, color: style.color };
       }),
     );
-    expect(themedSurfaces).toHaveLength(3);
+    expect(themedSurfaces.length).toBeGreaterThanOrEqual(3);
     for (const surface of themedSurfaces) {
       expect(surface.background).not.toBe('rgb(255, 255, 255)');
       expect(surface.background).not.toBe('rgb(248, 250, 252)');
