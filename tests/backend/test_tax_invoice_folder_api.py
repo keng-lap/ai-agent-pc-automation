@@ -216,7 +216,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert len(document_events) == 1
     assert document_events[0]["fields"]["issue_codes"] == "missing_issue_date"
     assert document_events[0]["fields"]["review_reason_codes"] == (
-        "missing_issue_date;missing_core_fields:issue_date,total_amount"
+        "missing_issue_date;missing_core_field:issue_date;missing_core_field:total_amount"
     )
     assert len(scan_events) == 1
     assert scan_events[0]["fields"]["review_count"] == 1
