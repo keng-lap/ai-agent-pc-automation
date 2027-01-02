@@ -860,3 +860,85 @@ def test_tax_invoice_diagnostics_accept_only_aggregate_and_reason_fields(caplog)
         assert "0105561000038" not in caplog.text
     finally:
         diagnostics.set_enabled(False)
+
+
+def test_tax_invoice_name_trace_diagnostics_keep_only_bounded_structural_evidence(caplog):
+    diagnostics.set_enabled(True)
+    try:
+        with caplog.at_level(logging.INFO, logger="agent_backend.runtime_diagnostics"):
+            diagnostics.emit_event(
+                event_code="TAX_INVOICE_NAME_MATCH_TRACE",
+                component="tax_invoice_reader",
+                stage="company_name_extraction",
+                correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+                fields={
+                    "document_index": 7,
+                    "field_code": "issuer_name",
+                    "page_number": 1,
+                    "line_count": 4,
+                    "label_line_indexes": "1",
+                    "name_candidate_line_indexes": "0,2,3",
+                    "matched_line_index": -1,
+                    "matched_pattern_index": 0,
+                    "match_status": "LABEL_WITHOUT_VALUE",
+                    "confidence_milli": 0,
+                    "source_text": "private company name",
+                    "tax_id": "0105561000038",
+                    "line_count_unbounded": 999,
+                },
+            )
+        payload = json.loads(caplog.records[-1].message)
+        assert payload["fields"] == {
+            "document_index": 7,
+            "field_code": "issuer_name",
+            "page_number": 1,
+            "line_count": 4,
+            "label_line_indexes": "1",
+            "name_candidate_line_indexes": "0,2,3",
+            "matched_line_index": -1,
+            "matched_pattern_index": 0,
+            "match_status": "LABEL_WITHOUT_VALUE",
+            "confidence_milli": 0,
+        }
+        assert "private company name" not in caplog.text
+        assert "0105561000038" not in caplog.text
+    finally:
+        diagnostics.set_enabled(False)
+
+
+def test_name_trace_exporter_revalidates_trace_values():
+    import runpy
+    from pathlib import Path
+
+    exporter = Path(__file__).resolve().parents[2] / "scripts" / "export-runtime-diagnostics.py"
+    sanitize_event = runpy.run_path(str(exporter))["sanitize_event"]
+    event = {
+        "timestamp": "2027-01-02T00:00:00+00:00",
+        "severity": "INFO",
+        "event_code": "TAX_INVOICE_NAME_MATCH_TRACE",
+        "component": "tax_invoice_reader",
+        "stage": "company_name_extraction",
+        "correlation_id": "6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
+        "workflow_id": "11111111-2222-4333-8444-555555555555",
+        "fields": {
+            "document_index": 7,
+            "field_code": "issuer_name",
+            "page_number": 1,
+            "line_count": 4,
+            "label_line_indexes": "1",
+            "name_candidate_line_indexes": "0,2,3",
+            "matched_line_index": -1,
+            "matched_pattern_index": 0,
+            "match_status": "LABEL_WITHOUT_VALUE",
+            "confidence_milli": 0,
+            "tax_id": "0105561000038",
+            "label_line_indexes_raw": "company name",
+        },
+    }
+    sanitized = sanitize_event(event)
+    assert sanitized["fields"]["field_code"] == "issuer_name"
+    assert sanitized["fields"]["match_status"] == "LABEL_WITHOUT_VALUE"
+    assert sanitized["fields"]["label_line_indexes"] == "1"
+    assert "tax_id" not in sanitized["fields"]
+    assert "label_line_indexes_raw" not in sanitized["fields"]
+
