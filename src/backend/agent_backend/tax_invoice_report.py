@@ -42,8 +42,45 @@ def _sheet_xml(rows: list[list[str]]) -> bytes:
     return tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
-    """Return an XLSX workbook; extracted values remain text and are never formulas."""
+def _digits(value: object) -> str:
+    thai = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
+    return "".join(char for char in str(value or "").translate(thai) if char.isdigit())
+
+
+def _field_values(fields: list[dict]) -> dict[str, str]:
+    return {
+        str(field.get("field_name") or ""): str(
+            field.get("normalized_value") or field.get("raw_value") or ""
+        ).strip()
+        for field in fields
+        if isinstance(field, dict)
+    }
+
+
+def _classify_direction(entry: dict, company_tax_id: str | None) -> tuple[str, str]:
+    if not company_tax_id or len(_digits(company_tax_id)) != 13:
+        return "UNCLASSIFIED", "ยืนยันกิจการก่อน ระบบจึงจะแยกภาษีซื้อ/ขายได้"
+    values = _field_values(entry.get("fields") or [])
+    seller = _digits(values.get("issuer_tax_id"))
+    buyer = _digits(values.get("recipient_tax_id"))
+    expected = _digits(company_tax_id)
+    seller_match = bool(seller) and seller == expected
+    buyer_match = bool(buyer) and buyer == expected
+    if seller_match and buyer_match:
+        return "UNCLASSIFIED", "เลขผู้เสียภาษีของกิจการปรากฏทั้งผู้ขายและผู้ซื้อ ต้องตรวจสอบเอกสาร"
+    if buyer_match:
+        return "PURCHASE", "เลขผู้เสียภาษีของกิจการตรงกับผู้ซื้อ (Recipient)"
+    if seller_match:
+        return "SALES", "เลขผู้เสียภาษีของกิจการตรงกับผู้ขาย (Issuer)"
+    if seller and buyer:
+        return "UNRELATED", "เลขผู้เสียภาษีผู้ขายและผู้ซื้อไม่ตรงกับกิจการที่ยืนยัน"
+    return "UNCLASSIFIED", "ข้อมูลเลขผู้เสียภาษีผู้ขาย/ผู้ซื้อไม่ครบ จึงยังระบุทิศทางไม่ได้"
+
+
+def build_invoice_report_xlsx(
+    entries: list[dict], *, company_identity: dict | None = None
+) -> bytes:
+    """Return a draft XLSX classified against the owner's confirmed taxpayer ID."""
     source = [[
         "Source file", "SHA-256", "Document state", "Document kind",
         "Extraction path", "Review status", "Issue codes", "Field",
@@ -58,6 +95,17 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
         "Review status", "Reason",
     ]]
     states = Counter()
+    purchase_register = [
+        ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
+         "Supplier branch", "Invoice number", "Issue date", "Receipt date",
+         "Taxable base", "Input VAT", "Total", "Review status", "Source page"],
+    ]
+    sales_register = [
+        ["Sequence", "Source file", "SHA-256", "Customer tax ID", "Customer name",
+         "Customer branch", "Invoice number", "Issue date", "Taxable base",
+         "Output VAT", "Total", "Review status", "Source page"],
+    ]
+    company_tax_id = str(company_identity.get("tax_id") or "") if company_identity else None
     for entry in entries:
         state = str(entry.get("state") or "unknown")
         states[state] += 1
@@ -69,29 +117,50 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
             else "PENDING_HUMAN_REVIEW" if state == "ready"
             else "UNVERIFIED"
         ))
+        direction, direction_reason = _classify_direction(entry, company_tax_id)
+        values = _field_values(fields)
         common = [
             str(entry.get("filename") or ""), str(entry.get("content_sha256") or ""),
             state, str(entry.get("document_kind") or ""),
             str(entry.get("extraction_path") or ""), review,
             ";".join(entry.get("issues") or []),
         ]
-        if not fields:
-            source.append(common + ["", "", "", "", "", "UNCLASSIFIED"])
-            unclassified.append([
-                common[0], common[1], "", "", "", review,
-                "No extracted fields or document direction is not established",
+        if direction == "PURCHASE":
+            purchase_register.append([
+                str(len(purchase_register) - 1), common[0], common[1],
+                values.get("issuer_tax_id", ""), values.get("issuer_name", ""),
+                values.get("issuer_branch", ""), values.get("document_number", ""),
+                values.get("issue_date", ""), values.get("receipt_date", ""),
+                values.get("taxable_amount", values.get("subtotal", "")),
+                values.get("vat_amount", ""), values.get("total_amount", ""),
+                review, "",
             ])
+        elif direction == "SALES":
+            sales_register.append([
+                str(len(sales_register) - 1), common[0], common[1],
+                values.get("recipient_tax_id", ""), values.get("recipient_name", ""),
+                values.get("recipient_branch", ""), values.get("document_number", ""),
+                values.get("issue_date", ""),
+                values.get("taxable_amount", values.get("subtotal", "")),
+                values.get("vat_amount", ""), values.get("total_amount", ""),
+                review, "",
+            ])
+        if not fields:
+            source.append(common + ["", "", "", "", "", direction])
         for field in fields:
             source.append(common + [
                 str(field.get("field_name") or ""), str(field.get("raw_value") or ""),
                 str(field.get("normalized_value") or ""), str(field.get("confidence", "")),
-                str(field.get("page_number", "")), "UNCLASSIFIED",
+                str(field.get("page_number", "")), direction,
             ])
-            unclassified.append([
-                common[0], common[1], str(field.get("field_name") or ""),
-                str(field.get("raw_value") or ""), str(field.get("normalized_value") or ""),
-                review, "Tax purchase/sales direction has not been verified",
-            ])
+        if direction in {"UNCLASSIFIED", "UNRELATED"}:
+            for field in fields or [None]:
+                unclassified.append([
+                    common[0], common[1], str((field or {}).get("field_name") or ""),
+                    str((field or {}).get("raw_value") or ""),
+                    str((field or {}).get("normalized_value") or ""),
+                    review, direction_reason,
+                ])
         if state in {"needs_review", "sample_pending", "deferred", "rejected", "failed", "unsupported", "duplicate", "unknown"} or entry.get("issues"):
             for field in fields or [None]:
                 exceptions.append(common[:4] + [
@@ -103,6 +172,11 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
                     str((field or {}).get("page_number", "")),
                 ])
 
+    if len(purchase_register) == 1:
+        purchase_register.append(["", "", "", "", "", "", "", "", "", "", "", "", "No classified purchase records", ""])
+    if len(sales_register) == 1:
+        sales_register.append(["", "", "", "", "", "", "", "", "", "", "", "No classified sales records", ""])
+
     summary = [
         ["Tax invoice scan report", "DRAFT — NOT A TAX-FILED OR APPROVED RETURN"],
         ["Documents scanned", str(len(entries))],
@@ -112,22 +186,11 @@ def build_invoice_report_xlsx(entries: list[dict]) -> bytes:
         ["Human verified", str(states.get("human_verified", 0))],
         ["Failed / unsupported", str(states.get("failed", 0) + states.get("unsupported", 0))],
         ["Other states", str(sum(v for k, v in states.items() if k not in {"ready", "needs_review", "sample_pending", "auto_checked", "human_verified", "failed", "unsupported"}))],
-        ["Purchase register", "Not classified — taxpayer identity / direction not verified"],
-        ["Sales register", "Not classified — taxpayer identity / direction not verified"],
+        ["Confirmed business tax ID", _digits(company_tax_id) if company_tax_id else "Not confirmed"],
+        ["Purchase register", str(len(purchase_register) - 1) + " documents classified by buyer taxpayer ID"],
+        ["Sales register", str(len(sales_register) - 1) + " documents classified by seller taxpayer ID"],
         ["PP30", "Draft totals not calculated from unreviewed OCR values"],
         ["Control", "AUTO_CHECKED is not human verification or tax approval. Only explicit human verification may be treated as reviewed."],
-    ]
-    purchase_register = [
-        ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
-         "Supplier branch", "Invoice number", "Issue date", "Receipt date",
-         "Taxable base", "Input VAT", "Total", "Review status", "Source page"],
-        ["", "", "", "", "", "", "", "", "", "", "", "", "No classified purchase records", ""],
-    ]
-    sales_register = [
-        ["Sequence", "Source file", "SHA-256", "Customer tax ID", "Customer name",
-         "Customer branch", "Invoice number", "Issue date", "Taxable base",
-         "Output VAT", "Total", "Review status", "Source page"],
-        ["", "", "", "", "", "", "", "", "", "", "", "No classified sales records", ""],
     ]
     sheets = [
         ("Summary", summary),

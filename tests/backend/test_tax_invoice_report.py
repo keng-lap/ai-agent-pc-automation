@@ -118,3 +118,84 @@ def test_report_labels_sample_and_auto_checked_rows_without_treating_them_as_app
     assert "automatic.pdf" not in exceptions
     assert "Auto-checked (not human verified)" in summary
     assert "not human verification or tax approval" in summary
+
+
+
+def test_report_classifies_purchase_and_sales_from_confirmed_company_tax_id():
+    workbook = build_invoice_report_xlsx([
+        {
+            "filename": "purchase.pdf",
+            "state": "ready",
+            "content_sha256": "e" * 64,
+            "document_kind": "full_tax_invoice",
+            "issues": [],
+            "fields": [
+                {"field_name": "issuer_name", "raw_value": "Vendor Co."},
+                {"field_name": "issuer_tax_id", "raw_value": "0105551234583"},
+                {"field_name": "recipient_name", "raw_value": "My Company"},
+                {"field_name": "recipient_tax_id", "raw_value": "0105551234567"},
+                {"field_name": "document_number", "raw_value": "PUR-001"},
+                {"field_name": "total_amount", "raw_value": "1070.00"},
+            ],
+        },
+        {
+            "filename": "sales.pdf",
+            "state": "ready",
+            "content_sha256": "f" * 64,
+            "document_kind": "full_tax_invoice",
+            "issues": [],
+            "fields": [
+                {"field_name": "issuer_name", "raw_value": "My Company"},
+                {"field_name": "issuer_tax_id", "raw_value": "0105551234567"},
+                {"field_name": "recipient_name", "raw_value": "Customer Co."},
+                {"field_name": "recipient_tax_id", "raw_value": "0105551234583"},
+                {"field_name": "document_number", "raw_value": "SAL-001"},
+                {"field_name": "total_amount", "raw_value": "2140.00"},
+            ],
+        },
+        {
+            "filename": "unrelated.pdf",
+            "state": "ready",
+            "content_sha256": "1" * 64,
+            "document_kind": "full_tax_invoice",
+            "issues": [],
+            "fields": [
+                {"field_name": "issuer_tax_id", "raw_value": "0105551234583"},
+                {"field_name": "recipient_tax_id", "raw_value": "0105551234591"},
+            ],
+        },
+    ], company_identity={"company_name": "My Company", "tax_id": "0105551234567", "branch_code": "00000"})
+
+    with ZipFile(BytesIO(workbook)) as archive:
+        purchase = archive.read("xl/worksheets/sheet2.xml").decode("utf-8")
+        sales = archive.read("xl/worksheets/sheet3.xml").decode("utf-8")
+        source = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+        unclassified = archive.read("xl/worksheets/sheet5.xml").decode("utf-8")
+        summary = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+
+    assert "purchase.pdf" in purchase
+    assert "sales.pdf" not in purchase
+    assert "sales.pdf" in sales
+    assert "purchase.pdf" not in sales
+    assert "PURCHASE" in source
+    assert "SALES" in source
+    assert "UNRELATED" in source
+    assert "Tax purchase/sales direction has not been verified" not in unclassified
+    assert "1 documents classified by buyer taxpayer ID" in summary
+    assert "1 documents classified by seller taxpayer ID" in summary
+
+
+def test_report_keeps_direction_unclassified_when_one_party_tax_id_is_missing():
+    workbook = build_invoice_report_xlsx([{
+        "filename": "incomplete.pdf",
+        "state": "ready",
+        "issues": [],
+        "fields": [{"field_name": "issuer_tax_id", "raw_value": "0105551234583"}],
+    }], company_identity={"company_name": "My Company", "tax_id": "0105551234567"})
+
+    with ZipFile(BytesIO(workbook)) as archive:
+        source = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+        unclassified = archive.read("xl/worksheets/sheet5.xml").decode("utf-8")
+
+    assert "UNCLASSIFIED" in source
+    assert "ข้อมูลเลขผู้เสียภาษีผู้ขาย/ผู้ซื้อไม่ครบ" in unclassified
