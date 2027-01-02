@@ -313,7 +313,6 @@ def test_purchase_and_sales_registers_export_multiline_party_fields_and_taxable_
                 {"field_name": "issuer_tax_id", "raw_value": "0105551234567", "normalized_value": "0105551234567"},
                 {"field_name": "recipient_tax_id", "raw_value": "0105551234583", "normalized_value": "0105551234583"},
                 {"field_name": "recipient_name", "raw_value": "บริษัท ลูกค้า จำกัด", "normalized_value": "บริษัท ลูกค้า จำกัด"},
-                {"field_name": "recipient_branch", "raw_value": "สำนักงานใหญ่", "normalized_value": "00000"},
                 {"field_name": "taxable_base", "raw_value": "2,000.00", "normalized_value": "2000.00"},
                 {"field_name": "vat_amount", "raw_value": "140.00", "normalized_value": "140.00"},
             ],
