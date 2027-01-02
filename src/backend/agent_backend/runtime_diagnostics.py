@@ -533,17 +533,18 @@ def emit_event(
                     or not re.fullmatch(r"(?:[0-9]{1,3}(?:,[0-9]{1,3}){0,19})?", value)
                 )
             )
-        ):
-            continue
-        elif (
-            key == "exit_code"
-            and (type(value) is not int or value < 0 or value > 0xFFFFFFFF)
-        ) or (
-            key == "verification_attempts"
-            and (type(value) is not int or value < 1 or value > 10)
-        ) or (
-            key in {"candidate_count", "duration_ms", "installer_matching_count"}
-            and (type(value) is not int or value < 0 or value > 600_000)
+            or (
+                key == "exit_code"
+                and (type(value) is not int or value < 0 or value > 0xFFFFFFFF)
+            )
+            or (
+                key == "verification_attempts"
+                and (type(value) is not int or value < 1 or value > 10)
+            )
+            or (
+                key in {"candidate_count", "duration_ms", "installer_matching_count"}
+                and (type(value) is not int or value < 0 or value > 600_000)
+            )
         ):
             continue
         normalized_key = key.casefold().replace("-", "_")
