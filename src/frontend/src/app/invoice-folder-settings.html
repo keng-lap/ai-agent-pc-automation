@@ -170,25 +170,47 @@
         <span class="invoice-result-count">{{ companyCandidates().length }}</span>
       </div>
       <p class="invoice-safety-note">{{ isThai() ? 'ระบบใช้เลขประจำตัวผู้เสียภาษี 13 หลักเป็นหลักในการจับคู่ ไม่ใช้ชื่อบริษัทเพียงอย่างเดียว หากเลขไม่ครบจะยังไม่ยืนยันและไม่เดาประเภทภาษี' : 'Matching uses the 13-digit taxpayer ID, not the company name alone. Incomplete IDs are never guessed.' }}</p>
+      <p class="invoice-action-hint">{{ isThai() ? 'อ่านชื่อกิจการได้จาก' : 'Documents with readable company names' }} {{ companyExtractionSummary().nameDocuments }}/{{ companyExtractionSummary().total }} ·
+        {{ isThai() ? 'อ่านเลขผู้เสียภาษีได้จาก' : 'Documents with taxpayer IDs' }} {{ companyExtractionSummary().taxIdDocuments }}/{{ companyExtractionSummary().total }}</p>
       @if (companyCandidates().length === 0) {
-        <div class="invoice-empty-state">{{ isThai() ? 'ยังไม่พบชื่อบริษัทหรือเลขผู้เสียภาษีที่อ่านได้ กรุณาตรวจ OCR หรือไฟล์ต้นฉบับ' : 'No readable company names or taxpayer IDs were found. Review OCR results or the source files.' }}</div>
-      } @else {
-        <div class="invoice-review-list">
-          @for (candidate of companyCandidates(); track candidate.key) {
-            <button type="button" class="invoice-company-choice" [class.is-selected]="selectedCompanyKey() === candidate.key" (click)="selectCompanyCandidate(candidate.key)">
-              <span class="invoice-company-choice__radio" aria-hidden="true">{{ selectedCompanyKey() === candidate.key ? '●' : '○' }}</span>
-              <span class="invoice-company-choice__copy">
-                <strong>{{ candidate.company_name }}</strong>
-                <small>{{ isThai() ? 'เลขผู้เสียภาษี' : 'Tax ID' }}: {{ candidate.tax_id || (isThai() ? 'อ่านไม่ครบ' : 'Not readable') }}</small>
-                @if (candidate.tax_id && !isValidThaiTaxId(candidate.tax_id)) {
-                  <small class="invoice-validation-guidance">{{ isThai() ? 'เลขครบ 13 หลัก แต่เลขตรวจสอบไม่ถูกต้อง · กรุณาตรวจเอกสารต้นฉบับ ห้ามแก้ไขโดยเดา' : '13 digits found, but the check digit is invalid. Verify the original document; never guess a correction.' }}</small>
-                }
-                <small>{{ candidate.branch_name }} · {{ candidate.document_count }} {{ isThai() ? 'เอกสาร' : 'documents' }}</small>
-                <small>{{ isThai() ? 'พบในฐานะผู้ซื้อ' : 'Seen as buyer' }} {{ candidate.buyer_count }} {{ isThai() ? 'ครั้ง · ผู้ขาย' : 'times · seller' }} {{ candidate.seller_count }} {{ isThai() ? 'ครั้ง' : 'times' }}</small>
-              </span>
-            </button>
-          }
+        <div class="invoice-empty-state">
+          {{ isThai() ? 'ยังไม่พบชื่อบริษัทหรือเลขผู้เสียภาษีที่อ่านได้ กรุณาเปิดตัวอย่างเอกสารเพื่อตรวจว่าต้นฉบับมีข้อมูลและ OCR อ่านได้หรือไม่' : 'No readable company names or taxpayer IDs were found. Open a sample document to verify the source and OCR extraction.' }}
         </div>
+        @if (companyPreviewEntries().length > 0) {
+          <ul class="invoice-review-list">
+            @for (entry of companyPreviewEntries(); track entry.attempt_id) {
+              <li>
+                <strong>{{ entry.filename }}</strong>
+                <small>{{ entry.document_kind ?? (isThai() ? 'ไม่ทราบประเภทเอกสาร' : 'Unknown document type') }} · {{ entry.extraction_path ?? '—' }}</small>
+                <button type="button" class="invoice-secondary-button" (click)="openSourcePreview(entry.attempt_id)">
+                  {{ isThai() ? 'ดูตัวอย่างเอกสาร' : 'Preview document' }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      } @else {
+        <ul class="invoice-review-list">
+          @for (candidate of companyCandidates(); track candidate.key) {
+            <li>
+              <button type="button" class="invoice-company-choice" [class.is-selected]="selectedCompanyKey() === candidate.key" (click)="selectCompanyCandidate(candidate.key)">
+                <span class="invoice-company-choice__radio" aria-hidden="true">{{ selectedCompanyKey() === candidate.key ? '●' : '○' }}</span>
+                <span class="invoice-company-choice__copy">
+                  <strong>{{ candidate.company_name }}</strong>
+                  <small>{{ isThai() ? 'เลขผู้เสียภาษี' : 'Tax ID' }}: {{ candidate.tax_id || (isThai() ? 'อ่านไม่ครบ' : 'Not readable') }}</small>
+                  @if (candidate.tax_id && !isValidThaiTaxId(candidate.tax_id)) {
+                    <small class="invoice-validation-guidance">{{ isThai() ? 'เลขครบ 13 หลัก แต่เลขตรวจสอบไม่ถูกต้อง · กรุณาตรวจเอกสารต้นฉบับ ห้ามแก้ไขโดยเดา' : '13 digits found, but the check digit is invalid. Verify the original document; never guess a correction.' }}</small>
+                  }
+                  <small>{{ candidate.branch_name }} · {{ candidate.document_count }} {{ isThai() ? 'เอกสาร' : 'documents' }}</small>
+                  <small>{{ isThai() ? 'พบในฐานะผู้ซื้อ' : 'Seen as buyer' }} {{ candidate.buyer_count }} {{ isThai() ? 'ครั้ง · ผู้ขาย' : 'times · seller' }} {{ candidate.seller_count }} {{ isThai() ? 'ครั้ง' : 'times' }}</small>
+                </span>
+              </button>
+              <button type="button" class="invoice-secondary-button" [disabled]="!candidate.preview_attempt_id" (click)="openSourcePreview(candidate.preview_attempt_id)">
+                {{ isThai() ? 'ดูตัวอย่างเอกสาร' : 'Preview document' }}
+              </button>
+            </li>
+          }
+        </ul>
         <div class="invoice-action-row">
           <button type="button" class="invoice-primary-button" [disabled]="!canConfirmCompanyIdentity()" (click)="confirmCompanyIdentity()">
             {{ savingCompanyIdentity() ? (isThai() ? 'กำลังบันทึก…' : 'Saving…') : (isThai() ? 'ยืนยันบริษัทและสาขานี้' : 'Confirm this company and branch') }}
