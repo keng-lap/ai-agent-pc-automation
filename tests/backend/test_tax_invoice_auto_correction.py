@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from agent_backend.tax_invoice_reader.models import (
     ExtractionField,
     InvoiceReadResult,
