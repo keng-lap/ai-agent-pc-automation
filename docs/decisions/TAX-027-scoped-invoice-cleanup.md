@@ -2,6 +2,8 @@
 
 Status: Accepted for implementation
 
+**Retention decision:** When the user confirms a cleanup, the selected records are permanently deleted. There is no archive or recovery bin. The impact preview and explicit confirmation are mandatory.
+
 ## User-facing behavior
 
 The user chooses one cleanup scope before deletion:
@@ -31,6 +33,13 @@ The import-to-attempt association must be per attempt, not per source hash, beca
 - Do not infer legacy import IDs, periods, or companies from timestamps, paths, names, or OCR values.
 - Legacy records remain explicitly unassigned until the user maps them; they must not appear as deletable under a guessed month/company.
 - Existing folder settings and original source files are never part of cleanup.
+
+## Permanent deletion semantics
+
+- This is irreversible deletion of the selected imported records and their OCR/review/correction history; no archive copy is retained.
+- The confirmation must state that the selected records and review evidence will be permanently deleted.
+- The user's original files on disk and configured source-folder settings are never deleted, moved, renamed, or modified.
+- Deleting one scope must not remove company identity or records belonging to another scope unless those are explicitly part of the selected scope and shown in the preview.
 
 ## Deletion safety
 
