@@ -148,6 +148,9 @@ class SQLiteTaxInvoiceFolderStore:
             raise ValueError("company identity fields must be non-empty")
         if len(company_name.strip()) > 200 or len(tax_id) != 13 or not tax_id.isdigit():
             raise ValueError("invalid company identity")
+        checksum = sum(int(tax_id[index]) * (13 - index) for index in range(12))
+        if (11 - checksum % 11) % 10 != int(tax_id[12]):
+            raise ValueError("invalid company taxpayer ID check digit")
         if (branch_code and (len(branch_code) != 5 or not branch_code.isdigit())) or len(branch_name.strip()) > 80:
             raise ValueError("invalid company branch")
         identity = TaxInvoiceCompanyIdentity(
