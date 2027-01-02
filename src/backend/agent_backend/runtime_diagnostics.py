@@ -27,6 +27,9 @@ _store: RuntimeDiagnosticsStore | None = None
 _workflow_context: ContextVar[str] = ContextVar(
     "runtime_diagnostics_workflow_id", default="unknown"
 )
+_tax_invoice_name_trace_context: ContextVar[tuple[str, int] | None] = ContextVar(
+    "tax_invoice_name_trace_context", default=None
+)
 _PUBLISHER_REASON_CODES = {
     "publisher_url_missing",
     "publisher_url_unsupported",
@@ -443,6 +446,22 @@ def set_enabled(enabled: bool) -> bool:
 def current_capture_session_id() -> str | None:
     with _lock:
         return _capture_session_id
+
+
+def set_tax_invoice_name_trace_context(
+    correlation: str, document_index: int
+) -> Token[tuple[str, int] | None]:
+    return _tax_invoice_name_trace_context.set((correlation[:36], document_index))
+
+
+def reset_tax_invoice_name_trace_context(
+    token: Token[tuple[str, int] | None],
+) -> None:
+    _tax_invoice_name_trace_context.reset(token)
+
+
+def current_tax_invoice_name_trace_context() -> tuple[str, int] | None:
+    return _tax_invoice_name_trace_context.get()
 
 
 def correlation_id(candidate: str | None = None) -> str:
