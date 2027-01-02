@@ -163,7 +163,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                         "tax_extraction_attempts": {
                             "attempt_id", "source_id", "attempt_number", "state",
                             "started_at", "finished_at", "result_code", "folder_key",
-                            "relative_path", "import_id", "period_id", "company_id",
+                            "relative_path",
                         },
                         "tax_folder_checkpoints": {
                             "owner_id", "folder_key", "relative_path", "source_id",
@@ -171,6 +171,13 @@ class SQLiteTaxInvoiceIntakeLedger:
                             "state", "last_attempt_id", "updated_at",
                         },
                     }
+                    if version == _SCHEMA_VERSION:
+                        required_columns["tax_extraction_attempts"].update({
+                            "import_id", "period_id", "company_id",
+                        })
+                        required_columns["tax_import_batches"] = {
+                            "import_id", "owner_id", "created_at", "status",
+                        }
                     for table_name, expected in required_columns.items():
                         actual = {
                             str(row["name"])
