@@ -329,7 +329,7 @@ class InvoiceReader:
                 match = None
                 matched_line_index = -1
                 matched_pattern_index = 0
-                for line_index, line in enumerate(lines[:200]):
+                for line_index, line in enumerate(lines):
                     for pattern_index, pattern in enumerate(patterns, start=1):
                         tolerant_pattern = self._pattern_allowing_thai_spacing(
                             _normalize_thai_ocr_text(pattern)
@@ -337,7 +337,7 @@ class InvoiceReader:
                         match_text = _normalize_thai_ocr_text(line.text)
                         match = re.search(tolerant_pattern, match_text, flags=re.IGNORECASE)
                         if match:
-                            matched_line_index = line_index
+                            matched_line_index = min(line_index, 199)
                             matched_pattern_index = pattern_index
                             break
                     if match:
@@ -391,6 +391,7 @@ class InvoiceReader:
                             "field_code": name,
                             "page_number": page.page_number,
                             "line_count": min(len(lines), 200),
+                            "lines_truncated": len(lines) > 200,
                             "label_line_indexes": ",".join(str(i) for i in label_indexes[:20]),
                             "name_candidate_line_indexes": ",".join(
                                 str(i) for i in candidate_indexes[:20]
