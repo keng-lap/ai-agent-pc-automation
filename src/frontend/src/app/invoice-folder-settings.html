@@ -48,7 +48,7 @@
       </button>
       <span class="invoice-action-hint">{{ isThai() ? 'Manual Scan เท่านั้น · Auto Watch ปิดอยู่' : 'Manual scan only · Auto Watch is off.' }}</span>
     </div>
-    @if (cleanupScopes().imports.length > 0 || cleanupScopes().periods.length > 0 || cleanupScopes().companies.length > 0) {
+    @if (cleanupScopes().imports.length > 0 || cleanupScopes().periods.length > 0 || cleanupScopes().companies.length > 0 || cleanupScopes().unassigned.length > 0) {
       <section class="invoice-cleanup-panel" aria-labelledby="cleanup-title">
         <div class="invoice-section-heading">
           <div><span class="invoice-step">02</span><div>
@@ -63,6 +63,7 @@
               <option value="import">{{ isThai() ? 'เฉพาะ Import' : 'This import' }}</option>
               <option value="period">{{ isThai() ? 'ทั้งเดือนภาษี' : 'Tax month' }}</option>
               <option value="company">{{ isThai() ? 'ทั้งบริษัท' : 'Entire company' }}</option>
+              <option value="unassigned">{{ isThai() ? 'ข้อมูลเดิมที่ยังไม่จัดกลุ่ม' : 'Legacy unassigned data' }}</option>
             </select>
           </label>
           <label>
