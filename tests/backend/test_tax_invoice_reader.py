@@ -701,8 +701,8 @@ def test_sales_party_and_taxable_base_fields_extract_when_labels_and_values_are_
     assert result.field("recipient_branch").normalized_value == "00000"
     assert result.field("taxable_base").normalized_value == "2000.00"
     assert result.field("recipient_tax_id").source_text == (
-        "เลขประจำตัวผู้เสียภาษี:\\n0105551234567"
+        "เลขประจำตัวผู้เสียภาษี:\n0105551234567"
     )
     assert result.field("taxable_base").source_text == (
-        "มูลค่าสินค้าและบริการ\\n2,000.00"
+        "มูลค่าสินค้าและบริการ\n2,000.00"
     )
