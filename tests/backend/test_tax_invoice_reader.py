@@ -555,11 +555,18 @@ def test_tesseract_provider_converts_missing_executable_without_leaking_details(
 
 def test_name_extraction_trace_identifies_split_label_without_logging_invoice_text(monkeypatch) -> None:
     from agent_backend.tax_invoice_reader import reader as reader_module
-    from agent_backend.runtime_diagnostics import set_enabled
+    from agent_backend.runtime_diagnostics import (
+        reset_tax_invoice_name_trace_context,
+        set_enabled,
+        set_tax_invoice_name_trace_context,
+    )
 
     captured = []
     monkeypatch.setattr(reader_module, "emit_event", lambda **kwargs: captured.append(kwargs))
     set_enabled(True)
+    trace_token = set_tax_invoice_name_trace_context(
+        "6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21", 7
+    )
     try:
         lines = (
             "ใบกำกับภาษี",
@@ -571,8 +578,6 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
             b"synthetic-name-trace",
             filename="invoice.png",
             media_type="image/png",
-            diagnostic_correlation="6f1d8e34-0a7b-4f89-9a13-0c8a4d4b8e21",
-            diagnostic_document_index=7,
         )
         assert result.field("issuer_name") is None
         event = next(
@@ -586,5 +591,6 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
         assert "บริษัทตัวอย่างทดสอบ" not in str(event["fields"])
         assert "0105551234567" not in str(event["fields"])
     finally:
+        reset_tax_invoice_name_trace_context(trace_token)
         set_enabled(False)
 
