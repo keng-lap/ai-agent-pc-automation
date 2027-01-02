@@ -201,6 +201,31 @@ def test_ocr_inserted_spaces_inside_thai_labels_are_tolerated() -> None:
     assert result.field("total_amount").normalized_value == "1070.00"
 
 
+
+@pytest.mark.parametrize(
+    "label_line,value_line",
+    [
+        ("รวมเป็นเงินก่อนภาษี: 1,000.00", None),
+        ("รวมเป็นเงินก่อนภาษี", "1,000.00"),
+        ("รวม เป็น เงิน ก่อน ภาษี", "1,000.00"),
+    ],
+)
+def test_taxable_base_extracts_common_thai_label_on_same_or_following_line(
+    label_line: str, value_line: str | None
+) -> None:
+    lines = FULL.replace("มูลค่าสินค้าและบริการ: 1,000.00", label_line)
+    if value_line is not None:
+        lines = lines.replace(label_line, f"{label_line}\\n{value_line}")
+    result = InvoiceReader(ocr_provider=FakeOCR(tuple(lines.splitlines()))).read(
+        b"synthetic-taxable-base-label",
+        filename="invoice.png",
+        media_type="image/png",
+    )
+    field = result.field("taxable_base")
+    assert field is not None
+    assert field.normalized_value == "1000.00"
+    assert "รวม" in field.source_text
+
 def test_scanned_pdf_uses_local_ocr_and_preserves_polygon() -> None:
     ocr = FakeOCR(tuple(FULL.splitlines()))
     result = InvoiceReader(
