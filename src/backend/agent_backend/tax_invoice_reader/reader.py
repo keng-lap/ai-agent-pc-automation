@@ -422,7 +422,7 @@ class InvoiceReader:
                         and 2 <= len(lines[index + 1].text.strip()) <= 120
                         and bool(
                             re.search(
-                                r"[\\u0E00-\\u0E7F]|[A-Za-z]",
+                                r"[\u0E00-\u0E7F]|[A-Za-z]",
                                 lines[index + 1].text,
                             )
                         )
