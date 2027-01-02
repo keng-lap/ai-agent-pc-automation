@@ -1729,7 +1729,9 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
       }],
     }),
   }));
-  await page.route('**/api/tax/invoices/reviews/*/preview', (route) => route.fulfill({
+  // The original preview opens a new tab. Route at BrowserContext scope because
+  // page.route() cannot intercept the first navigation request of a popup.
+  await page.context().route('**/api/tax/invoices/reviews/*/preview', (route) => route.fulfill({
     status: 200, contentType: 'application/pdf', body: '%PDF-1.4 synthetic preview',
   }));
   await page.route('**/api/tax/invoices/reviews/action', async (route) => {
@@ -1796,11 +1798,14 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
 
     const previewUrl = `/api/tax/invoices/reviews/${attemptId}/preview`;
     const popupPromise = page.waitForEvent('popup');
-    const previewResponsePromise = page.waitForResponse(response => response.url().includes(previewUrl));
+    // Listen on the context before clicking so the first popup navigation response
+    // cannot race ahead of the response listener on the newly-created Page.
+    const previewResponsePromise = page.context().waitForEvent('response', response => response.url().includes(previewUrl));
     await reviewCard.getByRole('button', { name: 'ดูเอกสารต้นฉบับ' }).click();
-    const preview = await popupPromise;
-    const previewResponse = await previewResponsePromise;
+    const [preview, previewResponse] = await Promise.all([popupPromise, previewResponsePromise]);
+    expect(previewResponse.request().method()).toBe('GET');
     expect(previewResponse.status()).toBe(200);
+    expect(previewResponse.headers()['content-type']).toContain('application/pdf');
     await expect.poll(() => preview.url()).toContain(previewUrl);
 
     const correction = reviewCard.getByRole('textbox', { name: 'แก้ไขค่า issuer_tax_id' });
