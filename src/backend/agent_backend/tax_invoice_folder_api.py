@@ -21,8 +21,8 @@ from .oidc import SessionPrincipal
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
-    TaxInvoiceFolderSettings,
     TaxInvoiceDateFormatSettings,
+    TaxInvoiceFolderSettings,
     TaxInvoiceFolderStoreError,
 )
 from .tax_invoice_intake_ledger import (
