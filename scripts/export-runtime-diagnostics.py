@@ -132,11 +132,13 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
             if key not in ALLOWED_FIELDS:
                 continue
             if event.get("event_code") == "TAX_INVOICE_NAME_MATCH_TRACE":
-                if key == "field_code" and value not in {"issuer_name", "recipient_name"}:
+                if key == "field_code" and (
+                    not isinstance(value, str) or value not in {"issuer_name", "recipient_name"}
+                ):
                     continue
-                if key == "match_status" and value not in {
+                if key == "match_status" and (not isinstance(value, str) or value not in {
                     "MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"
-                }:
+                }):
                     continue
                 if key in {"document_index", "page_number", "line_count", "matched_line_index", "matched_pattern_index", "confidence_milli"}:
                     bounds = {
