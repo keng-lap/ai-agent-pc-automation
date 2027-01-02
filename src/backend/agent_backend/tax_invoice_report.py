@@ -95,6 +95,16 @@ def build_invoice_report_xlsx(
         "Review status", "Reason",
     ]]
     states = Counter()
+    purchase_register = [
+        ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
+         "Supplier branch", "Invoice number", "Issue date", "Receipt date",
+         "Taxable base", "Input VAT", "Total", "Review status", "Source page"],
+    ]
+    sales_register = [
+        ["Sequence", "Source file", "SHA-256", "Customer tax ID", "Customer name",
+         "Customer branch", "Invoice number", "Issue date", "Taxable base",
+         "Output VAT", "Total", "Review status", "Source page"],
+    ]
     company_tax_id = str(company_identity.get("tax_id") or "") if company_identity else None
     for entry in entries:
         state = str(entry.get("state") or "unknown")
@@ -181,16 +191,6 @@ def build_invoice_report_xlsx(
         ["Sales register", str(len(sales_register) - 1) + " documents classified by seller taxpayer ID"],
         ["PP30", "Draft totals not calculated from unreviewed OCR values"],
         ["Control", "AUTO_CHECKED is not human verification or tax approval. Only explicit human verification may be treated as reviewed."],
-    ]
-    purchase_register = [
-        ["Sequence", "Source file", "SHA-256", "Supplier tax ID", "Supplier name",
-         "Supplier branch", "Invoice number", "Issue date", "Receipt date",
-         "Taxable base", "Input VAT", "Total", "Review status", "Source page"],
-    ]
-    sales_register = [
-        ["Sequence", "Source file", "SHA-256", "Customer tax ID", "Customer name",
-         "Customer branch", "Invoice number", "Issue date", "Taxable base",
-         "Output VAT", "Total", "Review status", "Source page"],
     ]
     sheets = [
         ("Summary", summary),
