@@ -46,6 +46,11 @@
       <button type="button" class="invoice-primary-button" [disabled]="!configured() || !!pendingSelectionId() || saving() || scanning()" (click)="scanFolder()">
         {{ scanning() ? (isThai() ? 'กำลังสแกน…' : 'Scanning…') : (isThai() ? 'สแกนโฟลเดอร์' : 'Scan folder') }}
       </button>
+      @if (results().length > 0) {
+        <button type="button" class="invoice-secondary-button" [disabled]="!configured() || !!pendingSelectionId() || saving() || scanning()" (click)="clearAndImportAgain()">
+          {{ isThai() ? 'ล้างผลและ Import ใหม่' : 'Clear results & re-import' }}
+        </button>
+      }
       <span class="invoice-action-hint">{{ isThai() ? 'Manual Scan เท่านั้น · Auto Watch ปิดอยู่' : 'Manual scan only · Auto Watch is off.' }}</span>
     </div>
   </section>

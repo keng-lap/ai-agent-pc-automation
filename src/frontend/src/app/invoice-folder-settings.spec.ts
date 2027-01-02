@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InvoiceFolderSettingsComponent } from './invoice-folder-settings';
 
 describe('InvoiceFolderSettingsComponent', () => {
@@ -81,6 +81,34 @@ describe('InvoiceFolderSettingsComponent', () => {
     await saving;
 
     expect((fixture.componentInstance as any).recursive()).toBe(true);
+  });
+
+  it('requires confirmation before clearing displayed results and requesting a full reread', async () => {
+    const component = fixture.componentInstance as any;
+    component.applySettings({ configured: true, folder_name: 'Invoices', recursive: false });
+    component.results.set([{ filename: 'old-invoice.pdf' }]);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const scan = vi.spyOn(component, 'scanFolder').mockResolvedValue(undefined);
+
+    await component.clearAndImportAgain();
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm.mock.calls[0][0]).toContain('ประวัติการตรวจเดิม');
+    expect(scan).toHaveBeenCalledWith(true);
+    expect(component.searchTerm()).toBe('');
+  });
+
+  it('does not clear or re-import when the confirmation is cancelled', async () => {
+    const component = fixture.componentInstance as any;
+    component.applySettings({ configured: true, folder_name: 'Invoices', recursive: false });
+    component.results.set([{ filename: 'keep-this-result.pdf' }]);
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const scan = vi.spyOn(component, 'scanFolder').mockResolvedValue(undefined);
+
+    await component.clearAndImportAgain();
+
+    expect(scan).not.toHaveBeenCalled();
+    expect(component.results()[0].filename).toBe('keep-this-result.pdf');
   });
 
   it('shows backend scan results and does not enumerate browser files', async () => {
