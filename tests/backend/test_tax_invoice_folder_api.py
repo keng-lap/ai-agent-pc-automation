@@ -209,6 +209,10 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
         event for event in diagnostic_payloads
         if event["event_code"] == "TAX_INVOICE_DOCUMENT_DIAG"
     ]
+    company_events = [
+        event for event in diagnostic_payloads
+        if event["event_code"] == "TAX_INVOICE_COMPANY_DIAG"
+    ]
     scan_events = [
         event for event in diagnostic_payloads
         if event["event_code"] == "TAX_INVOICE_SCAN_DIAG"
@@ -219,8 +223,16 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert document_events[0]["fields"]["review_reason_codes"] == (
         "missing_issue_date;missing_core_field:issue_date;missing_core_field:total_amount"
     )
+    assert len(company_events) == 1
+    assert company_events[0]["fields"]["issuer_name_present"] is False
+    assert company_events[0]["fields"]["recipient_name_present"] is False
+    assert company_events[0]["fields"]["issuer_tax_id_present"] is False
+    assert company_events[0]["fields"]["company_name_present"] is False
     assert len(scan_events) == 1
     assert scan_events[0]["fields"]["review_count"] == 1
+    assert scan_events[0]["fields"]["documents_with_any_company_name"] == 0
+    assert scan_events[0]["fields"]["documents_without_company_identity_fields"] == 1
+    assert "identity_field_counts" in scan_events[0]["fields"]
     assert str(selected) not in caplog.text
     assert "INV-SYN-001" not in caplog.text
     body = response.json()
