@@ -180,6 +180,9 @@ class CleanupScopeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     scope_type: str
     scope_id: str
+    expected_documents: int | None = Field(default=None, ge=0)
+    expected_snapshots: int | None = Field(default=None, ge=0)
+    expected_review_events: int | None = Field(default=None, ge=0)
 
 
 class InvoiceReviewActionRequest(BaseModel):
@@ -1011,12 +1014,38 @@ def clear_imported_invoice_data(
             owner_id=principal.owner_sub, scope_type=payload.scope_type, scope_id=payload.scope_id,
         )
         # Review records are purged first. Retrying after a later-store failure is safe.
-        review_counts = _review_store(request).delete_attempt_history(
+        review_store = _review_store(request)
+        review_counts = review_store.count_attempt_history(
+            owner_id=principal.owner_sub, attempt_ids=attempt_ids,
+        )
+        if (
+            payload.expected_documents is not None
+            and payload.expected_documents != len(attempt_ids)
+        ) or (
+            payload.expected_snapshots is not None
+            and payload.expected_snapshots != review_counts["snapshots"]
+        ) or (
+            payload.expected_review_events is not None
+            and payload.expected_review_events != review_counts["review_events"]
+        ):
+            raise HTTPException(status_code=409, detail="Cleanup preview is stale. Refresh the impact preview before deleting.")
+        review_counts = review_store.delete_attempt_history(
             owner_id=principal.owner_sub, attempt_ids=attempt_ids,
         )
         intake_counts = ledger.delete_scoped_attempts(
             owner_id=principal.owner_sub, attempt_ids=attempt_ids,
         )
+        if payload.scope_type == "company":
+            try:
+                current = _store(request).get_company_identity(owner_id=principal.owner_sub)
+                if current is not None:
+                    current_id = hashlib.sha256(
+                        f"{current.tax_id}:{current.branch_code}".encode("utf-8")
+                    ).hexdigest()[:32]
+                    if current_id == payload.scope_id:
+                        _store(request).clear_company_identity(owner_id=principal.owner_sub)
+            except TaxInvoiceFolderStoreError:
+                raise HTTPException(status_code=503, detail="Company data deletion did not complete; retry the same cleanup scope.") from None
         return {
             "cleared": True, "scope_type": payload.scope_type, "scope_id": payload.scope_id,
             "review": review_counts, "intake": intake_counts,
