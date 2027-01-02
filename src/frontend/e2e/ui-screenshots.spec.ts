@@ -1729,7 +1729,7 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
       }],
     }),
   }));
-  await page.route(new RegExp('/api/tax/invoices/reviews/[^/]+/preview (route) => route.fulfill({
+  await page.route(new RegExp('/api/tax/invoices/reviews/[^/]+/preview$'), (route) => route.fulfill({
     status: 200, contentType: 'application/pdf', body: '%PDF-1.4 synthetic preview',
   }));
   await page.route('**/api/tax/invoices/reviews/action', async (route) => {
