@@ -197,6 +197,17 @@
                 <span class="invoice-company-choice__radio" aria-hidden="true">{{ selectedCompanyKey() === candidate.key ? '●' : '○' }}</span>
                 <span class="invoice-company-choice__copy">
                   <strong>{{ candidate.company_name }}</strong>
+                  <label class="invoice-company-name-edit">
+                    <span>{{ isThai() ? 'ชื่อกิจการที่ยืนยัน (แก้ไขได้หลังตรวจเอกสารต้นฉบับ)' : 'Confirmed company name (editable after checking the original)' }}</span>
+                    <input
+                      type="text"
+                      maxlength="200"
+                      [attr.aria-label]="isThai() ? 'ชื่อบริษัทที่ต้องการยืนยัน' : 'Company name to confirm'"
+                      [value]="companyNameForCandidate(candidate)"
+                      (input)="setCompanyNameDraft(candidate.key, $any($event.target).value)"
+                      [placeholder]="isThai() ? 'กรอกชื่อบริษัทตามเอกสารต้นฉบับ' : 'Enter the name exactly as shown on the source document'"
+                    />
+                  </label>
                   <small>{{ isThai() ? 'เลขผู้เสียภาษี' : 'Tax ID' }}: {{ candidate.tax_id || (isThai() ? 'อ่านไม่ครบ' : 'Not readable') }}</small>
                   @if (candidate.tax_id && !isValidThaiTaxId(candidate.tax_id)) {
                     <small class="invoice-validation-guidance">{{ isThai() ? 'เลขครบ 13 หลัก แต่เลขตรวจสอบไม่ถูกต้อง · กรุณาตรวจเอกสารต้นฉบับ ห้ามแก้ไขโดยเดา' : '13 digits found, but the check digit is invalid. Verify the original document; never guess a correction.' }}</small>
