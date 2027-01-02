@@ -886,16 +886,27 @@ class SQLiteTaxInvoiceIntakeLedger:
                        JOIN tax_source_documents d ON d.source_id=a.source_id
                        WHERE d.owner_id=? AND company_id IS NOT NULL GROUP BY company_id""", (owner,)
                 ).fetchall()
+                unassigned = connection.execute(
+                    """SELECT COUNT(*) AS documents FROM tax_extraction_attempts a
+                       JOIN tax_source_documents d ON d.source_id=a.source_id
+                       WHERE d.owner_id=? AND a.import_id IS NULL""",
+                    (owner,),
+                ).fetchone()
             return {"imports": [dict(row) for row in imports],
                     "periods": [dict(row) for row in periods],
-                    "companies": [dict(row) for row in companies]}
+                    "companies": [dict(row) for row in companies],
+                    "unassigned": [{"scope_id": "legacy", "documents": int(unassigned["documents"])}]
+                    if int(unassigned["documents"]) else []}
         except (sqlite3.Error, OSError):
             raise TaxInvoiceIntakeLedgerUnavailable("Cleanup scopes could not be listed.") from None
 
     def resolve_cleanup_attempts(self, *, owner_id: str, scope_type: str, scope_id: str) -> list[str]:
         owner = _validate_owner(owner_id)
         columns = {"import": "a.import_id", "period": "a.period_id", "company": "a.company_id"}
-        if scope_type not in columns or not isinstance(scope_id, str) or not scope_id:
+        if scope_type == "unassigned":
+            if scope_id != "legacy":
+                raise ValueError("cleanup scope is invalid")
+        elif scope_type not in columns or not isinstance(scope_id, str) or not scope_id:
             raise ValueError("cleanup scope is invalid")
         if scope_type == "import" and not re.fullmatch(r"[0-9a-f]{32}", scope_id):
             raise ValueError("import identity is invalid")
@@ -905,11 +916,19 @@ class SQLiteTaxInvoiceIntakeLedger:
             raise ValueError("company identity is invalid")
         try:
             with self._connection() as connection:
-                rows = connection.execute(
-                    f"""SELECT a.attempt_id FROM tax_extraction_attempts a
-                        JOIN tax_source_documents d ON d.source_id=a.source_id
-                        WHERE d.owner_id=? AND {columns[scope_type]}=?""", (owner, scope_id)
-                ).fetchall()
+                if scope_type == "unassigned":
+                    rows = connection.execute(
+                        """SELECT a.attempt_id FROM tax_extraction_attempts a
+                           JOIN tax_source_documents d ON d.source_id=a.source_id
+                           WHERE d.owner_id=? AND a.import_id IS NULL""",
+                        (owner,),
+                    ).fetchall()
+                else:
+                    rows = connection.execute(
+                        f"""SELECT a.attempt_id FROM tax_extraction_attempts a
+                            JOIN tax_source_documents d ON d.source_id=a.source_id
+                            WHERE d.owner_id=? AND {columns[scope_type]}=?""", (owner, scope_id)
+                    ).fetchall()
             return [str(row["attempt_id"]) for row in rows]
         except (sqlite3.Error, OSError):
             raise TaxInvoiceIntakeLedgerUnavailable("Cleanup scope could not be resolved.") from None
