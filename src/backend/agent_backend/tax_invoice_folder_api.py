@@ -573,6 +573,7 @@ def _execute_invoice_folder_scan(
     if saved is None:
         raise HTTPException(status_code=409, detail="Configure an invoice folder before scanning.")
     force_reread = payload.force_reread if payload is not None else False
+    scan_correlation = correlation_id()
 
     try:
         scan = FolderScanner().scan(
@@ -799,6 +800,8 @@ def _execute_invoice_folder_scan(
                     filename=entry.document.filename,
                     media_type=entry.document.media_type,
                     source_file_id=observation["source_id"],
+                    diagnostic_correlation=scan_correlation,
+                    diagnostic_document_index=len(results) + 1,
                 )
             except RuntimeError:
                 committed = finish_attempt("FAILED", "local_ocr_unavailable")
@@ -965,7 +968,6 @@ def _execute_invoice_folder_scan(
         "documents_with_any_name": 0, "documents_with_any_tax_id": 0,
         "documents_without_identity_fields": 0,
     }
-    scan_correlation = correlation_id()
     for index, item in enumerate(results, start=1):
         counts[item.state] = counts.get(item.state, 0) + 1
         populated_fields = {
