@@ -1831,6 +1831,18 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
 
     await tabs.getByRole('button', { name: 'โฟลเดอร์และสแกน' }).click();
     await expect(page.getByRole('heading', { name: 'จัดการข้อมูลที่ Import' })).toBeVisible();
+    const themedSurfaces = await page.locator('.invoice-cleanup-panel, .invoice-cleanup-panel select, .invoice-tabs').evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      }),
+    );
+    expect(themedSurfaces).toHaveLength(3);
+    for (const surface of themedSurfaces) {
+      expect(surface.background).not.toBe('rgb(255, 255, 255)');
+      expect(surface.background).not.toBe('rgb(248, 250, 252)');
+      expect(surface.color).not.toBe('rgb(0, 0, 0)');
+    }
     await page.getByRole('button', { name: 'ตรวจสอบผลกระทบ' }).click();
     await expect(page.getByText(/เอกสาร: 1/)).toBeVisible();
     await page.getByRole('button', { name: 'ยืนยันลบถาวร' }).click();
