@@ -308,10 +308,16 @@ class InvoiceReader:
         trace_enabled = bool(diagnostic_correlation and diagnostics_enabled())
         label_patterns = {
             "issuer_name": re.compile(
-                r"(?:ชื่อผู้ประกอบการ|ชื่อผู้ขาย|ผู้ขาย|seller|supplier)", re.IGNORECASE
+                self._pattern_allowing_thai_spacing(
+                    r"(?:ชื่อผู้ประกอบการ|ชื่อผู้ขาย|ผู้ขาย|seller|supplier)"
+                ),
+                re.IGNORECASE,
             ),
             "recipient_name": re.compile(
-                r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|ลูกค้า|customer|buyer)", re.IGNORECASE
+                self._pattern_allowing_thai_spacing(
+                    r"(?:ชื่อผู้ซื้อ|ชื่อลูกค้า|ผู้ซื้อ|ลูกค้า|customer|buyer)"
+                ),
+                re.IGNORECASE,
             ),
         }
         for page in pages:
