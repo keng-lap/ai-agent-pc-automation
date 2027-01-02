@@ -357,6 +357,59 @@ class InvoiceReader:
                             )
                         )
                         break
+                if match is None and name in label_patterns:
+                    for label_index, label_line in enumerate(lines[:-1]):
+                        if not label_patterns[name].search(
+                            _normalize_thai_ocr_text(label_line.text)
+                        ):
+                            continue
+                        value_line = lines[label_index + 1]
+                        raw = value_line.text.strip()
+                        if not 2 <= len(raw) <= 120:
+                            continue
+                        if not re.search(r"[\\u0E00-\\u0E7F]|[A-Za-z]", raw):
+                            continue
+                        if re.match(
+                            r"^(?:สำนักงานใหญ่|สาขา|head\\s*office|branch)\\b",
+                            raw,
+                            flags=re.IGNORECASE,
+                        ):
+                            continue
+                        looks_like_other_field = any(
+                            re.search(
+                                self._pattern_allowing_thai_spacing(
+                                    _normalize_thai_ocr_text(other_pattern)
+                                ),
+                                raw,
+                                flags=re.IGNORECASE,
+                            )
+                            for other_name, other_patterns in FIELD_PATTERNS.items()
+                            if other_name != name
+                            for other_pattern in other_patterns
+                        )
+                        if looks_like_other_field:
+                            continue
+                        normalized, normalization_issue = self._normalize_with_issue(
+                            name, raw
+                        )
+                        if not normalized or normalization_issue:
+                            continue
+                        matched_line_index = min(label_index + 1, 199)
+                        matched_pattern_index = 0
+                        output.append(
+                            ExtractionField(
+                                name,
+                                raw,
+                                normalized,
+                                max(0.0, min(1.0, value_line.confidence)),
+                                value_line.text,
+                                value_line.location,
+                                READER_VERSION,
+                                NORMALIZER_VERSION,
+                                None,
+                            )
+                        )
+                        break
                 if trace_enabled and name in label_patterns:
                     label_indexes = [
                         index for index, line in enumerate(lines[:200])
@@ -368,7 +421,9 @@ class InvoiceReader:
                         and bool(re.search(r"[\u0E00-\u0E7F]|[A-Za-z]", line.text))
                     ]
                     if matched_line_index >= 0:
-                        match_status = "MATCHED"
+                        match_status = (
+                            "MATCHED_NEXT_LINE" if matched_pattern_index == 0 else "MATCHED"
+                        )
                         confidence_milli = round(
                             max(0.0, min(1.0, lines[matched_line_index].confidence)) * 1000
                         )
