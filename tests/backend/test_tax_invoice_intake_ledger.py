@@ -186,6 +186,7 @@ def test_ledger_does_not_store_invoice_bytes_or_extracted_text(tmp_path):
             "tax_source_observations",
             "tax_extraction_attempts",
             "tax_folder_checkpoints",
+            "tax_import_batches",
         }
         stored = " ".join(
             str(value)
