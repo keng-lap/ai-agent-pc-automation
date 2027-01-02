@@ -426,6 +426,11 @@ describe('invoice company identification', () => {
     const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
     const http = TestBed.inject(HttpTestingController);
     const component = fixture.componentInstance as any;
+    fixture.detectChanges();
+    http.expectOne('/api/tax/invoices/folder-settings').flush({ configured: false, folder_name: null, recursive: false });
+    http.expectOne('/api/tax/invoices/reviews').flush([]);
+    http.expectOne('/api/tax/invoices/company-identity').flush(null);
+    http.expectOne('/api/tax/invoices/cleanup/scopes').flush({ imports: [], periods: [], companies: [], unassigned: [] });
     component.results.set([{
       filename: 'purchase.pdf', fields: [
         { field_name: 'issuer_name', raw_value: 'Vendor Co.', normalized_value: 'Vendor Co.' },
