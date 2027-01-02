@@ -150,7 +150,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                     raise TaxInvoiceIntakeLedgerUnavailable(
                         "Intake ledger schema version is unsupported."
                     )
-                if version == _SCHEMA_VERSION:
+                if version in (2, _SCHEMA_VERSION):
                     required_columns = {
                         "tax_source_documents": {
                             "source_id", "owner_id", "content_sha256", "created_at",
@@ -163,7 +163,7 @@ class SQLiteTaxInvoiceIntakeLedger:
                         "tax_extraction_attempts": {
                             "attempt_id", "source_id", "attempt_number", "state",
                             "started_at", "finished_at", "result_code", "folder_key",
-                            "relative_path",
+                            "relative_path", "import_id", "period_id", "company_id",
                         },
                         "tax_folder_checkpoints": {
                             "owner_id", "folder_key", "relative_path", "source_id",
@@ -953,6 +953,15 @@ class SQLiteTaxInvoiceIntakeLedger:
                         removed_sources += connection.execute(
                             "DELETE FROM tax_source_documents WHERE source_id=? AND owner_id=?", (source_id, owner)
                         ).rowcount
+                    else:
+                        latest = connection.execute(
+                            "SELECT attempt_id FROM tax_extraction_attempts WHERE source_id=? ORDER BY attempt_number DESC LIMIT 1",
+                            (source_id,),
+                        ).fetchone()
+                        connection.execute(
+                            "UPDATE tax_source_documents SET latest_attempt_id=? WHERE source_id=? AND owner_id=?",
+                            (latest["attempt_id"] if latest else None, source_id, owner),
+                        )
                 connection.execute(
                     """DELETE FROM tax_import_batches WHERE owner_id=?
                        AND import_id NOT IN (
