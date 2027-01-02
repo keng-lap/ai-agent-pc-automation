@@ -66,6 +66,20 @@ class FakeOCR:
         )
 
 
+def test_document_number_and_issue_date_on_same_line_are_both_extracted() -> None:
+    text = FULL.replace(
+        "เลขที่ใบกำกับภาษี: INV-2026-001\nวันที่: 24/12/2569",
+        "เลขที่เอกสาร: INV-P2027-0002 วันที่ออกเอกสาร: 2027-03-02",
+    )
+    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
+        b"%PDF same-line-labels", filename="invoice.pdf", media_type="application/pdf"
+    )
+    assert result.field("document_number").raw_value == "INV-P2027-0002"
+    assert result.field("document_number").normalized_value == "INV-P2027-0002"
+    assert result.field("issue_date").raw_value == "2027-03-02"
+    assert result.field("issue_date").normalized_value == "2027-03-02"
+
+
 def test_native_pdf_extracts_fields_and_reconciles() -> None:
     result = InvoiceReader(pdf_text_backend=FakePDF((FULL,))).read(
         b"%PDF native", filename="invoice.pdf", media_type="application/pdf"
