@@ -953,6 +953,14 @@ class SQLiteTaxInvoiceIntakeLedger:
                         removed_sources += connection.execute(
                             "DELETE FROM tax_source_documents WHERE source_id=? AND owner_id=?", (source_id, owner)
                         ).rowcount
+                connection.execute(
+                    """DELETE FROM tax_import_batches WHERE owner_id=?
+                       AND import_id NOT IN (
+                           SELECT DISTINCT import_id FROM tax_extraction_attempts
+                           WHERE import_id IS NOT NULL
+                       )""",
+                    (owner,),
+                )
                 connection.commit()
                 return {"attempts": len(valid_ids), "sources": removed_sources,
                         "observations": removed_observations}
