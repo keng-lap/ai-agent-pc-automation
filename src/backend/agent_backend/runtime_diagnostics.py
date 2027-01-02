@@ -492,6 +492,22 @@ def emit_event(
             value = _safe_diagnostic_url(value) if isinstance(value, str) else None
             if value is None:
                 continue
+        elif key in {"document_index", "page_number", "line_count", "matched_line_index", "matched_pattern_index", "confidence_milli"} and (
+            type(value) is not int
+            or (key == "document_index" and not 1 <= value <= 5000)
+            or (key == "page_number" and not 1 <= value <= 30)
+            or (key == "line_count" and not 0 <= value <= 200)
+            or (key == "matched_line_index" and not -1 <= value <= 199)
+            or (key == "matched_pattern_index" and not 0 <= value <= 2)
+            or (key == "confidence_milli" and not 0 <= value <= 1000)
+        ):
+            continue
+        elif key in {"label_line_indexes", "name_candidate_line_indexes"} and (
+            not isinstance(value, str)
+            or len(value) > 80
+            or not re.fullmatch(r"(?:[0-9]{1,3}(?:,[0-9]{1,3}){0,19})?", value)
+        ):
+            continue
         elif (
             key == "exit_code"
             and (type(value) is not int or value < 0 or value > 0xFFFFFFFF)
