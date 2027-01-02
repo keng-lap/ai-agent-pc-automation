@@ -452,6 +452,15 @@ def save_company_identity(
         raise HTTPException(status_code=422, detail="Company identity is invalid.") from None
     except TaxInvoiceFolderStoreError:
         raise HTTPException(status_code=503, detail="Local company identity could not be saved.") from None
+    try:
+        company_id = hashlib.sha256(
+            f"{saved.tax_id}:{saved.branch_code}".encode("utf-8")
+        ).hexdigest()[:32]
+        _ledger(request).assign_company_to_unassigned(
+            owner_id=principal.owner_sub, company_id=company_id,
+        )
+    except (TaxInvoiceIntakeLedgerUnavailable, ValueError):
+        raise HTTPException(status_code=503, detail="Company identity was saved, but imported records could not be assigned safely.") from None
     return CompanyIdentityResponse(
         company_name=saved.company_name,
         tax_id=saved.tax_id,
