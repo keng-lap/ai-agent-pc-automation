@@ -186,7 +186,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       return { code: '', name: 'ไม่ระบุสาขา' };
     };
     for (const entry of this.results()) {
-      const values = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
+      const values = new Map(entry.fields.map(field => [
+        field.field_name,
+        (field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim(),
+      ]));
       for (const side of [
         { name: values.get('issuer_name'), tax: values.get('issuer_tax_id'), branch: values.get('issuer_branch'), role: 'seller' as const },
         { name: values.get('recipient_name'), tax: values.get('recipient_tax_id'), branch: values.get('recipient_branch'), role: 'buyer' as const },
@@ -224,11 +227,11 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       total: entries.length,
       nameDocuments: entries.filter(entry => entry.fields.some(field =>
         ['issuer_name', 'recipient_name'].includes(field.field_name)
-        && Boolean((field.normalized_value ?? field.raw_value ?? '').trim()),
+        && Boolean((field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim()),
       )).length,
       taxIdDocuments: entries.filter(entry => entry.fields.some(field =>
         ['issuer_tax_id', 'recipient_tax_id'].includes(field.field_name)
-        && Boolean((field.normalized_value ?? field.raw_value ?? '').trim()),
+        && Boolean((field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim()),
       )).length,
     };
   }
@@ -315,7 +318,10 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
       return (value ?? '').replace(/[๐-๙]/g, digit => String(thaiDigits.indexOf(digit))).replace(/\D/g, '');
     };
-    const fields = new Map(entry.fields.map(field => [field.field_name, field.normalized_value ?? field.raw_value]));
+    const fields = new Map(entry.fields.map(field => [
+      field.field_name,
+      (field.normalized_value ?? '').trim() || (field.raw_value ?? '').trim(),
+    ]));
     const seller = taxId(fields.get('issuer_tax_id'));
     const buyer = taxId(fields.get('recipient_tax_id'));
     if (!seller && !buyer) return 'needs_review';
