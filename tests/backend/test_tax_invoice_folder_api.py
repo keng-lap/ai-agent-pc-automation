@@ -192,6 +192,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
 
     from agent_backend import runtime_diagnostics
 
+    caplog.set_level(__import__("logging").INFO, logger="agent_backend.runtime_diagnostics")
     runtime_diagnostics.set_enabled(True)
     try:
         response = client.post("/api/tax/invoices/folder-scan", json={})
@@ -214,7 +215,9 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     ]
     assert len(document_events) == 1
     assert document_events[0]["fields"]["issue_codes"] == "missing_issue_date"
-    assert document_events[0]["fields"]["review_reason_codes"] == "missing_issue_date"
+    assert document_events[0]["fields"]["review_reason_codes"] == (
+        "missing_issue_date;missing_core_fields:issue_date,total_amount"
+    )
     assert len(scan_events) == 1
     assert scan_events[0]["fields"]["review_count"] == 1
     assert str(selected) not in caplog.text
