@@ -796,3 +796,30 @@ def test_company_scope_requires_exact_issuer_or_recipient_tax_id_match():
     low_confidence = [{"field_name": "issuer_tax_id", "normalized_value": "0100000000001", "confidence": 0.89}]
     assert _matches_company_tax_id(low_confidence, "0100000000001") is False
     assert _matches_company_tax_id([], "0100000000001") is False
+
+
+def test_invoice_date_format_is_persisted_per_company_and_branch(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    identity = {
+        "company_name": "Example Co., Ltd.",
+        "tax_id": "0105551234567",
+        "branch_code": "00000",
+        "branch_name": "สำนักงานใหญ่",
+    }
+    assert client.put("/api/tax/invoices/company-identity", json=identity).status_code == 200
+    assert client.get("/api/tax/invoices/date-format").json() == {
+        "date_order": "auto", "calendar": "auto",
+    }
+    saved = client.put("/api/tax/invoices/date-format", json={
+        "date_order": "dmy", "calendar": "be",
+    })
+    assert saved.status_code == 200
+    assert saved.json() == {"date_order": "dmy", "calendar": "be"}
+    assert client.get("/api/tax/invoices/date-format").json() == {
+        "date_order": "dmy", "calendar": "be",
+    }
+    invalid = client.put("/api/tax/invoices/date-format", json={
+        "date_order": "guess", "calendar": "be",
+    })
+    assert invalid.status_code == 422
+
