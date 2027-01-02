@@ -98,3 +98,48 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+
+
+.invoice-cleanup-panel {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 1.1rem;
+  border: 1px solid var(--border-color, #d8dde5);
+  border-radius: 14px;
+  background: var(--surface-secondary, #f8fafc);
+}
+.invoice-cleanup-panel .invoice-action-row {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.invoice-cleanup-panel label {
+  display: grid;
+  gap: .35rem;
+  min-width: min(100%, 220px);
+  flex: 1 1 220px;
+  font-size: .875rem;
+}
+.invoice-cleanup-panel select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .45rem .65rem;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 8px;
+  background: var(--surface-primary, #fff);
+  color: inherit;
+}
+.invoice-danger-button {
+  min-height: 2.5rem;
+  padding: .55rem .9rem;
+  border: 1px solid #b42318;
+  border-radius: 8px;
+  background: #b42318;
+  color: #fff;
+  font-weight: 650;
+  cursor: pointer;
+}
+.invoice-danger-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
