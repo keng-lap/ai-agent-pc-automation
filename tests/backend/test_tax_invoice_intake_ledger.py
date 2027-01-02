@@ -456,7 +456,7 @@ def test_v1_ledger_migrates_attempt_columns_and_recovers_running_attempt(tmp_pat
     finally:
         connection.close()
 
-    assert version == 2
+    assert version == 3
     assert {"folder_key", "relative_path"}.issubset(columns)
     assert attempts[0]["state"] == "UNKNOWN"
     assert attempts[0]["result_code"] == "process_interrupted"
@@ -501,3 +501,60 @@ def test_clear_owner_data_removes_import_history_and_allows_clean_reimport(tmp_p
     second = observe(ledger)
     assert second["source_id"] != first["source_id"]
     assert second["duplicate_content"] is False
+
+
+def test_scoped_cleanup_preserves_shared_source_and_other_imports(tmp_path):
+    ledger = make_ledger(tmp_path)
+    first = observe(ledger, data=b"shared invoice", path="jan/invoice.pdf")
+    import_one = ledger.create_import_batch(owner_id="synthetic-owner")
+    attempt_one = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=first["source_id"], import_id=import_one,
+    )
+    ledger.finish_attempt(
+        attempt_one, owner_id="synthetic-owner", state="NEEDS_REVIEW", result_code="review_required",
+    )
+    second = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=first["source_id"], import_id=ledger.create_import_batch(owner_id="synthetic-owner"),
+        force_reread=True,
+    )
+    ledger.finish_attempt(
+        second, owner_id="synthetic-owner", state="SUCCEEDED", result_code="auto_checks_passed",
+    )
+
+    selected = ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="import", scope_id=import_one,
+    )
+    assert selected == [attempt_one]
+    counts = ledger.delete_scoped_attempts(owner_id="synthetic-owner", attempt_ids=selected)
+
+    assert counts["attempts"] == 1
+    assert counts["sources"] == 0
+    remaining = ledger.list_attempts(
+        owner_id="synthetic-owner", content_sha256=hashlib.sha256(b"shared invoice").hexdigest(),
+    )
+    assert [item["attempt_id"] for item in remaining] == [second]
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="import", scope_id=import_one,
+    ) == []
+
+
+def test_scoped_cleanup_period_is_owner_scoped_and_validated(tmp_path):
+    ledger = make_ledger(tmp_path)
+    source = observe(ledger)
+    import_id = ledger.create_import_batch(owner_id="synthetic-owner")
+    attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=source["source_id"], import_id=import_id,
+    )
+    ledger.set_attempt_scope(
+        owner_id="synthetic-owner", attempt_id=attempt, period_id="2026-12",
+    )
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="synthetic-owner", scope_type="period", scope_id="2026-12",
+    ) == [attempt]
+    assert ledger.resolve_cleanup_attempts(
+        owner_id="different-owner", scope_type="period", scope_id="2026-12",
+    ) == []
+    with pytest.raises(ValueError):
+        ledger.resolve_cleanup_attempts(
+            owner_id="synthetic-owner", scope_type="period", scope_id="2026-13",
+        )
