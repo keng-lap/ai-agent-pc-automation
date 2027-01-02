@@ -623,3 +623,25 @@ def test_company_assignment_only_updates_explicit_matching_attempts(tmp_path):
     assert unrelated not in ledger.resolve_cleanup_attempts(
         owner_id="synthetic-owner", scope_type="company", scope_id=company_id,
     )
+
+
+def test_scoped_cleanup_removes_all_orphaned_checkpoints_for_unreferenced_source(tmp_path):
+    ledger = make_ledger(tmp_path)
+    first = observe(ledger, data=b"same source bytes", path="one/invoice.pdf")
+    ledger.observe(
+        owner_id="synthetic-owner", relative_path="two/invoice-copy.pdf",
+        content_sha256=hashlib.sha256(b"same source bytes").hexdigest(),
+    )
+    import_id = ledger.create_import_batch(owner_id="synthetic-owner")
+    attempt = ledger.begin_attempt(
+        owner_id="synthetic-owner", source_id=first["source_id"], import_id=import_id,
+    )
+
+    counts = ledger.delete_scoped_attempts(owner_id="synthetic-owner", attempt_ids=[attempt])
+
+    assert counts["sources"] == 1
+    with ledger._connection() as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tax_folder_checkpoints WHERE source_id=?",
+            (first["source_id"],),
+        ).fetchone()[0] == 0
