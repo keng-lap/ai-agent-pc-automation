@@ -81,6 +81,9 @@ type ReviewSnapshot = {
   status: string;
   events: ReviewEvent[];
 };
+type CleanupScope = { import_id?: string; period_id?: string; company_id?: string; created_at?: string; documents: number };
+type CleanupScopes = { imports: CleanupScope[]; periods: CleanupScope[]; companies: CleanupScope[] };
+type CleanupPreview = { scope_type: string; scope_id: string; documents: number; review: { snapshots: number; review_events: number }; permanent: boolean; original_files_retained: boolean };
 type ScanJobStart = { job_id: string };
 type ScanJobStatus = {
   job_id: string; status: 'running' | 'completed' | 'failed'; phase: string;
@@ -121,11 +124,17 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly reviewPage = signal(0);
   protected readonly pageSize = 20;
   protected readonly searchTerm = signal('');
+  protected readonly cleanupScopes = signal<CleanupScopes>({ imports: [], periods: [], companies: [] });
+  protected readonly cleanupScopeType = signal<'import' | 'period' | 'company'>('import');
+  protected readonly cleanupScopeId = signal('');
+  protected readonly cleanupPreview = signal<CleanupPreview | null>(null);
+  protected readonly cleanupBusy = signal(false);
 
   ngOnInit(): void {
     void this.loadSettings();
     void this.loadReviews();
     void this.loadCompanyIdentity();
+    void this.loadCleanupScopes();
     if (typeof window !== 'undefined') {
       const jobId = window.localStorage.getItem('tax-invoice-active-scan-job');
       if (jobId) void this.resumeScanJob(jobId);
@@ -401,33 +410,96 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     }
   }
 
-  protected async clearAndImportAgain(): Promise<void> {
-    if (!this.configured() || this.saving() || this.scanning() || this.pendingSelectionId()) return;
+  protected async loadCleanupScopes(): Promise<void> {
+    try {
+      const scopes = await firstValueFrom(this.http.get<CleanupScopes>('/api/tax/invoices/cleanup/scopes'));
+      this.cleanupScopes.set(scopes);
+      const options = this.currentCleanupOptions();
+      if (!options.some(option => option.id === this.cleanupScopeId())) {
+        this.cleanupScopeId.set(options[0]?.id ?? '');
+      }
+    } catch {
+      this.cleanupScopes.set({ imports: [], periods: [], companies: [] });
+    }
+  }
+
+  protected currentCleanupOptions(): Array<{ id: string; label: string; documents: number }> {
+    const type = this.cleanupScopeType();
+    if (type === 'import') return this.cleanupScopes().imports.map(item => ({
+      id: item.import_id!, label: new Date(item.created_at ?? '').toLocaleString(), documents: item.documents,
+    }));
+    if (type === 'period') return this.cleanupScopes().periods.map(item => ({
+      id: item.period_id!, label: item.period_id!, documents: item.documents,
+    }));
+    return this.cleanupScopes().companies.map(item => ({
+      id: item.company_id!, label: item.company_id!, documents: item.documents,
+    }));
+  }
+
+  protected setCleanupScopeType(type: 'import' | 'period' | 'company'): void {
+    this.cleanupScopeType.set(type);
+    this.cleanupPreview.set(null);
+    const options = type === 'import' ? this.cleanupScopes().imports
+      : type === 'period' ? this.cleanupScopes().periods : this.cleanupScopes().companies;
+    const first = options[0];
+    this.cleanupScopeId.set(type === 'import' ? (first?.import_id ?? '')
+      : type === 'period' ? (first?.period_id ?? '') : (first?.company_id ?? ''));
+  }
+
+  protected setCleanupScopeId(id: string): void {
+    this.cleanupScopeId.set(id);
+    this.cleanupPreview.set(null);
+  }
+
+  protected async previewCleanup(): Promise<void> {
+    if (!this.cleanupScopeId() || this.cleanupBusy()) return;
+    this.cleanupBusy.set(true);
+    try {
+      const preview = await firstValueFrom(this.http.post<CleanupPreview>(
+        '/api/tax/invoices/cleanup/preview',
+        { scope_type: this.cleanupScopeType(), scope_id: this.cleanupScopeId() },
+      ));
+      this.cleanupPreview.set(preview);
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'คำนวณขอบเขตการลบไม่สำเร็จ กรุณาลองใหม่'
+        : 'Could not calculate the deletion impact. Please retry.');
+    } finally {
+      this.cleanupBusy.set(false);
+    }
+  }
+
+  protected async deleteSelectedScope(): Promise<void> {
+    const preview = this.cleanupPreview();
+    if (!preview || this.cleanupBusy() || this.scanning() || this.saving()) return;
     const confirmed = typeof window !== 'undefined' && window.confirm(
       this.isThai()
-        ? 'ยืนยัน Full Clean หรือไม่? ระบบจะลบข้อมูล OCR/Import, ประวัติการตรวจและการแก้ไข, ผลสแกน และข้อมูลยืนยันบริษัท/สาขาทั้งหมด แล้วอ่านไฟล์ต้นฉบับในโฟลเดอร์นี้ใหม่ ไฟล์ต้นฉบับและการตั้งค่าโฟลเดอร์จะไม่ถูกลบ'
-        : 'Perform a full clean? All imported OCR data, scan history, review/correction history, and saved company/branch identity will be deleted, then every source file will be read again. Original files and folder settings will be retained.',
+        ? `ยืนยันลบถาวรหรือไม่? จะลบเอกสาร ${preview.documents} รายการ, OCR/Review snapshots ${preview.review.snapshots} รายการ และประวัติการตรวจ/แก้ไข ${preview.review.review_events} รายการ ข้อมูลนี้กู้คืนไม่ได้ ไฟล์ต้นฉบับและการตั้งค่าโฟลเดอร์จะยังอยู่`
+        : `Permanently delete ${preview.documents} documents, ${preview.review.snapshots} OCR/review snapshots, and ${preview.review.review_events} review/correction events? This cannot be undone. Original files and folder settings will be retained.`,
     );
     if (!confirmed) return;
-    this.scanning.set(true);
-    this.setMessage('info', this.isThai() ? 'กำลังล้างข้อมูล Import เดิม...' : 'Clearing previously imported data...');
+    this.cleanupBusy.set(true);
     try {
-      await firstValueFrom(this.http.delete('/api/tax/invoices/imported-data'));
+      await firstValueFrom(this.http.delete('/api/tax/invoices/imported-data', {
+        body: { scope_type: preview.scope_type, scope_id: preview.scope_id },
+      }));
       this.results.set([]);
       this.reviews.set([]);
-      this.companyIdentity.set(null);
       this.batchCounts.set({});
       this.correctionDrafts.set({});
       this.searchTerm.set('');
       this.resultPage.set(0);
-      this.activeTab.set('source');
-      this.scanning.set(false);
-      await this.scanFolder(true);
+      this.cleanupPreview.set(null);
+      await Promise.all([this.loadCleanupScopes(), this.loadReviews()]);
+      this.setMessage('success', this.isThai()
+        ? 'ลบข้อมูลที่เลือกถาวรแล้ว ไฟล์ต้นฉบับยังอยู่ สามารถสแกนโฟลเดอร์เพื่ออ่านใหม่ได้'
+        : 'Selected data was permanently deleted. Original files remain; scan the folder to re-import.');
     } catch {
-      this.scanning.set(false);
       this.setMessage('error', this.isThai()
-        ? 'ล้างข้อมูลไม่สำเร็จ ระบบหยุดไว้ก่อน กรุณาลอง Clean อีกครั้งก่อน Import'
-        : 'Cleanup failed. Import was stopped. Retry the clean operation before importing.');
+        ? 'ลบข้อมูลไม่สำเร็จ ระบบหยุด Import ไว้ก่อน กรุณาลองลบขอบเขตเดิมอีกครั้ง'
+        : 'Deletion did not complete. Import was stopped; retry the same scope.');
+    } finally {
+      this.cleanupBusy.set(false);
     }
   }
 
