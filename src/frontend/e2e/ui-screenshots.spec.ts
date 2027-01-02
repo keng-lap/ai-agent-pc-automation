@@ -1799,10 +1799,10 @@ test('exercises the Invoice Reader review, original preview, exports, and scoped
     await correction.fill('0105561012346');
     await reviewCard.getByRole('button', { name: 'บันทึกการแก้ไข' }).click();
     await expect(reviewCard).toContainText('0105561012346');
-    await expect(reviewCard).toContainText('บันทึกการตรวจพร้อมประวัติผู้ตรวจแล้ว');
+    await expect(page.locator('.invoice-feedback')).toContainText('บันทึกการตรวจพร้อมประวัติผู้ตรวจแล้ว');
 
     await reviewCard.getByRole('button', { name: 'ยืนยันว่าตรวจแล้ว' }).click();
-    await tabs.getByRole('button', { name: /ดูเอกสารทั้งหมด/ }).click();
+    await page.getByRole('button', { name: 'ดูเอกสารทั้งหมด' }).click();
     await expect(reviewCard.locator('.invoice-state')).toContainText('ACCEPTED');
 
     await tabs.getByRole('button', { name: /รายงาน/ }).click();
