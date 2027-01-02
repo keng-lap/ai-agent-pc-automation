@@ -209,6 +209,18 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "missing_core_field_count": int,
         "ocr_used": bool,
     },
+    "TAX_INVOICE_NAME_MATCH_TRACE": {
+        "document_index": int,
+        "field_code": {"issuer_name", "recipient_name"},
+        "page_number": int,
+        "line_count": int,
+        "label_line_indexes": str,
+        "name_candidate_line_indexes": str,
+        "matched_line_index": int,
+        "matched_pattern_index": int,
+        "match_status": {"MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"},
+        "confidence_milli": int,
+    },
     "TAX_INVOICE_COMPANY_DIAG": {
         "document_index": int,
         "issuer_name_present": bool,
