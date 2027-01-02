@@ -529,23 +529,23 @@ class InvoiceReader:
                     label_text = _normalize_thai_ocr_text(lines[label_index].text)
                     if not re.search(
                         self._pattern_allowing_thai_spacing(
-                            r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\\s*ID)"
+                            r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)"
                         ),
                         label_text,
                         flags=re.IGNORECASE,
                     ):
                         continue
-                    inline_value = re.search(r"([0-9๐-๙][0-9๐-๙\\s-]{11,19})", label_text)
+                    inline_value = re.search(r"([0-9๐-๙][0-9๐-๙\s-]{11,19})", label_text)
                     value_line = lines[label_index] if inline_value else lines[label_index + 1]
                     raw = inline_value.group(1).strip() if inline_value else value_line.text.strip()
                     digits = re.sub(r"[^0-9]", "", raw.translate(THAI_DIGITS))
-                    if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\\s-]+", raw):
+                    if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\s-]+", raw):
                         continue
                     normalized, issue = self._normalize_with_issue("recipient_tax_id", raw)
                     if normalized and not issue:
                         source_text = (
                             lines[label_index].text if inline_value
-                            else f"{lines[label_index].text}\\n{value_line.text}"
+                            else f"{lines[label_index].text}\n{value_line.text}"
                         )
                         output.append(ExtractionField(
                             "recipient_tax_id", raw, normalized,
@@ -558,19 +558,19 @@ class InvoiceReader:
                 for branch_index in range(buyer_anchor + 1, len(lines)):
                     branch_text = _normalize_thai_ocr_text(lines[branch_index].text).strip()
                     branch_match = re.search(
-                        r"(สำนักงานใหญ่|สาขา\\s*[0-9๐-๙]{1,5}|Head\\s*Office|Branch\\s*[0-9]{1,5})",
+                        r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
                         branch_text,
                         flags=re.IGNORECASE,
                     )
                     if not branch_match and re.search(
-                        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\\s*Branch)",
+                        r"(?:สถานประกอบการผู้ซื้อ|สาขาผู้ซื้อ|Buyer\s*Branch)",
                         branch_text,
                         flags=re.IGNORECASE,
                     ) and branch_index + 1 < len(lines):
                         branch_index += 1
                         branch_text = _normalize_thai_ocr_text(lines[branch_index].text).strip()
                         branch_match = re.search(
-                            r"(สำนักงานใหญ่|สาขา\\s*[0-9๐-๙]{1,5}|Head\\s*Office|Branch\\s*[0-9]{1,5})",
+                            r"(สำนักงานใหญ่|สาขา\s*[0-9๐-๙]{1,5}|Head\s*Office|Branch\s*[0-9]{1,5})",
                             branch_text,
                             flags=re.IGNORECASE,
                         )
@@ -591,7 +591,7 @@ class InvoiceReader:
                 for label_index, label_line in enumerate(lines[:-1]):
                     if not re.search(
                         self._pattern_allowing_thai_spacing(
-                            r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|Taxable\\s*(?:Amount|Base))"
+                            r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|Taxable\s*(?:Amount|Base))"
                         ),
                         _normalize_thai_ocr_text(label_line.text),
                         flags=re.IGNORECASE,
@@ -599,14 +599,14 @@ class InvoiceReader:
                         continue
                     value_line = lines[label_index + 1]
                     raw = value_line.text.strip()
-                    if not re.fullmatch(r"[0-9๐-๙,]+(?:\\.[0-9]{1,2})?", raw):
+                    if not re.fullmatch(r"[0-9๐-๙,]+(?:\.[0-9]{1,2})?", raw):
                         continue
                     normalized, issue = self._normalize_with_issue("taxable_base", raw)
                     if normalized and not issue:
                         output.append(ExtractionField(
                             "taxable_base", raw, normalized,
                             max(0.0, min(1.0, label_line.confidence, value_line.confidence)),
-                            f"{label_line.text}\\n{value_line.text}",
+                            f"{label_line.text}\n{value_line.text}",
                             value_line.location, READER_VERSION, NORMALIZER_VERSION, None,
                         ))
                         break
