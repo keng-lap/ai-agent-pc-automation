@@ -431,8 +431,11 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     if (type === 'period') return this.cleanupScopes().periods.map(item => ({
       id: item.period_id!, label: item.period_id!, documents: item.documents,
     }));
+    const identity = this.companyIdentity();
     return this.cleanupScopes().companies.map(item => ({
-      id: item.company_id!, label: item.company_id!, documents: item.documents,
+      id: item.company_id!,
+      label: identity ? `${identity.company_name} · ${identity.branch_name}` : (this.isThai() ? 'บริษัทที่ยืนยันแล้ว' : 'Confirmed company'),
+      documents: item.documents,
     }));
   }
 
