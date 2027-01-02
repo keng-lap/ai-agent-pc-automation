@@ -418,12 +418,12 @@ class InvoiceReader:
                         label_text = _normalize_thai_ocr_text(label_line.text)
                         if name == "recipient_tax_id":
                             is_party_label = bool(re.search(
-                                r"(?:เลขประจำตัวผู้เสียภาษี.*ผู้ซื้อ|ผู้ซื้อ.*เลขประจำตัวผู้เสียภาษี|Buyer\\s*Tax\\s*ID)",
+                                r"(?:เลขประจำตัวผู้เสียภาษี.*ผู้ซื้อ|ผู้ซื้อ.*เลขประจำตัวผู้เสียภาษี|Buyer\s*Tax\s*ID)",
                                 label_text, flags=re.IGNORECASE,
                             ))
                         else:
                             is_party_label = bool(re.search(
-                                r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\\s*ID)",
+                                r"(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|Tax\s*ID)",
                                 label_text, flags=re.IGNORECASE,
                             )) and not bool(re.search(
                                 r"(?:ผู้ซื้อ|ลูกค้า|buyer|customer)",
@@ -435,7 +435,7 @@ class InvoiceReader:
                         raw = value_line.text.strip()
                         candidate = raw.translate(THAI_DIGITS)
                         digits = re.sub(r"[^0-9]", "", candidate)
-                        if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\\s-]+", raw):
+                        if len(digits) != 13 or not re.fullmatch(r"[0-9๐-๙\s-]+", raw):
                             continue
                         normalized, normalization_issue = self._normalize_with_issue(name, raw)
                         if not normalized or normalization_issue:
@@ -445,7 +445,7 @@ class InvoiceReader:
                             raw,
                             normalized,
                             max(0.0, min(1.0, label_line.confidence, value_line.confidence)),
-                            f"{label_line.text}\\n{value_line.text}",
+                            f"{label_line.text}\n{value_line.text}",
                             value_line.location,
                             READER_VERSION,
                             NORMALIZER_VERSION,
