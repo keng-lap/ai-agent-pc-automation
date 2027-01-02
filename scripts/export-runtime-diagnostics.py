@@ -94,6 +94,7 @@ ALLOWED_FIELDS = {
     "field_code",
     "page_number",
     "line_count",
+    "lines_truncated",
     "label_line_indexes",
     "name_candidate_line_indexes",
     "matched_line_index",
@@ -139,6 +140,8 @@ def sanitize_event(event: dict[str, Any]) -> dict[str, Any]:
                 if key == "match_status" and (not isinstance(value, str) or value not in {
                     "MATCHED", "NO_LABEL", "LABEL_WITHOUT_VALUE", "NO_PATTERN_MATCH"
                 }):
+                    continue
+                if key == "lines_truncated" and type(value) is not bool:
                     continue
                 if key in {"document_index", "page_number", "line_count", "matched_line_index", "matched_pattern_index", "confidence_milli"}:
                     bounds = {
