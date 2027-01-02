@@ -228,6 +228,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     assert company_events[0]["fields"]["recipient_name_present"] is False
     assert company_events[0]["fields"]["issuer_tax_id_present"] is False
     assert company_events[0]["fields"]["company_name_present"] is False
+    assert company_events[0]["fields"]["field_name_codes"] == "document_number"
     assert len(scan_events) == 1
     assert scan_events[0]["fields"]["review_count"] == 1
     assert scan_events[0]["fields"]["documents_with_any_company_name"] == 0
