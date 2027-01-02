@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from agent_backend.tax_invoice_reader.models import (
-    ExtractionField,
-    InvoiceReadResult,
-    DocumentKind,
-    ExtractionPath,
-    ReviewState,
-    SourceLocation,
-)
 from agent_backend.tax_invoice_auto_correction import (
     build_auto_corrections,
     has_material_exception,
+)
+from agent_backend.tax_invoice_reader.models import (
+    DocumentKind,
+    ExtractionField,
+    ExtractionPath,
+    InvoiceReadResult,
+    ReviewState,
+    SourceLocation,
 )
 
 

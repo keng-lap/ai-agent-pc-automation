@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .tax_invoice_reader.models import ExtractionField, InvoiceReadResult
+from .tax_invoice_reader.models import InvoiceReadResult
 
 SAFE_FIELDS = frozenset({
     "issue_date",
