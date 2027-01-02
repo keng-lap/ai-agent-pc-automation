@@ -579,13 +579,13 @@ def test_name_extraction_trace_identifies_split_label_without_logging_invoice_te
             filename="invoice.png",
             media_type="image/png",
         )
-        assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่างทดสอบ จำกัด"
         event = next(
             item for item in captured
             if item["fields"].get("field_code") == "issuer_name"
         )
-        assert event["fields"]["document_index"] == 7
         assert event["fields"]["match_status"] == "MATCHED_NEXT_LINE"
+        assert result.field("issuer_name").normalized_value == "บริษัทตัวอย่างทดสอบ จำกัด"
+        assert event["fields"]["document_index"] == 7
         assert event["fields"]["label_line_indexes"] == "1"
         assert event["fields"]["name_candidate_line_indexes"] == "2"
         assert "บริษัทตัวอย่างทดสอบ" not in str(event["fields"])
