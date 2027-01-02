@@ -198,4 +198,4 @@ def test_report_keeps_direction_unclassified_when_one_party_tax_id_is_missing():
         unclassified = archive.read("xl/worksheets/sheet5.xml").decode("utf-8")
 
     assert "UNCLASSIFIED" in source
-    assert "ข้อมูลเลขประจำตัวผู้เสียภาษีผู้ขาย/ผู้ซื้อไม่ครบ" in unclassified
+    assert "ข้อมูลเลขผู้เสียภาษีผู้ขาย/ผู้ซื้อไม่ครบ" in unclassified
