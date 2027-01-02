@@ -118,8 +118,8 @@ def test_tax_ids_are_extracted_when_values_are_on_the_following_line() -> None:
 ภาษีมูลค่าเพิ่ม: 70.00
 จำนวนเงินรวมทั้งสิ้น: 1,070.00
 """
-    result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
-        b"%PDF multiline-party-tax-ids", filename="invoice.pdf", media_type="application/pdf"
+    result = InvoiceReader(ocr_provider=FakeOCR(tuple(text.splitlines()))).read(
+        b"synthetic-multiline-party-tax-ids", filename="invoice.png", media_type="image/png"
     )
     assert result.field("issuer_name").normalized_value == "บริษัท ตัวอย่างเทคโนโลยี จำกัด (สำนักงานใหญ่)"
     assert result.field("issuer_tax_id").normalized_value == seller_tax_id
