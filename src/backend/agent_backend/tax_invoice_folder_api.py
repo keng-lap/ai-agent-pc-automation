@@ -457,7 +457,7 @@ def save_company_identity(
         raise HTTPException(status_code=503, detail="Local company identity could not be saved.") from None
     try:
         company_id = hashlib.sha256(
-            f"{saved.tax_id}:{saved.branch_code}".encode("utf-8")
+            f"{saved.tax_id}:{saved.branch_code}".encode()
         ).hexdigest()[:32]
         _ledger(request).assign_company_to_unassigned(
             owner_id=principal.owner_sub, company_id=company_id,
@@ -500,12 +500,12 @@ def _execute_invoice_folder_scan(
     try:
         ledger = _ledger(request)
         normalized_folder = os.path.normcase(str(saved.folder.resolve(strict=True)))
-        folder_key = hashlib.sha256(normalized_folder.encode("utf-8")).hexdigest()
+        folder_key = hashlib.sha256(normalized_folder.encode()).hexdigest()
         reader = _build_invoice_reader()
         import_id: str | None = None
         saved_identity = _store(request).get_company_identity(owner_id=principal.owner_sub)
         company_id = (
-            hashlib.sha256(f"{saved_identity.tax_id}:{saved_identity.branch_code}".encode("utf-8")).hexdigest()[:32]
+            hashlib.sha256(f"{saved_identity.tax_id}:{saved_identity.branch_code}".encode()).hexdigest()[:32]
             if saved_identity is not None else None
         )
         results: list[InvoiceScanEntryResponse] = []
@@ -1036,7 +1036,7 @@ def clear_imported_invoice_data(
                 current = _store(request).get_company_identity(owner_id=principal.owner_sub)
                 if current is not None:
                     current_id = hashlib.sha256(
-                        f"{current.tax_id}:{current.branch_code}".encode("utf-8")
+                        f"{current.tax_id}:{current.branch_code}".encode()
                     ).hexdigest()[:32]
                     if current_id == payload.scope_id:
                         _store(request).clear_company_identity(owner_id=principal.owner_sub)
