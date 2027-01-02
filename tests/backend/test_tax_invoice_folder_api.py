@@ -151,6 +151,9 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -267,6 +270,9 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -371,6 +377,9 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -471,6 +480,9 @@ def test_review_source_preview_returns_original_pdf_only_for_unchanged_owned_fil
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -535,6 +547,9 @@ def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.READY,
