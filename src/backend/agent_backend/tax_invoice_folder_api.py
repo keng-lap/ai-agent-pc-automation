@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .auth_api import require_session
 from .oidc import SessionPrincipal
+from .runtime_diagnostics import correlation_id, emit_event
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
@@ -39,7 +40,6 @@ from .tax_invoice_reader.models import ReviewState
 from .tax_invoice_reader.ocr import PdfiumRasterizer, TesseractOCRProvider
 from .tax_invoice_reader.reader import InvoiceReader
 from .tax_invoice_reader.runtime import find_tesseract_executable
-from .runtime_diagnostics import correlation_id, emit_event
 from .tax_invoice_report import build_invoice_report_xlsx
 from .tax_invoice_review_store import (
     SQLiteTaxInvoiceReviewStore,
@@ -884,9 +884,10 @@ def _execute_invoice_folder_scan(
                 None,
             )
             period_id = None
-            if issue_date is not None:
-                if re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", issue_date.normalized_value):
-                    period_id = issue_date.normalized_value[:7]
+            if issue_date is not None and re.fullmatch(
+                r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", issue_date.normalized_value
+            ):
+                period_id = issue_date.normalized_value[:7]
             ledger.set_attempt_scope(
                 owner_id=principal.owner_sub, attempt_id=attempt_id,
                 period_id=period_id,
