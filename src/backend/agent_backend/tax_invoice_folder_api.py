@@ -1432,7 +1432,15 @@ def download_invoice_report(
                 status_code=409,
                 detail="No saved invoice scan data is available to export. Scan the folder again.",
             )
-        content = build_invoice_report_xlsx(authoritative_entries)
+        identity = _store(request).get_company_identity(owner_id=principal.owner_sub)
+        content = build_invoice_report_xlsx(
+            authoritative_entries,
+            company_identity=(
+                {"company_name": identity.company_name, "tax_id": identity.tax_id,
+                 "branch_code": identity.branch_code, "branch_name": identity.branch_name}
+                if identity is not None else None
+            ),
+        )
     except (TypeError, ValueError, KeyError):
         raise HTTPException(status_code=422, detail="Invoice report data is invalid.") from None
     except TaxInvoiceReviewUnavailable:
