@@ -139,7 +139,7 @@ def build_invoice_report_xlsx(
             sales_register.append([
                 str(len(sales_register) - 1), common[0], common[1],
                 values.get("recipient_tax_id", ""), values.get("recipient_name", ""),
-                values.get("recipient_branch", ""), values.get("document_number", ""),
+                values.get("recipient_branch") or "00000", values.get("document_number", ""),
                 values.get("issue_date", ""),
                 values.get("taxable_base", values.get("taxable_amount", values.get("subtotal", ""))),
                 values.get("vat_amount", ""), values.get("total_amount", ""),
