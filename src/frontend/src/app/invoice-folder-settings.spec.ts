@@ -25,6 +25,9 @@ describe('InvoiceFolderSettingsComponent', () => {
       folder_name: null,
       recursive: false,
     }));
+    http.match('/api/tax/invoices/cleanup/scopes').forEach((request) => request.flush({
+      imports: [], periods: [], companies: [],
+    }));
     http.verify();
   });
 
