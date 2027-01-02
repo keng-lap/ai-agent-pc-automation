@@ -214,6 +214,7 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
         if event["event_code"] == "TAX_INVOICE_SCAN_DIAG"
     ]
     assert len(document_events) == 1
+    assert document_events[0]["fields"]["reader_review_state"] == "needs_review"
     assert document_events[0]["fields"]["issue_codes"] == "missing_issue_date"
     assert document_events[0]["fields"]["review_reason_codes"] == (
         "missing_issue_date;missing_core_field:issue_date;missing_core_field:total_amount"
