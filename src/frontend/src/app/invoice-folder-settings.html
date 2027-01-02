@@ -144,6 +144,9 @@
               <span class="invoice-company-choice__copy">
                 <strong>{{ candidate.company_name }}</strong>
                 <small>{{ isThai() ? 'เลขผู้เสียภาษี' : 'Tax ID' }}: {{ candidate.tax_id || (isThai() ? 'อ่านไม่ครบ' : 'Not readable') }}</small>
+                @if (candidate.tax_id && !isValidThaiTaxId(candidate.tax_id)) {
+                  <small class="invoice-validation-guidance">{{ isThai() ? 'เลขครบ 13 หลัก แต่เลขตรวจสอบไม่ถูกต้อง · กรุณาตรวจเอกสารต้นฉบับ ห้ามแก้ไขโดยเดา' : '13 digits found, but the check digit is invalid. Verify the original document; never guess a correction.' }}</small>
+                }
                 <small>{{ candidate.branch_name }} · {{ candidate.document_count }} {{ isThai() ? 'เอกสาร' : 'documents' }}</small>
                 <small>{{ isThai() ? 'พบในฐานะผู้ซื้อ' : 'Seen as buyer' }} {{ candidate.buyer_count }} {{ isThai() ? 'ครั้ง · ผู้ขาย' : 'times · seller' }} {{ candidate.seller_count }} {{ isThai() ? 'ครั้ง' : 'times' }}</small>
               </span>

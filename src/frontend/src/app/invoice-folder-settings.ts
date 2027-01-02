@@ -212,9 +212,18 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       .sort((a, b) => b.document_count - a.document_count || a.company_name.localeCompare(b.company_name));
   }
 
+  protected isValidThaiTaxId(value: string): boolean {
+    if (!/^\d{13}$/.test(value)) return false;
+    const checksum = value.slice(0, 12).split('').reduce(
+      (sum, digit, index) => sum + Number(digit) * (13 - index),
+      0,
+    );
+    return (11 - (checksum % 11)) % 10 === Number(value[12]);
+  }
+
   protected canConfirmCompanyIdentity(): boolean {
     return !this.savingCompanyIdentity()
-      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && /^\d{13}$/.test(item.tax_id));
+      && this.companyCandidates().some(item => item.key === this.selectedCompanyKey() && this.isValidThaiTaxId(item.tax_id));
   }
 
   protected selectCompanyCandidate(key: string): void { this.selectedCompanyKey.set(key); }
@@ -610,29 +619,13 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     return this.correctionDrafts()[`${attemptId}:${fieldName}`] ?? fallback ?? '';
   }
 
-  protected async previewDocument(review: ReviewSnapshot): Promise<void> {
+  protected previewDocument(review: ReviewSnapshot): void {
     if (typeof window === 'undefined') return;
-    const previewWindow = window.open('', '_blank');
-    if (!previewWindow) {
-      this.setMessage('error', this.isThai()
-        ? 'เบราว์เซอร์บล็อกหน้าต่าง Preview กรุณาอนุญาต Pop-up'
-        : 'The browser blocked the preview window. Allow pop-ups and try again.');
-      return;
-    }
-    try {
-      const blob = await firstValueFrom(this.http.get(
-        `/api/tax/invoices/reviews/${encodeURIComponent(review.attempt_id)}/preview`,
-        { responseType: 'blob' },
-      ));
-      const url = URL.createObjectURL(blob);
-      previewWindow.location.href = url;
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      previewWindow.close();
-      this.setMessage('error', this.isThai()
-        ? 'เปิดเอกสารต้นฉบับไม่ได้ ไฟล์อาจถูกย้าย แก้ไข หรือลบไปแล้ว'
-        : 'Could not preview the original document. It may have been moved, changed, or deleted.');
-    }
+    const anchor = document.createElement('a');
+    anchor.href = `/api/tax/invoices/reviews/${encodeURIComponent(review.attempt_id)}/preview`;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.click();
   }
 
   protected async submitCorrection(review: ReviewSnapshot, fieldName: string): Promise<void> {

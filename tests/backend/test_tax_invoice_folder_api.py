@@ -729,7 +729,7 @@ def test_company_identity_is_persisted_and_owner_scoped(tmp_path: Path):
     client = build_client(tmp_path=tmp_path)
     payload = {
         "company_name": "บริษัท เอไอ เอเจนท์ ออโตเมชั่น จำกัด",
-        "tax_id": "0105567000001",
+        "tax_id": "0105567000005",
         "branch_code": "00000",
         "branch_name": "สำนักงานใหญ่",
     }
@@ -760,11 +760,22 @@ def test_company_identity_rejects_invalid_taxpayer_id(tmp_path: Path):
 
 
 
+def test_company_identity_rejects_invalid_taxpayer_check_digit(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    response = client.put("/api/tax/invoices/company-identity", json={
+        "company_name": "Example Co., Ltd.",
+        "tax_id": "0105561012345",
+        "branch_code": "00000",
+        "branch_name": "สำนักงานใหญ่",
+    })
+    assert response.status_code == 422
+
+
 def test_company_identity_can_preserve_unknown_branch_without_assuming_head_office(tmp_path: Path):
     client = build_client(tmp_path=tmp_path)
     response = client.put("/api/tax/invoices/company-identity", json={
         "company_name": "Example Co., Ltd.",
-        "tax_id": "0100000000001",
+        "tax_id": "0105551234567",
         "branch_code": "",
         "branch_name": "ไม่ระบุสาขา",
     })
