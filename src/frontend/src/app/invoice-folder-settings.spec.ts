@@ -456,9 +456,12 @@ describe('invoice company identification', () => {
       openedUrl = String(url ?? '');
       return null;
     }) as typeof window.open;
-    component.openSourcePreview(previewCandidate.preview_attempt_id);
-    expect(openedUrl).toBe(`/api/tax/invoices/reviews/${'a'.repeat(32)}/preview`);
-    window.open = originalOpen;
+    try {
+      component.openSourcePreview(previewCandidate.preview_attempt_id);
+      expect(openedUrl).toBe(`/api/tax/invoices/reviews/${'a'.repeat(32)}/preview`);
+    } finally {
+      window.open = originalOpen;
+    }
     const selected = candidates.find((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000');
     component.selectCompanyCandidate(selected.key);
     const confirming = component.confirmCompanyIdentity();
