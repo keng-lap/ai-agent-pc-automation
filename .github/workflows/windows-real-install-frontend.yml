@@ -61,7 +61,7 @@ jobs:
           cache-dependency-path: src/frontend/package-lock.json
       - name: Install frontend dependencies using setup strategy
         working-directory: src/frontend
-        run: npm install --no-audit --no-fund
+        run: npx --yes --package=npm@10.9.7 npm install --no-audit --no-fund
       - name: Verify install did not change the lockfile
         shell: pwsh
         run: git diff --exit-code -- src/frontend/package-lock.json
