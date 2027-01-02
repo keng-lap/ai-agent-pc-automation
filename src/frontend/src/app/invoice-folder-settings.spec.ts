@@ -456,6 +456,10 @@ describe('invoice company identification', () => {
     expect(request.request.body.tax_id).toBe('0105551234567');
     expect(request.request.body.branch_code).toBe('00000');
     request.flush(request.request.body);
+    await Promise.resolve();
+    const dateSettings = http.expectOne('/api/tax/invoices/date-format');
+    expect(dateSettings.request.method).toBe('GET');
+    dateSettings.flush({ date_order: 'auto', calendar: 'auto' });
     await confirming;
     expect(component.companyIdentity().tax_id).toBe('0105551234567');
     expect(component.classifyEntry(component.results()[0])).toBe('purchase');

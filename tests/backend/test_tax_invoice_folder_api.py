@@ -151,6 +151,9 @@ def test_scan_uses_backend_folder_scanner_and_reader(tmp_path: Path, monkeypatch
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -267,6 +270,9 @@ def test_manual_scan_persists_attempt_and_explicit_reread_adds_history(tmp_path:
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -371,6 +377,9 @@ def test_manual_scan_records_duplicate_candidates_without_double_extraction(tmp_
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -471,6 +480,9 @@ def test_review_source_preview_returns_original_pdf_only_for_unchanged_owned_fil
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.NEEDS_REVIEW,
@@ -535,6 +547,9 @@ def test_ready_document_is_spot_sampled_and_persists_without_human_approval(
     monkeypatch.setattr(tax_invoice_folder_api, "choose_invoice_folder", lambda: selected)
 
     class FakeReader:
+        def __init__(self, **kwargs):
+            self.reader_options = kwargs
+
         def read(self, content, *, filename, media_type, source_file_id=None):
             return SimpleNamespace(
                 review_state=ReviewState.READY,
@@ -796,3 +811,30 @@ def test_company_scope_requires_exact_issuer_or_recipient_tax_id_match():
     low_confidence = [{"field_name": "issuer_tax_id", "normalized_value": "0100000000001", "confidence": 0.89}]
     assert _matches_company_tax_id(low_confidence, "0100000000001") is False
     assert _matches_company_tax_id([], "0100000000001") is False
+
+
+def test_invoice_date_format_is_persisted_per_company_and_branch(tmp_path: Path):
+    client = build_client(tmp_path=tmp_path)
+    identity = {
+        "company_name": "Example Co., Ltd.",
+        "tax_id": "0105551234567",
+        "branch_code": "00000",
+        "branch_name": "สำนักงานใหญ่",
+    }
+    assert client.put("/api/tax/invoices/company-identity", json=identity).status_code == 200
+    assert client.get("/api/tax/invoices/date-format").json() == {
+        "date_order": "auto", "calendar": "auto",
+    }
+    saved = client.put("/api/tax/invoices/date-format", json={
+        "date_order": "dmy", "calendar": "be",
+    })
+    assert saved.status_code == 200
+    assert saved.json() == {"date_order": "dmy", "calendar": "be"}
+    assert client.get("/api/tax/invoices/date-format").json() == {
+        "date_order": "dmy", "calendar": "be",
+    }
+    invalid = client.put("/api/tax/invoices/date-format", json={
+        "date_order": "guess", "calendar": "be",
+    })
+    assert invalid.status_code == 422
+

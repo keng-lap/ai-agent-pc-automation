@@ -21,6 +21,7 @@ from .oidc import SessionPrincipal
 from .tax_invoice_folder_picker import NativeFolderPickerUnavailable, choose_invoice_folder
 from .tax_invoice_folder_store import (
     SQLiteTaxInvoiceFolderStore,
+    TaxInvoiceDateFormatSettings,
     TaxInvoiceFolderSettings,
     TaxInvoiceFolderStoreError,
 )
@@ -80,13 +81,15 @@ def _matches_company_tax_id(fields, tax_id: str) -> bool:
     return False
 
 
-def _build_invoice_reader() -> InvoiceReader:
+def _build_invoice_reader(*, date_order: str = "auto", calendar: str = "auto") -> InvoiceReader:
     executable = find_tesseract_executable()
+    options = {"date_order": date_order, "calendar": calendar}
     if executable is None:
-        return InvoiceReader()
+        return InvoiceReader(**options)
     return InvoiceReader(
         pdf_rasterizer=PdfiumRasterizer(),
         ocr_provider=TesseractOCRProvider(executable),
+        **options,
     )
 
 
@@ -99,6 +102,18 @@ class FolderSettingsResponse(BaseModel):
     configured: bool
     folder_name: str | None
     recursive: bool
+
+
+class InvoiceDateFormatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    date_order: str = Field(pattern=r"^(?:auto|dmy|mdy|ymd)$")
+    calendar: str = Field(pattern=r"^(?:auto|be|ce)$")
+
+
+class InvoiceDateFormatResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    date_order: str
+    calendar: str
 
 
 class CompanyIdentityRequest(BaseModel):
@@ -445,6 +460,47 @@ def save_folder_settings(
     return FolderSettingsResponse(configured=True, folder_name=saved.folder.name, recursive=saved.recursive)
 
 
+
+@router.get("/api/tax/invoices/date-format", response_model=InvoiceDateFormatResponse)
+def get_invoice_date_format(
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> InvoiceDateFormatResponse:
+    try:
+        identity = _store(request).get_company_identity(owner_id=principal.owner_sub)
+        if identity is None:
+            raise HTTPException(status_code=409, detail="Confirm a company before configuring invoice dates.")
+        saved = _store(request).get_date_format_settings(
+            owner_id=principal.owner_sub, tax_id=identity.tax_id, branch_code=identity.branch_code
+        )
+    except TaxInvoiceFolderStoreError:
+        raise HTTPException(status_code=503, detail="Local invoice date settings are unavailable.") from None
+    return InvoiceDateFormatResponse(date_order=saved.date_order, calendar=saved.calendar)
+
+
+@router.put("/api/tax/invoices/date-format", response_model=InvoiceDateFormatResponse)
+def save_invoice_date_format(
+    payload: InvoiceDateFormatRequest,
+    request: Request,
+    principal: Annotated[SessionPrincipal, Depends(_principal)],
+) -> InvoiceDateFormatResponse:
+    try:
+        store = _store(request)
+        identity = store.get_company_identity(owner_id=principal.owner_sub)
+        if identity is None:
+            raise HTTPException(status_code=409, detail="Confirm a company before configuring invoice dates.")
+        saved = store.save_date_format_settings(
+            owner_id=principal.owner_sub, tax_id=identity.tax_id,
+            branch_code=identity.branch_code, date_order=payload.date_order,
+            calendar=payload.calendar,
+        )
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invoice date settings are invalid.") from None
+    except TaxInvoiceFolderStoreError:
+        raise HTTPException(status_code=503, detail="Local invoice date settings could not be saved.") from None
+    return InvoiceDateFormatResponse(date_order=saved.date_order, calendar=saved.calendar)
+
+
 @router.get("/api/tax/invoices/company-identity", response_model=CompanyIdentityResponse | None)
 def get_company_identity(
     request: Request,
@@ -532,9 +588,17 @@ def _execute_invoice_folder_scan(
         ledger = _ledger(request)
         normalized_folder = os.path.normcase(str(saved.folder.resolve(strict=True)))
         folder_key = hashlib.sha256(normalized_folder.encode()).hexdigest()
-        reader = _build_invoice_reader()
-        import_id: str | None = None
         saved_identity = _store(request).get_company_identity(owner_id=principal.owner_sub)
+        date_settings = (
+            _store(request).get_date_format_settings(
+                owner_id=principal.owner_sub, tax_id=saved_identity.tax_id,
+                branch_code=saved_identity.branch_code,
+            ) if saved_identity is not None else TaxInvoiceDateFormatSettings()
+        )
+        reader = _build_invoice_reader(
+            date_order=date_settings.date_order, calendar=date_settings.calendar
+        )
+        import_id: str | None = None
         company_id = (
             hashlib.sha256(saved_identity.tax_id.encode()).hexdigest()[:32]
             if saved_identity is not None else None
