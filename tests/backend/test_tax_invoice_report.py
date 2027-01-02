@@ -283,3 +283,56 @@ def test_purchase_register_exports_supplier_identity_branch_and_taxable_base():
     assert "00000" in purchase
     assert "PUR-002" in purchase
     assert "2000.00" in purchase
+
+
+
+def test_purchase_and_sales_registers_export_multiline_party_fields_and_taxable_base():
+    workbook = build_invoice_report_xlsx([
+        {
+            "filename": "purchase-multiline.pdf",
+            "state": "needs_review",
+            "content_sha256": "2" * 64,
+            "document_kind": "full_tax_invoice",
+            "issues": [],
+            "fields": [
+                {"field_name": "issuer_tax_id", "raw_value": "0105551234583", "normalized_value": "0105551234583"},
+                {"field_name": "issuer_name", "raw_value": "บริษัท ผู้ขาย จำกัด", "normalized_value": "บริษัท ผู้ขาย จำกัด"},
+                {"field_name": "issuer_branch", "raw_value": "สำนักงานใหญ่", "normalized_value": "00000"},
+                {"field_name": "recipient_tax_id", "raw_value": "0105551234567", "normalized_value": "0105551234567"},
+                {"field_name": "taxable_base", "raw_value": "1,000.00", "normalized_value": "1000.00"},
+                {"field_name": "vat_amount", "raw_value": "70.00", "normalized_value": "70.00"},
+            ],
+        },
+        {
+            "filename": "sales-multiline.pdf",
+            "state": "needs_review",
+            "content_sha256": "3" * 64,
+            "document_kind": "full_tax_invoice",
+            "issues": [],
+            "fields": [
+                {"field_name": "issuer_tax_id", "raw_value": "0105551234567", "normalized_value": "0105551234567"},
+                {"field_name": "recipient_tax_id", "raw_value": "0105551234583", "normalized_value": "0105551234583"},
+                {"field_name": "recipient_name", "raw_value": "บริษัท ลูกค้า จำกัด", "normalized_value": "บริษัท ลูกค้า จำกัด"},
+                {"field_name": "recipient_branch", "raw_value": "สำนักงานใหญ่", "normalized_value": "00000"},
+                {"field_name": "taxable_base", "raw_value": "2,000.00", "normalized_value": "2000.00"},
+                {"field_name": "vat_amount", "raw_value": "140.00", "normalized_value": "140.00"},
+            ],
+        },
+    ], company_identity={"company_name": "My Company", "tax_id": "0105551234567", "branch_code": "00000"})
+
+    with ZipFile(BytesIO(workbook)) as archive:
+        purchase = archive.read("xl/worksheets/sheet2.xml").decode("utf-8")
+        sales = archive.read("xl/worksheets/sheet3.xml").decode("utf-8")
+
+    assert "purchase-multiline.pdf" in purchase
+    assert "0105551234583" in purchase
+    assert "บริษัท ผู้ขาย จำกัด" in purchase
+    assert "00000" in purchase
+    assert "1000.00" in purchase
+    assert "70.00" in purchase
+    assert "sales-multiline.pdf" in sales
+    assert "0105551234583" in sales
+    assert "บริษัท ลูกค้า จำกัด" in sales
+    assert "00000" in sales
+    assert "2000.00" in sales
+    assert "140.00" in sales
