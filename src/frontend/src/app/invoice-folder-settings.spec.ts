@@ -102,8 +102,16 @@ describe('InvoiceFolderSettingsComponent', () => {
     const deleting = component.deleteSelectedScope() as Promise<void>;
     const remove = http.expectOne('/api/tax/invoices/imported-data');
     expect(remove.request.method).toBe('DELETE');
-    expect(remove.request.body).toEqual({ scope_type: 'import', scope_id: 'a'.repeat(32) });
+    expect(remove.request.body).toEqual({
+      scope_type: 'import', scope_id: 'a'.repeat(32),
+      expected_documents: 3, expected_snapshots: 3, expected_review_events: 2,
+    });
     remove.flush({ cleared: true });
+    await Promise.resolve();
+    const scopes = http.expectOne('/api/tax/invoices/cleanup/scopes');
+    scopes.flush({ imports: [], periods: [], companies: [] });
+    const reviews = http.expectOne('/api/tax/invoices/reviews');
+    reviews.flush([]);
     await deleting;
     expect(confirm).toHaveBeenCalledOnce();
     expect(confirm.mock.calls[0][0]).toContain('3');
