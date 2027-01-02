@@ -427,7 +427,7 @@ describe('invoice company identification', () => {
     const http = TestBed.inject(HttpTestingController);
     const component = fixture.componentInstance as any;
     component.results.set([{
-      filename: 'purchase.pdf', fields: [
+      filename: 'purchase.pdf', attempt_id: 'a'.repeat(32), fields: [
         { field_name: 'issuer_name', raw_value: 'Vendor Co.', normalized_value: 'Vendor Co.' },
         { field_name: 'issuer_tax_id', raw_value: '0105551234575', normalized_value: '0105551234575' },
         { field_name: 'issuer_branch', raw_value: 'สำนักงานใหญ่', normalized_value: 'สำนักงานใหญ่' },
@@ -448,6 +448,15 @@ describe('invoice company identification', () => {
     expect(component.canConfirmCompanyIdentity()).toBe(false);
     expect(candidates.some((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000')).toBe(true);
     expect(candidates.some((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00002')).toBe(true);
+    const previewCandidate = candidates.find((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000');
+    expect(previewCandidate.preview_attempt_id).toBe('a'.repeat(32));
+    const openSpy = spyOn(window, 'open').and.returnValue(null);
+    component.openSourcePreview(previewCandidate.preview_attempt_id);
+    expect(openSpy).toHaveBeenCalledWith(
+      `/api/tax/invoices/reviews/${'a'.repeat(32)}/preview`,
+      '_blank',
+      'noopener,noreferrer',
+    );
     const selected = candidates.find((item: any) => item.tax_id === '0105551234567' && item.branch_code === '00000');
     component.selectCompanyCandidate(selected.key);
     const confirming = component.confirmCompanyIdentity();
@@ -465,6 +474,27 @@ describe('invoice company identification', () => {
     expect(component.classifyEntry(component.results()[0])).toBe('purchase');
     expect(component.classifyEntry(component.results()[1])).toBe('sales');
     expect(component.classificationLabel(component.results()[0])).toContain('ภาษีซื้อ');
+    fixture.destroy();
+  });
+
+  it('shows identity extraction coverage and offers a preview when no company fields were read', () => {
+    const fixture = TestBed.createComponent(InvoiceFolderSettingsComponent);
+    const component = fixture.componentInstance as any;
+    component.results.set([{
+      filename: 'unreadable-company.pdf',
+      attempt_id: 'f'.repeat(32),
+      fields: [{ field_name: 'document_number', raw_value: 'INV-1', normalized_value: 'INV-1' }],
+    }]);
+
+    expect(component.companyCandidates()).toHaveLength(0);
+    expect(component.companyExtractionSummary()).toEqual({
+      nameDocuments: 0,
+      taxIdDocuments: 0,
+      total: 1,
+    });
+    expect(component.companyPreviewEntries().map((entry: any) => entry.filename)).toEqual([
+      'unreadable-company.pdf',
+    ]);
     fixture.destroy();
   });
 });
