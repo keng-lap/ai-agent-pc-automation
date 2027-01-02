@@ -554,12 +554,12 @@ def test_tesseract_provider_converts_missing_executable_without_leaking_details(
     assert "private executable path" not in str(error.value)
 
 def test_name_extraction_trace_identifies_split_label_without_logging_invoice_text(monkeypatch) -> None:
-    from agent_backend.tax_invoice_reader import reader as reader_module
     from agent_backend.runtime_diagnostics import (
         reset_tax_invoice_name_trace_context,
         set_enabled,
         set_tax_invoice_name_trace_context,
     )
+    from agent_backend.tax_invoice_reader import reader as reader_module
 
     captured = []
     monkeypatch.setattr(reader_module, "emit_event", lambda **kwargs: captured.append(kwargs))
