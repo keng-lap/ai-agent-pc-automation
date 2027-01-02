@@ -731,3 +731,39 @@ def test_sales_party_and_taxable_base_fields_extract_when_labels_and_values_are_
     assert result.field("taxable_base").source_text == (
         "มูลค่าสินค้าและบริการ\n2,000.00"
     )
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected", "source_text"),
+    [
+        (
+            ("ภาษีมูลค่าเพิ่ม 7%: 665.00",),
+            "665.00",
+            "ภาษีมูลค่าเพิ่ม 7%: 665.00",
+        ),
+        (
+            ("ภาษีมูลค่าเพิ่ม 7%:", "665.00"),
+            "665.00",
+            "ภาษีมูลค่าเพิ่ม 7%:\n665.00",
+        ),
+        (
+            ("ภาษีมูลค่าเพิ่ม", "7%", "665.00"),
+            "665.00",
+            "ภาษีมูลค่าเพิ่ม\n7%\n665.00",
+        ),
+    ],
+)
+def test_vat_amount_is_extracted_after_separate_seven_percent_rate(
+    lines, expected, source_text
+) -> None:
+    result = InvoiceReader(ocr_provider=FakeOCR(lines, 0.96)).read(
+        b"synthetic-vat-amount-after-rate",
+        filename="vat-amount.png",
+        media_type="image/png",
+    )
+    field = result.field("vat_amount")
+    assert field is not None
+    assert field.raw_value == expected
+    assert field.normalized_value == expected
+    assert field.source_text == source_text
+    assert result.field("tax_rate") is None or result.field("tax_rate").normalized_value == "7.00"
