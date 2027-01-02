@@ -580,6 +580,8 @@ class InvoiceReader:
             label_patterns = (
                 r"^\s*[/|:：\-–—]?\s*(?:ลูกค้า|ผู้ซื้อ|ชื่อผู้ซื้อ|ชื่อลูกค้า|customer|buyer)\s*[:：]\s*",
                 r"^\s*[/|:：\-–—]?\s*(?:ผู้ขาย|ชื่อผู้ขาย|ชื่อผู้ประกอบการ|seller|supplier)\s*[:：]\s*",
+                # Generic OCR label: strip only when followed by an explicit colon.
+                r"^\s*ชื่อ\s*[:：]\s*",
             )
             for pattern in label_patterns:
                 value = re.sub(pattern, "", value, count=1, flags=re.IGNORECASE)
