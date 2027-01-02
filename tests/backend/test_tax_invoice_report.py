@@ -199,3 +199,28 @@ def test_report_keeps_direction_unclassified_when_one_party_tax_id_is_missing():
 
     assert "UNCLASSIFIED" in source
     assert "ข้อมูลเลขผู้เสียภาษีผู้ขาย/ผู้ซื้อไม่ครบ" in unclassified
+
+
+def test_confirmed_company_seller_tax_id_is_classified_as_sales():
+    workbook = build_invoice_report_xlsx([{
+        "filename": "INV-P2027-0002.pdf",
+        "state": "needs_review",
+        "content_sha256": "9" * 64,
+        "document_kind": "full_tax_invoice",
+        "issues": [],
+        "fields": [
+            {"field_name": "issuer_tax_id", "raw_value": "0105559999996", "normalized_value": "0105559999996"},
+            {"field_name": "recipient_tax_id", "raw_value": "0105560000042", "normalized_value": "0105560000042"},
+            {"field_name": "issuer_name", "raw_value": "บริษัท ตัวอย่างเทคโนโลยี จำกัด (สำนักงานใหญ่)"},
+            {"field_name": "recipient_name", "raw_value": "บริษัท ดีเอ็นเตอร์ไพรส์ จำกัด"},
+        ],
+    }], company_identity={"company_name": "บริษัท ตัวอย่างเทคโนโลยี จำกัด", "tax_id": "0105559999996", "branch_code": "00000"})
+
+    with ZipFile(BytesIO(workbook)) as archive:
+        purchase = archive.read("xl/worksheets/sheet2.xml").decode("utf-8")
+        sales = archive.read("xl/worksheets/sheet3.xml").decode("utf-8")
+        source = archive.read("xl/worksheets/sheet6.xml").decode("utf-8")
+
+    assert "INV-P2027-0002.pdf" not in purchase
+    assert "INV-P2027-0002.pdf" in sales
+    assert "SALES" in source
