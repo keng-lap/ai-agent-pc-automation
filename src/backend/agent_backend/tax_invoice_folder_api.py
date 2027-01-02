@@ -885,7 +885,6 @@ def _execute_invoice_folder_scan(
             )
             period_id = None
             if issue_date is not None:
-                import re
                 if re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", issue_date.normalized_value):
                     period_id = issue_date.normalized_value[:7]
             ledger.set_attempt_scope(
