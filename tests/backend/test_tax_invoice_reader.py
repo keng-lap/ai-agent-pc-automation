@@ -85,7 +85,7 @@ def test_native_pdf_extracts_fields_and_reconciles() -> None:
 
 
 def test_name_normalizer_removes_leaked_customer_label_prefix() -> None:
-    normalized, issue = InvoiceReader._normalize_with_issue(
+    normalized, issue = InvoiceReader()._normalize_with_issue(
         "recipient_name", "/ ลูกค้า: นายสมชาย ใจดี"
     )
     assert normalized == "นายสมชาย ใจดี"
@@ -93,7 +93,7 @@ def test_name_normalizer_removes_leaked_customer_label_prefix() -> None:
 
 
 def test_name_normalizer_preserves_label_word_inside_company_name() -> None:
-    normalized, issue = InvoiceReader._normalize_with_issue(
+    normalized, issue = InvoiceReader()._normalize_with_issue(
         "recipient_name", "บริษัท ลูกค้าไทย จำกัด"
     )
     assert normalized == "บริษัท ลูกค้าไทย จำกัด"
@@ -396,12 +396,35 @@ def test_ambiguous_date_is_not_silently_normalized() -> None:
 def test_normalization_returns_explicit_stable_reason_codes(
     field_name: str, raw: str, reason: str | None
 ) -> None:
-    value, issue = InvoiceReader._normalize_with_issue(field_name, raw)
+    value, issue = InvoiceReader()._normalize_with_issue(field_name, raw)
     assert issue == reason
     if field_name == "total_amount":
         assert value == "1070.00"
     elif reason is not None:
         assert value is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "order", "calendar", "expected"),
+    [
+        ("02/01/2570", "dmy", "be", "2027-01-02"),
+        ("01/02/2027", "mdy", "ce", "2027-01-02"),
+        ("2027-01-02", "ymd", "ce", "2027-01-02"),
+        ("02/01/2570", "auto", "auto", None),
+    ],
+)
+def test_configurable_invoice_date_parsing(raw, order, calendar, expected) -> None:
+    reader = InvoiceReader(date_order=order, calendar=calendar)
+    value, issue = reader._normalize_with_issue("issue_date", raw)
+    assert value == expected
+    assert issue == ("ambiguous_date_order" if expected is None else None)
+
+
+def test_configured_date_order_does_not_silently_accept_wrong_calendar() -> None:
+    reader = InvoiceReader(date_order="dmy", calendar="ce")
+    value, issue = reader._normalize_with_issue("issue_date", "02/01/2570")
+    assert value is None
+    assert issue == "calendar_year_mismatch"
 
 
 def test_naive_reader_clock_is_rejected() -> None:
