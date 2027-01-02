@@ -68,7 +68,7 @@ class FakeOCR:
 
 def test_document_number_and_issue_date_on_same_line_are_both_extracted() -> None:
     text = FULL.replace(
-        "เลขที่ใบกำกับภาษี: INV-2026-001\\nวันที่: 24/12/2569",
+        "เลขที่ใบกำกับภาษี: INV-2026-001\nวันที่: 24/12/2569",
         "เลขที่เอกสาร: INV-P2027-0002 วันที่ออกเอกสาร: 2027-03-02",
     )
     result = InvoiceReader(pdf_text_backend=FakePDF((text,))).read(
