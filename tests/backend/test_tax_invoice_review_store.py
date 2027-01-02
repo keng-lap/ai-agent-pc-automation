@@ -246,3 +246,38 @@ def test_explicit_full_clean_removes_owner_history_and_restores_immutability(tmp
     )
     with store._connection() as db, pytest.raises(sqlite3.IntegrityError, match="append-only"):
         db.execute("DELETE FROM review_events")
+
+
+def test_delete_attempt_history_permanently_removes_only_selected_snapshot_and_events(tmp_path):
+    store = make_store(tmp_path)
+    selected = "a" * 32
+    retained = "b" * 32
+    store.save_snapshot(
+        owner_id=OWNER, source_id="c" * 32, attempt_id=selected,
+        filename="selected.pdf", content_sha256="d" * 64,
+        payload={"fields": [], "triage_status": "NEEDS_REVIEW"},
+    )
+    store.save_snapshot(
+        owner_id=OWNER, source_id="e" * 32, attempt_id=retained,
+        filename="retained.pdf", content_sha256="f" * 64,
+        payload={"fields": [], "triage_status": "NEEDS_REVIEW"},
+    )
+    store.append_action(
+        owner_id=OWNER, reviewer_id=OWNER, attempt_id=selected,
+        action="defer", reason_code="need_more_evidence",
+    )
+    assert store.count_attempt_history(owner_id=OWNER, attempt_ids=[selected]) == {
+        "snapshots": 1, "review_events": 1,
+    }
+
+    counts = store.delete_attempt_history(owner_id=OWNER, attempt_ids=[selected])
+
+    assert counts == {"snapshots": 1, "review_events": 1}
+    assert store.get_snapshot(owner_id=OWNER, attempt_id=selected) is None
+    assert store.get_snapshot(owner_id=OWNER, attempt_id=retained) is not None
+    # Immutability triggers are restored for normal operations after explicit purge.
+    with pytest.raises(TaxInvoiceReviewConflict):
+        store.append_action(
+            owner_id=OWNER, reviewer_id=OWNER, attempt_id=selected,
+            action="accept", reason_code="verified_against_source",
+        )
