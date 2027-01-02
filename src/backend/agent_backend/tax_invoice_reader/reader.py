@@ -78,7 +78,7 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(?:เล่มที่|เลขที่เล่ม|เครื่องหมายเลข|Book\s*No\.?|Machine\s*No\.?)\s*[:：]?\s*([A-Za-z0-9ก-๙/_-]+)",
     ),
     "taxable_base": (
-        r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|Taxable\s*(?:Amount|Base))\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
+        r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|รวมเป็นเงินก่อนภาษี|Taxable\s*(?:Amount|Base))\s*[:：]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
     ),
     "tax_rate": (
         r"(?:อัตราภาษี|VAT\s*Rate)\s*[:：]?\s*([0-9]{1,2}(?:\.[0-9]+)?\s*%)",
@@ -591,7 +591,7 @@ class InvoiceReader:
                 for label_index, label_line in enumerate(lines[:-1]):
                     if not re.search(
                         self._pattern_allowing_thai_spacing(
-                            r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|Taxable\s*(?:Amount|Base))"
+                            r"(?:มูลค่าสินค้าและบริการ|มูลค่าก่อนภาษี|จำนวนเงินก่อนภาษี|รวมเป็นเงินก่อนภาษี|Taxable\s*(?:Amount|Base))"
                         ),
                         _normalize_thai_ocr_text(label_line.text),
                         flags=re.IGNORECASE,
