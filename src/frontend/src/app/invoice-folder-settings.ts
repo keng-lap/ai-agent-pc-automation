@@ -8,6 +8,7 @@ type FolderSettings = {
   folder_name: string | null;
   recursive: boolean;
 };
+type InvoiceDateFormatSettings = { date_order: 'auto' | 'dmy' | 'mdy' | 'ymd'; calendar: 'auto' | 'be' | 'ce' };
 type FolderSelection = {
   selection_id: string;
   folder_name: string;
@@ -104,6 +105,9 @@ export class InvoiceFolderSettingsComponent implements OnInit {
   protected readonly folderName = signal<string | null>(null);
   protected readonly configured = signal(false);
   protected readonly recursive = signal(false);
+  protected readonly dateOrder = signal<InvoiceDateFormatSettings['date_order']>('auto');
+  protected readonly dateCalendar = signal<InvoiceDateFormatSettings['calendar']>('auto');
+  protected readonly dateSettingsSaving = signal(false);
   protected readonly pendingSelectionId = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly scanning = signal(false);
@@ -232,6 +236,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     try {
       const identity = await firstValueFrom(this.http.get<CompanyIdentity | null>('/api/tax/invoices/company-identity'));
       this.companyIdentity.set(identity);
+      if (identity) await this.loadDateFormatSettings();
     } catch {
       this.setMessage('error', this.isThai()
         ? 'โหลดข้อมูลกิจการที่ยืนยันไว้ไม่สำเร็จ'
@@ -259,6 +264,7 @@ export class InvoiceFolderSettingsComponent implements OnInit {
         },
       ));
       this.companyIdentity.set(saved);
+      await this.loadDateFormatSettings();
       this.activeTab.set('summary');
       this.setMessage('success', this.isThai()
         ? 'ยืนยันบริษัทและสาขาแล้ว ระบบจะใช้เลขผู้เสียภาษีนี้จำแนกเอกสาร'
@@ -371,6 +377,48 @@ export class InvoiceFolderSettingsComponent implements OnInit {
       this.setMessage('error', this.isThai()
         ? 'โหลดการตั้งค่าโฟลเดอร์ไม่สำเร็จ กรุณาตรวจสอบการเข้าสู่ระบบ'
         : 'Could not load folder settings. Check your sign-in.');
+    }
+  }
+
+
+  protected async loadDateFormatSettings(): Promise<void> {
+    try {
+      const settings = await firstValueFrom(this.http.get<InvoiceDateFormatSettings>('/api/tax/invoices/date-format'));
+      this.dateOrder.set(settings.date_order);
+      this.dateCalendar.set(settings.calendar);
+    } catch {
+      this.dateOrder.set('auto');
+      this.dateCalendar.set('auto');
+    }
+  }
+
+  protected setDateOrder(value: InvoiceDateFormatSettings['date_order']): void {
+    this.dateOrder.set(value);
+  }
+
+  protected setDateCalendar(value: InvoiceDateFormatSettings['calendar']): void {
+    this.dateCalendar.set(value);
+  }
+
+  protected async saveDateFormatSettings(): Promise<void> {
+    if (!this.companyIdentity() || this.dateSettingsSaving() || this.scanning()) return;
+    this.dateSettingsSaving.set(true);
+    try {
+      const saved = await firstValueFrom(this.http.put<InvoiceDateFormatSettings>(
+        '/api/tax/invoices/date-format',
+        { date_order: this.dateOrder(), calendar: this.dateCalendar() },
+      ));
+      this.dateOrder.set(saved.date_order);
+      this.dateCalendar.set(saved.calendar);
+      this.setMessage('success', this.isThai()
+        ? 'บันทึกรูปแบบวันที่สำหรับกิจการและสาขานี้แล้ว การสแกนครั้งถัดไปจะใช้ค่านี้'
+        : 'Date preferences saved for this company and branch. The next scan will use them.');
+    } catch {
+      this.setMessage('error', this.isThai()
+        ? 'บันทึกรูปแบบวันที่ไม่สำเร็จ กรุณาลองอีกครั้ง'
+        : 'Could not save date preferences. Please retry.');
+    } finally {
+      this.dateSettingsSaving.set(false);
     }
   }
 
