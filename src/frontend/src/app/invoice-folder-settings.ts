@@ -401,7 +401,20 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     }
   }
 
-  protected async scanFolder(): Promise<void> {
+  protected async clearAndImportAgain(): Promise<void> {
+    if (!this.configured() || this.saving() || this.scanning() || this.pendingSelectionId()) return;
+    const confirmed = typeof window !== 'undefined' && window.confirm(
+      this.isThai()
+        ? 'ล้างผลสแกนที่แสดงอยู่และอ่านไฟล์ทั้งหมดในโฟลเดอร์นี้ใหม่หรือไม่? ระบบจะเก็บไฟล์ต้นฉบับ บริษัทที่ยืนยัน และประวัติการตรวจเดิมไว้ ไม่ลบข้อมูลตรวจสอบย้อนหลัง'
+        : 'Clear the displayed scan results and read every file in this folder again? Original files, the saved company identity, and immutable review history will be retained.',
+    );
+    if (!confirmed) return;
+    this.correctionDrafts.set({});
+    this.searchTerm.set('');
+    await this.scanFolder(true);
+  }
+
+  protected async scanFolder(forceReread = false): Promise<void> {
     if (!this.configured() || this.scanning() || this.pendingSelectionId()) return;
     this.scanning.set(true);
     this.results.set([]);
@@ -409,9 +422,14 @@ export class InvoiceFolderSettingsComponent implements OnInit {
     this.limitReached.set(false);
     this.scanProgress.set(null);
     this.resultPage.set(0);
-    this.setMessage('info', this.isThai() ? 'กำลังเตรียมสแกนโฟลเดอร์...' : 'Preparing the folder scan...');
+    this.setMessage('info', this.isThai()
+      ? (forceReread ? 'กำลังเตรียม Import และอ่าน OCR ใหม่ทั้งหมด...' : 'กำลังเตรียมสแกนโฟลเดอร์...')
+      : (forceReread ? 'Preparing a full re-import and OCR reread...' : 'Preparing the folder scan...'));
     try {
-      const started = await firstValueFrom(this.http.post<ScanJobStart>('/api/tax/invoices/folder-scan-jobs', {}));
+      const started = await firstValueFrom(this.http.post<ScanJobStart>(
+        '/api/tax/invoices/folder-scan-jobs',
+        forceReread ? { force_reread: true } : {},
+      ));
       try { if (typeof window !== 'undefined') window.localStorage.setItem('tax-invoice-active-scan-job', started.job_id); } catch { /* localStorage is optional; active polling still works. */ }
       await this.pollScanJob(started.job_id);
     } catch {
