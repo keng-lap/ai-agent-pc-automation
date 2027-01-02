@@ -31,7 +31,7 @@ The import-to-attempt association must be per attempt, not per source hash, beca
 - Add nullable scope columns/tables with an automatic, versioned SQLite migration at application startup.
 - Preserve all existing rows and database files.
 - Do not infer legacy import IDs, periods, or companies from timestamps, paths, names, or OCR values.
-- Legacy records remain explicitly unassigned until the user maps them; they must not appear as deletable under a guessed month/company.
+- Legacy records remain explicitly unassigned until the user maps them; they must not appear as deletable under a guessed month/company. A separate **Legacy unassigned data** cleanup choice allows the user to explicitly purge this bucket without assigning it to a guessed import/month/company.
 - Existing folder settings and original source files are never part of cleanup.
 
 ## Permanent deletion semantics
