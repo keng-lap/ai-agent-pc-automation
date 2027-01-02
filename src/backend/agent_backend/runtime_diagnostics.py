@@ -218,6 +218,7 @@ _EVENT_FIELD_ALLOWLIST: dict[str, dict[str, set[Any] | type]] = {
         "company_name_present": bool,
         "tax_id_present": bool,
         "field_count": int,
+        "field_name_codes": str,
     },
     "TAX_INVOICE_SCAN_DIAG": {
         "files_seen": int,
