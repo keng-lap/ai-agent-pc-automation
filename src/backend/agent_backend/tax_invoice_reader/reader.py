@@ -47,8 +47,8 @@ FIELD_PATTERNS: dict[str, tuple[str, ...]] = {
         r"(?:Invoice\s*(?:No\.?|Number))\s*[:：#]?\s*([A-Za-z0-9/_-]+)",
     ),
     "issue_date": (
-        r"(?:วันที่|วันเดือนปี)\s*[:：]?\s*([0-9๐-๙]{1,2}[/-][0-9๐-๙]{1,2}[/-][0-9๐-๙]{2,4})",
-        r"(?:Date)\s*[:：]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2,4})",
+        r"(?:วันที่|วันเดือนปี)\s*[:：]?\s*([0-9๐-๙]{1,4}[/-][0-9๐-๙]{1,2}[/-][0-9๐-๙]{1,4})",
+        r"(?:Date)\s*[:：]?\s*([0-9]{1,4}[/-][0-9]{1,2}[/-][0-9]{1,4})",
     ),
     "issuer_name": (
         r"(?:ชื่อผู้ประกอบการ|ชื่อผู้ขาย|ผู้ขาย|Seller|Supplier)\s*[:：]?\s*(.{2,120})",
@@ -130,11 +130,19 @@ class InvoiceReader:
         ocr_provider: OCRProvider | None = None,
         limits: ReaderLimits | None = None,
         clock: Callable[[], datetime] | None = None,
+        date_order: str = "auto",
+        calendar: str = "auto",
     ) -> None:
         self._pdf_text = pdf_text_backend or PypdfTextBackend()
         self._pdf_rasterizer = pdf_rasterizer
         self._ocr = ocr_provider
         self._limits = limits or ReaderLimits()
+        if date_order not in {"auto", "dmy", "mdy", "ymd"}:
+            raise ValueError("unsupported invoice date order")
+        if calendar not in {"auto", "be", "ce"}:
+            raise ValueError("unsupported invoice calendar")
+        self._date_order = date_order
+        self._calendar = calendar
         self._clock = clock or (lambda: datetime.now(UTC))
 
     def read(
@@ -322,8 +330,7 @@ class InvoiceReader:
                         break
         return output
 
-    @staticmethod
-    def _normalize_with_issue(name: str, raw: str) -> tuple[str | None, str | None]:
+    def _normalize_with_issue(self, name: str, raw: str) -> tuple[str | None, str | None]:
         """Return a deterministic candidate and a stable reason code; never rewrite raw evidence."""
         value = _normalize_thai_ocr_text(raw.translate(THAI_DIGITS)).strip()
         if not value:
@@ -340,14 +347,38 @@ class InvoiceReader:
             parts = re.split(r"[/-]", value)
             if len(parts) != 3 or any(not part.isdigit() for part in parts):
                 return None, "invalid_date_format"
-            if len(parts[2]) != 4:
+            if any(len(part) not in {1, 2, 4} for part in parts):
+                return None, "unsupported_date_component_width"
+            order = self._date_order
+            if order == "auto":
+                if len(parts[0]) == 4:
+                    order = "ymd"
+                elif len(parts[2]) == 4 and int(parts[0]) > 12:
+                    order = "dmy"
+                elif len(parts[2]) == 4 and int(parts[1]) > 12:
+                    order = "mdy"
+                elif len(parts[2]) == 4:
+                    return None, "ambiguous_date_order"
+                else:
+                    return None, "unsupported_year_width"
+            if order == "ymd":
+                if len(parts[0]) != 4:
+                    return None, "unsupported_year_width"
+                year, month, day = (int(part) for part in parts)
+            elif order == "mdy":
+                day, month, year = int(parts[1]), int(parts[0]), int(parts[2])
+            else:
+                day, month, year = int(parts[0]), int(parts[1]), int(parts[2])
+            if (order != "ymd" and len(parts[2]) != 4) or (order == "ymd" and len(parts[0]) != 4):
                 return None, "unsupported_year_width"
-            day, month, year = (int(part) for part in parts)
-            if day <= 12 and month <= 12:
-                return None, "ambiguous_date_order"
-            if month > 12:
-                return None, "invalid_calendar_date"
-            if year >= 2400:
+            if self._calendar == "be":
+                if year < 2400:
+                    return None, "calendar_year_mismatch"
+                year -= 543
+            elif self._calendar == "ce":
+                if year >= 2400:
+                    return None, "calendar_year_mismatch"
+            elif year >= 2400:
                 year -= 543
             try:
                 return date(year, month, day).isoformat(), None
