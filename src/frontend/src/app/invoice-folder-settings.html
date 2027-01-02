@@ -161,6 +161,11 @@
             <div class="invoice-file-copy">
               <strong>{{ item.filename }}</strong>
               <small>{{ item.error_code ?? (item.issues.length ? item.issues.join(', ') : (item.document_kind ?? 'Processed')) }}</small>
+              @for (issue of item.issues; track issue) {
+                @if (validationGuidance(issue); as guidance) {
+                  <small class="invoice-validation-guidance">{{ guidance }}</small>
+                }
+              }
               <small>{{ isThai() ? 'การจำแนก' : 'Classification' }}: {{ classificationLabel(item) }}</small>
             </div>
             <span class="invoice-state" [attr.data-state]="item.state">{{ item.state }}</span>
@@ -215,6 +220,11 @@
                     {{ isThai() ? 'ดูเอกสารต้นฉบับ' : 'Preview original' }}
                   </button>
                   <small>{{ review.payload.document_kind ?? 'Unknown document' }} · {{ review.payload.issues.join(', ') }}</small>
+                  @for (issue of review.payload.issues; track issue) {
+                    @if (validationGuidance(issue); as guidance) {
+                      <small class="invoice-validation-guidance">{{ guidance }}</small>
+                    }
+                  }
                   <small>{{ isThai() ? 'สถานะ' : 'Status' }}: {{ review.status }} · {{ isThai() ? 'หลักฐาน SHA-256' : 'Source SHA-256' }}: {{ review.content_sha256 }}</small>
                 </div>
                 <span class="invoice-state" [attr.data-state]="review.status.toLowerCase()">{{ review.status }}</span>
