@@ -857,17 +857,25 @@ class SQLiteTaxInvoiceIntakeLedger:
             raise TaxInvoiceIntakeLedgerUnavailable("Import scope could not be saved.") from None
 
 
-    def assign_company_to_unassigned(self, *, owner_id: str, company_id: str) -> int:
+    def assign_company_to_unassigned(
+        self, *, owner_id: str, company_id: str, attempt_ids: list[str],
+    ) -> int:
         owner = _validate_owner(owner_id)
         if not re.fullmatch(r"[0-9a-f]{32}", company_id or ""):
             raise ValueError("company identity is invalid")
+        ids = list(dict.fromkeys(attempt_ids))
+        if any(not re.fullmatch(r"[0-9a-f]{32}", item) for item in ids):
+            raise ValueError("attempt identity is invalid")
+        if not ids:
+            return 0
+        marks = ",".join("?" for _ in ids)
         try:
             with self._lock, self._connection() as connection:
                 result = connection.execute(
-                    """UPDATE tax_extraction_attempts SET company_id=?
-                       WHERE company_id IS NULL AND source_id IN
+                    f"""UPDATE tax_extraction_attempts SET company_id=?
+                       WHERE attempt_id IN ({marks}) AND source_id IN
                        (SELECT source_id FROM tax_source_documents WHERE owner_id=?)""",
-                    (company_id, owner),
+                    [company_id, *ids, owner],
                 )
                 return int(result.rowcount)
         except (sqlite3.Error, OSError):
